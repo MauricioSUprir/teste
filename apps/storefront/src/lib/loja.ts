@@ -3,8 +3,8 @@
  *
  *  - beautynow  (padrão): consumidor final, tema roxo, preço do Hub ×1,7
  *  - be2beauty:           comunicação para o profissional da beleza, tema
- *                         azul-marinho. Desde 16/10 aberta a todos (com ou
- *                         sem CNPJ), preço do Hub ×1,3 e desconto por cupom.
+ *                         azul-marinho. Desde 23/11 somente CNPJ
+ *                         aprovado, preço do Hub (×1,0).
  *
  * Escolhida no build por NEXT_PUBLIC_LOJA=be2beauty. Markup do BeautyNow
  * definido pelo Mauricio em 23/08 após pesquisa de mercado: ×1,4 sobre o
@@ -47,15 +47,14 @@ const CONFIGS: Record<LojaId, ConfigLoja> = {
     vitrineProfissional: false,
     loja3d: true,
   },
-  // 16/10 (pedido comercial): aberta a todos, inclusive sem CNPJ; preço mais
-  // alto (mesmo ×1,3 do BeautyNow) para trabalhar com cupom sem comprometer o
-  // valor final; a comunicação continua voltada ao profissional
+  // 23/11 (Mauricio): compra somente com CNPJ aprovado e preço do Hub (×1,0).
+  // (de 16/10 a 23/11 ficou aberta a todos com ×1,3)
   be2beauty: {
     id: "be2beauty",
     nome: "Be2Beauty",
-    multiplicadorPreco: 1.3,
+    multiplicadorPreco: 1.0,
     b2b: true,
-    precoFechado: false,
+    precoFechado: true,
     vitrineProfissional: true,
     loja3d: true,
   },
