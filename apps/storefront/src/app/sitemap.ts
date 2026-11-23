@@ -16,7 +16,10 @@ const BASE =
         : "https://www.beautynowstore.com.br";
 
 export default function sitemap(): MetadataRoute.Sitemap {
-  return [
+  // no site estático (GitHub Pages) toda URL termina em "/": o sitemap usa a mesma
+  // forma do link canônico, sem redirecionamento 301 no meio
+  const barra = process.env.STATIC_EXPORT === "1";
+  const lista: MetadataRoute.Sitemap = [
     { url: BASE, changeFrequency: "daily", priority: 1 },
     ...categorias.map((c) => ({
       url: `${BASE}/categoria/${c.slug}`,
@@ -40,4 +43,5 @@ export default function sitemap(): MetadataRoute.Sitemap {
     })),
     { url: `${BASE}/atendimento`, changeFrequency: "monthly", priority: 0.4 },
   ];
+  return barra ? lista.map((u) => ({ ...u, url: u.url.endsWith("/") ? u.url : `${u.url}/` })) : lista;
 }
