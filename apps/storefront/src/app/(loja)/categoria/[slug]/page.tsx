@@ -22,6 +22,7 @@ export async function generateMetadata({
   return {
     title: categoria.nome,
     description: categoria.descricao,
+    alternates: { canonical: `categoria/${slug}` },
   };
 }
 

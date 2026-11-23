@@ -9,6 +9,7 @@ import { useState } from "react";
 import { copy } from "@/lib/copy";
 import { useB2B } from "@/lib/b2b/contexto";
 import { cadastrarB2B } from "@/lib/servidor";
+import { registrar as registrarEvento } from "@/lib/rastreio";
 import { CheckAnimado, celebrar } from "@/components/efeitos/Vidro";
 
 /** validação oficial de CNPJ (mesma regra do servidor) */
@@ -63,6 +64,7 @@ export function CadastroProfissional() {
       return;
     }
     registrar(digitos, resultado.status ?? "pendente");
+    registrarEvento("cadastro_b2b", { status: resultado.status ?? "pendente" });
     setEnviado(true);
     celebrar(resultado.status === "aprovado" ? "liberado" : "cadastro");
   }

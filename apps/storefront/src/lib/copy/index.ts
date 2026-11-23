@@ -106,6 +106,13 @@ export const copy = {
     voltar: "Voltar",
   },
   home: {
+    /** H1 oculto da home (o hero é imagem) — por loja, para buscadores */
+    h1PorLoja: {
+      be2beauty: "Be2Beauty: cosméticos profissionais para salões, studios e revenda com CNPJ",
+      beautynow: "BeautyNow: cosméticos profissionais com curadoria",
+      pulse: "Pulse Beauty Store: beleza, bem-estar e performance",
+      bradeco: "Bradeco Distribuidora de cosméticos para varejo em SP",
+    } as Record<string, string>,
     heroTitulo: "Seu cabelo, tratado como em salão.",
     heroTexto:
       "As linhas de haircare, perfumaria e cuidado pessoal que a gente distribui para salão há 15 anos, agora para você usar em casa.",

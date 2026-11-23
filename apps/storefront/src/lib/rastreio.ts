@@ -14,6 +14,7 @@
  */
 import type { PostHog } from "posthog-js";
 import { enviarAoGoogle } from "./google";
+import { enviarAMeta } from "./meta";
 
 const CHAVE_PUBLICA = process.env.NEXT_PUBLIC_POSTHOG_KEY || "phc_sJDNUHqQA7kAuV386UDMUUytRvphyY354WhRuMxATF9d";
 const HOST = process.env.NEXT_PUBLIC_POSTHOG_HOST || "https://us.i.posthog.com";
@@ -98,6 +99,8 @@ export function iniciarRastreio() {
 export function registrar(evento: string, props: Record<string, unknown> = {}) {
   if (typeof window === "undefined") return;
   const consentimento = lerConsentimento();
+  // Meta depende do aceite de Marketing (independe de "Desempenho")
+  enviarAMeta(evento, props, consentimento);
   if (consentimento?.desempenho !== true) return;
   enviarAoGoogle(evento, props, consentimento);
   if (ph) ph.capture(evento, props);

@@ -19,7 +19,7 @@ export async function generateMetadata({
   const { slug } = await params;
   const marca = obterMarca(slug);
   if (!marca) return {};
-  return { title: marca.nome, description: marca.descricao };
+  return { title: marca.nome, description: marca.descricao, alternates: { canonical: `marca/${slug}` } };
 }
 
 /** Página de marca com hero + grade + texto de SEO — ticket 2.6. */

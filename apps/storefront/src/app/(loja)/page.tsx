@@ -1,3 +1,4 @@
+import type { Metadata } from "next";
 import Link from "next/link";
 import { copy } from "@/lib/copy";
 import { comBase } from "@/lib/caminho";
@@ -25,6 +26,9 @@ import { MiniProduto } from "@/components/home/MiniProduto";
 import { TituloSecao } from "@/components/home/TituloSecao";
 import { IconeAtalho, type NomeIcone } from "@/components/home/IconesAtalho";
 import { DESTAQUE_HOME } from "@/lib/destaque-home";
+
+// URL canônica da home (cada loja já tem o próprio domínio no metadataBase)
+export const metadata: Metadata = { alternates: { canonical: "./" } };
 
 const t = copy.home;
 /** marcas profissionais de cabelo que abrem o mosaico da Be2Beauty */
@@ -136,6 +140,8 @@ export default function Home() {
 
   return (
     <>
+      {/* H1 da home para buscadores e leitores de tela (o hero é imagem) */}
+      <h1 className="sr-only">{copy.home.h1PorLoja[LOJA.id] ?? LOJA.nome}</h1>
       {/* 1. Hero: banners do lojista (troca a cada 20s) */}
       <CarrosselBanners />
 

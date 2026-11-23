@@ -36,9 +36,14 @@ export async function generateMetadata({
   const produto = obterProduto(slug);
   if (!produto) return {};
   const marca = obterMarca(produto.marca);
+  // o Hub manda muitos produtos sem descrição: gera uma a partir do título e da marca
+  const descricao =
+    produto.descricao.trim() ||
+    `${produto.titulo}${marca?.nome ? ` ${marca.nome}` : ""}. Compre online com entrega rápida e atendimento de quem distribui cosméticos profissionais há 15 anos.`;
   return {
     title: `${produto.titulo} | ${marca?.nome}`,
-    description: produto.descricao.slice(0, 160),
+    description: descricao.slice(0, 160),
+    alternates: { canonical: `produto/${produto.slug}` },
   };
 }
 
