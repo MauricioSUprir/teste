@@ -39,6 +39,9 @@ export interface Negocio {
   horario: string;
   /** em quanto tempo a gente promete responder (item "promessa de resposta") */
   promessaResposta: string;
+  /** entrega expressa no Rio (motoboy) com horário de corte confirmado pelo
+   *  Mauricio — sem este campo, a loja mantém a frase de "1 dia útil" */
+  entregaExpressaRio?: { corte: string; prazo: string };
   instagram?: string;
   /** endereço do site publicado — usado no robots.txt e no JSON-LD */
   site: string;
@@ -68,6 +71,8 @@ const NEGOCIOS: Record<LojaId, Negocio> = {
     regiao: "Ficamos no Rio de Janeiro, RJ, e atendemos salões e lojistas em todo o Brasil.",
     horario: "Segunda a sexta, das 9h às 18h",
     promessaResposta: "Respondemos em até 1 dia útil. No WhatsApp costuma ser em minutos.",
+    // 28/11: corte às 16h confirmado pelo Mauricio para a campanha de atração
+    entregaExpressaRio: { corte: "16h", prazo: "24h" },
     site: "https://www.be2beauty.com.br",
   },
   pulse: {

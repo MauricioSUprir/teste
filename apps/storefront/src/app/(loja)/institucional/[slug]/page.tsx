@@ -4,6 +4,8 @@ import { Breadcrumb } from "@/components/layout/Breadcrumb";
 import { NossoTime } from "@/components/institucional/NossoTime";
 import { LOJA } from "@/lib/loja";
 import { NEGOCIO, enderecoEmLinha } from "@/lib/negocio";
+import { googleConfigurado } from "@/lib/google";
+import { metaConfigurado } from "@/lib/meta";
 
 /**
  * Páginas institucionais e legais (Sprint 7, ticket 7.1).
@@ -49,7 +51,17 @@ const paginas: Record<string, { titulo: string; paragrafos: string[] }> = {
       `Esta política descreve como a ${LOJA.nome} trata seus dados pessoais, em conformidade com a Lei Geral de Proteção de Dados (Lei nº 13.709/2018).`,
       "Coletamos apenas os dados necessários para processar seu pedido (nome, CPF ou CNPJ, e-mail, telefone e endereço de entrega) e, com seu consentimento, para comunicações de marketing. Você pode revogar o consentimento a qualquer momento.",
       "Usamos cookies necessários para o site funcionar (sacola, login e segurança). Com a sua permissão no aviso de cookies (categoria Desempenho), registramos como você navega no site — páginas e produtos vistos, buscas, itens colocados na sacola e etapas da compra — e gravamos a navegação com os campos de formulário mascarados, usando a ferramenta PostHog (servidores nos Estados Unidos). Quando você está na sua conta, esse histórico fica ligado ao seu e-mail, para entendermos a sua jornada e melhorar o atendimento. Sem a permissão, nada disso é coletado. Você muda a escolha quando quiser em “Preferências de cookies”, no rodapé.",
-      "Não vendemos nem compartilhamos seus dados com terceiros, exceto os operadores estritamente necessários à operação: meios de pagamento, transportadoras, emissão de nota fiscal e, quando você autoriza, a ferramenta de medição (PostHog).",
+      ...(googleConfigurado() || metaConfigurado()
+        ? [
+            `Também com a sua permissão, usamos ${[
+              googleConfigurado() ? "o Google Analytics (categoria Desempenho) e as tags de anúncio do Google (categoria Marketing)" : "",
+              metaConfigurado() ? "o Pixel da Meta, do Instagram e do Facebook (categoria Marketing)" : "",
+            ]
+              .filter(Boolean)
+              .join(" e ")} para medir o resultado dos nossos anúncios e mostrar ofertas a quem já visitou o site. Sem a permissão, essas ferramentas não carregam.`,
+          ]
+        : []),
+      `Não vendemos nem compartilhamos seus dados com terceiros, exceto os operadores estritamente necessários à operação: meios de pagamento, transportadoras, emissão de nota fiscal e, quando você autoriza, as ferramentas de medição e anúncios (${["PostHog", googleConfigurado() ? "Google" : "", metaConfigurado() ? "Meta" : ""].filter(Boolean).join(", ")}).`,
       `Para exercer seus direitos de titular (acesso, correção, exclusão, portabilidade), escreva para ${NEGOCIO.email}. Respondemos dentro dos prazos da LGPD.`,
     ],
   },
@@ -66,7 +78,9 @@ const paginas: Record<string, { titulo: string; paragrafos: string[] }> = {
   "politica-de-entrega": {
     titulo: "Política de entrega",
     paragrafos: [
-      "Pedidos aprovados até 15h em dias úteis são despachados no mesmo dia. Os prazos exibidos no checkout contam a partir do despacho.",
+      NEGOCIO.entregaExpressaRio
+        ? `No Rio de Janeiro, pedidos aprovados até ${NEGOCIO.entregaExpressaRio.corte} em dias úteis chegam em até ${NEGOCIO.entregaExpressaRio.prazo}, por motoboy. Para as outras regiões, os pedidos aprovados até 15h em dias úteis são despachados no mesmo dia, e os prazos exibidos no checkout contam a partir do despacho.`
+        : "Pedidos aprovados até 15h em dias úteis são despachados no mesmo dia. Os prazos exibidos no checkout contam a partir do despacho.",
       "A entrega é feita por transportadoras parceiras e Correios, com rastreio ponta a ponta. O código de rastreio é enviado assim que o pedido é despachado.",
       "Se a entrega falhar por endereço incorreto ou ausência de recebedor após duas tentativas, o pedido retorna ao nosso centro de distribuição e nossa equipe entra em contato.",
       `Precisa de uma entrega com urgência ou combinada? Fale com a gente ${contato}.`,

@@ -1,6 +1,7 @@
 import { LOJA } from "@/lib/loja";
 import { CUPOM_BOAS_VINDAS } from "@/lib/cupons";
 import { DESCONTO_PIX_PCT, FAIXA_BRINDE_CENTAVOS, MAX_PARCELAS } from "@/lib/preco";
+import { NEGOCIO } from "@/lib/negocio";
 
 /** reais inteiros para as chamadas do topo (R$ 99, R$ 250) */
 // espaço que não quebra: "R$" e o valor nunca ficam em linhas diferentes
@@ -28,8 +29,13 @@ const vantagensB2B: Vantagem[] = [
   { destaque: `${DESCONTO_PIX_PCT}% off`, texto: `no Pix · até ${MAX_PARCELAS}x sem juros` },
   { destaque: "Brinde", texto: `nas compras acima de ${reais(FAIXA_BRINDE_CENTAVOS)}` },
 ];
+/** entrega expressa no Rio com horário de corte (Be2Beauty desde 28/11) */
+const expressaRio = NEGOCIO.entregaExpressaRio;
 /** loja profissional aberta a todos (Be2Beauty desde 16/10) */
 const vantagensProfissional: Vantagem[] = [
+  ...(expressaRio
+    ? [{ destaque: `Em até ${expressaRio.prazo}`, texto: `no Rio · pedido aprovado até ${expressaRio.corte} em dia útil` }]
+    : []),
   { destaque: "Linhas de 1 litro", texto: "tamanho de salão para o seu studio", link: "/destaques/linhas-de-litro" },
   { destaque: "Profissional", texto: "cadastre o CNPJ e receba condições exclusivas", link: "/profissional" },
   { destaque: `${DESCONTO_PIX_PCT}% off`, texto: `no Pix · até ${MAX_PARCELAS}x sem juros` },
@@ -77,7 +83,7 @@ export const copy = {
       rotulo: "Atalhos",
       atendimento: "Atendimento",
       whatsapp: "WhatsApp",
-      entregaRio: "Entrega em 1 dia útil no Rio",
+      entregaRio: expressaRio ? `Entrega em até ${expressaRio.prazo} no Rio` : "Entrega em 1 dia útil no Rio",
       profissional: "Cadastro profissional",
       afiliado: "Seja afiliado",
       pedidos: "Meus pedidos",
@@ -388,7 +394,9 @@ export const copy = {
     proximosTitulo: "O que acontece agora",
     proximosPassos: [
       "Confirmamos o pagamento e você recebe um e-mail com o resumo do pedido.",
-      "Separamos e embalamos os produtos. Pedidos aprovados até 15h saem no mesmo dia útil.",
+      expressaRio
+        ? `Separamos e embalamos os produtos. No Rio, pedido aprovado até ${expressaRio.corte} em dia útil chega em até ${expressaRio.prazo}.`
+        : "Separamos e embalamos os produtos. Pedidos aprovados até 15h saem no mesmo dia útil.",
       "Assim que despachar, o código de rastreio chega no seu e-mail e no WhatsApp.",
     ],
     duvida: "Dúvida sobre o pedido? Fale com a gente:",
@@ -542,6 +550,58 @@ export const copy = {
       },
     },
   },
+  /** páginas de entrada dos anúncios da Be2Beauty (/para-saloes e /para-lojistas) */
+  entrada: {
+    vantagensTitulo: "Por que comprar aqui",
+    verTudo: "Ver todos",
+    marcasTitulo: "Marcas profissionais",
+    saloes: {
+      metaTitulo: "Para o seu salão: reposição em até 24h",
+      titulo: "Reposição do seu salão em até 24h, com nota",
+      texto: expressaRio
+        ? `Linhas profissionais de 1 litro, finalizadores e descoloração das marcas que o salão usa. No Rio, pedido aprovado até ${expressaRio.corte} em dia útil chega em até ${expressaRio.prazo}.`
+        : "Linhas profissionais de 1 litro, finalizadores e descoloração das marcas que o salão usa.",
+      ctaCadastro: "Cadastrar meu CNPJ",
+      ctaWhatsapp: "Pedir a tabela no WhatsApp",
+      mensagemWhatsapp: "Olá! Vim pela página para salões e quero a tabela.",
+      vitrineTitulo: "Linhas de 1 litro",
+    },
+    lojistas: {
+      metaTitulo: "Para a sua loja: marcas com giro e entrega em até 24h",
+      titulo: "Abasteça a sua loja com entrega em até 24h",
+      texto:
+        "Maquiagem, cabelo, skincare e perfumaria de marcas com giro, de distribuidor autorizado e com nota fiscal em toda venda.",
+      ctaCadastro: "Cadastrar o CNPJ da loja",
+      ctaWhatsapp: "Falar com o comercial",
+      mensagemWhatsapp: "Olá! Tenho uma loja e quero conhecer as condições para lojista.",
+      vitrineTitulo: "Mais vendidos",
+    },
+    vantagem: {
+      entrega: {
+        titulo: expressaRio ? `Em até ${expressaRio.prazo} no Rio` : "Entrega rápida no Rio",
+        texto: expressaRio
+          ? `Pedido aprovado até ${expressaRio.corte} em dia útil, entregue por motoboy.`
+          : "Entrega por motoboy na cidade do Rio.",
+      },
+      boleto: {
+        titulo: "Boleto a prazo para CNPJ",
+        texto: "Com crédito aprovado. Peça a análise no WhatsApp.",
+      },
+      nota: {
+        titulo: "Nota fiscal em toda venda",
+        texto: "Distribuidor autorizado: o produto vem direto do fabricante.",
+      },
+      minimo: {
+        titulo: "Sem pedido mínimo",
+        texto: `Até ${MAX_PARCELAS}x sem juros no cartão ou ${DESCONTO_PIX_PCT}% de desconto no Pix.`,
+      },
+      mix: {
+        titulo: "Mix de entrada",
+        texto: "Nossa equipe indica os itens de maior giro para começar.",
+      },
+    },
+  },
+
   b2b: {
     precoFechado: LOJA.id === "bradeco" ? "Preço de distribuidora" : "Preço para profissionais",
     liberarPrecos: "Cadastre seu CNPJ para ver os preços",
