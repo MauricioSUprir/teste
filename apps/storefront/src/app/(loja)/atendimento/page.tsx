@@ -62,7 +62,7 @@ const faq: Array<{ pergunta: string; resposta: string }> = LOJA.b2b && !LOJA.pre
       {
         pergunta: "Quais formas de pagamento vocês aceitam?",
         resposta:
-          "Pix (com 5% de desconto), cartão de crédito em até 6x sem juros e boleto à vista. Condições especiais de volume são combinadas com a nossa equipe.",
+          "Pix (com 5% de desconto), cartão de crédito em até 6x sem juros e boleto. Para CNPJ aprovado, o boleto pode ser faturado em 30 dias (pedidos a partir de R$ 300) ou em 30/60 dias (a partir de R$ 600). O pedido mínimo é de R$ 300. Para faturar no boleto a prazo, fale com a nossa equipe pelo WhatsApp.",
       },
       {
         pergunta: "Como acompanho meu pedido?",
