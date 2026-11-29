@@ -137,6 +137,11 @@ function paraGa4(evento: string, p: Record<string, unknown>): [string, Record<st
       return ["begin_checkout", { currency: "BRL", value: reais(p.subtotal_centavos) }];
     case "pedido_feito":
       return ["purchase", { transaction_id: p.pedido, currency: "BRL", value: reais(p.total_centavos), payment_type: p.meio }];
+    // conversões de atração da Be2Beauty (importáveis no Google Ads)
+    case "cadastro_profissional":
+      return ["generate_lead", { currency: "BRL", lead_source: "cadastro_cnpj", status: p.status }];
+    case "whatsapp_clicado":
+      return ["contact", { method: "whatsapp", pagina: p.pagina }];
     default:
       return null;
   }
