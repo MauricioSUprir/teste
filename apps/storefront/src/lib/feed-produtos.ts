@@ -36,10 +36,13 @@ const gtinValido = (v: unknown) => typeof v === "string" && /^(\d{8}|\d{12,14})$
  * (não pode anunciar preço que a página não mostra); o catálogo da Meta entra por decisão
  * do Mauricio em 29/11/2026 — mostrar o preço de distribuidor nos anúncios de coleção.
  */
+/** marcas que não podem aparecer em anúncio nem catálogo (sem autorização da indústria) — 29/11/2026 */
+const MARCAS_FORA_DO_FEED = new Set(["joico", "k-pro"]);
+
 export function feedProdutosXml(comPrecoFechado = false): string {
   const itens = LOJA.precoFechado && !comPrecoFechado
     ? []
-    : produtos.flatMap((p) => {
+    : produtos.filter((p) => !MARCAS_FORA_DO_FEED.has(p.marca)).flatMap((p) => {
         const marca = obterMarca(p.marca)?.nome ?? p.marca;
         const categoria = obterCategoria(p.categorias[0])?.nome;
         const ean = p.especificacoes?.EAN;
