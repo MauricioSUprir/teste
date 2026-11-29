@@ -31,7 +31,7 @@ const faq: Array<{ pergunta: string; resposta: string }> = LOJA.b2b && !LOJA.pre
       {
         pergunta: "Quais formas de pagamento vocês aceitam?",
         resposta:
-          "Pix (com 5% de desconto), cartão de crédito em até 6x sem juros e boleto à vista. O pedido mínimo é de R$ 99. Cupom de desconto entra no carrinho.",
+          "Pix (com 5% de desconto), cartão de crédito em até 6x sem juros e boleto à vista. Não tem pedido mínimo. Cupom de desconto entra no carrinho.",
       },
       {
         pergunta: "Qual o prazo de entrega?",

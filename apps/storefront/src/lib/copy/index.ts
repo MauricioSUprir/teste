@@ -550,6 +550,58 @@ export const copy = {
       },
     },
   },
+  /** páginas de entrada dos anúncios da Be2Beauty (/para-saloes e /para-lojistas) */
+  entrada: {
+    vantagensTitulo: "Por que comprar aqui",
+    verTudo: "Ver todos",
+    marcasTitulo: "Marcas profissionais",
+    saloes: {
+      metaTitulo: "Para o seu salão: reposição em até 24h",
+      titulo: "Reposição do seu salão em até 24h, com nota",
+      texto: expressaRio
+        ? `Linhas profissionais de 1 litro, finalizadores e descoloração das marcas que o salão usa. No Rio, pedido aprovado até ${expressaRio.corte} em dia útil chega em até ${expressaRio.prazo}.`
+        : "Linhas profissionais de 1 litro, finalizadores e descoloração das marcas que o salão usa.",
+      ctaCadastro: "Cadastrar meu CNPJ",
+      ctaWhatsapp: "Pedir a tabela no WhatsApp",
+      mensagemWhatsapp: "Olá! Vim pela página para salões e quero a tabela.",
+      vitrineTitulo: "Linhas de 1 litro",
+    },
+    lojistas: {
+      metaTitulo: "Para a sua loja: marcas com giro e entrega em até 24h",
+      titulo: "Abasteça a sua loja com entrega em até 24h",
+      texto:
+        "Maquiagem, cabelo, skincare e perfumaria de marcas com giro, de distribuidor autorizado e com nota fiscal em toda venda.",
+      ctaCadastro: "Cadastrar o CNPJ da loja",
+      ctaWhatsapp: "Falar com o comercial",
+      mensagemWhatsapp: "Olá! Tenho uma loja e quero conhecer as condições para lojista.",
+      vitrineTitulo: "Mais vendidos",
+    },
+    vantagem: {
+      entrega: {
+        titulo: expressaRio ? `Em até ${expressaRio.prazo} no Rio` : "Entrega rápida no Rio",
+        texto: expressaRio
+          ? `Pedido aprovado até ${expressaRio.corte} em dia útil, entregue por motoboy.`
+          : "Entrega por motoboy na cidade do Rio.",
+      },
+      boleto: {
+        titulo: "Boleto a prazo para CNPJ",
+        texto: "Com crédito aprovado. Peça a análise no WhatsApp.",
+      },
+      nota: {
+        titulo: "Nota fiscal em toda venda",
+        texto: "Distribuidor autorizado: o produto vem direto do fabricante.",
+      },
+      minimo: {
+        titulo: "Sem pedido mínimo",
+        texto: `Até ${MAX_PARCELAS}x sem juros no cartão ou ${DESCONTO_PIX_PCT}% de desconto no Pix.`,
+      },
+      mix: {
+        titulo: "Mix de entrada",
+        texto: "Nossa equipe indica os itens de maior giro para começar.",
+      },
+    },
+  },
+
   b2b: {
     precoFechado: LOJA.id === "bradeco" ? "Preço de distribuidora" : "Preço para profissionais",
     liberarPrecos: "Cadastre seu CNPJ para ver os preços",
