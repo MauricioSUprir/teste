@@ -34,6 +34,12 @@ const faq: Array<{ pergunta: string; resposta: string }> = LOJA.b2b && !LOJA.pre
           "Pix (com 5% de desconto), cartão de crédito em até 6x sem juros e boleto à vista. O pedido mínimo é de R$ 99. Cupom de desconto entra no carrinho.",
       },
       {
+        pergunta: "Qual o prazo de entrega?",
+        resposta: NEGOCIO.entregaExpressaRio
+          ? `No Rio de Janeiro, pedido com pagamento aprovado até ${NEGOCIO.entregaExpressaRio.corte} em dia útil chega em até ${NEGOCIO.entregaExpressaRio.prazo}, por motoboy. No Pix a aprovação é na hora. Para as outras regiões, o prazo aparece no checkout e conta a partir do despacho.`
+          : "Pedidos com pagamento aprovado até 15h (dias úteis) são despachados no mesmo dia. O prazo aparece no checkout e conta a partir do despacho.",
+      },
+      {
         pergunta: "Posso trocar ou devolver um produto?",
         resposta:
           "Sim. Você tem 7 dias corridos após o recebimento para desistir da compra (CDC, art. 49), com reembolso integral. Produtos com defeito têm prazo de 30 dias. Fale com a gente pelo WhatsApp para iniciar a troca.",

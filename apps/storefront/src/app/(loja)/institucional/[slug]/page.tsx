@@ -66,7 +66,9 @@ const paginas: Record<string, { titulo: string; paragrafos: string[] }> = {
   "politica-de-entrega": {
     titulo: "Política de entrega",
     paragrafos: [
-      "Pedidos aprovados até 15h em dias úteis são despachados no mesmo dia. Os prazos exibidos no checkout contam a partir do despacho.",
+      NEGOCIO.entregaExpressaRio
+        ? `No Rio de Janeiro, pedidos aprovados até ${NEGOCIO.entregaExpressaRio.corte} em dias úteis chegam em até ${NEGOCIO.entregaExpressaRio.prazo}, por motoboy. Para as outras regiões, os pedidos aprovados até 15h em dias úteis são despachados no mesmo dia, e os prazos exibidos no checkout contam a partir do despacho.`
+        : "Pedidos aprovados até 15h em dias úteis são despachados no mesmo dia. Os prazos exibidos no checkout contam a partir do despacho.",
       "A entrega é feita por transportadoras parceiras e Correios, com rastreio ponta a ponta. O código de rastreio é enviado assim que o pedido é despachado.",
       "Se a entrega falhar por endereço incorreto ou ausência de recebedor após duas tentativas, o pedido retorna ao nosso centro de distribuição e nossa equipe entra em contato.",
       `Precisa de uma entrega com urgência ou combinada? Fale com a gente ${contato}.`,

@@ -5,6 +5,8 @@
  * "Chega até 22/08 por R$ 18,90", nunca "Frete: R$ 18,90").
  */
 
+import { NEGOCIO } from "@/lib/negocio";
+
 export interface OpcaoFrete {
   id: string;
   nome: string;
@@ -37,7 +39,9 @@ export function calcularFrete(cep: string, subtotalCentavos: number): OpcaoFrete
   if (ehRJ) {
     opcoes.push({
       id: "motoboy",
-      nome: "Entrega expressa (motoboy)",
+      nome: NEGOCIO.entregaExpressaRio
+        ? `Entrega em até ${NEGOCIO.entregaExpressaRio.prazo} (motoboy)`
+        : "Entrega expressa (motoboy)",
       valorCentavos: 1490,
       diasUteis: 1,
       dataPrevista: dataMaisDias(1),
