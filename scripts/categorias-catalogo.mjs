@@ -32,6 +32,35 @@ const MARCAS_SKINCARE = /sallve|bioderma/i;
 const MAKE_SEM_CABELO = /ruby rose/i;
 const ULTIMA_REGRA = REGRAS_CATEGORIA.length - 1;
 
+/**
+ * Desde 11/2026 parte do Hub manda a categoria do Mercado Livre ("MLB-LIPSTICKS",
+ * "MLB-PERFUMES"…). Esse código não pode virar nome de categoria na loja (o menu
+ * mostrava "MLB-TWEEZERS"): cada código vira uma das nossas categorias e
+ * código desconhecido cai na dedução pelo nome do produto.
+ */
+const CATEGORIAS_MERCADO_LIVRE = {
+  "MLB-LIPSTICKS": "Maquiagem",
+  "MLB-LIP_GLOSSES": "Maquiagem",
+  "MLB-EYESHADOWS": "Maquiagem",
+  "MLB-FOUNDATIONS": "Maquiagem",
+  "MLB-CONCEALERS": "Maquiagem",
+  "MLB-BLUSHES_HIGHLIGHTERS_AND_COUNTOURS": "Maquiagem",
+  "MLB-MAKEUP_BRUSHES": "Maquiagem",
+  "MLB-KIDS_MAKEUP_KITS": "Maquiagem",
+  "MLB-TWEEZERS": "Maquiagem",
+  "MLB-NAIL_POLISH": "Unhas",
+  "MLB-PERFUMES": "Perfumaria",
+  "MLB-HAIR_TREATMENTS": "Cabelos",
+};
+
+/** categoria que veio do Hub → nome de categoria da loja (ou dedução pelo nome) */
+export function normalizarCategoria(doHub, nome, marca) {
+  if (doHub == null || String(doHub).trim() === "") return categorizar(nome, marca);
+  const codigo = String(doHub).trim().toUpperCase();
+  if (!codigo.startsWith("MLB-")) return String(doHub);
+  return CATEGORIAS_MERCADO_LIVRE[codigo] ?? categorizar(nome, marca);
+}
+
 export function categorizar(nome, marca) {
   for (const [i, [categoria, regex]] of REGRAS_CATEGORIA.entries()) {
     if (!regex.test(nome)) continue;

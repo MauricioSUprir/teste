@@ -13,7 +13,7 @@ import { writeFileSync, mkdirSync, readFileSync, readdirSync, existsSync } from 
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { aplicarCorrecoes, ehProvador, lerCorrecoes } from "./correcoes-catalogo.mjs";
-import { categorizar } from "./categorias-catalogo.mjs";
+import { normalizarCategoria } from "./categorias-catalogo.mjs";
 
 const RAIZ = join(dirname(fileURLToPath(import.meta.url)), "..");
 const SAIDA = join(RAIZ, "apps/storefront/src/lib/catalogo/dados-hub.json");
@@ -94,8 +94,10 @@ function mapearProduto(bruto, detalhe, slugsUsados) {
       ? "Soffie"
       : "Outros";
   const marcaNome = String(campo(bruto, "marca.nome", "marca", "brand") ?? marcaDoNome);
-  const categoriaNome = String(
-    campo(bruto, "categoria.nome", "categoria", "category") ?? categorizar(String(titulo), marcaNome)
+  const categoriaNome = normalizarCategoria(
+    campo(bruto, "categoria.nome", "categoria", "category"),
+    String(titulo),
+    marcaNome
   );
   const precoPor = centavos(campo(bruto, "preco", "preco_venda", "valor", "price")) ?? 0;
   const precoDe = centavos(campo(bruto, "preco_de", "preco_cheio", "preco_original"));
