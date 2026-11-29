@@ -15,6 +15,7 @@
 import type { PostHog } from "posthog-js";
 import { enviarAoGoogle } from "./google";
 import { enviarAMeta } from "./meta";
+import { contar } from "./contador";
 
 const CHAVE_PUBLICA = process.env.NEXT_PUBLIC_POSTHOG_KEY || "phc_sJDNUHqQA7kAuV386UDMUUytRvphyY354WhRuMxATF9d";
 const HOST = process.env.NEXT_PUBLIC_POSTHOG_HOST || "https://us.i.posthog.com";
@@ -98,6 +99,8 @@ export function iniciarRastreio() {
 /** registra um evento da jornada (só com aceite) — no PostHog e, se configurado, no Google */
 export function registrar(evento: string, props: Record<string, unknown> = {}) {
   if (typeof window === "undefined") return;
+  // contador anônimo do hub: vale com ou sem aceite (não identifica ninguém — ver lib/contador.ts)
+  contar(evento, props);
   const consentimento = lerConsentimento();
   // Meta depende do aceite de Marketing (independe de "Desempenho")
   enviarAMeta(evento, props, consentimento);

@@ -10,6 +10,7 @@ import { usePathname } from "next/navigation";
 import { aplicarConsentimentoGoogle, googleConfigurado } from "@/lib/google";
 import { aplicarConsentimentoMeta, metaConfigurado, paginaVistaMeta } from "@/lib/meta";
 import { EVENTO_CONSENTIMENTO, lerConsentimento } from "@/lib/rastreio";
+import { contar } from "@/lib/contador";
 
 export function Analytics() {
   const caminho = usePathname();
@@ -26,6 +27,11 @@ export function Analytics() {
     window.addEventListener(EVENTO_CONSENTIMENTO, aplicar);
     return () => window.removeEventListener(EVENTO_CONSENTIMENTO, aplicar);
   }, []);
+
+  // contador anônimo do hub: toda página, inclusive a primeira (independe de cookies)
+  useEffect(() => {
+    contar("pagina");
+  }, [caminho]);
 
   // a 1ª página já sai quando o pixel carrega; as trocas seguintes contam aqui
   useEffect(() => {
