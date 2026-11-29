@@ -77,7 +77,7 @@ export const copy = {
       rotulo: "Atalhos",
       atendimento: "Atendimento",
       whatsapp: "WhatsApp",
-      entregaRio: "Entrega em 24h no Rio",
+      entregaRio: "Entrega em 24h no Rio e Grande Rio",
       profissional: "Cadastro profissional",
       afiliado: "Seja afiliado",
       pedidos: "Meus pedidos",
