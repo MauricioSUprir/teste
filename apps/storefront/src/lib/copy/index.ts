@@ -120,6 +120,7 @@ export const copy = {
     maisVendidos: "Mais vendidos",
     lancamentos: "Lançamentos",
     porCategoria: "Compre por categoria",
+    escolhaMarca: "Escolha sua marca",
     /** vitrine de campanha (src/lib/destaque-home.ts) */
     destaqueMarca: {
       logoAlt: "Wahl",

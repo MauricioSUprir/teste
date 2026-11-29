@@ -16,7 +16,6 @@ import {
 } from "@/lib/catalogo/consultas";
 import type { CategoriaSlug, Produto } from "@/lib/catalogo/tipos";
 import { CardProduto } from "@/components/produto/CardProduto";
-import { ImagemProduto } from "@/components/produto/ImagemProduto";
 import { ProdutosLocaisDestaque } from "@/components/produto/ProdutosLocaisDestaque";
 import { NewsletterForm } from "@/components/home/NewsletterForm";
 import { CarrosselBanners } from "@/components/home/CarrosselBanners";
@@ -85,11 +84,16 @@ const categoriasCheias = categorias
  * mais; senão o espaço vai para as categorias mais cheias.
  */
 export default function Home() {
-  // ---- Be2Beauty: a entrada é a divisão por categorias (substitui o antigo
-  // bloco de "linhas profissionais", que não convertia). Cada categoria com
-  // vitrine vira um quadro com foto e nome, logo abaixo do hero.
-  const categoriasVitrine = LOJA.vitrineProfissional
-    ? categoriasCheias.map((c) => ({ ...c, foto: c.lista.find((p) => (p.imagens?.length ?? 0) > 0) }))
+  // ---- Be2Beauty: a entrada é "Escolha sua marca", com os logos (29/11/2026,
+  // pedido do Mauricio; substitui o "Compre por categoria"). Entram as marcas com
+  // produto em vitrine, da mais completa para a menor; Joico e K.Pro ficam fora.
+  const MARCAS_FORA = new Set(["joico", "k-pro"]);
+  const marcasEntrada = LOJA.vitrineProfissional
+    ? marcas
+        .filter((m) => !MARCAS_FORA.has(m.slug))
+        .map((m) => ({ ...m, total: produtosPorMarca(m.slug).filter(vitrinavel).length }))
+        .filter((m) => m.total > 0)
+        .sort((a, b) => b.total - a.total)
     : [];
 
   // ---- trio de vitrines (promoções, lançamentos e, se faltar, categorias cheias)
@@ -187,36 +191,28 @@ export default function Home() {
         </section>
       )}
 
-      {/* 2a. Be2Beauty: divisão por categorias logo na entrada */}
-      {categoriasVitrine.length > 0 && (
-        <section aria-labelledby="titulo-categorias" className="container-bn pt-8 md:pt-10">
-          <TituloSecao id="titulo-categorias" link="/categorias">
-            {t.porCategoria}
+      {/* 2a. Be2Beauty: escolha sua marca, logo abaixo do banner */}
+      {marcasEntrada.length > 0 && (
+        <section aria-labelledby="titulo-marcas-entrada" className="container-bn pt-8 md:pt-10">
+          <TituloSecao id="titulo-marcas-entrada" link="/marcas">
+            {t.escolhaMarca}
           </TituloSecao>
-          <ul className="mt-6 grid grid-cols-2 gap-3 sm:grid-cols-3 md:grid-cols-4 md:gap-4">
-            {categoriasVitrine.map((c, i) => (
-              <li key={c.slug}>
+          <ul className="mt-6 grid grid-cols-3 gap-3 sm:grid-cols-4 md:grid-cols-6 md:gap-4">
+            {marcasEntrada.map((m) => (
+              <li key={m.slug}>
                 <Link
-                  href={`/categoria/${c.slug}`}
-                  className="group flex h-full flex-col overflow-hidden rounded-[8px] border border-roxo/25 bg-white transition-colors hover:border-roxo/60"
+                  href={`/marca/${m.slug}`}
+                  aria-label={m.nome}
+                  className="flex h-20 items-center justify-center rounded-[8px] border border-roxo/25 bg-white p-3 transition-colors hover:border-roxo/60 md:h-24"
                 >
-                  <div className="bg-white">
-                    {c.foto ? (
-                      <ImagemProduto produto={c.foto} alt="" prioridade={i < 4} />
-                    ) : (
-                      <span className="flex aspect-square items-center justify-center text-[0.75rem] text-cinza">
-                        {c.nome}
-                      </span>
-                    )}
-                  </div>
-                  <div className="border-t border-linha px-3 py-3">
-                    <span className="block text-[0.9375rem] font-semibold leading-tight text-tinta group-hover:text-roxo">
-                      {c.nome}
+                  {m.logo ? (
+                    // eslint-disable-next-line @next/next/no-img-element -- site estático, sem otimizador de imagem
+                    <img src={comBase(m.logo)} alt={m.nome} loading="lazy" className="max-h-12 w-auto max-w-full object-contain md:max-h-14" />
+                  ) : (
+                    <span className="text-center text-[0.875rem] font-bold uppercase leading-tight text-tinta [overflow-wrap:anywhere]">
+                      {m.nome}
                     </span>
-                    <span className="mt-0.5 block text-[0.75rem] text-grafite">
-                      {t.verProdutos} →
-                    </span>
-                  </div>
+                  )}
                 </Link>
               </li>
             ))}
