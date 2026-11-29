@@ -86,8 +86,8 @@ const categoriasCheias = categorias
 export default function Home() {
   // ---- Be2Beauty: a entrada é "Escolha sua marca", com os logos (29/11/2026,
   // pedido do Mauricio; substitui o "Compre por categoria"). Entram as marcas com
-  // produto em vitrine, da mais completa para a menor; Joico e K.Pro ficam fora.
-  const MARCAS_FORA = new Set(["joico", "k-pro"]);
+  // produto em vitrine, da mais completa para a menor; Joico fica fora (K.Pro liberada 29/11).
+  const MARCAS_FORA = new Set(["joico"]);
   const marcasEntrada = LOJA.vitrineProfissional
     ? marcas
         .filter((m) => !MARCAS_FORA.has(m.slug))
