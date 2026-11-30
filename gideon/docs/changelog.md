@@ -195,3 +195,14 @@
   - bloom.
 
 - **Botão "Liberar outro aparelho" retirado (pedido do dono):** a mudança do commit `98dc89d` foi desfeita (nunca chegou ao servidor). A entrada continua como antes: link do /home no Telegram ou código de entrada gerado pelo Claude.
+- **GIDEON Core com o painel lateral em abas (pedido do dono, 30/11):**
+  - em cima, quatro abas trocam de painel sem fechar: Comando, GIDEON, Neural, World;
+  - dentro de cada painel, abas próprias:
+    - **Comando:** Visão geral, Computador, Atividade;
+    - **GIDEON Lab:** Conversa, Ferramentas, Módulos;
+    - **Neural Lab:** Modelos, Rede neural, Memória, Módulos;
+    - **World Lab:** Projetos, Simulações;
+  - cada painel lembra a última aba aberta;
+  - a aba **Computador** mostra se o GIDEON PC está ligado, avisa quando precisa atualizar para a 2.4 (com o link), lista o que pedir e tem o botão "Pedir agora";
+  - com o painel aberto no PC, a barra de baixo fica no espaço livre em vez de sumir atrás do painel;
+  - testado com Playwright no PC e no celular: abas, busca na memória, conversa, "Pedir agora" e nenhum erro.

@@ -62,6 +62,22 @@
   #painel h2 { margin:10px 0 0; }
   #fechar { background:rgba(10,12,30,.8); border:1px solid var(--g-borda-forte); border-radius:50%; width:36px; height:36px; cursor:pointer; color:var(--texto); font-size:15px; flex:0 0 36px; }
   #conteudo { padding:6px 18px 90px; overflow-y:auto; flex:1; }
+  /* abas do painel: em cima troca de painel; dentro, cada painel tem as suas abas */
+  #abasLabs { display:grid; grid-template-columns:repeat(4, minmax(0, 1fr)); gap:6px; padding:0 18px 12px; flex:0 0 auto; }
+  #abasLabs::-webkit-scrollbar, .subabas::-webkit-scrollbar { display:none; }
+  #abasLabs button { min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; background:rgba(10,12,30,.6); border:1px solid var(--g-borda); color:var(--g-texto-2);
+    border-radius:999px; padding:8px 4px; font:700 10.5px/1 var(--g-fonte-titulo); letter-spacing:.08em; text-transform:uppercase; cursor:pointer; }
+  #abasLabs button:hover, #abasLabs button:focus-visible { border-color:var(--g-borda-forte); color:var(--g-texto); outline:none; }
+  #abasLabs button[aria-selected="true"] { color:#fff; border-color:var(--g-acento); background:rgba(31,91,255,.3); box-shadow:0 0 14px rgba(47,198,255,.22); }
+  .subabas { position:sticky; top:0; z-index:1; display:flex; gap:4px; padding:4px; margin:0 0 14px; background:rgba(4,8,20,.94); border:1px solid var(--g-borda);
+    border-radius:12px; overflow-x:auto; scrollbar-width:none; backdrop-filter:blur(8px); }
+  .subabas button { flex:1 0 auto; background:transparent; border:0; border-radius:9px; padding:9px 12px; color:var(--g-texto-2); font:600 13px/1 var(--g-fonte); cursor:pointer; white-space:nowrap; }
+  .subabas button:hover, .subabas button:focus-visible { color:var(--g-texto); background:rgba(31,91,255,.12); outline:none; }
+  .subabas button[aria-selected="true"] { background:var(--g-botao); color:#fff; }
+  .lista-pedidos { margin:6px 0 0; padding-left:18px; color:var(--g-texto-2); } .lista-pedidos li { margin:4px 0; }
+  /* com o painel aberto no PC, a barra de baixo fica no espaço que sobra (não some atrás do painel) */
+  body.com-painel nav#doca { left:calc((100vw - min(460px, 100vw)) / 2); max-width:calc(100vw - min(460px, 100vw) - 24px); }
+  body.com-painel #ajuda, body.com-painel nav#doca kbd { display:none; }
   .bloco { padding:14px 16px; margin:0 0 14px; background:linear-gradient(180deg, var(--g-cartao-topo), var(--g-cartao)); border:1px solid var(--g-borda); border-radius:var(--g-raio);
     box-shadow:0 10px 30px rgba(0,0,0,.3), inset 0 1px 0 rgba(255,255,255,.05); }
   .bloco h3 { margin:0 0 10px; font:700 11px/1.3 var(--g-fonte-titulo); letter-spacing:.16em; text-transform:uppercase; color:var(--g-texto); }
@@ -119,6 +135,7 @@
     #painel { top:auto; height:72vh; width:100vw; border-left:0; border-top:1px solid var(--borda); border-radius:18px 18px 0 0; transform:translateY(105%); }
     #painel.aberto { transform:none; }
     nav#doca kbd, #ajuda { display:none; }
+    #abasLabs { gap:5px; } #abasLabs button { font-size:9.5px; letter-spacing:.02em; padding:8px 2px; }
     header h1 { font-size:13px; letter-spacing:.24em; }
     .rotulo { font-size:10px; letter-spacing:.14em; padding:2px 8px; } .rotulo small { display:none; }
   }
@@ -152,6 +169,7 @@
 
 <aside id="painel" aria-hidden="true" aria-labelledby="tituloPainel">
   <header><div><span class="g-barra"></span><h2 id="tituloPainel" class="g-titulo">Painel</h2></div><button id="fechar" aria-label="Fechar painel">✕</button></header>
+  <div id="abasLabs" role="tablist" aria-label="Trocar de painel"></div>
   <div id="conteudo"></div>
 </aside>
 
@@ -577,6 +595,8 @@ function abrir(id) {
   const [txt, destaque] = TITULOS[id] || [id, ""];
   $("tituloPainel").replaceChildren(txt, el("em", { textContent: destaque }));
   const p = $("painel"); p.classList.add("aberto"); p.setAttribute("aria-hidden", "false");
+  document.body.classList.add("com-painel");
+  for (const b of $("abasLabs").children) b.setAttribute("aria-selected", String(b.dataset.lab === id));
   focar(id);
   const c = $("conteudo"); c.replaceChildren(el("p", { className: "suave carregando", textContent: "Carregando" }));
   const montar = { comando: painelComando, gideon: painelGideon, neural: painelNeural, world: painelWorld, missao: painelMissao }[id];
@@ -590,11 +610,35 @@ function fechar() {
   if (neuralMod?.neuralAberto()) { neuralMod.fecharNeural(); return; }
   aberto = null; foco = null; clearInterval(atualizar); atualizar = null;
   const p = $("painel"); p.classList.remove("aberto"); p.setAttribute("aria-hidden", "true");
+  document.body.classList.remove("com-painel");
   canvas.focus({ preventScroll: true });
 }
 $("fechar").addEventListener("click", fechar);
 $("estadoSistema").addEventListener("click", () => abrir("comando"));
 document.querySelectorAll("[data-abrir]").forEach((b) => b.addEventListener("click", () => abrir(b.dataset.abrir)));
+// abas de cima: trocar de painel sem fechar
+for (const [id, nome] of [["comando", "🎛️ Comando"], ["gideon", "🧪 GIDEON"], ["neural", "🧠 Neural"], ["world", "🌎 World"]]) {
+  const b = el("button", { type: "button", textContent: nome, onclick: () => abrir(id) });
+  b.setAttribute("role", "tab"); b.dataset.lab = id; $("abasLabs").append(b);
+}
+// abas de dentro de cada painel: lista = [[id, nome, () => nós]]; lembra a última aba de cada painel
+const subAba = {};
+function abas(c, painel, lista) {
+  const barra = el("div", { className: "subabas" }), corpo = el("div");
+  barra.setAttribute("role", "tablist"); corpo.setAttribute("role", "tabpanel");
+  let atual = lista.some(([i]) => i === subAba[painel]) ? subAba[painel] : lista[0][0];
+  const mostrar = (id) => {
+    atual = subAba[painel] = id;
+    for (const b of barra.children) b.setAttribute("aria-selected", String(b.dataset.aba === id));
+    corpo.replaceChildren(...[].concat(lista.find(([i]) => i === id)[2]()).filter(Boolean));
+  };
+  for (const [id, nome] of lista) {
+    const b = el("button", { type: "button", textContent: nome, onclick: () => { mostrar(id); c.scrollTop = 0; } });
+    b.setAttribute("role", "tab"); b.dataset.aba = id; barra.append(b);
+  }
+  c.replaceChildren(barra, corpo); mostrar(atual);
+  return { redesenhar: () => mostrar(atual), mostrar, atual: () => atual };
+}
 const rodape = (texto) => el("p", { className: "g-rodape", textContent: `GIDEON · Core · ${texto}` });
 const bloco = (titulo, ...filhos) => el("section", { className: "bloco" }, [titulo ? el("h3", { textContent: titulo }) : null, ...filhos]);
 const linha = (nome, valor, extra) => el("div", { className: "linha" }, [el("span", {}, [nome, extra ? el("div", { className: "suave", textContent: extra }) : null]), el("span", { className: "v", textContent: valor })]);
@@ -617,12 +661,10 @@ function mostrarEstado() {
 async function painelComando(c) {
   const cartaoNum = (rotulo, numero, apoio, largo) => el("div", { className: "g-cartao stat" + (largo ? " largo" : "") }, [
     el("span", { className: "g-rotulo", textContent: rotulo }), el("span", { className: "g-numero", textContent: numero }), apoio ? el("span", { className: "g-apoio", textContent: apoio }) : null]);
-  const desenhar = () => {
+  const geral = () => {
     const d = dados, nAg = agentes ? Object.keys(agentes).length + 2 : 6; // + diretor e revisor
-    const tipos = Object.entries(d.documentos.por_tipo).sort((a, b) => b[1] - a[1]).map(([t, n]) => `${n} ${t}`).join(" · ");
-    const ok = d.sistema.status === "operacional", uso = d.pc.uso;
-    const pc = d.pc.ligado ? `${d.pc.computador ?? "PC"} · versão ${d.pc.versao ?? "?"}` : d.pc.versao ? `visto ${tempoDesde(d.pc.visto_ha_segundos)} · versão ${d.pc.versao}` : "não instalado";
-    c.replaceChildren(...[
+    const ok = d.sistema.status === "operacional";
+    return [
       el("div", { className: "heroi" }, [el("span", { className: "g-rotulo", textContent: "GIDEON AI · Command Center" }),
         el("span", { className: "g-status " + (ok ? "ok" : "atencao"), textContent: ok ? "Sistema operacional" : "Atenção", title: d.sistema.motivo || "" })]),
       ok ? null : el("p", { className: "aviso", textContent: d.sistema.motivo }),
@@ -631,22 +673,46 @@ async function painelComando(c) {
         cartaoNum("🤖 Agentes", num(nAg), agentes ? ["Diretor", ...Object.values(agentes).map((a) => a.nome), "Revisor"].join(", ") : "equipe da GIDEON"),
         cartaoNum("⚙️ Automações", `${d.automacoes.ativas}/${d.automacoes.total}`, d.automacoes.falhas_24h ? `${d.automacoes.falhas_24h} falha(s) em 24 h` : "nenhuma falha em 24 h"),
         cartaoNum("💻 Projetos", num(d.projetos.nomes.length + d.projetos.github), `${d.projetos.nomes.join(", ") || "nenhum"} + ${d.projetos.github} no GitHub`),
-        cartaoNum("📚 Documentos indexados", num(d.documentos.total), tipos, true),
-        cartaoNum("📨 Pedidos hoje", num(d.hoje.pedidos), `${d.hoje.erros} erro(s) · ${d.hoje.cache} pelo cache`),
-        cartaoNum("🧪 Nota dos testes", d.testes ? String(d.testes.nota).replace(".", ",") : "—", d.testes ? `${d.testes.passou} de ${d.testes.total} na última bateria` : "ainda sem bateria"),
       ]),
-      bloco("Computador",
-        linha("🖥️ GIDEON PC", d.pc.ligado ? "ligado" : "desligado", pc),
-        linha("CPU · RAM · GPU", uso ? `${uso.cpu ?? "—"}% · ${uso.ram_gb ?? "—"} GB · ${uso.gpu ?? "—"}%` : "—", uso ? null : "aparece quando o GIDEON PC mandar o uso (próxima versão do programa)"),
-        linha("✅ Aprovações esperando", num(d.aprovacoes_pendentes), d.aprovacoes_pendentes ? "aprove no Nexus ou no Telegram" : null),
-        linha("👥 Missões andando", num(d.equipe_ativas)),
-      ),
       el("button", { className: "btn grande", textContent: "Iniciar nova missão", onclick: () => abrir("missao") }),
       rodape(`números reais · atualizado às ${hora(d.agora)}`),
-    ].filter(Boolean));
+    ];
   };
-  await carregarDados(); desenhar();
-  atualizar = setInterval(() => { if (aberto === "comando") carregarDados().then(desenhar).catch(() => {}); }, 30_000);
+  const computador = () => {
+    const d = dados, uso = d.pc.uso, velho = d.pc.versao && Number(d.pc.versao) < 2.4;
+    const pc = d.pc.ligado ? `${d.pc.computador ?? "PC"} · versão ${d.pc.versao ?? "?"}` : d.pc.versao ? `visto ${tempoDesde(d.pc.visto_ha_segundos)} · versão ${d.pc.versao}` : "não instalado";
+    return [
+      bloco("GIDEON PC",
+        linha("🖥️ Situação", d.pc.ligado ? "ligado" : "desligado", pc),
+        linha("CPU · RAM · GPU", uso ? `${uso.cpu ?? "—"}% · ${uso.ram_gb ?? "—"} GB · ${uso.gpu ?? "—"}%` : "—", uso ? null : "aparece quando o GIDEON PC mandar o uso"),
+        velho ? el("p", { className: "aviso" }, ["Atualize para a versão 2.4: baixe ", el("a", { href: "pc/gideon_pc.py", textContent: "gideon_pc.py" }),
+          ", salve por cima do arquivo antigo e abra de novo. A chave e a pasta continuam guardadas."]) : null),
+      bloco("O que pedir (na conversa ou por voz)",
+        el("ul", { className: "lista-pedidos" }, ["abre o bloco de notas no PC", "o que tem na minha tela?", "no PC, abre o Chrome e pesquisa o clima em São Paulo",
+          "organiza a pasta GIDEON (pede OK)", "abre o centro de comando no PC"].map((t) => el("li", { textContent: `"${t}"` }))),
+        el("p", { className: "suave", textContent: "Apagar, instalar, enviar ou comprar sempre pedem o seu OK. Banco e senhas ficam fora do controle de tela." }),
+        el("div", { className: "acoes" }, [el("button", { className: "btn", textContent: "💬 Pedir agora", onclick: () => { subAba.gideon = "conversa"; abrir("gideon"); } })])),
+      rodape(`atualizado às ${hora(d.agora)}`),
+    ];
+  };
+  const atividade = () => {
+    const d = dados, tipos = Object.entries(d.documentos.por_tipo).sort((a, b) => b[1] - a[1]).map(([t, n]) => `${n} ${t}`).join(" · ");
+    return [
+      el("div", { className: "stats" }, [
+        cartaoNum("📨 Pedidos hoje", num(d.hoje.pedidos), `${d.hoje.erros} erro(s) · ${d.hoje.cache} pelo cache`),
+        cartaoNum("🧪 Nota dos testes", d.testes ? String(d.testes.nota).replace(".", ",") : "—", d.testes ? `${d.testes.passou} de ${d.testes.total} na última bateria` : "ainda sem bateria"),
+        cartaoNum("📚 Documentos indexados", num(d.documentos.total), tipos, true),
+      ]),
+      bloco("Esperando você",
+        linha("✅ Aprovações esperando", num(d.aprovacoes_pendentes), d.aprovacoes_pendentes ? "aprove no sino do Nexus" : null),
+        linha("👥 Missões andando", num(d.equipe_ativas)),
+        d.aprovacoes_pendentes ? el("div", { className: "acoes" }, [el("a", { className: "btn", href: "nexus.html", textContent: "🔔 Abrir o Nexus" })]) : null),
+      rodape(`números reais · atualizado às ${hora(d.agora)}`),
+    ];
+  };
+  await carregarDados();
+  const t = abas(c, "comando", [["geral", "Visão geral", geral], ["pc", "Computador", computador], ["atividade", "Atividade", atividade]]);
+  atualizar = setInterval(() => { if (aberto === "comando") carregarDados().then(t.redesenhar).catch(() => {}); }, 30_000);
 }
 
 // conversa com a GIDEON (a mesma do Nexus OS)
@@ -664,24 +730,24 @@ async function painelGideon(c) {
   };
   enviar.addEventListener("click", mandar);
   caixa.addEventListener("keydown", (e) => { if (e.key === "Enter" && !e.shiftKey) { e.preventDefault(); mandar(); } });
-  c.replaceChildren(
-    bloco("Conversar com a GIDEON", lista, caixa, el("div", { className: "acoes" }, [enviar])),
-    bloco("Ações",
+  const conversa = bloco("Conversar com a GIDEON", lista, caixa, el("div", { className: "acoes" }, [enviar]));
+  const t = abas(c, "gideon", [["conversa", "Conversa", () => conversa], ["ferramentas", "Ferramentas", () => bloco("Ferramentas",
       el("div", { className: "acoes" }, [
         el("button", { className: "btn", textContent: "🧭 Thought Map", onclick: () => abrirMapa() }),
         el("button", { className: "btn", textContent: "🚀 Nova missão da equipe", onclick: () => abrir("missao") }),
         el("a", { className: "btn", href: "./", textContent: "🎙️ Falar por voz" }),
         el("a", { className: "btn", href: "nexus.html", textContent: "🖥️ Nexus OS" }),
         el("a", { className: "btn", href: "equipe.html", textContent: "👥 Painel da equipe" }),
-      ])),
-    bloco("Módulos deste lab", chipsModulos([[61, "Interface 3D", "parte"], [100, "GIDEON Core", "parte"], [62, "Spatial Computing"], [63, "Reconstrutor 3D"], [64, "Invention Lab"], [65, "Bancada virtual"], [72, "Thought Map", "pronto"]])),
-  );
+      ]))],
+    ["modulos", "Módulos", () => bloco("Módulos deste lab", chipsModulos([[61, "Interface 3D", "parte"], [100, "GIDEON Core", "parte"], [62, "Spatial Computing"], [63, "Reconstrutor 3D"], [64, "Invention Lab"], [65, "Bancada virtual"], [72, "Thought Map", "pronto"]]))],
+  ]);
   try {
     const h = await nexus("historico");
     for (const m of (h.mensagens ?? []).slice(-12)) msg(m.papel === "user" ? "eu" : "ela", m.texto);
     if (!h.mensagens?.length) lista.append(el("p", { className: "suave", textContent: "É a mesma conversa do Nexus OS. Diga oi." }));
   } catch { /* sem histórico */ }
-  caixa.focus({ preventScroll: true });
+  lista.scrollTop = lista.scrollHeight;
+  if (t.atual() === "conversa") caixa.focus({ preventScroll: true });
 }
 function linkar(texto) { // texto com links clicáveis (só http/https), sem HTML
   const partes = []; let ult = 0;
@@ -713,30 +779,30 @@ async function painelNeural(c) {
     } catch (e) { res.replaceChildren(el("p", { className: "erro", textContent: e.message })); }
   };
   busca.addEventListener("keydown", (e) => { if (e.key === "Enter") procurar(); });
-  c.replaceChildren(
-    bloco("Modelos em uso (7 dias)", ...dados.modelos.map((m) => el("div", { className: "linha" }, [
+  abas(c, "neural", [
+    ["modelos", "Modelos", () => [bloco("Modelos em uso (7 dias)", ...dados.modelos.map((m) => el("div", { className: "linha" }, [
       el("span", { style: "flex:1" }, [m.nome, el("div", { className: "barra" }, [el("i", { style: `width:${Math.round((m.usos_7d / max) * 100)}%` })])]),
       el("span", { className: "v", textContent: num(m.usos_7d) }),
     ])), el("p", { className: "suave", textContent: "Roteador: pedido simples vai para o modelo rápido, difícil para o forte, e pergunta repetida sai do cache sem gastar IA." })),
-    bloco("Por dentro de uma IA", el("p", { className: "suave", textContent: "Veja uma rede neural de verdade aprendendo agora, no seu aparelho: neurônios acendendo, pesos mudando e a fronteira de decisão se formando." }),
-      el("div", { className: "acoes" }, [el("button", { className: "btn grande", textContent: "Abrir o Neural Visualizer", onclick: () => abrirNeural() })])),
-    bloco("Memória", linha("Documentos indexados", num(dados.documentos.total)), busca, el("div", { className: "acoes" }, [el("button", { className: "btn", textContent: "Procurar", onclick: procurar })]), res),
-    bloco("Qualidade", linha("Nota dos testes semanais", dados.testes ? `${String(dados.testes.nota).replace(".", ",")}/10` : "—", "a GIDEON se testa todo domingo e propõe melhorias")),
-    bloco("Módulos deste lab", chipsModulos([[71, "Cognitive Router", "parte"], [89, "Benchmark", "parte"], [88, "Dados sintéticos", "parte"], [75, "Knowledge Forge", "parte"], [86, "Neural Visualizer", "parte"], [87, "Model Surgeon"], [90, "Neural Compiler"]])),
-  );
+      bloco("Qualidade", linha("Nota dos testes semanais", dados.testes ? `${String(dados.testes.nota).replace(".", ",")}/10` : "—", "a GIDEON se testa todo domingo e propõe melhorias"))]],
+    ["rede", "Rede neural", () => bloco("Por dentro de uma IA", el("p", { className: "suave", textContent: "Veja uma rede neural de verdade aprendendo agora, no seu aparelho: neurônios acendendo, pesos mudando e a fronteira de decisão se formando." }),
+      el("div", { className: "acoes" }, [el("button", { className: "btn grande", textContent: "Abrir o Neural Visualizer", onclick: () => abrirNeural() })]))],
+    ["memoria", "Memória", () => bloco("Memória", linha("Documentos indexados", num(dados.documentos.total)), busca, el("div", { className: "acoes" }, [el("button", { className: "btn", textContent: "Procurar", onclick: procurar })]), res)],
+    ["modulos", "Módulos", () => bloco("Módulos deste lab", chipsModulos([[71, "Cognitive Router", "parte"], [89, "Benchmark", "parte"], [88, "Dados sintéticos", "parte"], [75, "Knowledge Forge", "parte"], [86, "Neural Visualizer", "parte"], [87, "Model Surgeon"], [90, "Neural Compiler"]]))],
+  ]);
 }
 
 async function painelWorld(c) {
   if (!dados) await carregarDados();
-  c.replaceChildren(
-    bloco("Projetos monitorados",
+  abas(c, "world", [
+    ["projetos", "Projetos", () => bloco("Projetos monitorados",
       ...dados.projetos.nomes.map((n) => linha("📁 " + n, "ativo")),
       linha("🐙 Projetos no GitHub", num(dados.projetos.github), "a GIDEON lê o README e as mudanças todo dia"),
-      el("p", { className: "suave", textContent: "Pergunte na conversa: \"o que mudou no projeto X?\"" })),
-    bloco("Simulações",
+      el("p", { className: "suave", textContent: "Pergunte na conversa: \"o que mudou no projeto X?\"" }))],
+    ["simulacoes", "Simulações", () => bloco("Simulações",
       el("p", { className: "suave", textContent: "Ainda em construção. O próximo da fila é o robô virtual (77)." }),
-      chipsModulos([[77, "Robô virtual"], [80, "Enxame de robôs"], [81, "Universe Engine"], [82, "Civilizações"], [83, "Economia"], [84, "Física"], [85, "Evolução"], [103, "Missões espaciais"], [105, "Energia"]])),
-  );
+      chipsModulos([[77, "Robô virtual"], [80, "Enxame de robôs"], [81, "Universe Engine"], [82, "Civilizações"], [83, "Economia"], [84, "Física"], [85, "Evolução"], [103, "Missões espaciais"], [105, "Energia"]]))],
+  ]);
 }
 
 // nova missão: o diretor monta o plano; só começa depois do seu OK aqui
