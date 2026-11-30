@@ -414,11 +414,13 @@ export function criarCena(container: HTMLElement, op: OpcoesCena): Cena {
   const tecidoTapete = texturasTecido({ base: profissional ? "#d3d2d8" : hex(lilasClaro), fio: 4, semente: 9, pelo: 0.7 });
   const madeira = texturasMadeira({ clara: "#d2b18c", escura: "#b48a62", semente: 5 });
   const mat = {
-    parede: fisico(profissional ? "#ebe8e4" : "#ece4da", { roughness: 0.92 }),
+    // interior com mais cor (pedido do Mauricio, 30/11/2026): paredes, móveis, tampo,
+    // parede do logo e teto puxados para a cor da loja, nada de branco puro
+    parede: fisico(primaria.clone().offsetHSL(0, 0.1, 0).lerp(branco, 0.68), { roughness: 0.92 }),
     casca: fisico(profissional ? escura : "#2b2b31", { roughness: 0.5 }),
-    movel: fisico("#fbfaf7", { roughness: 0.36 }),
-    tampo: fisico("#ffffff", { roughness: 0.22 }),
-    marca: fisico("#f8f6f2", { roughness: 0.8 }),
+    movel: fisico(primaria.clone().offsetHSL(0, 0.1, 0).lerp(branco, 0.7), { roughness: 0.36 }),
+    tampo: fisico(primaria.clone().lerp(branco, 0.95), { roughness: 0.22 }),
+    marca: fisico(primaria.clone().lerp(branco, 0.58), { roughness: 0.8 }),
     led: basico(acesa("#ffe6bd", 3.2)),
     metal: fisico("#3a3a41", { roughness: 0.32, metalness: 0.7 }),
     cromado: fisico("#d9d9de", { roughness: 0.22, metalness: 0.85 }),
@@ -782,6 +784,15 @@ export function criarCena(container: HTMLElement, op: OpcoesCena): Cena {
       })
     ),
   });
+  // cada marca ganha um tom próprio, tirado da cor da loja (lavanda na BeautyNow,
+  // azuis na Be2Beauty, pêssego na Pulse): o fundo iluminado da estante e o
+  // corpo dos móveis do setor. Sem marca (destaques, mistura), fica o tom neutro.
+  const coresSetor = [0, 0.06, -0.06, 0.11, -0.1, 0.03, -0.03, 0.08].map((giro, k) => {
+    const c = primaria.clone().offsetHSL(giro, 0.05, 0).lerp(branco, 0.36 + (k % 3) * 0.08);
+    return { fundo: basico(acesa(c, 1.02)), corpo: fisico(c.clone().lerp(branco, 0.18), { roughness: 0.36 }) };
+  });
+  const coresDoSetor = (setor: number | null) =>
+    setor === null ? { fundo: matFundoEstante, corpo: mat.movel } : coresSetor[setor % coresSetor.length];
 
   // ---- piso (porcelanato claro e polido, com reflexo de verdade), rua, paredes e teto
   const celular = !!op.celular;
@@ -929,7 +940,7 @@ export function criarCena(container: HTMLElement, op: OpcoesCena): Cena {
 
   // teto com spots (só de perto; de cima a loja fica aberta, como maquete)
   const teto = new THREE.Group();
-  const forro = new THREE.Mesh(guardar(new THREE.PlaneGeometry(LARGURA, FUNDO)), basico("#f2eee8"));
+  const forro = new THREE.Mesh(guardar(new THREE.PlaneGeometry(LARGURA, FUNDO)), basico(primaria.clone().lerp(branco, 0.8)));
   forro.rotation.x = Math.PI / 2;
   forro.position.y = ALTURA;
   teto.add(forro);
@@ -1046,18 +1057,19 @@ export function criarCena(container: HTMLElement, op: OpcoesCena): Cena {
   function estante(cx: number, cz: number, ang: number, larg: number, setor: number | null) {
     const f = new Moldura(cx, cz, ang);
     const P = PROF_ESTANTE;
+    const { corpo: matCorpo, fundo: matFundo } = coresDoSetor(setor);
     // o painel fica 1,5 cm na frente do reboco da parede (que está a 2 cm do pé da estante):
     // no mesmo plano, parede e painel brigavam e a luz do fundo piscava ao andar
     const [fx, fz] = f.ponto(0, 0.035);
-    juntar(matFundoEstante, geoPlano, matriz(fx, 1.36, fz, ang, larg - 0.1, 1.72, 1));
-    for (const lado of [-1, 1]) caixa(mat.movel, f, lado * (larg / 2 - 0.03), 1.3, P / 2, 0.06, 2.6, P);
-    caixa(mat.movel, f, 0, 0.25, P / 2, larg, 0.5, P);
-    caixa(mat.movel, f, 0, 2.43, P / 2, larg, 0.4, P);
+    juntar(matFundo, geoPlano, matriz(fx, 1.36, fz, ang, larg - 0.1, 1.72, 1));
+    for (const lado of [-1, 1]) caixa(matCorpo, f, lado * (larg / 2 - 0.03), 1.3, P / 2, 0.06, 2.6, P);
+    caixa(matCorpo, f, 0, 0.25, P / 2, larg, 0.5, P);
+    caixa(matCorpo, f, 0, 2.43, P / 2, larg, 0.4, P);
     caixa(mat.led, f, 0, 0.505, P - 0.02, larg - 0.1, 0.01, 0.02);
     caixa(mat.led, f, 0, 2.22, P - 0.03, larg - 0.12, 0.012, 0.02); // fita embaixo da logo
     const tabuas = [0.92, 1.32, 1.72];
     for (const h of tabuas) {
-      caixa(mat.movel, f, 0, h - 0.0125, P / 2 + 0.02, larg - 0.1, 0.025, P - 0.04);
+      caixa(matCorpo, f, 0, h - 0.0125, P / 2 + 0.02, larg - 0.1, 0.025, P - 0.04);
       caixa(mat.led, f, 0, h - 0.032, P - 0.04, larg - 0.12, 0.01, 0.015);
     }
     placa(setor !== null ? texMarca(setor) : texTitulo(op.tituloDestaques.toUpperCase()), f, 0, 2.43, P + 0.002, larg - 0.3, (larg - 0.3) / 4);
@@ -1100,7 +1112,7 @@ export function criarCena(container: HTMLElement, op: OpcoesCena): Cena {
     const f = new Moldura(cx, cz, ang);
     const H = alta ? 0.78 : 0.7;
     const r = raio ?? larg / 2;
-    juntar(mat.movel, guardar(extrudarDeitado(formaPilula(comp, larg, r), H, 0.02)), matriz(cx, 0, cz, ang));
+    juntar(coresDoSetor(setor).corpo, guardar(extrudarDeitado(formaPilula(comp, larg, r), H, 0.02)), matriz(cx, 0, cz, ang));
     juntar(mat.led, guardar(extrudarDeitado(formaPilula(comp + 0.05, larg + 0.05, r), 0.035)), matriz(cx, 0.02, cz, ang));
     juntar(mat.tampo, guardar(extrudarDeitado(formaPilula(comp + 0.03, larg + 0.03, r), 0.03)), matriz(cx, H, cz, ang));
     const reto = Math.max(comp - larg, comp * 0.45);
@@ -1166,7 +1178,7 @@ export function criarCena(container: HTMLElement, op: OpcoesCena): Cena {
     const texCanelado = guardar(
       textura(256, 16, (g) => {
         for (let k = 0; k < 32; k++) {
-          g.fillStyle = k % 2 ? "#f4f1ec" : "#e5e0d9";
+          g.fillStyle = hex(primaria.clone().lerp(branco, k % 2 ? 0.86 : 0.74));
           g.fillRect(k * 8, 0, 8, 16);
         }
       })
@@ -1318,7 +1330,7 @@ export function criarCena(container: HTMLElement, op: OpcoesCena): Cena {
   placa(
     guardar(
       textura(1024, 236, (g) => {
-        g.fillStyle = "#f8f6f2";
+        g.fillStyle = hex(primaria.clone().lerp(branco, 0.58)); // mesma cor da parede do logo
         g.fillRect(0, 0, 1024, 236);
         desenharLogo(g, 512, 118, 150, profissional ? corLogo : hex(primaria.clone().lerp(branco, 0.25)), corLogo, 1000);
       })
