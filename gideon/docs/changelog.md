@@ -225,3 +225,5 @@
   - "GIDEON, abre o robô virtual" (`abrir_na_tela` com `robo_virtual`).
 
   Testado no Node (todas as estratégias, ambientes e falhas) e com Playwright (abrir, dirigir na mão, comparar, Esc, PC e celular).
+
+  No ar: `gideon` v48 (commit `48648ab`). Produção conferida: "abre o robô virtual" → `core.html#abrir=robo`, lembretes e voz ok. Voltar atrás: `gideon` com `7c81295` (v47).
