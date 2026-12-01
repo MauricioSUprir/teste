@@ -233,4 +233,6 @@
   - simulador das regras ("Testar sozinho") e código Arduino para baixar;
   - lista que separa hipóteses do que já foi validado.
 
-  Tabela `gideon_invencoes` (migração 020); rotas `invencao*` no Nexus; `abrir_na_tela` com `invention_lab` e a ideia em `assunto`. Testado com a IA de verdade ("monitor do quarto") e com Playwright no PC e no celular.
+  Tabela `gideon_invencoes` (migração 020); rotas `invencao*` no Nexus; `abrir_na_tela` com `invention_lab` e a ideia em `assunto`. Testado com a IA de verdade ("monitor do quarto" e "alarme de porta aberta") e com Playwright no PC e no celular.
+
+  No ar: `gideon` v49 e `nexus` v9 (commit `f2bf5dc`). Produção conferida: "abre o Invention Lab", lembretes, voz, `nexus/invencoes` e `nexus/comando`. Voltar atrás: `gideon` com `48648ab` (v48) e `nexus` com `bbf1748` (v7).
