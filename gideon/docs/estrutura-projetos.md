@@ -165,14 +165,15 @@ A "revolução": você fala, o GIDEON responde falando e continua ouvindo, como 
 
 **7.2 Entendimento** (visão do Gemini, grátis)
 - 🟡 Explicar mensagens de erro (testado com print de erro do React e com a tela do PC: "ModuleNotFoundError" → "rode pip install requests")
-- ⬜ Interpretar gráficos
-- ⬜ Identificar botões e campos
-- ⬜ Analisar interfaces
+- ✅ Interpretar gráficos (tipo, eixos, maior/menor/último valor, tendência e conclusão; não chuta número ilegível) — 01/12/2026
+- ✅ Identificar botões e campos (lista de cima para baixo, com onde fica e para que serve)
+- ✅ Analisar interfaces (aponta até 3 problemas da tela)
+- ✅ Funciona com a tela do PC (`pc_ver_tela` com `modo`) e com print ou foto mandado pelo GIDEON Core (GIDEON Lab → aba **Visão**, rota `nexus/ver-imagem`); a imagem não é guardada
 
 **7.3 Ajuda guiada**
 - 🟡 Ela mesma clica e digita: `pc_controlar` (abas, botões, campos, rolar), com OK antes de enviar/comprar/apagar e parada pelo canto da tela (falta o teste do dono)
-- ⬜ Orientar passo a passo ("clique em X, depois em Y")
-- ⬜ Ajudar a preencher formulários (sugere, você confirma)
+- ✅ Orientar passo a passo ("clique em X, depois em Y"): modo `passo_a_passo`, só orienta, não clica
+- ✅ Ajudar a preencher formulários (sugere, você confirma): modo `formulario`; senha, cartão, CPF e códigos ficam com "você preenche"
 - ⬜ Virar os olhos do Jarvis Prime
 
 **7.4 Pronto quando**

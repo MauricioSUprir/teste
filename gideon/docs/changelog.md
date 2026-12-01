@@ -212,3 +212,9 @@
   - rotas `nexus/pesquisas` e `nexus/pesquisa`;
   - testado com pesquisas de verdade na cópia de teste (24 fontes em 39 s) e com Playwright no PC e no celular;
   - no ar: `gideon` v46 e `nexus` v6 (commit `73d3d36`). Produção conferida: lista e relatório pelo Nexus, lembretes, voz e Nexus sem chave (401). Voltar atrás: `gideon` com `d1413d8` (v45) e `nexus` com `d1413d8` (v5).
+- **Screen Intelligence (projeto 7), parte que não depende do PC (01/12):**
+  - cinco jeitos de olhar uma imagem (`functions/gideon/visao.ts`, usado pelas duas funções): explicar, gráfico, botões e campos, passo a passo e formulário;
+  - `pc_ver_tela` ganhou o `modo`; a GIDEON escolhe sozinha pelo pedido. Testado: "o que diz o gráfico" → gráfico, "onde clico" → passo a passo, "me ajuda a preencher" → formulário;
+  - aba **Visão** no GIDEON Lab do Core: escolher um print ou foto (o aparelho diminui para 1600 px) ou "Olhar a tela do PC". Rota `nexus/ver-imagem`; a imagem não é guardada;
+  - testado de verdade com as imagens de `testes/visao/`: o gráfico foi lido certo (120, 310, 260, queda em abril), os campos foram listados, os passos saíram numerados e a senha ficou "você preenche";
+  - no ar: `gideon` v47 e `nexus` v7 (commit `7c81295`). Voltar atrás: `gideon` com `73d3d36` (v46) e `nexus` com `73d3d36` (v6).
