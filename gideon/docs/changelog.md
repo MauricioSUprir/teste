@@ -206,3 +206,9 @@
   - a aba **Computador** mostra se o GIDEON PC está ligado, avisa quando precisa atualizar para a 2.4 (com o link), lista o que pedir e tem o botão "Pedir agora";
   - com o painel aberto no PC, a barra de baixo fica no espaço livre em vez de sumir atrás do painel;
   - testado com Playwright no PC e no celular: abas, busca na memória, conversa, "Pedir agora" e nenhum erro.
+- **Deep Research completo (01/12, pedido do dono "vamos fazer tudo que falta"):**
+  - o relatório ganhou a seção **"Força das evidências"**: cada afirmação importante sai como forte, média ou fraca, com as fontes e o motivo. Uma fonte só nunca é forte;
+  - aba **Pesquisas** no GIDEON Lab do Core: pede uma pesquisa nova, lista os relatórios (com "pesquisando…" que se atualiza sozinho) e abre o relatório inteiro, com fontes clicáveis e as evidências coloridas (verde forte, amarelo média, vermelho fraca). Não depende do Telegram;
+  - rotas `nexus/pesquisas` e `nexus/pesquisa`;
+  - testado com pesquisas de verdade na cópia de teste (24 fontes em 39 s) e com Playwright no PC e no celular;
+  - no ar: `gideon` v46 e `nexus` v6 (commit `73d3d36`). Produção conferida: lista e relatório pelo Nexus, lembretes, voz e Nexus sem chave (401). Voltar atrás: `gideon` com `d1413d8` (v45) e `nexus` com `d1413d8` (v5).
