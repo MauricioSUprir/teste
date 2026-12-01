@@ -223,7 +223,7 @@ Responda só JSON neste formato:
    "regras": [{"entrada": "temp", "op": ">", "valor": 28, "saida": "alerta", "texto": "Quarto quente"}]},
  "codigo": {"linguagem": "Arduino (C++)", "arquivo": "nome.ino", "texto": "código inicial completo, comentado em português, até 90 linhas"},
  "validacao": {"hipoteses": ["o que ainda precisa ser testado de verdade, até 6"], "testes": ["próximos testes práticos, na ordem, até 6"], "riscos": ["cuidados de segurança, até 4"]}}
-Regras: 3 a 9 peças; até 16 ligações (inclua energia e terra), usando só ids de peças da lista; x, y e z de 0 a 1 dentro da caixa (y = altura); 1 a 4 entradas, 1 a 4 saídas e 2 a 6 regras que usam essas entradas e saídas; op só > < >= <= ==.
+Regras: 3 a 9 peças; até 16 ligações (inclua energia e terra), usando só ids de peças da lista; x, y e z de 0 a 1 dentro da caixa (y = altura); 1 a 4 entradas, 1 a 4 saídas e 2 a 6 regras que usam essas entradas e saídas (toda saída precisa de pelo menos uma regra que a liga); op só > < >= <= ==.
 Use só peças que existem de verdade e são comuns; não invente modelos, números de peça nem preços. Nada ligado direto na tomada (127/220 V): use fonte pronta USB ou pilhas. Nada perigoso. Nada disso foi testado: tudo é hipótese até o dono testar. Português do Brasil.`, `invenção: ${ideia}`, "invencao");
   const pecas = (Array.isArray(r.pecas) ? r.pecas : []).slice(0, 10).map((p: Record<string, unknown>, i: number) => ({
     id: idLimpo(p.id) || `peca${i + 1}`, nome: limpar(p.nome, 60) || `Peça ${i + 1}`, tipo: TIPOS_PECA.includes(String(p.tipo)) ? String(p.tipo) : "estrutura",

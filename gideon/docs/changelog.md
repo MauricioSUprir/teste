@@ -227,3 +227,10 @@
   Testado no Node (todas as estratégias, ambientes e falhas) e com Playwright (abrir, dirigir na mão, comparar, Esc, PC e celular).
 
   No ar: `gideon` v48 (commit `48648ab`). Produção conferida: "abre o robô virtual" → `core.html#abrir=robo`, lembretes e voz ok. Voltar atrás: `gideon` com `7c81295` (v47).
+- **Invention Lab (módulo 64, parte 1, decisão 030):** no GIDEON Core (tecla 8 ou GIDEON Lab → Ferramentas), a ideia de um aparelho vira:
+  - conceito, peças e ligações pino a pino;
+  - caixa 3D com as peças e os fios;
+  - simulador das regras ("Testar sozinho") e código Arduino para baixar;
+  - lista que separa hipóteses do que já foi validado.
+
+  Tabela `gideon_invencoes` (migração 020); rotas `invencao*` no Nexus; `abrir_na_tela` com `invention_lab` e a ideia em `assunto`. Testado com a IA de verdade ("monitor do quarto") e com Playwright no PC e no celular.

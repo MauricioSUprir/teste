@@ -25,7 +25,7 @@ Fotografe um objeto de vários ângulos e a GIDEON monta um modelo 3D aproximado
 
 **64. GIDEON Invention Lab**
 Laboratório de invenções digitais. Com a ideia de um aparelho (ex.: que monitora o quarto), gera conceito, modelo 3D, arquitetura eletrônica, lista de peças, simulação, interface e software inicial, separando hipóteses do que foi realmente validado.
-*Hoje:* ⬜
+*Hoje:* 🟡 **parte 1 feita (01/12, decisão 030):** no GIDEON Core (tecla 8). A ideia vira conceito, peças, ligações pino a pino, caixa 3D com as peças, simulador das regras, código Arduino e a lista hipótese × validado. Falta: revisão pela equipe de agentes, lista de compras com preços reais e exportar para impressão 3D.
 
 **65. GIDEON Virtual Workbench**
 Bancada virtual de engenharia: arrastar sensores, microcontroladores, displays e peças para um circuito simulado. A GIDEON explica cada peça, mostra diagramas e testa o comportamento antes de qualquer protótipo físico.
