@@ -9,10 +9,13 @@
 //   memoria    ← últimos itens que entraram na memória
 //   comando    ← números reais do centro de comando do GIDEON Core (modelos, automações, documentos, projetos, PC, hoje)
 //   mapas | mapa-criar | mapa-expandir | mapa-salvar | mapa-tarefa | mapa-apagar ← Thought Map do GIDEON Core (módulo 72, decisão 026)
+//   ver-imagem ← { imagem_base64, mime, modo, pergunta } Screen Intelligence: a GIDEON olha um print ou foto (explicar, gráfico, botões e campos,
+//                passo a passo, formulário). A imagem vai só para o modelo de visão e não é guardada.
 //   pesquisas | pesquisa ← relatórios do Deep Research (lista e um relatório inteiro), para ver no GIDEON Core sem o Telegram
 //   entrar     ← { codigo } SEM chave: troca um código de entrada de uso único (15 min) pela chave do Home (30 dias). Para quando o Telegram está fora.
 // Arquivos e terminal do PC, Drive, tarefas e busca na memória: o navegador chama direto a rota home-ferramenta da função gideon.
 import { createClient } from "npm:@supabase/supabase-js@2";
+import { instrucaoVisao, modoVisao } from "../gideon/visao.ts";
 
 const URL_SB = Deno.env.get("SUPABASE_URL")!;
 const CHAVE_SB = (() => {
@@ -88,6 +91,35 @@ async function iaJSON(pedido: string, rotulo: string) {
   }
   await sb.from("gideon_execucoes").insert({ canal: "home", pedido_resumo: rotulo.slice(0, 200), ferramenta: "mapa", tempo_ms: Date.now() - inicio, status: "erro", erro_mensagem: erro, workflow: "supabase:nexus/mapa" });
   throw new Error("a IA não respondeu agora (" + erro + "); tente de novo em um minuto");
+}
+// Screen Intelligence: um print ou foto mandado pelo Core (não é guardado em lugar nenhum)
+async function verImagem(b: Record<string, unknown>) {
+  const imagem = String(b.imagem_base64 ?? ""), mime = String(b.mime ?? "image/jpeg");
+  if (!/^image\/(jpeg|png|webp)$/.test(mime)) throw new Error("mande uma imagem (JPG, PNG ou WebP)");
+  if (imagem.length < 100 || imagem.length > 7_000_000) throw new Error("imagem vazia ou grande demais (até uns 5 MB)");
+  const modo = modoVisao(b.modo), pergunta = String(b.pergunta ?? "");
+  const cfg = await config(["modelo_relatorio", "modelo_conversa", "modelo_reserva"]);
+  const modelos = [cfg.modelo_conversa, cfg.modelo_relatorio || "gemini-3.5-flash", cfg.modelo_reserva].filter((m, i, l) => m && l.indexOf(m) === i);
+  const inicio = Date.now(); let erro = "";
+  for (const modelo of modelos) {
+    const c = new AbortController(); const t = setTimeout(() => c.abort(), 45_000);
+    try {
+      const r = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${modelo}:generateContent`, { method: "POST", signal: c.signal,
+        headers: { "Content-Type": "application/json", "x-goog-api-key": (Deno.env.get("GEMINI_API_KEY") ?? "").trim() },
+        body: JSON.stringify({ contents: [{ role: "user", parts: [{ inlineData: { mimeType: mime, data: imagem } }, { text: instrucaoVisao(modo, pergunta, "um print ou foto que o dono mandou pelo GIDEON Core") }] }],
+          generationConfig: { temperature: 0.2 } }) });
+      if (!r.ok) { erro = `${modelo} ${r.status}`; continue; }
+      const j = await r.json();
+      const texto = (j.candidates?.[0]?.content?.parts ?? []).map((x: { text?: string }) => x.text ?? "").join("").trim();
+      if (!texto) { erro = `${modelo}: resposta vazia`; continue; }
+      await sb.from("gideon_execucoes").insert({ canal: "home", pedido_resumo: `ver imagem (${modo}): ${pergunta}`.slice(0, 200), ferramenta: "ver_imagem", modelo,
+        tokens_entrada: j.usageMetadata?.promptTokenCount ?? 0, tokens_saida: j.usageMetadata?.candidatesTokenCount ?? 0, custo_estimado: 0, tempo_ms: Date.now() - inicio, status: "sucesso", workflow: "supabase:nexus/visao" });
+      return { modo, resposta: texto, aviso: "A imagem não foi guardada." };
+    } catch (e) { erro = `${modelo}: ${String((e as Error).message ?? e).slice(0, 120)}`; }
+    finally { clearTimeout(t); }
+  }
+  await sb.from("gideon_execucoes").insert({ canal: "home", pedido_resumo: `ver imagem (${modo})`, ferramenta: "ver_imagem", tempo_ms: Date.now() - inicio, status: "erro", erro_mensagem: erro, workflow: "supabase:nexus/visao" });
+  throw new Error("a IA não conseguiu olhar a imagem agora (" + erro + "); tente de novo em um minuto");
 }
 const limpar = (t: unknown, n: number) => String(t ?? "").replace(/\s+/g, " ").trim().slice(0, n);
 const REGRAS_MAPA = `Tipos de nó: parte (um pedaço do problema), hipotese (algo a testar), alternativa (outro caminho possível), risco (o que pode dar errado), dependencia (o que precisa existir antes).
@@ -312,6 +344,7 @@ Deno.serve(async (req) => {
     if (rota === "mapa-salvar") return json(await mapaSalvar(Number(b.id), b.nos, b.titulo ? String(b.titulo) : undefined));
     if (rota === "mapa-tarefa") return json(await mapaTarefa(Number(b.id), String(b.no ?? "")));
     if (rota === "mapa-apagar") { await sb.from("gideon_mapas").delete().eq("id", Number(b.id)); return json({ apagado: true }); }
+    if (rota === "ver-imagem") return json(await verImagem(b));
     if (rota === "pesquisas") {
       const { data } = await sb.from("gideon_pesquisas").select("id, pergunta, status, tempo_ms, criado_em, fontes").eq("tipo", "profunda").order("id", { ascending: false }).limit(20);
       return json({ pesquisas: (data ?? []).map((x) => ({ id: x.id, tema: x.pergunta, status: x.status, tempo_ms: x.tempo_ms, criado_em: x.criado_em, fontes: Array.isArray(x.fontes) ? x.fontes.length : 0 })) });
