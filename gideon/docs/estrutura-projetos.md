@@ -117,10 +117,10 @@ A "revolução": você fala, o GIDEON responde falando e continua ouvindo, como 
 **4.2 Análise**
 - ✅ Planejar as perguntas antes de buscar (5 frentes)
 - ✅ Comparar fontes e apontar contradições (seções "concordam" e "divergem")
-- ⬜ Organizar as evidências por força
+- ✅ Organizar as evidências por força: seção "Força das evidências" no relatório (forte, média ou fraca, com o motivo e as fontes) — 01/12/2026
 
 **4.3 Entrega**
-- ✅ Relatório com referências clicáveis (arquivo HTML no Telegram)
+- ✅ Relatório com referências clicáveis (arquivo HTML no Telegram e na aba **Pesquisas** do GIDEON Core, que não depende do Telegram)
 - 🟡 Salvar na memória ✅; no Drive ainda não (o acesso ao Drive é só leitura)
 - ✅ Aviso de progresso no Telegram
 
