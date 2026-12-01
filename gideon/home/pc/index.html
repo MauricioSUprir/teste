@@ -1,0 +1,42 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>GIDEON PC</title>
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;600&family=Montserrat:ital,wght@0,700;0,800;1,700&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="../tema/gideon-tema.css">
+<style>
+  body { margin:0; min-height:100vh; background:var(--g-fundo, #020409); color:var(--g-texto, #e8f1ff); font:16px/1.6 var(--g-fonte, Inter, system-ui, sans-serif); display:grid; place-items:center; padding:24px 16px; box-sizing:border-box; }
+  main { width:min(560px, 100%); }
+  h1 { margin:10px 0 4px; font:800 28px/1.1 var(--g-fonte-titulo, Montserrat, sans-serif); letter-spacing:.08em; }
+  h1 em { color:var(--g-acento, #4fa3ff); font-style:italic; }
+  .sub { color:var(--g-texto-2, #9fb3cc); margin:0 0 22px; }
+  .baixar { display:block; text-align:center; text-decoration:none; color:#fff; background:var(--g-botao, linear-gradient(90deg,#1f5bff,#2fc6ff)); border-radius:14px; padding:16px;
+    font:700 15px/1 var(--g-fonte-titulo, Montserrat, sans-serif); letter-spacing:.12em; text-transform:uppercase; box-shadow:0 8px 24px rgba(31,91,255,.35); }
+  .baixar:hover, .baixar:focus-visible { filter:brightness(1.12); outline:none; }
+  ol { padding-left:22px; } li { margin:8px 0; } code { background:rgba(79,163,255,.12); padding:1px 6px; border-radius:6px; }
+  .cartao { background:rgba(10,14,30,.75); border:1px solid rgba(79,163,255,.25); border-radius:16px; padding:16px 18px; margin-top:18px; }
+  .suave { color:var(--g-texto-2, #9fb3cc); font-size:14px; } a { color:var(--g-acento, #4fa3ff); }
+</style>
+</head>
+<body>
+<main>
+  <span class="g-barra"></span>
+  <h1>GIDEON <em>PC</em></h1>
+  <p class="sub">O programa que deixa a GIDEON mexer no seu computador, com o seu OK. Versão 2.4.</p>
+  <a class="baixar" href="gideon_pc.py" download="gideon_pc.py">⬇️ Baixar o GIDEON PC</a>
+  <div class="cartao">
+    <ol>
+      <li>Toque no botão acima. Se o navegador avisar que o arquivo pode ser perigoso, clique em <b>Manter</b>.</li>
+      <li>Já tinha o GIDEON PC? Salve <b>por cima do arquivo antigo</b> <code>gideon_pc.py</code> (se não achar, pode deixar em Downloads).</li>
+      <li>Dê <b>dois cliques</b> no <code>gideon_pc.py</code>. Abre uma janela preta dizendo que está conectado.</li>
+      <li><b>Deixe a janela aberta</b> (pode minimizar). Fechou a janela, o GIDEON PC desliga.</li>
+    </ol>
+    <p class="suave">A chave e a pasta liberada ficam guardadas no seu usuário do Windows: quem já usava não precisa configurar de novo. Primeira vez? O programa pede a chave do PC (mande <code>/pc</code> para a GIDEON no Telegram) e precisa do Python: <a href="https://www.python.org/downloads/" target="_blank" rel="noopener">python.org/downloads</a>.</p>
+  </div>
+  <p class="suave">Voltar ao <a href="../core.html">GIDEON Core</a>.</p>
+</main>
+</body>
+</html>
