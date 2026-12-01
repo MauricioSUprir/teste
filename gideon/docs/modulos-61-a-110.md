@@ -29,7 +29,7 @@ Laboratório de invenções digitais. Com a ideia de um aparelho (ex.: que monit
 
 **65. GIDEON Virtual Workbench**
 Bancada virtual de engenharia: arrastar sensores, microcontroladores, displays e peças para um circuito simulado. A GIDEON explica cada peça, mostra diagramas e testa o comportamento antes de qualquer protótipo físico.
-*Hoje:* ⬜
+*Hoje:* 🟡 **parte 1 feita (01/12, decisão 031):** no GIDEON Core (tecla 9). ESP32 + 9 peças, fios por toque, 6 programas prontos que usam os pinos ligados, verificação (curto, LED sem resistor, pino errado…), código Arduino gerado e revisão pela GIDEON. Falta: montar direto do Invention Lab, mais peças e programa em blocos.
 
 ## II. J.A.R.V.I.S. VISION — inteligência visual
 

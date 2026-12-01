@@ -236,3 +236,10 @@
   Tabela `gideon_invencoes` (migração 020); rotas `invencao*` no Nexus; `abrir_na_tela` com `invention_lab` e a ideia em `assunto`. Testado com a IA de verdade ("monitor do quarto" e "alarme de porta aberta") e com Playwright no PC e no celular.
 
   No ar: `gideon` v49 e `nexus` v9 (commit `f2bf5dc`). Produção conferida: "abre o Invention Lab", lembretes, voz, `nexus/invencoes` e `nexus/comando`. Voltar atrás: `gideon` com `48648ab` (v48) e `nexus` com `bbf1748` (v7).
+- **Bancada Virtual (módulo 65, parte 1, decisão 031):** no GIDEON Core (tecla 9 ou GIDEON Lab → Ferramentas):
+  - montar um circuito com ESP32 e 9 peças, ligando fios por toque;
+  - 6 programas prontos que funcionam com os pinos que o dono ligou;
+  - verificação de erros (curto, LED sem resistor, sensor fora do ADC, pino só de entrada…);
+  - código Arduino gerado e revisão pela GIDEON.
+
+  `abrir_na_tela` com `bancada_virtual`. Testado com Playwright no PC e no celular (6 programas, 3 erros de propósito, fios por toque).
