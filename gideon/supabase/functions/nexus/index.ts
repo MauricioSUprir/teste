@@ -11,6 +11,7 @@
 //   mapas | mapa-criar | mapa-expandir | mapa-salvar | mapa-tarefa | mapa-apagar ← Thought Map do GIDEON Core (módulo 72, decisão 026)
 //   ver-imagem ← { imagem_base64, mime, modo, pergunta } Screen Intelligence: a GIDEON olha um print ou foto (explicar, gráfico, botões e campos,
 //                passo a passo, formulário). A imagem vai só para o modelo de visão e não é guardada.
+//   invencoes | invencao | invencao-criar | invencao-validar | invencao-apagar ← Invention Lab do GIDEON Core (módulo 64, decisão 030)
 //   pesquisas | pesquisa ← relatórios do Deep Research (lista e um relatório inteiro), para ver no GIDEON Core sem o Telegram
 //   entrar     ← { codigo } SEM chave: troca um código de entrada de uso único (15 min) pela chave do Home (30 dias). Para quando o Telegram está fora.
 // Arquivos e terminal do PC, Drive, tarefas e busca na memória: o navegador chama direto a rota home-ferramenta da função gideon.
@@ -69,7 +70,7 @@ async function config(chaves: string[]) {
   return Object.fromEntries((data ?? []).map((r) => [r.chave, r.valor])) as Record<string, string>;
 }
 // IA do Google (a mesma chave da GIDEON); tenta o modelo forte e depois os mais leves; tudo fica no registro de execuções
-async function iaJSON(pedido: string, rotulo: string) {
+async function iaJSON(pedido: string, rotulo: string, ferramenta = "mapa") {
   const cfg = await config(["modelo_relatorio", "modelo_conversa", "modelo_reserva"]);
   const modelos = [cfg.modelo_relatorio || "gemini-3.5-flash", cfg.modelo_conversa, cfg.modelo_reserva].filter((m, i, l) => m && l.indexOf(m) === i);
   const inicio = Date.now(); let erro = "";
@@ -83,13 +84,13 @@ async function iaJSON(pedido: string, rotulo: string) {
       const j = await r.json();
       const texto = (j.candidates?.[0]?.content?.parts ?? []).map((x: { text?: string }) => x.text ?? "").join("");
       const dados = JSON.parse(texto);
-      await sb.from("gideon_execucoes").insert({ canal: "home", pedido_resumo: rotulo.slice(0, 200), ferramenta: "mapa", modelo, tokens_entrada: j.usageMetadata?.promptTokenCount ?? 0,
-        tokens_saida: j.usageMetadata?.candidatesTokenCount ?? 0, custo_estimado: 0, tempo_ms: Date.now() - inicio, status: "sucesso", workflow: "supabase:nexus/mapa" });
+      await sb.from("gideon_execucoes").insert({ canal: "home", pedido_resumo: rotulo.slice(0, 200), ferramenta, modelo, tokens_entrada: j.usageMetadata?.promptTokenCount ?? 0,
+        tokens_saida: j.usageMetadata?.candidatesTokenCount ?? 0, custo_estimado: 0, tempo_ms: Date.now() - inicio, status: "sucesso", workflow: `supabase:nexus/${ferramenta}` });
       return dados;
     } catch (e) { erro = `${modelo}: ${String((e as Error).message ?? e).slice(0, 120)}`; }
     finally { clearTimeout(t); }
   }
-  await sb.from("gideon_execucoes").insert({ canal: "home", pedido_resumo: rotulo.slice(0, 200), ferramenta: "mapa", tempo_ms: Date.now() - inicio, status: "erro", erro_mensagem: erro, workflow: "supabase:nexus/mapa" });
+  await sb.from("gideon_execucoes").insert({ canal: "home", pedido_resumo: rotulo.slice(0, 200), ferramenta, tempo_ms: Date.now() - inicio, status: "erro", erro_mensagem: erro, workflow: `supabase:nexus/${ferramenta}` });
   throw new Error("a IA não respondeu agora (" + erro + "); tente de novo em um minuto");
 }
 // Screen Intelligence: um print ou foto mandado pelo Core (não é guardado em lugar nenhum)
@@ -195,6 +196,77 @@ async function mapaTarefa(mapaId: number, noId: string) {
   no.tarefa_id = t.id;
   const { data } = await sb.from("gideon_mapas").update({ nos: m.nos, atualizado_em: agora() }).eq("id", mapaId).select("*").single();
   return { tarefa_id: t.id, mapa: data };
+}
+
+// ---------- Invention Lab (módulo 64): a ideia de um aparelho vira conceito, peças, ligações, caixa 3D, regras, código e hipóteses ----------
+const TIPOS_PECA = ["controlador", "sensor", "atuador", "tela", "energia", "comunicacao", "estrutura"];
+const SINAIS = ["energia", "terra", "dados", "digital", "analógico", "i2c", "spi", "uart"];
+const OPS = [">", "<", ">=", "<=", "=="];
+const FACES = ["frente", "tras", "esquerda", "direita", "topo"];
+const num = (v: unknown, min: number, max: number, padrao: number) => { const n = Number(v); return Number.isFinite(n) ? Math.min(max, Math.max(min, n)) : padrao; };
+const idLimpo = (v: unknown) => String(v ?? "").toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "").replace(/[^a-z0-9_]+/g, "_").replace(/^_+|_+$/g, "").slice(0, 24);
+const listaTextos = (v: unknown, n: number, tam = 160) => (Array.isArray(v) ? v : []).map((x) => limpar(x, tam)).filter(Boolean).slice(0, n);
+async function invencaoCriar(ideiaBruta: string) {
+  const ideia = limpar(ideiaBruta, 600);
+  if (ideia.length < 6) throw new Error("descreva a ideia do aparelho (o que ele faz e para quem)");
+  const r = await iaJSON(`Você é a GIDEON, engenheira de protótipos. O dono quer inventar: "${ideia}".
+Monte um PROJETO DE INVENÇÃO inicial para um protótipo caseiro e seguro, com peças comuns e baratas (ex.: ESP32, Arduino Uno, Raspberry Pi Pico, sensores comuns de loja de eletrônica).
+Responda só JSON neste formato:
+{"titulo": "nome curto do aparelho",
+ "conceito": {"problema": "1 frase", "como_funciona": "2 a 3 frases", "quem_usa": "1 frase"},
+ "requisitos": ["até 6 itens curtos"],
+ "pecas": [{"id": "esp32", "nome": "ESP32 DevKit V1", "tipo": "controlador|sensor|atuador|tela|energia|comunicacao|estrutura", "funcao": "para que serve neste aparelho", "qtd": 1}],
+ "ligacoes": [{"de": "id da peça", "pino_de": "VCC", "para": "id da peça", "pino_para": "3V3", "sinal": "energia|terra|dados|digital|analógico|i2c|spi|uart"}],
+ "caixa": {"largura_mm": 90, "altura_mm": 40, "profundidade_mm": 60, "posicoes": [{"peca": "id", "x": 0.5, "y": 0.3, "z": 0.5}], "aberturas": [{"face": "frente|tras|esquerda|direita|topo", "motivo": "ar para o sensor", "x": 0.5, "y": 0.5}]},
+ "simulacao": {"entradas": [{"id": "temp", "nome": "Temperatura", "unidade": "°C", "min": 0, "max": 50, "valor": 24}],
+   "saidas": [{"id": "alerta", "nome": "Alerta no celular", "tipo": "notificacao|led|tela|som|motor"}],
+   "regras": [{"entrada": "temp", "op": ">", "valor": 28, "saida": "alerta", "texto": "Quarto quente"}]},
+ "codigo": {"linguagem": "Arduino (C++)", "arquivo": "nome.ino", "texto": "código inicial completo, comentado em português, até 90 linhas"},
+ "validacao": {"hipoteses": ["o que ainda precisa ser testado de verdade, até 6"], "testes": ["próximos testes práticos, na ordem, até 6"], "riscos": ["cuidados de segurança, até 4"]}}
+Regras: 3 a 9 peças; até 16 ligações (inclua energia e terra), usando só ids de peças da lista; x, y e z de 0 a 1 dentro da caixa (y = altura); 1 a 4 entradas, 1 a 4 saídas e 2 a 6 regras que usam essas entradas e saídas; op só > < >= <= ==.
+Use só peças que existem de verdade e são comuns; não invente modelos, números de peça nem preços. Nada ligado direto na tomada (127/220 V): use fonte pronta USB ou pilhas. Nada perigoso. Nada disso foi testado: tudo é hipótese até o dono testar. Português do Brasil.`, `invenção: ${ideia}`, "invencao");
+  const pecas = (Array.isArray(r.pecas) ? r.pecas : []).slice(0, 10).map((p: Record<string, unknown>, i: number) => ({
+    id: idLimpo(p.id) || `peca${i + 1}`, nome: limpar(p.nome, 60) || `Peça ${i + 1}`, tipo: TIPOS_PECA.includes(String(p.tipo)) ? String(p.tipo) : "estrutura",
+    funcao: limpar(p.funcao, 160), qtd: Math.round(num(p.qtd, 1, 20, 1)) }));
+  const ids = new Set(pecas.map((p: { id: string }) => p.id));
+  if (pecas.length < 2) throw new Error("a IA não conseguiu montar as peças; descreva a ideia com mais detalhes");
+  const cx = (r.caixa ?? {}) as Record<string, unknown>, sm = (r.simulacao ?? {}) as Record<string, unknown>, va = (r.validacao ?? {}) as Record<string, unknown>, cd = (r.codigo ?? {}) as Record<string, unknown>;
+  const entradas = (Array.isArray(sm.entradas) ? sm.entradas : []).slice(0, 4).map((e: Record<string, unknown>, i: number) => {
+    const min = num(e.min, -1e6, 1e6, 0), max = Math.max(min + 1, num(e.max, -1e6, 1e6, 100));
+    return { id: idLimpo(e.id) || `e${i + 1}`, nome: limpar(e.nome, 40) || `Entrada ${i + 1}`, unidade: limpar(e.unidade, 10), min, max, valor: num(e.valor, min, max, min) };
+  });
+  const saidas = (Array.isArray(sm.saidas) ? sm.saidas : []).slice(0, 4).map((x: Record<string, unknown>, i: number) => ({
+    id: idLimpo(x.id) || `s${i + 1}`, nome: limpar(x.nome, 40) || `Saída ${i + 1}`, tipo: ["notificacao", "led", "tela", "som", "motor"].includes(String(x.tipo)) ? String(x.tipo) : "led" }));
+  const idsE = new Set(entradas.map((e: { id: string }) => e.id)), idsS = new Set(saidas.map((x: { id: string }) => x.id));
+  const dados = {
+    conceito: { problema: limpar((r.conceito as Record<string, unknown>)?.problema, 240), como_funciona: limpar((r.conceito as Record<string, unknown>)?.como_funciona, 500), quem_usa: limpar((r.conceito as Record<string, unknown>)?.quem_usa, 200) },
+    requisitos: listaTextos(r.requisitos, 6),
+    pecas,
+    ligacoes: (Array.isArray(r.ligacoes) ? r.ligacoes : []).map((l: Record<string, unknown>) => ({ de: idLimpo(l.de), pino_de: limpar(l.pino_de, 16), para: idLimpo(l.para), pino_para: limpar(l.pino_para, 16),
+      sinal: SINAIS.includes(String(l.sinal)) ? String(l.sinal) : "dados" })).filter((l: { de: string; para: string }) => ids.has(l.de) && ids.has(l.para) && l.de !== l.para).slice(0, 16),
+    caixa: { largura_mm: num(cx.largura_mm, 20, 400, 90), altura_mm: num(cx.altura_mm, 10, 300, 40), profundidade_mm: num(cx.profundidade_mm, 20, 400, 60),
+      posicoes: (Array.isArray(cx.posicoes) ? cx.posicoes : []).map((p: Record<string, unknown>) => ({ peca: idLimpo(p.peca), x: num(p.x, 0.05, 0.95, 0.5), y: num(p.y, 0.05, 0.95, 0.3), z: num(p.z, 0.05, 0.95, 0.5) }))
+        .filter((p: { peca: string }) => ids.has(p.peca)).slice(0, 10),
+      aberturas: (Array.isArray(cx.aberturas) ? cx.aberturas : []).map((a: Record<string, unknown>) => ({ face: FACES.includes(String(a.face)) ? String(a.face) : "frente", motivo: limpar(a.motivo, 60), x: num(a.x, 0.1, 0.9, 0.5), y: num(a.y, 0.1, 0.9, 0.5) })).slice(0, 6) },
+    simulacao: { entradas, saidas, regras: (Array.isArray(sm.regras) ? sm.regras : []).map((g: Record<string, unknown>) => ({ entrada: idLimpo(g.entrada), op: OPS.includes(String(g.op)) ? String(g.op) : ">",
+      valor: num(g.valor, -1e6, 1e6, 0), saida: idLimpo(g.saida), texto: limpar(g.texto, 80) })).filter((g: { entrada: string; saida: string }) => idsE.has(g.entrada) && idsS.has(g.saida)).slice(0, 6) },
+    codigo: { linguagem: limpar(cd.linguagem, 30) || "Arduino (C++)", arquivo: limpar(cd.arquivo, 40).replace(/[^\w.\-]/g, "_") || "prototipo.ino", texto: String(cd.texto ?? "").slice(0, 8000) },
+    validacao: { hipoteses: listaTextos(va.hipoteses, 6, 200), testes: listaTextos(va.testes, 6, 200), riscos: listaTextos(va.riscos, 4, 200) },
+  };
+  const titulo = limpar(r.titulo, 60) || ideia.slice(0, 50);
+  const { data, error } = await sb.from("gideon_invencoes").insert({ titulo, ideia, dados }).select("*").single();
+  if (error) throw new Error("não consegui guardar a invenção: " + error.message);
+  return data;
+}
+async function invencaoValidar(id: number, item: unknown, desfazer = false) { // marca algo como testado de verdade (ou desfaz)
+  const texto = limpar(item, 200); if (!texto) throw new Error("falta o que foi validado");
+  const { data: inv } = await sb.from("gideon_invencoes").select("validado").eq("id", id).maybeSingle();
+  if (!inv) throw new Error("invenção não encontrada");
+  const lista = (Array.isArray(inv.validado) ? inv.validado : []).filter((v: { texto?: string }) => v?.texto !== texto);
+  if (!desfazer) lista.push({ texto, quando: agora() });
+  const { data, error } = await sb.from("gideon_invencoes").update({ validado: lista.slice(-30), atualizado_em: agora() }).eq("id", id).select("*").single();
+  if (error) throw new Error("não consegui salvar: " + error.message);
+  return data;
 }
 
 // ---------- código de entrada: entrar sem o Telegram ----------
@@ -345,6 +417,11 @@ Deno.serve(async (req) => {
     if (rota === "mapa-tarefa") return json(await mapaTarefa(Number(b.id), String(b.no ?? "")));
     if (rota === "mapa-apagar") { await sb.from("gideon_mapas").delete().eq("id", Number(b.id)); return json({ apagado: true }); }
     if (rota === "ver-imagem") return json(await verImagem(b));
+    if (rota === "invencoes") { const { data } = await sb.from("gideon_invencoes").select("id, titulo, ideia, atualizado_em").order("atualizado_em", { ascending: false }).limit(30); return json({ invencoes: data ?? [] }); }
+    if (rota === "invencao") { const { data } = await sb.from("gideon_invencoes").select("*").eq("id", Number(b.id)).maybeSingle(); return data ? json(data) : json({ erro: "invenção não encontrada" }, 404); }
+    if (rota === "invencao-criar") return json(await invencaoCriar(String(b.ideia ?? "")));
+    if (rota === "invencao-validar") return json(await invencaoValidar(Number(b.id), b.item, b.desfazer === true));
+    if (rota === "invencao-apagar") { await sb.from("gideon_invencoes").delete().eq("id", Number(b.id)); return json({ apagado: true }); }
     if (rota === "pesquisas") {
       const { data } = await sb.from("gideon_pesquisas").select("id, pergunta, status, tempo_ms, criado_em, fontes").eq("tipo", "profunda").order("id", { ascending: false }).limit(20);
       return json({ pesquisas: (data ?? []).map((x) => ({ id: x.id, tema: x.pergunta, status: x.status, tempo_ms: x.tempo_ms, criado_em: x.criado_em, fontes: Array.isArray(x.fontes) ? x.fontes.length : 0 })) });
