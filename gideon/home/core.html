@@ -769,7 +769,7 @@ const MODOS_VISAO = [["explicar", "💬 Explicar", "O que você quer saber? (opc
   ["formulario", "📝 Formulário", "Conte o que precisa preencher. Ex.: inscrição no curso, meu nome é…"]];
 function textoFormatado(txt) { // **negrito**, listas e linhas, sem HTML vindo do servidor
   const caixa = el("div", { className: "relatorio" }); let ul = null;
-  for (const l of String(txt).split("\n")) {
+  for (const l of String(txt).replace(/\\\*/g, "*").split("\n")) {
     const pedacos = []; let ult = 0;
     for (const m of l.matchAll(/\*\*(.+?)\*\*/g)) { pedacos.push(document.createTextNode(l.slice(ult, m.index))); pedacos.push(el("b", { textContent: m[1] })); ult = m.index + m[0].length; }
     pedacos.push(document.createTextNode(l.slice(ult)));
