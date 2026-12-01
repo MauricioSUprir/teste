@@ -9,6 +9,7 @@
 //   memoria    ← últimos itens que entraram na memória
 //   comando    ← números reais do centro de comando do GIDEON Core (modelos, automações, documentos, projetos, PC, hoje)
 //   mapas | mapa-criar | mapa-expandir | mapa-salvar | mapa-tarefa | mapa-apagar ← Thought Map do GIDEON Core (módulo 72, decisão 026)
+//   pesquisas | pesquisa ← relatórios do Deep Research (lista e um relatório inteiro), para ver no GIDEON Core sem o Telegram
 //   entrar     ← { codigo } SEM chave: troca um código de entrada de uso único (15 min) pela chave do Home (30 dias). Para quando o Telegram está fora.
 // Arquivos e terminal do PC, Drive, tarefas e busca na memória: o navegador chama direto a rota home-ferramenta da função gideon.
 import { createClient } from "npm:@supabase/supabase-js@2";
@@ -311,6 +312,15 @@ Deno.serve(async (req) => {
     if (rota === "mapa-salvar") return json(await mapaSalvar(Number(b.id), b.nos, b.titulo ? String(b.titulo) : undefined));
     if (rota === "mapa-tarefa") return json(await mapaTarefa(Number(b.id), String(b.no ?? "")));
     if (rota === "mapa-apagar") { await sb.from("gideon_mapas").delete().eq("id", Number(b.id)); return json({ apagado: true }); }
+    if (rota === "pesquisas") {
+      const { data } = await sb.from("gideon_pesquisas").select("id, pergunta, status, tempo_ms, criado_em, fontes").eq("tipo", "profunda").order("id", { ascending: false }).limit(20);
+      return json({ pesquisas: (data ?? []).map((x) => ({ id: x.id, tema: x.pergunta, status: x.status, tempo_ms: x.tempo_ms, criado_em: x.criado_em, fontes: Array.isArray(x.fontes) ? x.fontes.length : 0 })) });
+    }
+    if (rota === "pesquisa") {
+      const { data } = await sb.from("gideon_pesquisas").select("id, pergunta, status, resposta, fontes, tempo_ms, criado_em").eq("tipo", "profunda").eq("id", Number(b.id)).maybeSingle();
+      if (!data) return json({ erro: "pesquisa não encontrada" }, 404);
+      return json({ id: data.id, tema: data.pergunta, status: data.status, relatorio: data.resposta ?? "", fontes: data.fontes ?? [], tempo_ms: data.tempo_ms, criado_em: data.criado_em });
+    }
     if (rota === "memoria") return json(await memoriaRecente());
     if (rota === "historico") {
       const { data } = await sb.from("gideon_mensagens").select("papel, texto, criado_em").eq("sessao", "nexus").order("criado_em", { ascending: false }).limit(40);

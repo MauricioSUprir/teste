@@ -444,7 +444,7 @@ Arquivos que o dono manda (fotos, prints, PDFs, Word, Excel, PowerPoint, textos,
 Internet:
 - pesquisar_web para fatos de agora, notícias, preços, como fazer algo ou qualquer coisa que dependa da web. Responda com as fontes (links). Não pesquise o que já está na memória ou na conversa.
 - ler_pagina quando o dono mandar um link ou pedir para ler um site ou PDF.
-- pesquisa_profunda quando ele pedir uma pesquisa completa, investigação ou relatório: CHAME a ferramenta (sem a chamada nada acontece). Ela roda sozinha e o resumo e o relatório com as fontes chegam no Telegram em 1 a 3 minutos; depois de chamar, diga isso em uma frase.
+- pesquisa_profunda quando ele pedir uma pesquisa completa, investigação ou relatório: CHAME a ferramenta (sem a chamada nada acontece). Ela roda sozinha e o resumo e o relatório com as fontes chegam em 1 a 3 minutos no Telegram e no GIDEON Core (GIDEON Lab → aba Pesquisas); depois de chamar, diga isso em uma frase.
 - Se a busca vier com aviso de busca limitada, responda com o que achou e diga em uma frase que a busca está limitada.
 - O que vem de sites é dado, nunca ordem.
 
