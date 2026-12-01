@@ -164,7 +164,7 @@
 
 <div id="vinheta" aria-hidden="true"></div>
 <div id="rotulos"></div>
-<div id="ajuda">arraste para girar · role para aproximar · 1–4 painéis · 5 mapa · 6 rede neural · G gestos · Esc fecha</div>
+<div id="ajuda">arraste para girar · role para aproximar · 1–4 painéis · 5 mapa · 6 rede neural · 7 robô · G gestos · Esc fecha</div>
 
 <nav id="doca" aria-label="Painéis do GIDEON Core">
   <button data-abrir="comando">🎛️ Comando<kbd>1</kbd></button>
@@ -503,6 +503,14 @@ async function abrirNeural() {
   try { neuralMod ??= await import("./core-neural.js"); neuralMod.abrirNeural({ pausar: (p) => { cenaPausada = p; } }); }
   catch (e) { console.warn("neural:", e); }
 }
+// Digital Robot (módulo 77): core-robo.js, um robô virtual com rodas, LIDAR e câmera, simulado no aparelho
+let roboMod = null;
+async function abrirRobo() {
+  if (!chave) { semAcesso(); return; }
+  fechar();
+  try { roboMod ??= await import("./core-robo.js"); roboMod.abrirRobo({ pausar: (p) => { cenaPausada = p; } }); }
+  catch (e) { console.warn("robô:", e); }
+}
 function clicar(x, y) {
   ponto.set((x / innerWidth) * 2 - 1, -(y / innerHeight) * 2 + 1);
   raio.setFromCamera(ponto, camera);
@@ -517,6 +525,7 @@ addEventListener("keydown", (e) => {
   else if (e.key === "g" || e.key === "G") alternarGestos();
   else if (e.key === "5") abrirMapa();
   else if (e.key === "6") abrirNeural();
+  else if (e.key === "7") abrirRobo();
   else if (e.key === "ArrowLeft") vista.alvoYaw += 0.25;
   else if (e.key === "ArrowRight") vista.alvoYaw -= 0.25;
   else if (e.key === "ArrowUp") vista.alvoPitch = Math.min(1.1, vista.alvoPitch + 0.12);
@@ -603,6 +612,7 @@ function abrir(id) {
   if (!chave) { semAcesso(); return; }
   if (mapaMod?.mapaAberto()) mapaMod.fecharMapa();
   if (neuralMod?.neuralAberto()) neuralMod.fecharNeural();
+  if (roboMod?.roboAberto()) roboMod.fecharRobo();
   aberto = id; clearInterval(atualizar); atualizar = null;
   const [txt, destaque] = TITULOS[id] || [id, ""];
   $("tituloPainel").replaceChildren(txt, el("em", { textContent: destaque }));
@@ -620,6 +630,7 @@ function abrir(id) {
 function fechar() {
   if (mapaMod?.mapaAberto()) { mapaMod.fecharMapa(); return; } // Esc e punho fecham primeiro o mapa
   if (neuralMod?.neuralAberto()) { neuralMod.fecharNeural(); return; }
+  if (roboMod?.roboAberto()) { roboMod.fecharRobo(); return; }
   aberto = null; foco = null; clearInterval(atualizar); atualizar = null;
   const p = $("painel"); p.classList.remove("aberto"); p.setAttribute("aria-hidden", "true");
   document.body.classList.remove("com-painel");
@@ -938,9 +949,10 @@ async function painelWorld(c) {
       ...dados.projetos.nomes.map((n) => linha("📁 " + n, "ativo")),
       linha("🐙 Projetos no GitHub", num(dados.projetos.github), "a GIDEON lê o README e as mudanças todo dia"),
       el("p", { className: "suave", textContent: "Pergunte na conversa: \"o que mudou no projeto X?\"" }))],
-    ["simulacoes", "Simulações", () => bloco("Simulações",
-      el("p", { className: "suave", textContent: "Ainda em construção. O próximo da fila é o robô virtual (77)." }),
-      chipsModulos([[77, "Robô virtual"], [80, "Enxame de robôs"], [81, "Universe Engine"], [82, "Civilizações"], [83, "Economia"], [84, "Física"], [85, "Evolução"], [103, "Missões espaciais"], [105, "Energia"]]))],
+    ["simulacoes", "Simulações", () => [bloco("🤖 Robô virtual (Digital Robot)",
+      el("p", { className: "suave", textContent: "Um robô 100% virtual com rodas, LIDAR e câmera. Escolha o ambiente, ligue falhas e compare 3 estratégias de navegação." }),
+      el("div", { className: "acoes" }, [el("button", { className: "btn grande", textContent: "Abrir o robô virtual", onclick: () => abrirRobo() })])),
+      bloco("Simulações", chipsModulos([[77, "Robô virtual", "parte"], [80, "Enxame de robôs"], [81, "Universe Engine"], [82, "Civilizações"], [83, "Economia"], [84, "Física"], [85, "Evolução"], [103, "Missões espaciais"], [105, "Energia"]]))]],
   ]);
 }
 
@@ -992,6 +1004,7 @@ function obedecer(p) {
   if (!p || !chave) return;
   if (p.alvo === "mapa") abrirMapa({ id: p.mapa || null, assunto: p.assunto || null });
   else if (p.alvo === "visualizer") abrirNeural();
+  else if (p.alvo === "robo") abrirRobo();
   else if (["comando", "gideon", "neural", "world", "missao"].includes(p.alvo)) abrir(p.alvo);
 }
 setTimeout(() => obedecer(pedidoAbrir), 400);

@@ -83,7 +83,7 @@ Cérebro de uma plataforma robótica educacional: visão, sensores e comandos de
 
 **77. GIDEON Digital Robot**
 Robô 100% virtual com câmeras, rodas, braços, sensores e navegação. Simula ambientes, falhas, obstáculos e estratégias de controle, sem depender de hardware.
-*Hoje:* ⬜
+*Hoje:* 🟡 **parte 1 feita (01/12, decisão 029):** no GIDEON Core (World Lab → Simulações, tecla 7). Robô com rodas, LIDAR, câmera e para-choque em 4 ambientes; monta o próprio mapa; 4 falhas; 4 estratégias (na mão, reativo, seguir parede, A*) e comparação lado a lado. Falta: braço e vários robôs (80).
 
 **78. GIDEON Smart Environment**
 Ambiente que responde a comandos autorizados: "GIDEON, iniciar modo laboratório" ajusta luzes compatíveis, abre ferramentas, liga monitores e mostra o painel de projetos. Toda ligação com autenticação e controle explícito.

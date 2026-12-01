@@ -218,3 +218,10 @@
   - aba **Visão** no GIDEON Lab do Core: escolher um print ou foto (o aparelho diminui para 1600 px) ou "Olhar a tela do PC". Rota `nexus/ver-imagem`; a imagem não é guardada;
   - testado de verdade com as imagens de `testes/visao/`: o gráfico foi lido certo (120, 310, 260, queda em abril), os campos foram listados, os passos saíram numerados e a senha ficou "você preenche";
   - no ar: `gideon` v47 e `nexus` v7 (commit `7c81295`). Voltar atrás: `gideon` com `73d3d36` (v46) e `nexus` com `73d3d36` (v6).
+- **Digital Robot (módulo 77, parte 1, decisão 029):** robô 100% virtual no GIDEON Core (World Lab → Simulações, tecla 7), com:
+  - rodas, LIDAR, câmera, para-choque e odometria;
+  - 4 ambientes; mapa que o robô monta sozinho;
+  - 4 falhas e 4 estratégias, com comparação lado a lado;
+  - "GIDEON, abre o robô virtual" (`abrir_na_tela` com `robo_virtual`).
+
+  Testado no Node (todas as estratégias, ambientes e falhas) e com Playwright (abrir, dirigir na mão, comparar, Esc, PC e celular).
