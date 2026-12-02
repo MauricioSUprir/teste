@@ -3,10 +3,11 @@ import type { Game } from "../core/Game";
 import type { Settings } from "../core/settings";
 import { TouchControls } from "./TouchControls";
 import { Intro } from "./Intro";
+import { assetUrl } from "../core/assets";
 
 const esc = (s: string) => s.replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]!);
 
-const LOGO = `<img class="logo-img" src="./marca/gco-logo.webp" alt="${GAME.short}: ${GAME.title}" draggable="false">`;
+const LOGO = `<img class="logo-img" src="${assetUrl("marca/gco-logo.webp")}" alt="${GAME.short}: ${GAME.title}" draggable="false">`;
 
 /** Interface em HTML sobre o canvas: carregamento, título, HUD, pausa e painéis. */
 export class Ui {

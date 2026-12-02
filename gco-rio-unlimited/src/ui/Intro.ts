@@ -1,3 +1,5 @@
+import { assetUrl } from "../core/assets";
+
 /**
  * Abertura em vídeo. O jogo carrega em segundo plano enquanto o jogador vê o
  * "toque para entrar" e o vídeo, então a espera quase some.
@@ -33,7 +35,7 @@ export class Intro {
     // MP4 (H.264) toca em quase todos; WebM é o reserva para navegadores sem H.264
     const mp4 = this.video.canPlayType('video/mp4; codecs="avc1.4D401E, mp4a.40.2"');
     const ext = mp4 ? "mp4" : "webm";
-    this.src = `./intro/abertura-${small ? "480" : "720"}.${ext}`;
+    this.src = assetUrl(`intro/abertura-${small ? "480" : "720"}.${ext}`);
     this.video.src = this.src;
     this.video.addEventListener("error", () => void this.onVideoError());
     this.video.addEventListener("ended", () => this.close());

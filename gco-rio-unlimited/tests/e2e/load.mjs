@@ -1,6 +1,11 @@
 // Mede o carregamento: bytes baixados, tempo até a tela de título e duração
 // de cada fase (motor, física, orla, texturas, shaders), com rede e CPU
-// simuladas. Uso: npm run build && node tests/e2e/load.mjs
+// simuladas. Mede a primeira visita e a volta do jogador (cache do navegador).
+// Uso: npm run build && node tests/e2e/load.mjs
+//   GCO_SCENARIO=2      só um cenário (0, 1 ou 2)
+//   GCO_CACHE=padrao    simula o Render sem regras (max-age=0: o navegador
+//                       confere cada arquivo de novo); sem isso, usa as regras
+//                       de deploy/cache-headers.json, como no site público
 //
 // Atenção: este servidor não tem GPU. A fase "texturas e shaders" inclui a
 // compilação de shaders por software (SwiftShader), muito mais lenta que numa
@@ -11,19 +16,33 @@ import http from "node:http";
 import fs from "node:fs";
 import path from "node:path";
 import zlib from "node:zlib";
+import crypto from "node:crypto";
 
 const ROOT = path.resolve("dist");
-const TYPES = { ".html": "text/html", ".js": "text/javascript", ".css": "text/css", ".wasm": "application/wasm", ".svg": "image/svg+xml", ".webp": "image/webp" };
+const TYPES = { ".html": "text/html", ".js": "text/javascript", ".css": "text/css", ".wasm": "application/wasm", ".svg": "image/svg+xml", ".webp": "image/webp", ".png": "image/png", ".mp4": "video/mp4", ".webm": "video/webm" };
 const COMPRESS = new Set([".html", ".js", ".css", ".wasm", ".svg"]);
-// servidor com gzip, como uma hospedagem estática comum
+const RULES = process.env.GCO_CACHE === "padrao" ? [] : JSON.parse(fs.readFileSync("deploy/cache-headers.json", "utf8")).rules;
+const RENDER_DEFAULT = "public, max-age=0";
+function cacheControl(urlPath) {
+  for (const r of RULES) if (r.name.toLowerCase() === "cache-control" && urlPath.startsWith(r.path.replace(/\*$/, ""))) return r.value;
+  return RENDER_DEFAULT;
+}
+// servidor com gzip, ETag e 304, como a CDN do Render
+const hits = { total: 0, notModified: 0 };
 const server = http.createServer((req, res) => {
   const u = decodeURIComponent((req.url ?? "/").split("?")[0]);
   const file = path.join(ROOT, u === "/" ? "index.html" : u);
   if (!file.startsWith(ROOT)) return res.writeHead(403).end();
   fs.readFile(file, (err, data) => {
     if (err) return res.writeHead(404).end();
+    hits.total++;
     const ext = path.extname(file);
-    const headers = { "Content-Type": TYPES[ext] ?? "application/octet-stream", "Cache-Control": "no-cache" };
+    const etag = `W/"${crypto.createHash("md5").update(data).digest("hex")}"`;
+    const headers = { "Content-Type": TYPES[ext] ?? "application/octet-stream", "Cache-Control": cacheControl(u), ETag: etag };
+    if (req.headers["if-none-match"] === etag) {
+      hits.notModified++;
+      return res.writeHead(304, headers).end();
+    }
     if (COMPRESS.has(ext) && /gzip/.test(req.headers["accept-encoding"] ?? "")) {
       res.writeHead(200, { ...headers, "Content-Encoding": "gzip" });
       return res.end(zlib.gzipSync(data, { level: 6 }));
@@ -42,12 +61,12 @@ const SCENARIOS = [
 const only = process.env.GCO_SCENARIO ? Number(process.env.GCO_SCENARIO) : null;
 const browser = await chromium.launch();
 const results = [];
-for (const sc of SCENARIOS.filter((_, i) => only === null || i === only)) {
-  const context = await browser.newContext(sc.ctx);
+
+/** Abre o jogo numa aba nova (o cache do navegador é o do contexto) e mede. */
+async function visit(context, sc) {
   const page = await context.newPage();
   const cdp = await context.newCDPSession(page);
   await cdp.send("Network.enable");
-  await cdp.send("Network.setCacheDisabled", { cacheDisabled: true });
   await cdp.send("Network.emulateNetworkConditions", {
     offline: false,
     latency: sc.net.rtt,
@@ -61,6 +80,7 @@ for (const sc of SCENARIOS.filter((_, i) => only === null || i === only)) {
     const r = sizes.get(e.requestId);
     if (r) r.bytes = e.encodedDataLength;
   });
+  const before = { ...hits };
   const t0 = Date.now();
   const q = sc.quality === "auto" ? "" : `&quality=${sc.quality}`;
   await page.goto(`http://localhost:4330/?test=1${q}`);
@@ -72,16 +92,28 @@ for (const sc of SCENARIOS.filter((_, i) => only === null || i === only)) {
   const quality = await page.evaluate(() => window.__gco.stats().quality);
   const list = [...sizes.values()].filter((r) => r.bytes > 0);
   const total = list.reduce((s, r) => s + r.bytes, 0);
-  const biggest = list.sort((a, b) => b.bytes - a.bytes).slice(0, 5).map((r) => `${path.basename(r.url)} ${(r.bytes / 1024).toFixed(0)} KB`);
-  results.push({ sc, wall, wallReady, load, total, count: list.length, biggest, quality });
+  const biggest = list.sort((a, b) => b.bytes - a.bytes).slice(0, 5).map((r) => `${path.basename(r.url.split("?")[0])} ${(r.bytes / 1024).toFixed(0)} KB`);
+  const server = { total: hits.total - before.total, notModified: hits.notModified - before.notModified };
+  await page.close();
+  return { wall, wallReady, load, total, count: list.length, biggest, quality, server };
+}
+
+for (const sc of SCENARIOS.filter((_, i) => only === null || i === only)) {
+  const context = await browser.newContext(sc.ctx);
+  const first = await visit(context, sc);
+  const again = await visit(context, sc);
+  results.push({ sc, first, again });
   await context.close();
 }
 await browser.close();
 server.close();
 
+console.log(`Regras de cache: ${RULES.length ? "deploy/cache-headers.json" : "padrão do Render (max-age=0)"}`);
 for (const r of results) {
-  console.log(`\n== ${r.sc.name} (perfil ${r.quality}) ==`);
-  console.log(`Tela de título: ${r.wall.toFixed(1)} s | pronto para jogar: ${r.wallReady.toFixed(1)} s | baixado: ${(r.total / 1048576).toFixed(2)} MB em ${r.count} arquivos`);
-  console.log(`Fases: ${r.load.phases.map((p) => `${p.name} ${(p.ms / 1000).toFixed(2)}s`).join(" | ")}`);
-  console.log(`Maiores: ${r.biggest.join(", ")}`);
+  console.log(`\n== ${r.sc.name} (perfil ${r.first.quality}) ==`);
+  for (const [label, v] of [["1ª visita", r.first], ["volta   ", r.again]]) {
+    console.log(`${label}: título ${v.wall.toFixed(1)} s | pronto ${v.wallReady.toFixed(1)} s | baixado ${(v.total / 1048576).toFixed(2)} MB | pedidos ao servidor ${v.server.total} (${v.server.notModified} só conferidos)`);
+  }
+  console.log(`Fases (1ª visita): ${r.first.load.phases.map((p) => `${p.name} ${(p.ms / 1000).toFixed(2)}s`).join(" | ")}`);
+  console.log(`Maiores: ${r.first.biggest.join(", ")}`);
 }

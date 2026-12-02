@@ -34,6 +34,20 @@ Parâmetros de URL úteis:
   `gco-rio-unlimited/dist`. Atualiza automaticamente a cada push na branch.
 - Quando o repositório próprio existir (ADR-0002), basta apontar o serviço
   para ele.
+- **O link não "dorme".** No plano gratuito do Render, quem dorme depois de
+  15 min sem visitas é o *serviço web* (servidor). Site estático fica na CDN
+  e responde na hora (medido: 0,5 s; documentação: render.com/docs/free).
+  Por isso não há robô "despertador" para o jogo: ele não teria efeito.
+- **Cache:** `deploy/cache-headers.json` define por quanto tempo o navegador
+  guarda cada pasta. `/assets/` (nome já traz o conteúdo), `/textures/` e
+  `/intro/` ficam 1 ano; `/marca/` 1 dia; `index.html` segue o padrão (sempre
+  confere). Texturas, vídeo e logo usam `assetUrl()` (`src/core/assets.ts`),
+  que acrescenta `?v=<hash do conteúdo>` calculado no build: arquivo mudou,
+  endereço mudou, nunca fica versão velha. Para aplicar as regras no Render:
+  `RENDER_API_KEY=... node tools/deploy/render-headers.mjs` (`--dry-run` só
+  mostra). Medido (celular 4G simulado): a volta ao jogo faz 1 pedido ao
+  servidor em vez de 33; o tempo até jogar quase não muda porque, na volta,
+  o que pesa é o processador montar a cidade e preparar os gráficos.
 
 ## Estrutura
 
@@ -45,6 +59,7 @@ src/
     Game.ts               raiz de composição e laço principal
     EventBus.ts, events.ts eventos tipados entre módulos
     settings.ts           preferências do jogador (com validação)
+    assets.ts             endereço de arquivos de public/ com selo de versão
     math.ts               utilidades puras e RNG determinístico
   platform/
     capabilities.ts       detecção do aparelho e classificação da GPU

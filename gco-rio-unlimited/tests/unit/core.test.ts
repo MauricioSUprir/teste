@@ -82,3 +82,25 @@ describe("settings", () => {
     expect(s.cameraMode).toBe("first");
   });
 });
+
+describe("assetUrl (selo de versão para cache longo)", async () => {
+  const { assetUrl } = await import("../../src/core/assets");
+  const { createHash } = await import("node:crypto");
+  const { readFileSync } = await import("node:fs");
+
+  it("carimba arquivos de public/ com o hash do conteúdo", () => {
+    const file = "textures/1k/areia_diff.webp";
+    const hash = createHash("sha256").update(readFileSync(`public/${file}`)).digest("hex").slice(0, 10);
+    expect(assetUrl(file)).toBe(`./${file}?v=${hash}`);
+    expect(assetUrl(`./${file}`)).toBe(`./${file}?v=${hash}`);
+  });
+
+  it("cobre vídeo de abertura e logo", () => {
+    expect(assetUrl("intro/abertura-720.mp4")).toMatch(/^\.\/intro\/abertura-720\.mp4\?v=[0-9a-f]{10}$/);
+    expect(assetUrl("marca/gco-logo.webp")).toMatch(/\?v=[0-9a-f]{10}$/);
+  });
+
+  it("deixa sem selo o que não está em public/", () => {
+    expect(assetUrl("textures/1k/nao-existe.webp")).toBe("./textures/1k/nao-existe.webp");
+  });
+});

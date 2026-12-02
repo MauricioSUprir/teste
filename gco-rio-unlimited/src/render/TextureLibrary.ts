@@ -2,6 +2,7 @@ import { Texture } from "@babylonjs/core/Materials/Textures/texture";
 import { PBRMaterial } from "@babylonjs/core/Materials/PBR/pbrMaterial";
 import { Color3 } from "@babylonjs/core/Maths/math.color";
 import type { Scene } from "@babylonjs/core/scene";
+import { assetUrl } from "../core/assets";
 
 /** Conjuntos PBR disponíveis em public/textures (CC0, Poly Haven; ver assets/licenses.md). */
 export type SurfaceName = "areia" | "asfalto" | "concreto" | "calcada" | "pedra" | "mata" | "casca" | "madeira";
@@ -34,7 +35,7 @@ export class TextureLibrary {
   }
 
   url(file: string): string {
-    return `./textures/${this.folder}/${file}`;
+    return assetUrl(`textures/${this.folder}/${file}`);
   }
 
   texture(file: string, tile: number, linear = false): Texture {
