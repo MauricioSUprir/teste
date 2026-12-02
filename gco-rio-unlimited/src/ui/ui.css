@@ -128,3 +128,18 @@ kbd { display: inline-block; min-width: 26px; padding: 3px 7px; border-radius: 6
   .bar-fill { transition: none; }
   #intro .play { animation: none; }
 }
+
+/* painel do carro */
+.speedo { position: absolute; right: 22px; bottom: 22px; min-width: 150px; background: var(--panel); border-radius: 14px; padding: 10px 14px 12px;
+  border-left: 4px solid var(--tropical); color: #fff; font-variant-numeric: tabular-nums; }
+.speedo .spd { display: flex; align-items: baseline; gap: 6px; }
+.speedo .spd b { font-size: 40px; line-height: 1; font-weight: 800; letter-spacing: -1px; }
+.speedo .spd span { font-size: 13px; opacity: .75; }
+.speedo .meta { display: flex; align-items: center; gap: 8px; margin-top: 4px; }
+.speedo .gear { font-style: normal; font-weight: 800; background: var(--turquoise); color: #062a2d; border-radius: 6px; padding: 0 7px; font-size: 14px; }
+.speedo .car-name { font-size: 12px; opacity: .8; }
+.speedo .rpm { height: 4px; background: rgba(255,255,255,.15); border-radius: 2px; margin-top: 8px; overflow: hidden; }
+.speedo .rpm i { display: block; height: 100%; width: 0; background: linear-gradient(90deg, var(--tropical), #f2b134 75%, #e5533d); transition: width .08s linear; }
+.touch-ui .speedo { right: auto; left: 50%; transform: translateX(-50%); top: 12px; bottom: auto; min-width: 120px; padding: 6px 10px 8px; }
+.touch-ui .speedo .spd b { font-size: 28px; }
+#touch.driving [data-a="crouch"], #touch.driving [data-a="sprint"], #touch.driving [data-a="camera"] { display: none; }

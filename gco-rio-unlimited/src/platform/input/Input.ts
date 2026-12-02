@@ -27,6 +27,7 @@ export class Input {
   private readonly touchHeld = new Set<Action>();
   private readonly padHeld = new Set<Action>();
   private padMove: Vec2 = { x: 0, y: 0 };
+  private padTriggers = 0;
   private touchMove: Vec2 = { x: 0, y: 0 };
   private lookX = 0;
   private lookY = 0;
@@ -69,12 +70,15 @@ export class Input {
     this.padHeld.clear();
     if (!pad) {
       this.padMove = { x: 0, y: 0 };
+      this.padTriggers = 0;
       return;
     }
     const move = applyDeadzone({ x: pad.axes[0] ?? 0, y: -(pad.axes[1] ?? 0) }, 0.18);
     const look = applyDeadzone({ x: pad.axes[2] ?? 0, y: pad.axes[3] ?? 0 }, 0.15);
     this.padMove = move;
     const buttons = pad.buttons.map((b) => b.pressed);
+    // gatilhos analógicos (RT acelera, LT freia/ré) para o carro
+    this.padTriggers = (pad.buttons[7]?.value ?? 0) - (pad.buttons[6]?.value ?? 0);
     if (move.x || move.y || look.x || look.y || buttons.some(Boolean)) this.lastDevice = "gamepad";
     if (this.enabled) {
       // curva quadrática: precisão em movimentos pequenos
@@ -111,6 +115,29 @@ export class Input {
   getMove(): Vec2 {
     if (!this.enabled) return { x: 0, y: 0 };
     return combineMove(keyboardMove(this.keys), this.padMove, this.touchMove);
+  }
+
+  /**
+   * Comandos do carro, sem normalizar a diagonal (acelerar e virar juntos
+   * valem 100% cada). Controle: gatilho direito acelera, esquerdo freia, e o
+   * analógico também serve.
+   */
+  getDrive(): { throttle: number; steer: number } {
+    if (!this.enabled) return { throttle: 0, steer: 0 };
+    let throttle = 0;
+    let steer = 0;
+    for (const code of this.keys) {
+      const m = MOVE_KEYS[code];
+      if (!m) continue;
+      if (m.y) throttle = m.y;
+      if (m.x) steer = m.x;
+    }
+    // W e S juntos: S (freio) vence
+    if (this.keys.has("KeyS") || this.keys.has("ArrowDown")) throttle = -1;
+    const clamp = (v: number) => Math.max(-1, Math.min(1, v));
+    throttle = clamp(throttle + this.padMove.y + this.padTriggers + this.touchMove.y);
+    steer = clamp(steer + this.padMove.x + this.touchMove.x);
+    return { throttle, steer };
   }
 
   isHeld(action: Action): boolean {

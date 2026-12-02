@@ -19,8 +19,11 @@ import HavokPhysics from "@babylonjs/havok";
 import havokWasmUrl from "@babylonjs/havok/lib/esm/HavokPhysics.wasm?url";
 
 export const GRAVITY = new Vector3(0, -9.81, 0);
-/** Camadas de colisão: o cenário está em todas; o personagem só na camada 2. */
-export const MASK = { world: 1, character: 2 } as const;
+/**
+ * Camadas de colisão: o cenário está em todas; o personagem só na 2 e os
+ * carros só na 4. Raios com `collideWith: MASK.world` enxergam só o cenário.
+ */
+export const MASK = { world: 1, character: 2, vehicle: 4 } as const;
 export const FIXED_STEP = 1 / 60;
 
 /** Inicializa o Havok (WebAssembly) e liga a física à cena em passo fixo. */

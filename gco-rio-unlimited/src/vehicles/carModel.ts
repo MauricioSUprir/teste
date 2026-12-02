@@ -1,0 +1,401 @@
+import "@babylonjs/core/Meshes/instancedMesh";
+import { Mesh } from "@babylonjs/core/Meshes/mesh";
+import { VertexData } from "@babylonjs/core/Meshes/mesh.vertexData";
+import { VertexBuffer } from "@babylonjs/core/Buffers/buffer";
+import { CreateBox } from "@babylonjs/core/Meshes/Builders/boxBuilder";
+import { CreateSphere } from "@babylonjs/core/Meshes/Builders/sphereBuilder";
+import { CreateCylinder } from "@babylonjs/core/Meshes/Builders/cylinderBuilder";
+import { CreateLathe } from "@babylonjs/core/Meshes/Builders/latheBuilder";
+import { PBRMaterial } from "@babylonjs/core/Materials/PBR/pbrMaterial";
+import { Color3, Color4 } from "@babylonjs/core/Maths/math.color";
+import { Matrix, Quaternion, Vector3 } from "@babylonjs/core/Maths/math.vector";
+import type { Scene } from "@babylonjs/core/scene";
+import { type CarSpec, profileAt } from "./specs";
+
+/**
+ * Modelo 3D de carro gerado por código a partir das medidas e dos perfis do
+ * modelo: carroceria "esculpida" por seções transversais (capô, para-brisa,
+ * teto, porta-malas e caixas de roda), vidros, colunas, faróis, lanternas,
+ * grade, para-choques, retrovisores e rodas com pneu e liga leve.
+ *
+ * Cada parte é um molde (malha mestra) desenhado por instâncias: todos os
+ * carros do mesmo modelo saem numa só chamada de desenho por parte, cada um
+ * com a sua cor de pintura.
+ *
+ * Eixos do carro: +Z para a frente, +X para a direita, +Y para cima; origem
+ * no chão, no meio do entre-eixos.
+ */
+export interface CarMasters {
+  spec: CarSpec;
+  /** Partes da carroceria (todas presas ao nó do carro). */
+  body: Mesh[];
+  /** Pintura: recebe a cor de cada carro. */
+  paint: Mesh;
+  tire: Mesh;
+  rim: Mesh;
+  /** Brilho dos faróis e lanternas (só no carro dirigido, à noite ou ao frear). */
+  headGlow: Mesh;
+  tailGlow: Mesh;
+}
+
+export interface CarMaterials {
+  paint: PBRMaterial;
+  glass: PBRMaterial;
+  trim: PBRMaterial;
+  chrome: PBRMaterial;
+  lensHead: PBRMaterial;
+  lensTail: PBRMaterial;
+  plate: PBRMaterial;
+  rubber: PBRMaterial;
+  alloy: PBRMaterial;
+  glowHead: PBRMaterial;
+  glowTail: PBRMaterial;
+}
+
+export function createCarMaterials(scene: Scene): CarMaterials {
+  const pbr = (name: string, color: Color3, metallic: number, roughness: number) => {
+    const m = new PBRMaterial(name, scene);
+    m.albedoColor = color;
+    m.metallic = metallic;
+    m.roughness = roughness;
+    return m;
+  };
+  // tinta metálica com verniz: base com flocos (metal + rugosidade média) e
+  // camada transparente lisa por cima, que dá o reflexo nítido do céu
+  const paint = pbr("carro-pintura", Color3.White(), 0.45, 0.38);
+  paint.clearCoat.isEnabled = true;
+  paint.clearCoat.intensity = 1;
+  paint.clearCoat.roughness = 0.04;
+  paint.environmentIntensity = 1.1;
+  const glass = pbr("carro-vidro", new Color3(0.015, 0.02, 0.025), 0, 0.04);
+  glass.environmentIntensity = 1.35;
+  const trim = pbr("carro-plastico", new Color3(0.03, 0.03, 0.032), 0, 0.62);
+  const chrome = pbr("carro-cromado", new Color3(0.85, 0.86, 0.88), 1, 0.12);
+  const lensHead = pbr("carro-farol", new Color3(0.75, 0.78, 0.8), 0.6, 0.08);
+  lensHead.clearCoat.isEnabled = true;
+  const lensTail = pbr("carro-lanterna", new Color3(0.55, 0.02, 0.02), 0, 0.12);
+  lensTail.emissiveColor = new Color3(0.18, 0, 0);
+  lensTail.clearCoat.isEnabled = true;
+  const plate = pbr("carro-placa", new Color3(0.9, 0.9, 0.86), 0, 0.5);
+  const rubber = pbr("carro-pneu", new Color3(0.035, 0.035, 0.038), 0, 0.88);
+  // liga leve: metal acetinado (reflete o céu sem virar um espelho escuro)
+  const alloy = pbr("carro-roda", new Color3(0.86, 0.87, 0.89), 0.75, 0.32);
+  const glowHead = pbr("carro-farol-aceso", Color3.Black(), 0, 1);
+  glowHead.emissiveColor = new Color3(1, 0.96, 0.85);
+  glowHead.emissiveIntensity = 3;
+  const glowTail = pbr("carro-lanterna-acesa", Color3.Black(), 0, 1);
+  glowTail.emissiveColor = new Color3(1, 0.05, 0.03);
+  glowTail.emissiveIntensity = 2.5;
+  return { paint, glass, trim, chrome, lensHead, lensTail, plate, rubber, alloy, glowHead, glowTail };
+}
+
+// ---------------------------------------------------------------------------
+// geometria
+
+const smooth = (e0: number, e1: number, v: number) => {
+  const t = Math.min(1, Math.max(0, (v - e0) / (e1 - e0)));
+  return t * t * (3 - 2 * t);
+};
+
+/** Forma em planta: retângulo de cantos arredondados (superelipse). */
+const plan = (t: number) => Math.pow(Math.max(0, 1 - Math.pow(Math.abs(2 * t - 1), 5)), 1 / 5);
+
+/** Estações ao longo do carro, mais densas nas pontas (onde a forma muda mais). */
+function stations(t0: number, t1: number, n: number): number[] {
+  return Array.from({ length: n }, (_, i) => t0 + (t1 - t0) * (0.5 - 0.5 * Math.cos((Math.PI * i) / (n - 1))));
+}
+
+/** Arco de pontos (centro, raio, ângulos) em XY. */
+function arc(out: Array<[number, number]>, cx: number, cy: number, r: number, a0: number, a1: number, steps: number) {
+  for (let i = 1; i <= steps; i++) {
+    const a = a0 + ((a1 - a0) * i) / steps;
+    out.push([cx + Math.cos(a) * r, cy + Math.sin(a) * r]);
+  }
+}
+
+/**
+ * Malha "esculpida": cada estação é um anel (meio anel do lado +X,
+ * espelhado). `classify` decide a parte de cada faixa entre dois pontos do
+ * anel; uma malha por parte.
+ */
+function loft(
+  ts: number[],
+  ring: (t: number) => { pts: Array<[number, number]>; kinds: string[] },
+  z: (t: number) => number,
+  classify: (kind: string, t: number) => string | null,
+): Map<string, VertexData> {
+  const rings = ts.map((t) => ring(t));
+  // anel completo: lado +X (de baixo para cima) e depois o lado -X (de cima para baixo)
+  const full = rings.map((r) => [...r.pts, ...r.pts.slice(0, -1).reverse().map(([x, y]) => [-x, y] as [number, number])]);
+  const kindsFull = rings[0]!.kinds.concat([...rings[0]!.kinds].reverse());
+  const M = full[0]!.length;
+  const positions: number[] = [];
+  ts.forEach((t, i) => {
+    for (const [x, y] of full[i]!) positions.push(x, y, z(t));
+  });
+  const parts = new Map<string, number[]>();
+  for (let i = 0; i + 1 < ts.length; i++) {
+    const tm = (ts[i]! + ts[i + 1]!) / 2;
+    for (let j = 0; j + 1 < M; j++) {
+      const kind = kindsFull[j]!;
+      const part = classify(kind, tm);
+      if (!part) continue;
+      const a = i * M + j;
+      const b = a + 1;
+      const c = a + M;
+      const d = c + 1;
+      const idx = parts.get(part) ?? [];
+      idx.push(a, c, b, b, c, d);
+      parts.set(part, idx);
+    }
+  }
+  const out = new Map<string, VertexData>();
+  for (const [part, indices] of parts) {
+    // cada parte com os próprios vértices (sem misturar normais entre materiais)
+    const map = new Map<number, number>();
+    const pos: number[] = [];
+    const ind: number[] = [];
+    for (const v of indices) {
+      let n = map.get(v);
+      if (n === undefined) {
+        n = pos.length / 3;
+        map.set(v, n);
+        pos.push(positions[v * 3]!, positions[v * 3 + 1]!, positions[v * 3 + 2]!);
+      }
+      ind.push(n);
+    }
+    const vd = new VertexData();
+    vd.positions = pos;
+    vd.indices = ind;
+    const normals: number[] = [];
+    VertexData.ComputeNormals(pos, ind, normals);
+    vd.normals = normals;
+    vd.uvs = new Array((pos.length / 3) * 2).fill(0);
+    out.set(part, vd);
+  }
+  return out;
+}
+
+/** Peça simples (caixa/esfera) já posicionada, como VertexData. */
+function partData(mesh: Mesh, pos: Vector3, scale = Vector3.One(), rot = Vector3.Zero()): VertexData {
+  const m = Matrix.Compose(scale, Quaternion.RotationYawPitchRoll(rot.y, rot.x, rot.z), pos);
+  const vd = VertexData.ExtractFromMesh(mesh, true, true);
+  vd.transform(m);
+  mesh.dispose();
+  return vd;
+}
+
+function mergeData(list: VertexData[]): VertexData {
+  const base = list[0]!;
+  if (list.length > 1) base.merge(list.slice(1), true);
+  return base;
+}
+
+function meshFrom(name: string, vd: VertexData, scene: Scene): Mesh {
+  const m = new Mesh(name, scene);
+  if (!vd.uvs && vd.positions) vd.uvs = new Array((vd.positions.length / 3) * 2).fill(0);
+  vd.applyToMesh(m);
+  return m;
+}
+
+/** Monta os moldes de um modelo de carro. */
+export function buildCarMasters(scene: Scene, spec: CarSpec, mats: CarMaterials, detail: "high" | "low" = "high"): CarMasters {
+  const L = spec.length;
+  const W = spec.width;
+  const r = spec.wheelRadius;
+  const z = (t: number) => -L / 2 + t * L;
+  const belt = (t: number) => profileAt(spec.profile.belt, t);
+  const axles = [-spec.wheelbase / 2, spec.wheelbase / 2];
+  const archR = r + 0.055;
+  const hi = detail === "high";
+
+  // ---- carroceria (abaixo da linha de cintura) ----
+  const bottom = (t: number) => {
+    let y = spec.clearance + 0.16 * smooth(0.09, 0, t) + 0.13 * smooth(0.92, 1, t);
+    const zz = z(t);
+    for (const az of axles) {
+      const dz = zz - az;
+      if (Math.abs(dz) < archR) y = Math.max(y, r + Math.sqrt(archR * archR - dz * dz) - 0.03);
+    }
+    return y;
+  };
+  const bodyRing = (t: number) => {
+    const w = Math.max(0.015, (W / 2) * plan(t));
+    const yb = bottom(t);
+    const yt = Math.max(yb + 0.04, belt(t));
+    const h = yt - yb;
+    const rb = Math.min(0.07, h / 4, w * 0.3);
+    const rt = Math.min(0.17, h / 3, w * 0.45);
+    const pts: Array<[number, number]> = [[0, yb]];
+    const kinds: string[] = [];
+    pts.push([w - rb, yb]);
+    kinds.push("fundo");
+    arc(pts, w - rb, yb + rb, rb, -Math.PI / 2, 0, 2);
+    kinds.push("fundo", "fundo");
+    // lateral levemente abaulada e recolhida no alto (como a lataria real)
+    pts.push([w, yb + rb + (h - rb - rt) * 0.45]);
+    pts.push([w - 0.012, yt - rt]);
+    kinds.push("lado", "lado");
+    arc(pts, w - rt - 0.012, yt - rt, rt, 0, Math.PI / 2, hi ? 4 : 2);
+    for (let k = 0; k < (hi ? 4 : 2); k++) kinds.push("ombro");
+    pts.push([0, yt]);
+    kinds.push("topo");
+    return { pts, kinds };
+  };
+  const bodyParts = loft(stations(0, 1, hi ? 60 : 30), bodyRing, z, (kind) => (kind === "fundo" ? "fundo" : "pintura"));
+
+  // ---- habitáculo: vidros, colunas e teto ----
+  const roofPts = spec.profile.roof;
+  const tg0 = roofPts[0]![0];
+  const tg1 = roofPts[roofPts.length - 1]![0];
+  const [tp0, tp1] = spec.profile.roofPanel;
+  const tB = (tp0 + tp1) / 2 + 0.03; // coluna do meio (B)
+  const greenRing = (t: number) => {
+    const yb = belt(t) - 0.012;
+    const yt = Math.max(yb + 0.004, profileAt(roofPts, t));
+    const h = yt - yb;
+    const wb = Math.max(0.2, (W / 2) * plan(t) - 0.06);
+    const wt = Math.max(0.2, wb - h * 0.3);
+    const rc = Math.min(0.11, h / 2, wt * 0.4);
+    const pts: Array<[number, number]> = [[wb, yb]];
+    const kinds: string[] = [];
+    pts.push([wt + rc * 0.3, yt - rc]);
+    kinds.push("lado");
+    arc(pts, wt - rc * 0.7, yt - rc, rc, 0, Math.PI / 2, 3);
+    kinds.push("canto", "canto", "canto");
+    pts.push([0, yt]);
+    kinds.push("topo");
+    return { pts, kinds };
+  };
+  const greenParts = loft(stations(tg0, tg1, hi ? 44 : 22), greenRing, z, (kind, t) => {
+    if (kind === "canto") return "pintura"; // colunas A e C e bordas do teto
+    if (kind === "topo") return t >= tp0 && t <= tp1 ? "pintura" : "vidro";
+    // laterais: vidro, com a coluna B em preto e a coluna C pintada
+    if (Math.abs(t - tB) < 0.014) return "plastico";
+    if (t < tp0 + 0.01 && spec.body !== "hatch") return "pintura";
+    return "vidro";
+  });
+  // o habitáculo é um meio anel: o "fundo" dele fica escondido dentro da carroceria
+
+  // ---- peças ----
+  const paintExtra: VertexData[] = [];
+  const trimParts: VertexData[] = [];
+  const headParts: VertexData[] = [];
+  const tailParts: VertexData[] = [];
+  const plateParts: VertexData[] = [];
+  const box = () => CreateBox("p", { size: 1 }, scene);
+  const sphere = (seg: number) => CreateSphere("p", { diameter: 1, segments: seg }, scene);
+  const wAt = (t: number) => (W / 2) * plan(t);
+
+  // faróis e lanternas embutidos nos cantos
+  const tH = 0.955;
+  const tT = 0.035;
+  for (const s of [-1, 1]) {
+    // faróis e lanternas embutidos: lentes achatadas que mal saem da lataria
+    headParts.push(partData(sphere(hi ? 12 : 6), new Vector3(s * (wAt(tH) - 0.27), belt(tH) - 0.085, z(tH) - 0.035), new Vector3(0.46, 0.11, 0.3), new Vector3(0, s * 0.42, 0)));
+    tailParts.push(partData(box(), new Vector3(s * (wAt(tT + 0.012) - 0.22), belt(0.06) - 0.085, z(tT) + 0.012), new Vector3(0.4, 0.1, 0.06), new Vector3(0, -s * 0.38, 0)));
+    trimParts.push(partData(box(), new Vector3(s * (wAt(tT + 0.012) - 0.22), belt(0.06) - 0.085, z(tT) + 0.022), new Vector3(0.43, 0.125, 0.05), new Vector3(0, -s * 0.38, 0)));
+  }
+  // grade, para-choques e soleiras em plástico preto
+  const yNose = spec.clearance + 0.26;
+  trimParts.push(partData(box(), new Vector3(0, yNose + 0.07, z(0.993) - 0.07), new Vector3(W * 0.42, 0.15, 0.16)));
+  trimParts.push(partData(box(), new Vector3(0, spec.clearance + 0.17, z(0.985) - 0.02), new Vector3(W * 0.7, 0.07, 0.2)));
+  trimParts.push(partData(box(), new Vector3(0, spec.clearance + 0.19, z(0.015) + 0.02), new Vector3(W * 0.7, 0.07, 0.2)));
+  for (const s of [-1, 1]) {
+    trimParts.push(partData(box(), new Vector3(s * (W / 2 - 0.04), spec.clearance + 0.05, 0), new Vector3(0.05, 0.08, spec.wheelbase - 2 * archR - 0.05)));
+    // caixa de roda: parede interna escura atrás de cada roda
+    for (const az of axles) {
+      trimParts.push(partData(box(), new Vector3(s * (spec.track / 2 - spec.wheelWidth / 2 - 0.06), r + 0.08, az), new Vector3(0.02, 2 * r + 0.1, 2 * archR)));
+    }
+    // retrovisores (pintados) na base da coluna A
+    const tm = Math.min(tg1 - 0.03, 0.73);
+    paintExtra.push(partData(box(), new Vector3(s * (wAt(tm) + 0.07), belt(tm) + 0.1, z(tm)), new Vector3(0.14, 0.1, 0.2)));
+    trimParts.push(partData(box(), new Vector3(s * (wAt(tm) + 0.01), belt(tm) + 0.08, z(tm) + 0.02), new Vector3(0.06, 0.05, 0.08)));
+  }
+  // fundo do carro
+  trimParts.push(partData(box(), new Vector3(0, spec.clearance + 0.02, 0), new Vector3(W - 0.2, 0.03, L * 0.86)));
+  // placas (frente e traseira)
+  plateParts.push(partData(box(), new Vector3(0, yNose - 0.02, z(1) - 0.035), new Vector3(0.44, 0.13, 0.03)));
+  plateParts.push(partData(box(), new Vector3(0, belt(0.03) - 0.22, z(0) + 0.05), new Vector3(0.44, 0.13, 0.03)));
+
+  const paintData = mergeData([bodyParts.get("pintura")!, greenParts.get("pintura")!, ...paintExtra]);
+  const paint = meshFrom(`carro-${spec.id}-pintura`, paintData, scene);
+  paint.material = mats.paint;
+  paint.registerInstancedBuffer(VertexBuffer.ColorKind, 4);
+  paint.instancedBuffers.color = new Color4(1, 1, 1, 1);
+  const glass = meshFrom(`carro-${spec.id}-vidros`, greenParts.get("vidro")!, scene);
+  glass.material = mats.glass;
+  const trimList = [...trimParts, bodyParts.get("fundo")!];
+  if (greenParts.get("plastico")) trimList.push(greenParts.get("plastico")!);
+  const trim = meshFrom(`carro-${spec.id}-plastico`, mergeData(trimList), scene);
+  trim.material = mats.trim;
+  const head = meshFrom(`carro-${spec.id}-farois`, mergeData(headParts), scene);
+  head.material = mats.lensHead;
+  const tail = meshFrom(`carro-${spec.id}-lanternas`, mergeData(tailParts), scene);
+  tail.material = mats.lensTail;
+  const plates = meshFrom(`carro-${spec.id}-placas`, mergeData(plateParts), scene);
+  plates.material = mats.plate;
+
+  // brilho de faróis/lanternas (um pouco à frente das lentes)
+  const headGlow = meshFrom(`carro-${spec.id}-farol-aceso`, mergeData([-1, 1].map((s) => partData(sphere(8), new Vector3(s * (wAt(tH) - 0.27), belt(tH) - 0.085, z(tH) - 0.02), new Vector3(0.36, 0.08, 0.28), new Vector3(0, s * 0.42, 0)))), scene);
+  headGlow.material = mats.glowHead;
+  const tailGlow = meshFrom(`carro-${spec.id}-lanterna-acesa`, mergeData([-1, 1].map((s) => partData(box(), new Vector3(s * (wAt(tT + 0.012) - 0.22), belt(0.06) - 0.085, z(tT) + 0.004), new Vector3(0.38, 0.085, 0.05), new Vector3(0, -s * 0.38, 0)))), scene);
+  tailGlow.material = mats.glowTail;
+
+  // ---- roda: pneu com ombro arredondado e aro de liga leve com 5 raios ----
+  const tw = spec.wheelWidth;
+  const ri = r * 0.68;
+  const tireShape = [
+    new Vector3(ri, -tw / 2 + 0.01, 0),
+    new Vector3(r * 0.86, -tw / 2, 0),
+    new Vector3(r * 0.95, -tw / 2 + 0.012, 0),
+    new Vector3(r * 0.99, -tw / 2 + 0.035, 0),
+    new Vector3(r, -tw / 4, 0),
+    new Vector3(r, tw / 4, 0),
+    new Vector3(r * 0.99, tw / 2 - 0.035, 0),
+    new Vector3(r * 0.95, tw / 2 - 0.012, 0),
+    new Vector3(r * 0.86, tw / 2, 0),
+    new Vector3(ri, tw / 2 - 0.01, 0),
+  ];
+  const tire = CreateLathe(`carro-${spec.id}-pneu`, { shape: tireShape, tessellation: hi ? 32 : 18, sideOrientation: Mesh.DOUBLESIDE }, scene);
+  // eixo do torno (Y) vira o eixo da roda (X); face externa da roda em +X
+  tire.rotation.z = -Math.PI / 2;
+  tire.bakeCurrentTransformIntoVertices();
+  tire.material = mats.rubber;
+  const rimParts: VertexData[] = [];
+  const dish = CreateLathe("p", {
+    shape: [new Vector3(ri + 0.004, tw / 2 - 0.02, 0), new Vector3(ri - 0.01, tw / 2 - 0.035, 0), new Vector3(ri * 0.94, tw / 2 - 0.07, 0), new Vector3(ri * 0.94, -tw / 2 + 0.03, 0)],
+    tessellation: hi ? 32 : 18,
+  }, scene);
+  rimParts.push(partData(dish, Vector3.Zero(), Vector3.One(), new Vector3(0, 0, -Math.PI / 2)));
+  const hub = CreateCylinder("p", { height: 0.06, diameter: ri * 0.42, tessellation: 12 }, scene);
+  rimParts.push(partData(hub, new Vector3(tw / 2 - 0.05, 0, 0), Vector3.One(), new Vector3(0, 0, Math.PI / 2)));
+  for (let k = 0; k < 5; k++) {
+    const a = (k / 5) * Math.PI * 2;
+    // raio da roda: do cubo até o aro, no plano da face externa
+    const spoke = box();
+    rimParts.push(partData(spoke, new Vector3(tw / 2 - 0.045, Math.cos(a) * ri * 0.55, Math.sin(a) * ri * 0.55), new Vector3(0.04, ri * 0.86, 0.11), new Vector3(-a, 0, 0)));
+  }
+  const disc = CreateCylinder("p", { height: 0.025, diameter: ri * 1.55, tessellation: 20 }, scene);
+  rimParts.push(partData(disc, new Vector3(-0.01, 0, 0), Vector3.One(), new Vector3(0, 0, Math.PI / 2)));
+  const rim = meshFrom(`carro-${spec.id}-aro`, mergeData(rimParts), scene);
+  rim.material = mats.alloy;
+
+  const body = [paint, glass, trim, head, tail, plates];
+  for (const m of [...body, tire, rim, headGlow, tailGlow]) {
+    m.isPickable = false;
+    // o molde não aparece; só as instâncias
+    m.isVisible = false;
+  }
+  return { spec, body, paint, tire, rim, headGlow, tailGlow };
+}
+
+/** Altura do chão ao centro da roda com a suspensão em repouso. */
+export const wheelCenterY = (spec: CarSpec): number => spec.wheelRadius;
+
+/** Posição (no espaço do carro) de cada roda: dianteira esquerda, dianteira direita, traseira esquerda, traseira direita. */
+export function wheelMounts(spec: CarSpec): Vector3[] {
+  const x = spec.track / 2;
+  const zf = spec.wheelbase / 2;
+  return [new Vector3(-x, 0, zf), new Vector3(x, 0, zf), new Vector3(-x, 0, -zf), new Vector3(x, 0, -zf)];
+}

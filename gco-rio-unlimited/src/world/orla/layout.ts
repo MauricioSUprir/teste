@@ -143,6 +143,12 @@ const INLAND_ROWS: ReadonlyArray<{ kind: RowKind; depth: number }> = [
 const PARALLEL_STREET_NAMES = ["Rua das Amendoeiras", "Rua Coral", "Rua Jacarandá", "Rua do Farol"];
 const CROSS_STREET_NAMES = ["Rua Sabiá", "Rua Ipê Amarelo", "Rua Bem-te-vi", "Rua Maracujá", "Rua Gaivota", "Rua Pitanga"];
 export const AVENUE_NAME = "Avenida Maré Alta";
+/**
+ * Ruas paralelas: vagas de estacionamento junto à calçada norte (centro da
+ * vaga a 2,9 m do meio da rua) e as duas pistas deslocadas para o sul.
+ */
+export const PARKING_OFFSET = 2.9;
+export const PARALLEL_AXIS_SHIFT = -0.5;
 export const SHOP_SIGN_COUNT = 16;
 export const AWNING_COLORS = 6;
 
@@ -433,9 +439,10 @@ export function createOrlaLayout(seed = 2026): OrlaLayout {
   // separação entre ciclovia e pista
   laneMarks.push({ x0: -L, x1: L, z0: strips.bikeLane[1] - 0.12, z1: strips.bikeLane[1] });
 
-  // ruas internas de mão dupla: tracejado central, interrompido nos cruzamentos
+  // ruas internas de mão dupla: tracejado central, interrompido nos cruzamentos.
+  // Nas paralelas há vagas do lado norte, então o eixo das pistas desce um pouco.
   for (const row of rows) {
-    const mid = (row.street[0] + row.street[1]) / 2;
+    const mid = (row.street[0] + row.street[1]) / 2 + PARALLEL_AXIS_SHIFT;
     for (let lx = -L; lx < L; lx += 8) {
       if (crossStreets.some((st) => lx + 3 > st.x0 - 6 && lx < st.x1 + 6)) continue;
       laneMarks.push({ x0: lx, x1: lx + 3, z0: mid - 0.06, z1: mid + 0.06 });

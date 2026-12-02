@@ -1,0 +1,134 @@
+/**
+ * Modelos de carro fictícios da cidade. Medidas em metros, massa em kg,
+ * potência em watts. Os nomes são próprios do jogo (nenhuma marca real).
+ */
+export type BodyType = "hatch" | "sedan" | "suv";
+
+export interface CarSpec {
+  id: string;
+  /** Nome do modelo mostrado no jogo. */
+  name: string;
+  body: BodyType;
+  length: number;
+  width: number;
+  height: number;
+  wheelbase: number;
+  /** Distância entre os centros das rodas de um mesmo eixo. */
+  track: number;
+  wheelRadius: number;
+  wheelWidth: number;
+  /** Altura da carroceria em relação ao chão (vão livre). */
+  clearance: number;
+  mass: number;
+  power: number;
+  /** Velocidade máxima (m/s). */
+  topSpeed: number;
+  drive: "front" | "all";
+  /** Perfil vertical da carroceria (alturas em m ao longo do comprimento, de trás para a frente). */
+  profile: {
+    /** Linha de cintura / tampa do porta-malas / capô: pares [t, y]. */
+    belt: Array<[number, number]>;
+    /** Teto do habitáculo: pares [t, y]; fora deste intervalo não há vidro. */
+    roof: Array<[number, number]>;
+    /** Trecho do teto pintado (entre o vidro traseiro e o para-brisa). */
+    roofPanel: [number, number];
+  };
+}
+
+export const CAR_SPECS: readonly CarSpec[] = [
+  {
+    id: "brisa",
+    name: "Brisa",
+    body: "hatch",
+    length: 3.92,
+    width: 1.72,
+    height: 1.48,
+    wheelbase: 2.5,
+    track: 1.47,
+    wheelRadius: 0.3,
+    wheelWidth: 0.19,
+    clearance: 0.16,
+    mass: 1050,
+    power: 63_000,
+    topSpeed: 46,
+    drive: "front",
+    profile: {
+      belt: [[0, 0.62], [0.025, 0.8], [0.06, 0.9], [0.12, 0.93], [0.6, 0.95], [0.68, 0.92], [0.9, 0.84], [0.975, 0.72], [1, 0.52]],
+      roof: [[0.05, 0.9], [0.1, 1.34], [0.2, 1.46], [0.55, 1.47], [0.62, 1.43], [0.76, 0.93]],
+      roofPanel: [0.11, 0.58],
+    },
+  },
+  {
+    id: "sereno",
+    name: "Sereno",
+    body: "sedan",
+    length: 4.55,
+    width: 1.78,
+    height: 1.46,
+    wheelbase: 2.68,
+    track: 1.52,
+    wheelRadius: 0.32,
+    wheelWidth: 0.21,
+    clearance: 0.15,
+    mass: 1250,
+    power: 100_000,
+    topSpeed: 55,
+    drive: "front",
+    profile: {
+      belt: [[0, 0.6], [0.025, 0.78], [0.07, 0.9], [0.2, 0.94], [0.62, 0.96], [0.7, 0.92], [0.92, 0.83], [0.978, 0.7], [1, 0.52]],
+      roof: [[0.2, 0.94], [0.3, 1.36], [0.38, 1.44], [0.58, 1.45], [0.63, 1.4], [0.74, 0.96]],
+      roofPanel: [0.32, 0.6],
+    },
+  },
+  {
+    id: "trilha",
+    name: "Trilha",
+    body: "suv",
+    length: 4.38,
+    width: 1.84,
+    height: 1.68,
+    wheelbase: 2.64,
+    track: 1.58,
+    wheelRadius: 0.36,
+    wheelWidth: 0.23,
+    clearance: 0.22,
+    mass: 1480,
+    power: 118_000,
+    topSpeed: 50,
+    drive: "all",
+    profile: {
+      belt: [[0, 0.74], [0.02, 0.9], [0.05, 1.02], [0.12, 1.06], [0.62, 1.08], [0.7, 1.05], [0.9, 0.98], [0.975, 0.86], [1, 0.62]],
+      roof: [[0.03, 1.02], [0.06, 1.58], [0.12, 1.66], [0.58, 1.68], [0.64, 1.62], [0.76, 1.06]],
+      roofPanel: [0.07, 0.6],
+    },
+  },
+];
+
+/** Cores de carro comuns nas ruas (prata, branco, preto, cinza, vermelho, azul, verde, areia). */
+export const CAR_COLORS: ReadonlyArray<[number, number, number]> = [
+  [0.62, 0.64, 0.66],
+  [0.9, 0.9, 0.88],
+  [0.04, 0.04, 0.045],
+  [0.3, 0.31, 0.33],
+  [0.55, 0.04, 0.04],
+  [0.05, 0.16, 0.42],
+  [0.06, 0.26, 0.18],
+  [0.62, 0.55, 0.42],
+];
+
+/** Interpolação suave entre pontos de controle [t, y] (Catmull-Rom monotônica simplificada). */
+export function profileAt(points: ReadonlyArray<readonly [number, number]>, t: number): number {
+  const first = points[0]!;
+  const last = points[points.length - 1]!;
+  if (t <= first[0]) return first[1];
+  if (t >= last[0]) return last[1];
+  let i = 0;
+  while (i < points.length - 2 && t > points[i + 1]![0]) i++;
+  const [t0, y0] = points[i]!;
+  const [t1, y1] = points[i + 1]!;
+  const u = (t - t0) / (t1 - t0);
+  const s = u * u * (3 - 2 * u); // suaviza as quinas entre trechos
+  return y0 + (y1 - y0) * (0.35 * u + 0.65 * s);
+}
+
+export const specById = (id: string): CarSpec => CAR_SPECS.find((s) => s.id === id) ?? CAR_SPECS[0]!;

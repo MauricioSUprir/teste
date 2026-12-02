@@ -14,6 +14,15 @@ export class TouchControls {
   private readonly knob: HTMLDivElement;
   readonly interactBtn: HTMLButtonElement;
 
+  /** Dirigindo: os botões viram Sair / Freio de mão e somem os que não servem no carro. */
+  setDriving(on: boolean): void {
+    this.el.classList.toggle("driving", on);
+    this.interactBtn.textContent = on ? "Sair" : "Usar";
+    const jump = this.el.querySelector<HTMLButtonElement>('[data-a="jump"]');
+    if (jump) jump.textContent = on ? "Freio de mão" : "Pular";
+    if (on) this.interactBtn.classList.add("ready");
+  }
+
   constructor(parent: HTMLElement, private readonly input: Input, onPause: () => void) {
     this.el = document.createElement("div");
     this.el.id = "touch";

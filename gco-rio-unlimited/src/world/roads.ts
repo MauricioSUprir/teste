@@ -1,4 +1,4 @@
-import { AVENUE_NAME, ORLA_HALF_LENGTH, type OrlaLayout, STREET_SIDEWALK } from "./orla/layout";
+import { AVENUE_NAME, ORLA_HALF_LENGTH, type OrlaLayout, PARALLEL_AXIS_SHIFT, PARKING_OFFSET, STREET_SIDEWALK } from "./orla/layout";
 
 /**
  * Rede viária da cidade como grafo, derivada do layout (função pura).
@@ -96,8 +96,9 @@ export function buildRoadGraph(layout: OrlaLayout): RoadGraph {
   }
 
   // ---- ruas paralelas (uma por fileira) ----
-  const twoWay = (from: number, to: number, name: string, speed: number) => {
-    for (const [p, q] of [[from, to], [to, from]] as const) {
+  /** Mão dupla com uma faixa por sentido; `offsets` = distância da faixa ao eixo [ida, volta]. */
+  const twoWay = (from: number, to: number, name: string, speed: number, offsets: [number, number] = [LANE_OFFSET, LANE_OFFSET]) => {
+    for (const [p, q, off] of [[from, to, offsets[0]], [to, from, offsets[1]]] as const) {
       const a = nodes[p]!;
       const b = nodes[q]!;
       const len = Math.hypot(b.x - a.x, b.z - a.z);
@@ -108,7 +109,7 @@ export function buildRoadGraph(layout: OrlaLayout): RoadGraph {
         to: q,
         name,
         speed,
-        lanes: [{ a: [a.x + rx * LANE_OFFSET, a.z + rz * LANE_OFFSET], b: [b.x + rx * LANE_OFFSET, b.z + rz * LANE_OFFSET] }],
+        lanes: [{ a: [a.x + rx * off, a.z + rz * off], b: [b.x + rx * off, b.z + rz * off] }],
       });
     }
   };
@@ -117,7 +118,10 @@ export function buildRoadGraph(layout: OrlaLayout): RoadGraph {
     const z = (row.street[0] + row.street[1]) / 2;
     const xs = [edgeEnds[0]!, ...crossX, edgeEnds[1]!];
     const ids = xs.map((x, i) => node(x, z, i === 0 || i === xs.length - 1 ? "borda" : "cruzamento"));
-    for (let i = 0; i + 1 < ids.length; i++) twoWay(ids[i]!, ids[i + 1]!, row.streetName, STREET_SPEED);
+    // vagas do lado norte: as pistas ficam a 1,6 m (sentido +X, lado sul) e
+    // 0,6 m (sentido -X) do meio da rua, com o eixo pintado entre elas
+    const [toEast, toWest] = [-PARALLEL_AXIS_SHIFT + 1.1, PARALLEL_AXIS_SHIFT + 1.1];
+    for (let i = 0; i + 1 < ids.length; i++) twoWay(ids[i]!, ids[i + 1]!, row.streetName, STREET_SPEED, [toEast, toWest]);
     gridNode.push(ids.slice(1, -1));
   }
 
@@ -215,6 +219,27 @@ function buildWalkways(layout: OrlaLayout): Pick<RoadGraph, "walkNodes" | "walkE
     walkAdjacent[e.b]!.push(i);
   });
   return { walkNodes, walkEdges, walkAdjacent };
+}
+
+export interface ParkingSpot {
+  x: number;
+  z: number;
+  /** Direção do carro estacionado (sentido do trânsito daquele lado). */
+  yaw: number;
+}
+
+/** Vagas junto à calçada norte das ruas paralelas, longe dos cruzamentos. */
+export function parkingSpots(layout: OrlaLayout): ParkingSpot[] {
+  const L = ORLA_HALF_LENGTH;
+  const out: ParkingSpot[] = [];
+  for (const row of layout.rows) {
+    const z = (row.street[0] + row.street[1]) / 2 + PARKING_OFFSET;
+    for (let x = -L + 8; x < L - 8; x += 6.4) {
+      if (layout.crossStreets.some((c) => x > c.x0 - 7 && x < c.x1 + 7)) continue;
+      out.push({ x, z, yaw: -Math.PI / 2 });
+    }
+  }
+  return out;
 }
 
 /** Nós alcançáveis a partir de um nó seguindo as arestas dirigidas. */

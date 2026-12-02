@@ -118,4 +118,57 @@ export class AmbientAudio {
   get volumeLevel(): number {
     return this.volume;
   }
+
+  // ---- motor do carro (sintetizado) ----
+  private engine: { osc: OscillatorNode; sub: OscillatorNode; filter: BiquadFilterNode; gain: GainNode; intake: GainNode; intakeFilter: BiquadFilterNode } | null = null;
+
+  /**
+   * Som do motor do carro dirigido: tom pela rotação (motor de 4 cilindros
+   * dispara 2 vezes por volta), mais "aberto" e alto ao acelerar, e o ronco
+   * da admissão. Desligado a pé.
+   */
+  updateEngine(on: boolean, rpm: number, throttle: number): void {
+    const ctx = this.ctx;
+    if (!ctx || !this.master) return;
+    if (!this.engine) {
+      if (!on) return;
+      const osc = ctx.createOscillator();
+      osc.type = "sawtooth";
+      const sub = ctx.createOscillator();
+      sub.type = "square";
+      const filter = ctx.createBiquadFilter();
+      filter.type = "lowpass";
+      filter.Q.value = 2.2;
+      const gain = ctx.createGain();
+      gain.gain.value = 0;
+      const subGain = ctx.createGain();
+      subGain.gain.value = 0.55;
+      osc.connect(filter);
+      sub.connect(subGain).connect(filter);
+      filter.connect(gain).connect(this.master);
+      const intakeFilter = ctx.createBiquadFilter();
+      intakeFilter.type = "bandpass";
+      intakeFilter.Q.value = 1.4;
+      const intake = ctx.createGain();
+      intake.gain.value = 0;
+      const noise = ctx.createBufferSource();
+      noise.buffer = this.brownNoise(ctx, 2);
+      noise.loop = true;
+      noise.connect(intakeFilter).connect(intake).connect(this.master);
+      osc.start();
+      sub.start();
+      noise.start();
+      this.engine = { osc, sub, filter, gain, intake, intakeFilter };
+    }
+    const e = this.engine;
+    const t = ctx.currentTime;
+    const thr = clamp(Math.abs(throttle), 0, 1);
+    const f0 = (rpm / 60) * 2;
+    e.osc.frequency.setTargetAtTime(f0, t, 0.05);
+    e.sub.frequency.setTargetAtTime(f0 / 2, t, 0.05);
+    e.filter.frequency.setTargetAtTime(220 + thr * 900 + rpm * 0.08, t, 0.08);
+    e.gain.gain.setTargetAtTime(on ? 0.05 + thr * 0.07 : 0, t, on ? 0.1 : 0.25);
+    e.intakeFilter.frequency.setTargetAtTime(f0 * 3.5, t, 0.08);
+    e.intake.gain.setTargetAtTime(on ? thr * 0.09 : 0, t, 0.12);
+  }
 }

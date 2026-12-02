@@ -73,3 +73,31 @@ describe("rede viária", () => {
     }
   });
 });
+
+describe("vagas de estacionamento", async () => {
+  const { parkingSpots } = await import("../../src/world/roads");
+  const { createOrlaLayout, pointInRect } = await import("../../src/world/orla/layout");
+  const layout = createOrlaLayout(2026);
+  const spots = parkingSpots(layout);
+  const g = (await import("../../src/world/roads")).buildRoadGraph(layout);
+
+  it("ficam no asfalto, junto à calçada, fora dos cruzamentos e sem encostar nas faixas de trânsito", () => {
+    expect(spots.length).toBeGreaterThan(100);
+    for (const s of spots) {
+      expect(layout.blocks.some((b) => pointInRect(s.x, s.z, b))).toBe(false);
+      const row = layout.rows.find((r) => s.z > r.street[0] && s.z < r.street[1])!;
+      expect(row).toBeTruthy();
+      // carro de 1,8 m de largura cabe entre a faixa de trânsito e a calçada (3 m)
+      expect(row.street[1] - 3 - (s.z + 0.9)).toBeGreaterThanOrEqual(0.15);
+      for (const c of layout.crossStreets) expect(s.x < c.x0 - 6 || s.x > c.x1 + 6).toBe(true);
+      for (const e of g.edges) {
+        for (const lane of e.lanes) {
+          if (Math.abs(lane.a[1] - lane.b[1]) > 1e-6) continue; // só faixas ao longo de X
+          if (Math.min(lane.a[0], lane.b[0]) > s.x || Math.max(lane.a[0], lane.b[0]) < s.x) continue;
+          // carros de 1,8 m: a faixa e a vaga não se sobrepõem
+          expect(Math.abs(lane.a[1] - s.z)).toBeGreaterThanOrEqual(1.85);
+        }
+      }
+    }
+  });
+});

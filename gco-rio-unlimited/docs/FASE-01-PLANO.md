@@ -53,6 +53,25 @@ outras franquias. Cidade, bairros, marcas e lojas são fictícios.
 Cada módulo só é dado como pronto com testes automatizados, capturas
 conferidas, medição de carregamento e quadros, e publicação no link.
 
+### Andamento da etapa 2
+
+| Módulo | Situação (02/12/2026) | Verificação |
+|--------|-----------------------|-------------|
+| 2.1 Mapa: bairro em grade | **Pronto**: 3 fileiras novas (comercial, residencial, encosta), 281 prédios, ruas com nomes fictícios, faixas, postes e amendoeiras, morros em volta, rede viária e de calçadas como grafo | 41 testes de unidade do mapa e do grafo; capturas 18 a 23 |
+| 2.2 Carros | **Pronto (primeira versão)**: 3 modelos próprios (Brisa, Sereno, Trilha) gerados por código, pintura com verniz, rodas de liga; física de suspensão por raios, pneus com aderência e derrapagem, motor por potência, câmbio automático, freio, ré, freio de mão, freio motor; carros estacionados (14 a 40 conforme o perfil); entrar/sair, câmera de perseguição, painel, som do motor sintetizado, desvirar depois de capotar | 7 testes de unidade da física; `tests/e2e/drive.mjs` 11/11 (assentar, 0→52 km/h em linha reta, frear, ré, curva, sair); capturas 30 a 34 |
+| 2.3 a 2.7 | Pendentes | |
+
+Carregamento depois de 2.1 e 2.2 (celular 4G simulado, CPU 4× mais lenta):
+título 7,9 s, pronto 8,3 s, 2,4 MB (antes 7,4 s / 7,8 s / 2,4 MB).
+
+Lições técnicas registradas no código:
+- No Havok, a inércia em `setMassProperties` é **por unidade de massa**;
+  passar a inércia total deixa o carro ~1000× mais difícil de girar.
+- Ao trocar um corpo de cinemático para dinâmico, a massa e a inércia
+  precisam ser aplicadas de novo.
+- Instâncias finas guardam as matrizes na **geometria**: clones que
+  compartilham geometria sobrescrevem as posições uns dos outros.
+
 **Pendente do proprietário:** baixar o pacote de corpos (*Universal Base
 Characters*, 122 MB) no itch.io, que não permite download automatizado
 daqui; as animações já foram baixadas.

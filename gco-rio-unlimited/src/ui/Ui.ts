@@ -2,6 +2,7 @@ import { GAME } from "../config/game";
 import type { Game } from "../core/Game";
 import type { Settings } from "../core/settings";
 import { TouchControls } from "./TouchControls";
+import type { GameEvents } from "../core/events";
 import { Intro } from "./Intro";
 import { assetUrl } from "../core/assets";
 
@@ -42,6 +43,7 @@ export class Ui {
         <div class="toast hidden"></div>
         <div class="crosshair hidden"></div>
         <div class="prompt hidden"><kbd>E</kbd><span></span></div>
+        <div class="speedo hidden"><div class="spd"><b>0</b><span>km/h</span></div><div class="meta"><em class="gear">1</em><small class="car-name"></small></div><div class="rpm"><i></i></div></div>
         <div class="hint hidden"></div>
       </div>
       <div id="pause" class="screen dim hidden">
@@ -70,6 +72,12 @@ export class Ui {
           <section><h3>Celular</h3><ul>
             <li>Lado esquerdo da tela: arraste para mover</li><li>Lado direito: arraste para olhar</li>
             <li>Botões: Pular, Correr, Agachar, Câmera, Usar</li></ul></section>
+          <section><h3>Carro</h3><ul>
+            <li><kbd>E</kbd> perto de um carro: entrar · <kbd>E</kbd> dirigindo: sair</li>
+            <li><kbd>W</kbd> acelerar · <kbd>S</kbd> frear (parado: ré) · <kbd>A D</kbd> direção</li>
+            <li><kbd>Espaço</kbd> freio de mão · <kbd>Mouse</kbd> olhar em volta</li>
+            <li>Controle: RT acelera, LT freia, analógico vira, A / ✕ freio de mão</li>
+            <li>Celular: analógico acelera e vira; botões Freio de mão e Sair</li></ul></section>
         </div>
         <button class="btn primary" data-act="close-controls">Voltar</button></div></div>
       <div id="device" class="screen dim hidden"><div class="card wide"><h2>Meu aparelho</h2>
@@ -118,6 +126,7 @@ export class Ui {
     this.setPlayReady(game.ready);
     game.bus.on("interaction:focus", ({ prompt }) => this.setPrompt(prompt));
     game.bus.on("ui:toast", ({ message }) => this.toast(message));
+    game.bus.on("vehicle:state", (v) => this.setVehicle(v));
     game.bus.on("camera:mode", ({ mode }) => this.$(".crosshair").classList.toggle("hidden", mode !== "first"));
     game.bus.on("settings:changed", ({ settings }) => this.$(".fps").classList.toggle("hidden", !settings.showFps));
     this.$(".fps").classList.toggle("hidden", !game.settings.showFps);
@@ -276,6 +285,18 @@ export class Ui {
       if (k === "renderer") form.querySelector(".renderer-note")?.classList.remove("hidden");
     };
     form.querySelector("[data-act-reload]")?.addEventListener("click", () => location.reload());
+  }
+
+  /** Painel do carro: velocidade, marcha e conta-giros. */
+  private setVehicle(v: GameEvents["vehicle:state"]): void {
+    const el = this.$(".speedo");
+    el.classList.toggle("hidden", !v.driving);
+    this.touch?.setDriving(v.driving);
+    if (!v.driving) return;
+    el.querySelector("b")!.textContent = String(Math.round(v.kmh));
+    el.querySelector(".gear")!.textContent = v.gear < 0 ? "R" : String(v.gear);
+    el.querySelector(".car-name")!.textContent = v.name;
+    (el.querySelector(".rpm i") as HTMLElement).style.width = `${Math.min(100, (v.rpm / 6500) * 100).toFixed(0)}%`;
   }
 
   private setPrompt(prompt: string | null): void {

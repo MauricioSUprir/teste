@@ -26,6 +26,9 @@ import { FrameStats } from "../debug/FrameStats";
 import { Benchmark } from "../debug/Benchmark";
 import { buildReport } from "../debug/report";
 import { LoadTimer } from "./LoadTimer";
+import { VehicleSystem } from "../vehicles/VehicleSystem";
+import type { Vehicle } from "../vehicles/Vehicle";
+import { parkingSpots } from "../world/roads";
 
 export interface GameOptions {
   canvas: HTMLCanvasElement;
@@ -61,6 +64,8 @@ export class Game {
   layout!: OrlaLayout;
   orla!: BuiltOrla;
   textures!: TextureLibrary;
+  vehicles!: VehicleSystem;
+  private vehicleHudAt = 0;
   readonly interaction = new InteractionSystem();
   readonly audio = new AmbientAudio();
   readonly frameStats = new FrameStats(600);
@@ -143,6 +148,11 @@ export class Game {
     this.avatar.yaw = sp.yaw;
     for (const m of this.avatar.meshes) this.env.addShadowCaster(m);
 
+    // carros estacionados pela cidade (dirigíveis)
+    this.vehicles = new VehicleSystem(scene, this.physics, this.profile, parkingSpots(this.layout), this.layout.seed);
+    for (const m of this.vehicles.shadowCasters) this.env.addShadowCaster(m);
+    for (const v of this.vehicles.vehicles) this.registerVehicle(v);
+
     for (const k of this.orla.kiosks) {
       this.interaction.register({
         id: k.id,
@@ -200,6 +210,14 @@ export class Game {
   private fixedUpdate(dt: number): void {
     if (this.state !== "playing") return;
     const i = this.input;
+    const car = this.vehicles.driven;
+    if (car) {
+      const d = i.getDrive();
+      this.vehicles.setDriveInput({ throttle: d.throttle, steer: d.steer, handbrake: i.isHeld("jump") });
+      this.vehicles.fixedStep(dt, this.player.feet);
+      return;
+    }
+    this.vehicles.fixedStep(dt, this.player.feet);
     this.player.fixedStep(dt, {
       move: i.getMove(),
       sprint: i.isHeld("sprint"),
@@ -232,6 +250,12 @@ export class Game {
 
     const playing = this.state === "playing";
     const look = playing ? this.input.takeLook() : { x: 0, y: 0 };
+    this.vehicles.update(dt);
+    if (this.vehicles.driven) {
+      this.driveUpdate(dt, look, playing);
+      if (this.settings.dynamicResolution && this.dynRes.update(frameMs, dt)) this.applyRenderScale();
+      return;
+    }
     const feet = this.player.feet;
     this.rig.update(dt, look, {
       feet,
@@ -268,6 +292,78 @@ export class Game {
     this.audio.update(dt, distWater, nearRoad);
 
     if (this.settings.dynamicResolution && this.dynRes.update(frameMs, dt)) this.applyRenderScale();
+  }
+
+  /** Quadro dirigindo: câmera de perseguição, painel e sair do carro. */
+  private driveUpdate(dt: number, look: { x: number; y: number }, playing: boolean): void {
+    const car = this.vehicles.driven!;
+    const s = car.spec;
+    this.rig.updateVehicle(dt, look, { position: car.position, yaw: car.yaw, speed: car.speed, length: s.length, height: s.height });
+    this.avatar.setVisible(false);
+    // painel ~15 vezes por segundo
+    this.vehicleHudAt -= dt;
+    if (this.vehicleHudAt <= 0) {
+      this.vehicleHudAt = 1 / 15;
+      this.bus.emit("vehicle:state", { driving: true, name: s.name, kmh: car.kmh, gear: car.gear, rpm: car.rpm });
+    }
+    if (playing && this.input.consumePressed("interact")) this.exitVehicle();
+    if (playing && this.input.consumePressed("camera")) this.bus.emit("ui:toast", { message: "Dirigindo, a câmera fica atrás do carro" });
+    this.audio.update(dt, Math.max(0, car.position.z - this.layout.strips.waterEdge), 1);
+    this.audio.updateEngine(playing, car.rpm, car.input.throttle);
+  }
+
+  private registerVehicle(v: Vehicle): void {
+    this.interaction.register({
+      id: `carro-${v.id}`,
+      position: v.position,
+      radius: 3.2,
+      getPrompt: () => (this.vehicles.driven ? null : `Entrar no ${v.spec.name}`),
+      interact: () => {
+        this.enterVehicle(v);
+        return `${v.spec.name}: W/S acelera e freia, A/D vira, Espaço freio de mão, E sai`;
+      },
+    });
+  }
+
+  enterVehicle(v: Vehicle): void {
+    if (this.vehicles.driven) return;
+    this.vehicles.enter(v);
+    this.interaction.update({ x: 0, y: -999, z: 0 }, { x: 0, z: 1 });
+    this.bus.emit("interaction:focus", { prompt: null });
+    this.bus.emit("vehicle:state", { driving: true, name: v.spec.name, kmh: 0, gear: 1, rpm: 850 });
+  }
+
+  /** Sai pelo lado do motorista (esquerdo); se estiver bloqueado, pelo outro lado. */
+  exitVehicle(): void {
+    const v = this.vehicles.driven;
+    if (!v || Math.abs(v.speed) > 6) {
+      if (v) this.bus.emit("ui:toast", { message: "Diminua a velocidade para sair do carro" });
+      return;
+    }
+    this.vehicles.exit();
+    const q = v.root.rotationQuaternion!;
+    const right = new Vector3(1, 0, 0).applyRotationQuaternionInPlace(q);
+    right.y = 0;
+    right.normalize();
+    const side = v.spec.width / 2 + 0.75;
+    const candidates = [right.scale(-side), right.scale(side), new Vector3(0, 0, 1).applyRotationQuaternionInPlace(q).scale(-(v.spec.length / 2 + 1))];
+    let spot = v.position.add(candidates[0]!);
+    for (const c of candidates) {
+      const p = v.position.add(c);
+      const from = v.position.add(new Vector3(0, 0.9, 0));
+      const to = p.add(new Vector3(0, 0.9, 0));
+      const hit = this.physics.raycast(from, to, { collideWith: 1 });
+      if (!hit.hasHit) {
+        spot = p;
+        break;
+      }
+    }
+    this.player.teleport(new Vector3(spot.x, Math.max(0.15, v.position.y + 0.1), spot.z), v.yaw);
+    this.rig.leaveVehicle();
+    this.rig.yaw = v.yaw;
+    this.avatar.yaw = v.yaw;
+    this.bus.emit("vehicle:state", { driving: false });
+    this.audio.updateEngine(false, 0, 0);
   }
 
   private handleGlobalInput(): void {
@@ -379,6 +475,7 @@ export class Game {
   private syncDaylight(): void {
     const s = this.env.sunState;
     this.orla?.setDaylight(s.dayFactor);
+    this.vehicles?.setHeadlights(s.dayFactor < 0.4);
     this.post?.setSun(s);
   }
 
@@ -448,6 +545,29 @@ export class Game {
       load: () => ({ total: this.loadTimer.totalMs, phases: this.loadTimer.phases }),
       ready: () => this.ready,
       stats: () => ({ ...this.orla.stats, renderer: this.rendererKind, quality: this.profile.level, ...this.frameStats.summary() }),
+      cars: () => this.vehicles.vehicles.map((v) => ({ id: v.id, model: v.spec.name, x: v.position.x, y: v.position.y, z: v.position.z, dynamic: v.dynamic })),
+      car: () => {
+        const v = this.vehicles.driven;
+        if (!v) return null;
+        const up = new Vector3(0, 1, 0).applyRotationQuaternionInPlace(v.root.rotationQuaternion!);
+        return { id: v.id, model: v.spec.name, x: v.position.x, y: v.position.y, z: v.position.z, yaw: v.yaw, speed: v.speed, kmh: v.kmh, gear: v.gear, upY: up.y, contacts: v.wheels.filter((w) => w.contact).length };
+      },
+      /** Coloca um carro na frente do jogador e entra nele (testes). */
+      spawnCar: (spec = 1, color = 4, enter = true) => {
+        const f = this.player.feet;
+        const yaw = this.rig.yaw;
+        const v = this.vehicles.spawn(spec, color, new Vector3(f.x + Math.sin(yaw) * 4, 0.05, f.z + Math.cos(yaw) * 4), yaw);
+        this.registerVehicle(v);
+        if (enter) this.enterVehicle(v);
+        return v.id;
+      },
+      exitCar: () => this.exitVehicle(),
+      carDebug: () => {
+        const v = this.vehicles.driven;
+        if (v) v.debugEnabled = true;
+        return v ? { steer: v.steerAngle, input: { ...v.input }, wheels: v.debug } : null;
+      },
+      carRaw: () => this.vehicles.driven,
     };
   }
 }

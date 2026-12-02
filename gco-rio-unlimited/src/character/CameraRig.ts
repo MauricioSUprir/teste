@@ -60,6 +60,64 @@ export class CameraRig {
     return smoothstep(0, 1, this.blend);
   }
 
+  /** Desvio do olhar em relação à traseira do carro (o jogador olha em volta com o mouse). */
+  private carLookYaw = 0;
+  private carLookIdle = 0;
+  private carYawSmooth: number | null = null;
+
+  /**
+   * Câmera de perseguição atrás do carro: segue a direção do carro com um
+   * pequeno atraso, afasta e abre o campo de visão com a velocidade, deixa
+   * olhar em volta e volta sozinha para trás do carro.
+   */
+  updateVehicle(dt: number, look: Vec2, car: { position: Vector3; yaw: number; speed: number; length: number; height: number }): void {
+    const moving = Math.abs(car.speed) > 2;
+    if (look.x !== 0 || look.y !== 0) this.carLookIdle = 0;
+    else this.carLookIdle += dt;
+    this.carLookYaw += look.x;
+    this.pitch = clamp(this.pitch + look.y, -0.2, 0.9);
+    if (this.carLookIdle > 1.2 && moving) {
+      this.carLookYaw = damp(this.carLookYaw, 0, 2.5, dt);
+      this.pitch = damp(this.pitch, 0.2, 2, dt);
+    }
+    // de ré, a câmera continua atrás do carro (não gira para a frente dele)
+    if (this.carYawSmooth === null) this.carYawSmooth = car.yaw;
+    let d = car.yaw - this.carYawSmooth;
+    d = Math.atan2(Math.sin(d), Math.cos(d));
+    this.carYawSmooth += d * Math.min(1, dt * 4.5);
+    this.yaw = this.carYawSmooth + this.carLookYaw;
+    this.blend = 0;
+
+    const speedK = Math.min(1, Math.abs(car.speed) / 35);
+    const baseDistance = car.length * 1.25 + 1.2 + speedK * 1.6;
+    const cp = Math.cos(this.pitch);
+    const fwd = new Vector3(Math.sin(this.yaw) * cp, -Math.sin(this.pitch), Math.cos(this.yaw) * cp);
+    const target = car.position.add(new Vector3(0, car.height + 0.25, 0));
+    this.pivot.x = damp(this.pivot.x, target.x, 30, dt);
+    this.pivot.z = damp(this.pivot.z, target.z, 30, dt);
+    this.pivot.y = damp(this.pivot.y, target.y, 10, dt);
+    const wanted = this.pivot.subtract(fwd.scale(baseDistance));
+    let allowed = baseDistance;
+    if (this.physics && raycast(this.physics, this.pivot, wanted, this.ray)) {
+      allowed = Math.max(1.2, Vector3.Distance(this.pivot, this.ray.hitPointWorld) - 0.3);
+    }
+    this.distance = allowed < this.distance ? allowed : damp(this.distance, allowed, 3, dt);
+    this.camera.position.copyFrom(this.pivot.subtract(fwd.scale(this.distance)));
+    this.camera.rotation.set(this.pitch, this.yaw, 0);
+    const portrait = this.camera.getEngine().getAspectRatio(this.camera) < 1;
+    this.camera.fovMode = portrait ? Camera.FOVMODE_HORIZONTAL_FIXED : Camera.FOVMODE_VERTICAL_FIXED;
+    this.fov = damp(this.fov, (portrait ? 1.25 : 0.9) + speedK * 0.16, 4, dt);
+    this.camera.fov = this.fov;
+    this.camera.minZ = 0.25;
+  }
+
+  /** Ao sair do carro, a câmera a pé continua olhando para o mesmo lado. */
+  leaveVehicle(): void {
+    this.carYawSmooth = null;
+    this.carLookYaw = 0;
+    this.pitch = 0.16;
+  }
+
   update(dt: number, look: Vec2, t: CameraTarget): void {
     this.yaw += look.x;
     const lim = this.mode === "first" ? FP_PITCH : TP_PITCH;
