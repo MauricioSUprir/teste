@@ -243,3 +243,18 @@
   - código Arduino gerado e revisão pela GIDEON.
 
   `abrir_na_tela` com `bancada_virtual`. Testado com Playwright no PC e no celular (6 programas, 3 erros de propósito, fios por toque).
+- **INCIDENTE (02/12/2026): GIDEON fora do ar por limite de tráfego do Supabase.**
+  - **O que houve:**
+    - desde 01/12 às 22h45 UTC, todas as chamadas recebem o erro 402 (`exceed_egress_quota`);
+    - o plano grátis dá 5 GB de tráfego por mês para a **organização inteira**;
+    - na mesma organização (a da Vercel) está o projeto `lojas-dados`, das lojas, que também ficou bloqueado.
+  - **Causa:**
+    - não é o GIDEON, que gastou só alguns MB (conferido nos registros);
+    - o `lojas-dados` guarda os banners das lojas como imagem dentro do banco: 6 banners de cerca de 2,7 MB, uns 16 MB no total;
+    - `ler_dados_prefixo` foi chamado umas 1.470 vezes, o que dá dezenas de GB.
+  - **Saídas:**
+    - esperar o próximo ciclo de cobrança, quando o limite volta;
+    - pagar o Pro (US$ 25 por mês, pela Vercel), o que destrava na hora;
+    - tirar o GIDEON dessa organização, para ele ter os 5 GB só dele;
+    - em todos os casos, tirar os banners do banco, senão acontece de novo (e sem período de tolerância).
+  - A Bancada, o robô e a rede neural do Core continuam funcionando, porque rodam no aparelho.
