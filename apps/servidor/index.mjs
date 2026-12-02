@@ -83,11 +83,23 @@ async function gravarNoBanco(chave, valor) {
 /**
  * Tudo o que está no banco, lido UMA vez no boot: chave → valor.
  * null = banco desligado ou fora do ar (aí vale o backup do GitHub, como antes).
+ *
+ * Os banners vêm SEM a imagem (só a versão): ler_dados_resumo tira o base64.
+ * Antes o boot baixava ~16 MB de banners a cada religada do Render (~1.500 vezes
+ * em um mês) e estourou o limite grátis de tráfego do Supabase em dez/2026,
+ * derrubando a loja e o GIDEON. A imagem vem do backup do GitHub (ver banners).
  */
 let bancoInicial = null;
 if (bancoLigado) {
   try {
-    const linhas = await chamarBanco("ler_dados_prefixo", { p_prefixo: "" });
+    let linhas;
+    try {
+      linhas = await chamarBanco("ler_dados_resumo", {});
+    } catch (erro) {
+      // banco antigo sem a função nova: lê do jeito antigo para não ficar sem dados
+      if (!/HTTP 404/.test(erro.message)) throw erro;
+      linhas = await chamarBanco("ler_dados_prefixo", { p_prefixo: "" });
+    }
     bancoInicial = new Map(linhas.map((l) => [l.chave, l.valor]));
     console.log(`[banco] ${bancoInicial.size} chave(s) recuperada(s) no boot`);
   } catch (erro) {
@@ -1940,7 +1952,7 @@ const chaveBanner = (loja, slot) => `${lojaValida(loja)}:${slot}`;
 /** backup antigo guardava só "banner-1"; sem loja na chave, era da BeautyNow */
 const normalizarChaveBanner = (k) => (k.includes(":") ? k : `beautynow:${k}`);
 const ARQ_BANNERS = "/tmp/banners-enviados.json";
-const BANNERS_BACKUP_URL =
+const BANNERS_BACKUP_URL = (process.env.BANNERS_BACKUP_URL ?? "").trim() ||
   "https://raw.githubusercontent.com/MauricioSUprir/teste/claude/beauty-now-ecommerce-fbfxh2/banners-enviados.json";
 try {
   const fs = await import("node:fs");
@@ -1949,9 +1961,30 @@ try {
       bannersEnviados.set(normalizarChaveBanner(k), v);
     }
   } else if (bancoInicial && [...bancoInicial.keys()].some((k) => k.startsWith("banner:"))) {
+    // O banco diz QUAIS banners existem e a versão de cada um (sem a imagem).
+    // A imagem vem do backup do GitHub (não gasta o tráfego do Supabase); só um
+    // banner mais novo que o backup (subido há menos de ~10 min) é buscado no banco.
+    const r = await fetch(BANNERS_BACKUP_URL, { signal: AbortSignal.timeout(20_000) }).catch(() => null);
+    const backup = r?.ok ? ((await r.json().catch(() => null))?.banners ?? {}) : {};
+    const doBackup = new Map(Object.entries(backup).map(([k, v]) => [normalizarChaveBanner(k), v]));
     for (const [k, v] of bancoInicial) {
-      if (k.startsWith("banner:") && !v?.__apagado) bannersEnviados.set(k.slice("banner:".length), v);
+      if (!k.startsWith("banner:") || v?.__apagado) continue;
+      const chave = k.slice("banner:".length), copia = doBackup.get(chave);
+      if (copia?.base64 && Number(copia.versao ?? 0) >= Number(v?.versao ?? 0)) {
+        bannersEnviados.set(chave, copia);
+        continue;
+      }
+      try {
+        const linhas = await chamarBanco("ler_dados_prefixo", { p_prefixo: k });
+        const linha = (linhas ?? []).find((l) => l.chave === k);
+        if (linha?.valor?.base64) bannersEnviados.set(chave, linha.valor);
+        else if (copia?.base64) bannersEnviados.set(chave, copia);
+      } catch (erro) {
+        console.error(`[banco] banner ${chave}: ${erro.message}`);
+        if (copia?.base64) bannersEnviados.set(chave, copia);
+      }
     }
+    if (!r?.ok && r?.status !== 404) marcarFalhaRestauracao("banners");
   } else {
     // deploy novo apaga o /tmp — recarrega do backup versionado no GitHub
     const r = await fetch(BANNERS_BACKUP_URL, { signal: AbortSignal.timeout(10_000) }).catch(() => null);
