@@ -12,7 +12,8 @@
     "test": "vitest run",
     "test:e2e": "node tests/e2e/smoke.mjs && node tests/e2e/ui.mjs",
     "check": "npm run typecheck && npm test && npm run build && npm run test:e2e",
-    "screens": "node tests/e2e/screens.mjs"
+    "screens": "node tests/e2e/screens.mjs",
+    "test:load": "node tests/e2e/load.mjs"
   },
   "dependencies": {
     "@babylonjs/addons": "9.38.1",

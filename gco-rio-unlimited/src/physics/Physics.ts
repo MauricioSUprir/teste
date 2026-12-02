@@ -24,8 +24,23 @@ export const MASK = { world: 1, character: 2 } as const;
 export const FIXED_STEP = 1 / 60;
 
 /** Inicializa o Havok (WebAssembly) e liga a física à cena em passo fixo. */
+let havokBinary: Promise<ArrayBuffer> | null = null;
+
+/**
+ * Começa a baixar o módulo de física (WebAssembly) já no início do
+ * carregamento, em paralelo com o resto. Chamar quantas vezes quiser.
+ */
+export function startHavokDownload(): Promise<ArrayBuffer> {
+  havokBinary ??= fetch(havokWasmUrl).then((r) => {
+    if (!r.ok) throw new Error(`Falha ao baixar a física (${r.status})`);
+    return r.arrayBuffer();
+  });
+  return havokBinary;
+}
+
 export async function initPhysics(scene: Scene): Promise<PhysicsEngine> {
-  const havok = await HavokPhysics({ locateFile: () => havokWasmUrl });
+  const wasmBinary = await startHavokDownload();
+  const havok = await HavokPhysics({ wasmBinary, locateFile: () => havokWasmUrl } as Parameters<typeof HavokPhysics>[0]);
   scene.enablePhysics(GRAVITY, new HavokPlugin(true, havok));
   const engine = scene.getPhysicsEngine() as PhysicsEngine;
   engine.setTimeStep(FIXED_STEP);
@@ -35,40 +50,56 @@ export async function initPhysics(scene: Scene): Promise<PhysicsEngine> {
 /**
  * Toda a geometria estática de colisão num único corpo composto: barato para
  * o Havok e independente das malhas visuais (que podem ser mescladas/LOD).
+ *
+ * As formas são só registradas como dados; os objetos físicos nascem em
+ * `build()`. Assim a cidade é montada enquanto a física ainda está baixando.
  */
 export class StaticCollision {
-  private readonly container: PhysicsShapeContainer;
-  private readonly node: TransformNode;
-  private body: PhysicsBody | null = null;
-  count = 0;
+  private readonly boxes: Array<{ center: Vector3; size: Vector3; rotY: number }> = [];
+  private readonly cylinders: Array<{ base: Vector3; height: number; radius: number }> = [];
+  private readonly meshes: Mesh[] = [];
+  private built = false;
 
-  constructor(private readonly scene: Scene) {
-    this.node = new TransformNode("static-collision", scene);
-    this.container = new PhysicsShapeContainer(scene);
+  constructor(private readonly scene: Scene) {}
+
+  get count(): number {
+    return this.boxes.length + this.cylinders.length + this.meshes.length;
   }
 
   addBox(center: Vector3, size: Vector3, rotY = 0): void {
-    const shape = new PhysicsShapeBox(Vector3.Zero(), Quaternion.Identity(), size, this.scene);
-    this.container.addChild(shape, center, Quaternion.RotationYawPitchRoll(rotY, 0, 0));
-    this.count++;
+    this.boxes.push({ center: center.clone(), size: size.clone(), rotY });
   }
 
   addCylinder(base: Vector3, height: number, radius: number): void {
-    const shape = new PhysicsShapeCylinder(Vector3.Zero(), new Vector3(0, height, 0), radius, this.scene);
-    this.container.addChild(shape, base, Quaternion.Identity());
-    this.count++;
+    this.cylinders.push({ base: base.clone(), height, radius });
   }
 
   /** Malha estática com colisão própria (ex.: areia com relevo). */
   addMesh(mesh: Mesh): void {
-    const body = new PhysicsBody(mesh, PhysicsMotionType.STATIC, false, this.scene);
-    body.shape = new PhysicsShapeMesh(mesh, this.scene);
-    this.count++;
+    this.meshes.push(mesh);
   }
 
+  /** Cria os objetos físicos. Requer a física já iniciada (initPhysics). */
   build(): void {
-    this.body = new PhysicsBody(this.node, PhysicsMotionType.STATIC, false, this.scene);
-    this.body.shape = this.container;
+    if (this.built) return;
+    this.built = true;
+    const scene = this.scene;
+    const container = new PhysicsShapeContainer(scene);
+    for (const b of this.boxes) {
+      const shape = new PhysicsShapeBox(Vector3.Zero(), Quaternion.Identity(), b.size, scene);
+      container.addChild(shape, b.center, Quaternion.RotationYawPitchRoll(b.rotY, 0, 0));
+    }
+    for (const c of this.cylinders) {
+      const shape = new PhysicsShapeCylinder(Vector3.Zero(), new Vector3(0, c.height, 0), c.radius, scene);
+      container.addChild(shape, c.base, Quaternion.Identity());
+    }
+    const node = new TransformNode("static-collision", scene);
+    const body = new PhysicsBody(node, PhysicsMotionType.STATIC, false, scene);
+    body.shape = container;
+    for (const mesh of this.meshes) {
+      const mb = new PhysicsBody(mesh, PhysicsMotionType.STATIC, false, scene);
+      mb.shape = new PhysicsShapeMesh(mesh, scene);
+    }
   }
 }
 

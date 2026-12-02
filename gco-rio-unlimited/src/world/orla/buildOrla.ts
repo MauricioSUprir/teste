@@ -4,6 +4,7 @@ import type { Scene } from "@babylonjs/core/scene";
 import type { StaticCollision } from "../../physics/Physics";
 import type { QualityProfile } from "../../render/quality";
 import type { TextureLibrary } from "../../render/TextureLibrary";
+import type { LoadTimer } from "../../core/LoadTimer";
 import { ORLA_HALF_LENGTH, type OrlaLayout } from "./layout";
 import { OrlaKit } from "./kit";
 import { buildGround } from "./ground";
@@ -24,13 +25,14 @@ export interface BuiltOrla {
 }
 
 /** Constrói toda a orla a partir do layout de dados, módulo por módulo. */
-export function buildOrla(scene: Scene, layout: OrlaLayout, collision: StaticCollision, profile: QualityProfile, textures: TextureLibrary): BuiltOrla {
+export function buildOrla(scene: Scene, layout: OrlaLayout, collision: StaticCollision, profile: QualityProfile, textures: TextureLibrary, timer?: LoadTimer): BuiltOrla {
   const kit = new OrlaKit(scene, layout, collision, profile, textures);
-  const mats = buildGround(kit);
-  buildWater(kit);
-  buildNature(kit);
-  buildBuildings(kit);
-  const kiosks = buildProps(kit, mats);
+  const t = <T>(name: string, fn: () => T): T => (timer ? timer.measure(name, fn) : fn());
+  const mats = t("chão", () => buildGround(kit));
+  t("mar", () => buildWater(kit));
+  t("natureza", () => buildNature(kit));
+  t("prédios", () => buildBuildings(kit));
+  const kiosks = t("objetos", () => buildProps(kit, mats));
 
   // limites invisíveis da área jogável
   const s = layout.strips;
@@ -41,9 +43,8 @@ export function buildOrla(scene: Scene, layout: OrlaLayout, collision: StaticCol
   collision.addBox(new Vector3(L + 0.5, 10, zMid), new Vector3(1, 40, zLen));
   collision.addBox(new Vector3(0, 10, s.waterEdge + 2), new Vector3(2 * L, 40, 1));
   collision.addBox(new Vector3(0, 10, s.backStreet[1] + 0.5), new Vector3(2 * L, 40, 1));
-  collision.build();
-
-  kit.finalize();
+  // a colisão é criada depois, quando a física terminar de carregar
+  t("mescla", () => kit.finalize());
 
   let time = 0;
   return {

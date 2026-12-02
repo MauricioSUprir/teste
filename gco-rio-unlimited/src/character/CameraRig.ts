@@ -36,7 +36,10 @@ export class CameraRig {
   private readonly ray = new PhysicsRaycastResult();
   private fov = 0.9;
 
-  constructor(scene: Scene, private readonly physics: PhysicsEngine, mode: CameraMode, yaw: number) {
+  /** Motor de física para o raio anticolisão (definido quando a física termina de carregar). */
+  physics: PhysicsEngine | null = null;
+
+  constructor(scene: Scene, mode: CameraMode, yaw: number) {
     this.camera = new FreeCamera("camera", new Vector3(0, 2, -5), scene);
     this.camera.inputs.clear();
     this.camera.rotationQuaternion = null as never;
@@ -89,7 +92,7 @@ export class CameraRig {
     const shoulder = this.pivot.add(right.scale(portrait ? 0 : TP_SHOULDER));
     const wanted = shoulder.subtract(fwd.scale(baseDistance));
     let allowed = baseDistance;
-    if (e < 0.99 && raycast(this.physics, shoulder, wanted, this.ray)) {
+    if (e < 0.99 && this.physics && raycast(this.physics, shoulder, wanted, this.ray)) {
       allowed = Math.max(0.35, Vector3.Distance(shoulder, this.ray.hitPointWorld) - 0.25);
     }
     this.distance = allowed < this.distance ? allowed : damp(this.distance, allowed, 4, dt);

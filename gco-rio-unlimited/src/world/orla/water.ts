@@ -35,7 +35,8 @@ export function buildWater(kit: OrlaKit): void {
   }
   water.setVerticesData(VertexBuffer.ColorKind, colors);
 
-  const size = kit.high ? 512 : 256;
+  // 256 px bastam (a textura se repete a cada 14 m e 5 m); 512 custava 4× mais para gerar
+  const size = 256;
   const n1 = waterNormalTexture(scene, 0, size);
   n1.uScale = W / 14;
   n1.vScale = D / 14;

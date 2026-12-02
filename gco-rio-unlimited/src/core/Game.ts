@@ -25,6 +25,7 @@ import { AmbientAudio } from "../audio/AmbientAudio";
 import { FrameStats } from "../debug/FrameStats";
 import { Benchmark } from "../debug/Benchmark";
 import { buildReport } from "../debug/report";
+import { LoadTimer } from "./LoadTimer";
 
 export interface GameOptions {
   canvas: HTMLCanvasElement;
@@ -68,6 +69,10 @@ export class Game {
   private benchmark: Benchmark | null = null;
   private benchmarkDone: ((report: string) => void) | null = null;
   private pausedAt = 0;
+  readonly loadTimer = new LoadTimer();
+  /** Texturas e efeitos gráficos prontos (o botão Jogar libera). */
+  ready = false;
+  private readyPromise: Promise<void> = Promise.resolve();
   /** Câmera fixa usada só pelos testes para fotografar o cenário. */
   private photo: { pos: Vector3; target: Vector3 } | null = null;
 
@@ -91,9 +96,11 @@ export class Game {
   private async init(): Promise<void> {
     const { canvas, onProgress } = this.opts;
     onProgress(0.05, "Preparando o motor gráfico");
+    this.loadTimer.mark("início");
     const { engine, kind } = await createEngine(canvas, this.settings.renderer, this.testMode);
     this.engine = engine;
     this.rendererKind = kind;
+    this.loadTimer.mark("motor");
     this.profile = this.resolveProfile();
 
     const scene = new Scene(engine);
@@ -101,23 +108,33 @@ export class Game {
     scene.autoClear = true;
     this.scene = scene;
 
-    onProgress(0.2, "Carregando a física");
-    this.physics = await initPhysics(scene);
+    // a física termina de baixar/iniciar em paralelo com a montagem da cidade
+    const physicsReady = initPhysics(scene);
 
     this.layout = createOrlaLayout(2026);
     const sp = this.layout.spawn;
-    this.rig = new CameraRig(scene, this.physics, this.settings.cameraMode, sp.yaw);
+    this.rig = new CameraRig(scene, this.settings.cameraMode, sp.yaw);
     this.env = new Environment(scene, this.rig.camera, this.profile);
     this.env.setHour(Number(this.opts.params.get("hora") ?? 9));
+    this.loadTimer.mark("céu e luz");
 
     onProgress(0.4, "Construindo a orla");
     await nextFrame();
     const collision = new StaticCollision(scene);
     // texturas fotográficas: 1024 px no PC (Alto+) e 512 px nos demais perfis
     this.textures = new TextureLibrary(scene, !["low", "medium"].includes(this.profile.level));
-    this.orla = buildOrla(scene, this.layout, collision, this.profile, this.textures);
+    this.loadTimer.mark("espera");
+    this.orla = buildOrla(scene, this.layout, collision, this.profile, this.textures, this.loadTimer);
     for (const m of this.orla.shadowCasters) this.env.addShadowCaster(m);
     if (this.env.sky.atmosphere) await this.env.sky.atmosphere.preloadMaterialPluginShaderIncludesAsync();
+    this.loadTimer.mark("atmosfera");
+
+    onProgress(0.62, "Ligando a física");
+    this.physics = await physicsReady;
+    this.rig.physics = this.physics;
+    this.loadTimer.mark("física");
+    collision.build();
+    this.loadTimer.mark("colisão");
 
     onProgress(0.7, "Criando o protagonista");
     await nextFrame();
@@ -146,12 +163,23 @@ export class Game {
     this.dynRes = new DynamicResolution(this.profile.targetFps, this.profile.minRenderScale, 1);
     this.applyRenderScale();
 
-    onProgress(0.85, "Compilando materiais");
-    await scene.whenReadyAsync();
+    this.loadTimer.mark("personagem e efeitos");
+    onProgress(0.9, "Abrindo a orla");
+    this.loadTimer.mark("tela de título");
+    // As texturas terminam de chegar e os efeitos gráficos são compilados com
+    // a tela de título já aberta: o jogador vê a orla se formando ao fundo.
+    this.readyPromise = scene.whenReadyAsync().then(() => {
+      this.ready = true;
+      this.loadTimer.mark("texturas e shaders");
+      this.bus.emit("game:ready", {});
+    });
 
     scene.onBeforeStepObservable.add(() => this.fixedUpdate(FIXED_STEP));
     scene.onBeforeRenderObservable.add(() => this.lateUpdate(Math.min(engine.getDeltaTime() / 1000, 0.1)));
     engine.runRenderLoop(() => {
+      // até os gráficos ficarem prontos não desenhamos a cena: desenhar ao
+      // mesmo tempo que compila os efeitos atrasa as duas coisas
+      if (!this.ready) return;
       this.input.poll(Math.min(engine.getDeltaTime() / 1000, 0.1));
       this.handleGlobalInput();
       scene.render();
@@ -256,6 +284,10 @@ export class Game {
     this.state = state;
     this.input.enabled = state === "playing";
     this.bus.emit("game:state", { state });
+  }
+
+  whenReady(): Promise<void> {
+    return this.readyPromise;
   }
 
   play(): void {
@@ -366,6 +398,7 @@ export class Game {
       renderScale: this.renderScale,
       canvas: { width: this.engine.getRenderWidth(), height: this.engine.getRenderHeight() },
       perf: { ...s, label: perfLabel },
+      load: this.loadTimer.summary(),
     });
   }
 
@@ -412,6 +445,8 @@ export class Game {
       env: () => this.env,
       activeMeshes: () => this.scene.getActiveMeshes().data.slice(0, this.scene.getActiveMeshes().length).map((m) => m.name),
       kiosks: () => this.orla.kiosks.map((k) => ({ id: k.id, x: k.position.x, z: k.position.z })),
+      load: () => ({ total: this.loadTimer.totalMs, phases: this.loadTimer.phases }),
+      ready: () => this.ready,
       stats: () => ({ ...this.orla.stats, renderer: this.rendererKind, quality: this.profile.level, ...this.frameStats.summary() }),
     };
   }

@@ -46,6 +46,37 @@ Depois do M1, o proprietário pediu para avançar em quatro etapas, nesta ordem:
 | `tests/e2e/ui.mjs` (inclui celular emulado) | 9/9 |
 | Capturas de referência em `docs/imagens/etapa1-*.jpg` (manhã, calçadão, rua, pôr do sol, noite) | Conferidas visualmente |
 
+### Carregamento (medido em 02/12/2026, `npm run test:load`)
+
+Simulação com rede e CPU limitadas no Chromium headless, servidor com gzip:
+
+| Cenário | Tela de título | Pronto para jogar | Download | Antes da otimização |
+|---------|----------------|-------------------|----------|---------------------|
+| PC, internet 50 Mbps | 2,7 s | 4,4 s | 3,9 MB | 5,2 s / 7,9 MB |
+| PC, internet 10 Mbps | 2,7 s | 6,0 s | 3,9 MB | 9,4 s / 7,9 MB |
+| Celular 4G (9 Mbps), CPU 4× mais lenta | 6,0 s | 7,6 s | 2,3 MB | 8,4 s / 2,6 MB |
+
+O que foi feito:
+- texturas de 1024 px só no que fica perto da câmera (areia, asfalto, calçada);
+  o resto em 512 px, com compressão ajustada: download do PC caiu pela metade;
+- a física (WebAssembly) começa a baixar no primeiro instante e a cidade é
+  montada enquanto isso; as colisões são registradas como dados e criadas
+  depois;
+- o código do WebGPU (experimental) só é baixado se for escolhido;
+- geração das texturas por código mais rápida (sem desestruturação por
+  iterador, padrão de janela calculado uma vez, água e nuvens em resolução
+  adequada) e estrelas só geradas ao anoitecer;
+- colisão da areia com malha 13× mais simples (mesmo relevo);
+- a tela de título abre assim que a cidade está montada; o botão "Jogar"
+  libera quando as texturas e os efeitos gráficos ficam prontos, e a cena só
+  começa a ser desenhada nesse momento (desenhar enquanto compila atrasava
+  tudo).
+
+A fase "texturas e efeitos gráficos" aqui inclui compilação de shaders por
+software (sem GPU); numa placa de vídeo real tende a ser menor. Os tempos de
+cada fase aparecem no relatório "Meu aparelho" para medir no Dell e no
+celular do proprietário.
+
 **Ainda não medido:** desempenho real com o céu físico e as texturas novas.
 O servidor de desenvolvimento não tem GPU e roda a ~2 FPS por software, então
 esse número não vale. Os relatórios do Dell e do celular do proprietário são

@@ -25,14 +25,16 @@ function canvasTexture(scene: Scene, name: string, w: number, h: number, linear 
 function fill(scene: Scene, name: string, w: number, h: number, fn: (x: number, y: number) => RGBA, linear = false, alpha = false): DynamicTexture {
   const { tex, ctx } = canvasTexture(scene, name, w, h, linear, alpha);
   const img = ctx.createImageData(w, h);
+  const data = img.data;
   for (let y = 0; y < h; y++) {
     for (let x = 0; x < w; x++) {
-      const [r, g, b, a = 255] = fn(x, y);
+      // acesso por índice (desestruturar o array por iterador é bem mais lento)
+      const c = fn(x, y);
       const i = (y * w + x) * 4;
-      img.data[i] = r;
-      img.data[i + 1] = g;
-      img.data[i + 2] = b;
-      img.data[i + 3] = a;
+      data[i] = c[0];
+      data[i + 1] = c[1];
+      data[i + 2] = c[2];
+      data[i + 3] = c.length > 3 ? c[3]! : 255;
     }
   }
   ctx.putImageData(img, 0, 0);
@@ -185,6 +187,8 @@ function facadeCell(style: BuildingStyle, u: number, h: number, bay: number): Ce
   }
 }
 
+const R: Record<Region, number> = { wall: 0, glass: 1, frame: 2, shutter: 3, trim: 4, brise: 5, hole: 6, spandrel: 7 };
+
 export function facadeTextures(scene: Scene, style: BuildingStyle, size: number, seed: number): FacadeTextures {
   const W = size; // 4 vãos
   const H = size / 2; // 2 andares
@@ -199,33 +203,52 @@ export function facadeTextures(scene: Scene, style: BuildingStyle, size: number,
     warm: rng.chance(0.8),
     glow: rng.range(0.35, 1),
   }));
-  const cells: Cell[] = new Array(W * H);
-  const winOf = new Int8Array(W * H);
-  const hInFloor = new Float32Array(W * H);
-  for (let y = 0; y < H; y++) {
-    const floor = 1 - Math.floor(y / floorPx); // linha de cima da imagem = andar de cima
-    const h = 1 - (y % floorPx) / floorPx;
-    for (let x = 0; x < W; x++) {
-      const bay = Math.floor(x / bayPx);
-      const u = (x % bayPx) / bayPx;
-      const i = y * W + x;
-      cells[i] = facadeCell(style, u, h, bay);
-      winOf[i] = floor * 4 + bay;
-      hInFloor[i] = h;
+
+  // O desenho de um vão × andar é calculado uma vez e repetido (o modernista
+  // tem uma segunda variante: o vão de cobogó). Arrays tipados, sem objetos.
+  const variants = style === "modernist" ? 2 : 1;
+  const tileSize = bayPx * floorPx;
+  const tileRegion = new Uint8Array(variants * tileSize);
+  const tileHeight = new Float32Array(variants * tileSize);
+  for (let v = 0; v < variants; v++) {
+    for (let ty = 0; ty < floorPx; ty++) {
+      const h = 1 - ty / floorPx;
+      for (let tx = 0; tx < bayPx; tx++) {
+        const c = facadeCell(style, tx / bayPx, h, v === 1 ? 3 : 0);
+        const i = v * tileSize + ty * bayPx + tx;
+        tileRegion[i] = R[c.region];
+        tileHeight[i] = c.height;
+      }
     }
   }
+  const region = new Uint8Array(W * H);
+  const heights = new Float32Array(W * H);
+  const winOf = new Uint8Array(W * H);
+  for (let y = 0; y < H; y++) {
+    const floor = 1 - Math.floor(y / floorPx); // linha de cima da imagem = andar de cima
+    const ty = y % floorPx;
+    for (let x = 0; x < W; x++) {
+      const bay = (x / bayPx) | 0;
+      const v = variants === 2 && bay === 3 ? 1 : 0;
+      const t = v * tileSize + ty * bayPx + (x % bayPx);
+      const i = y * W + x;
+      region[i] = tileRegion[t]!;
+      heights[i] = tileHeight[t]!;
+      winOf[i] = floor * 4 + bay;
+    }
+  }
+  const hInFloor = (y: number) => 1 - (y % floorPx) / floorPx;
   const curtainColors: Array<[number, number, number]> = [[226, 214, 190], [240, 236, 228], [190, 150, 110], [170, 196, 205]];
   const glassBase: [number, number, number] = style === "glass" ? [40, 78, 88] : style === "modern" ? [44, 58, 66] : [38, 50, 58];
+  const metalFrames = style === "modern" || style === "glass";
 
   const albedo = fill(scene, `fachada-${style}`, W, H, (x, y) => {
     const i = y * W + x;
-    const c = cells[i]!;
     const n = (hash2(x, y) - 0.5) * 7;
-    const win = windows[winOf[i]!]!;
-    switch (c.region) {
-      case "glass": {
-        const h = hInFloor[i]!;
-        if (win.blind > 0 && h > 1 - win.blind * 0.6) return [214 + n, 210 + n, 200 + n];
+    switch (region[i]) {
+      case R.glass: {
+        const win = windows[winOf[i]!]!;
+        if (win.blind > 0 && hInFloor(y) > 1 - win.blind * 0.6) return [214 + n, 210 + n, 200 + n];
         if (win.curtain >= 0 && style !== "glass") {
           const cc = curtainColors[win.curtain]!;
           const fold = Math.sin(x * 0.9) * 8;
@@ -233,19 +256,19 @@ export function facadeTextures(scene: Scene, style: BuildingStyle, size: number,
         }
         return [glassBase[0] + n, glassBase[1] + n, glassBase[2] + n];
       }
-      case "frame":
-        return style === "modern" || style === "glass" ? [70 + n, 76 + n, 80 + n] : [238 + n, 237 + n, 232 + n];
-      case "shutter": {
+      case R.frame:
+        return metalFrames ? [70 + n, 76 + n, 80 + n] : [238 + n, 237 + n, 232 + n];
+      case R.shutter: {
         const slat = y % 5 < 2 ? -16 : 0;
         return [42 + slat + n, 96 + slat + n, 70 + slat + n];
       }
-      case "brise":
+      case R.brise:
         return [236 + n, 234 + n, 228 + n];
-      case "hole":
+      case R.hole:
         return [28, 30, 32];
-      case "spandrel":
+      case R.spandrel:
         return [36 + n, 52 + n, 60 + n];
-      case "trim":
+      case R.trim:
         return [250 + n, 248 + n, 242 + n];
       default:
         return [242 + n, 242 + n, 240 + n]; // parede: a cor vem do material (tinta do prédio)
@@ -258,33 +281,30 @@ export function facadeTextures(scene: Scene, style: BuildingStyle, size: number,
     W,
     H,
     (x, y) => {
-      const c = cells[y * W + x]!;
-      const n = (hash2(x * 3, y * 5) - 0.5) * 30;
-      switch (c.region) {
-        case "glass":
-        case "spandrel":
+      switch (region[y * W + x]) {
+        case R.glass:
+        case R.spandrel:
           return [255, 14, style === "glass" ? 120 : 70];
-        case "frame":
-          return style === "modern" || style === "glass" ? [255, 70, 210] : [255, 120, 0];
-        case "hole":
+        case R.frame:
+          return metalFrames ? [255, 70, 210] : [255, 120, 0];
+        case R.hole:
           return [80, 240, 0];
         default:
-          return [255, 215 + n, 0];
+          return [255, 215 + (hash2(x * 3, y * 5) - 0.5) * 30, 0];
       }
     },
     true,
   );
 
-  const heights = new Float32Array(W * H);
-  for (let i = 0; i < heights.length; i++) heights[i] = cells[i]!.height;
   const normal = normalFromHeight(scene, `fachada-nor-${style}`, W, H, heights, size / 40);
 
   const emissive = fill(scene, `fachada-luz-${style}`, W, H, (x, y) => {
     const i = y * W + x;
-    const c = cells[i]!;
+    const r = region[i];
+    if (r !== R.glass && r !== R.hole) return [0, 0, 0];
     const win = windows[winOf[i]!]!;
-    if ((c.region !== "glass" && c.region !== "hole") || !win.lit) return [0, 0, 0];
-    const g = win.glow * (win.curtain >= 0 ? 1 : 0.75) * (c.region === "hole" ? 0.6 : 1);
+    if (!win.lit) return [0, 0, 0];
+    const g = win.glow * (win.curtain >= 0 ? 1 : 0.75) * (r === R.hole ? 0.6 : 1);
     return win.warm ? [255 * g, 196 * g, 128 * g] : [190 * g, 214 * g, 255 * g];
   });
   return { albedo, metalRough, normal, emissive };

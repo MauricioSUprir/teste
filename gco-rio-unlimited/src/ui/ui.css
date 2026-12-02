@@ -46,6 +46,7 @@ html, body { margin: 0; height: 100%; overflow: hidden; background: var(--black)
 .btn:hover, .btn:focus-visible { border-color: var(--tropical); outline: none; background: rgba(0, 143, 101, 0.35); }
 .btn.primary { background: var(--emerald); border-color: var(--emerald); }
 .btn.primary:hover { background: var(--tropical); border-color: var(--tropical); }
+.btn:disabled { opacity: 0.6; cursor: progress; }
 .btn.small { padding: 8px 12px; min-height: 36px; font-size: 14px; }
 .row { display: flex; gap: 10px; flex-wrap: wrap; }
 

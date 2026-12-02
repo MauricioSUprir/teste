@@ -104,6 +104,8 @@ export class Ui {
       this.root.classList.add("touch-ui");
     }
     game.bus.on("game:state", ({ state }) => this.onState(state));
+    game.bus.on("game:ready", () => this.setPlayReady(true));
+    this.setPlayReady(game.ready);
     game.bus.on("interaction:focus", ({ prompt }) => this.setPrompt(prompt));
     game.bus.on("ui:toast", ({ message }) => this.toast(message));
     game.bus.on("camera:mode", ({ mode }) => this.$(".crosshair").classList.toggle("hidden", mode !== "first"));
@@ -117,6 +119,15 @@ export class Ui {
       if (this.game.state === "benchmark") this.$("#bench b").textContent = `${Math.round(this.game.benchmarkProgress * 100)}%`;
     }, 500);
     this.onState(game.state);
+  }
+
+  /** Enquanto os gráficos terminam de preparar, os botões que entram no jogo esperam. */
+  private setPlayReady(ready: boolean): void {
+    for (const act of ["play", "bench"]) {
+      const b = this.$<HTMLButtonElement>(`#title [data-act="${act}"]`);
+      b.disabled = !ready;
+      if (act === "play") b.textContent = ready ? "Jogar" : "Preparando gráficos…";
+    }
   }
 
   private onState(state: string): void {

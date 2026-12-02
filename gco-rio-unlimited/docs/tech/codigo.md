@@ -10,6 +10,7 @@ npm test             # testes de unidade (Vitest, sem navegador)
 npm run test:e2e     # testes de ponta a ponta no Chromium headless (precisa do build)
 npm run check        # tudo acima, na ordem
 npm run screens      # capturas de referência em qualidade alta (tests/e2e/output/)
+npm run test:load    # mede o carregamento (PC rápido, PC 10 Mbps, celular 4G com CPU lenta)
 ```
 
 Parâmetros de URL úteis:
@@ -90,6 +91,12 @@ public/textures/          texturas prontas (1k = PC, 512 = celular)
 - Nenhum asset externo sem registro de origem e licença em `assets/licenses.md`.
 
 ## Lições registradas
+
+- **Carregamento:** não desenhar a cena enquanto os shaders compilam (as duas
+  tarefas disputam a CPU/GPU e o tempo total piora muito). Dependências
+  grandes (física) começam a baixar antes de tudo e a cidade é montada em
+  paralelo. Ao gerar texturas, evitar desestruturar arrays por iterador no
+  laço por pixel.
 
 - **Texturas fotográficas:** a oclusão de ambiente embutida nas fotos (canal R
   do mapa ARM) escurecia demais a luz do céu em superfícies grandes e

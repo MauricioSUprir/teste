@@ -33,6 +33,9 @@ try {
   await page.goto(`${BASE}?test=1&quality=low`);
   await visible(page, "#title");
   check("tela de título aparece", true);
+  await page.waitForFunction(() => window.__gco.ready(), null, { timeout: T });
+  await page.waitForSelector('#title [data-act="play"]:not([disabled])', { timeout: T });
+  check("botão Jogar libera quando os gráficos ficam prontos", true);
   await page.screenshot({ path: path.join(OUT, "20-titulo.png") });
 
   await page.click('#title [data-act="device"]');

@@ -5,6 +5,7 @@ export type CameraMode = "third" | "first";
 /** Catálogo de eventos do jogo. Todo evento novo é declarado aqui. */
 export interface GameEvents {
   "game:state": { state: GameState };
+  "game:ready": Record<string, never>;
   "camera:mode": { mode: CameraMode };
   "interaction:focus": { prompt: string | null };
   "interaction:performed": { id: string; message: string };

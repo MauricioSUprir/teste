@@ -103,9 +103,7 @@ export class Sky {
     this.stars.infiniteDistance = true;
     this.stars.isPickable = false;
     this.starMat = new StandardMaterial("estrelas", scene);
-    const st = starTexture(scene);
-    this.starMat.emissiveTexture = st;
-    this.starMat.opacityTexture = st;
+    // a textura das estrelas só é gerada na primeira vez que anoitece
     this.starMat.disableLighting = true;
     this.starMat.fogEnabled = false;
     this.starMat.disableDepthWrite = true;
@@ -152,6 +150,11 @@ export class Sky {
     this.cloudMat.alpha = lerp(0.5, 0.95, day);
 
     this.starMat.alpha = Math.max(0, 1 - day * 2.5);
+    if (this.starMat.alpha > 0.01 && !this.starMat.emissiveTexture) {
+      const st = starTexture(this.stars.getScene());
+      this.starMat.emissiveTexture = st;
+      this.starMat.opacityTexture = st;
+    }
     this.stars.setEnabled(this.starMat.alpha > 0.01);
 
     this.sunMat.diffuseColor = Color3.Lerp(new Color3(1, 0.92, 0.75), new Color3(1, 0.5, 0.2), sunset).scale(smoothstep(-3 * DEG, 2 * DEG, s.elevation));

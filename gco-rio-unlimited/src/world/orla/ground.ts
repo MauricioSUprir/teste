@@ -94,7 +94,7 @@ function buildSand(kit: OrlaKit): void {
   sand.position.set(0, 0, -depth / 2);
   const rng = createRng(layout.seed + 1);
   const dunes = Array.from({ length: 6 }, () => [rng.range(0.02, 0.06), rng.range(0, 6.28), rng.range(0.03, 0.08)] as const);
-  displace(sand, (x, z) => {
+  const height = (x: number, z: number) => {
     const wz = z - depth / 2;
     let y = sandHeightAt(wz);
     if (wz > -58) {
@@ -102,7 +102,8 @@ function buildSand(kit: OrlaKit): void {
       for (const [f, ph, a] of dunes) y += Math.sin(x * f + ph) * a * (1 - t) * t * 4;
     }
     return y - 0.02;
-  });
+  };
+  displace(sand, height);
   // cor por vértice: areia molhada perto da arrebentação e manchas grandes
   // (quebram a repetição da textura vista de longe)
   const pos = sand.getVerticesData(VertexBuffer.PositionKind)!;
@@ -120,7 +121,15 @@ function buildSand(kit: OrlaKit): void {
   // a foto é de areia fina mais escura; o tom é levado ao dourado claro da areia carioca
   sand.material = textures.surface("areia", { tile: 3, env: 0.4, tint: new Color3(2.4, 2.6, 2.9), bump: 0.7 });
   kit.register(sand);
-  collision.addMesh(sand);
+  // colisão com malha bem mais simples e o mesmo relevo (as ondulações têm
+  // 100 a 300 m de comprimento): 13× menos triângulos para o motor de física
+  const collider = CreateGround("areia-colisao", { width, height: depth, subdivisionsX: 70, subdivisionsY: 16, updatable: true }, scene);
+  collider.position.set(0, 0, -depth / 2);
+  displace(collider, height);
+  collider.isVisible = false;
+  collider.isPickable = false;
+  collider.freezeWorldMatrix();
+  collision.addMesh(collider);
 }
 
 /** Sinalização horizontal: pistas, faixas de pedestres e ciclovia. */

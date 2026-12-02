@@ -44,7 +44,8 @@ export class Environment {
     const wantPhysical = profile.level !== "low";
     if (!this.sky || this.sky.physical !== wantPhysical) {
       this.sky?.dispose();
-      this.sky = new Sky(this.scene, this.sun, wantPhysical, wantPhysical ? 1024 : 512);
+      // nuvens são suaves: 512 px bastam e geram 4× mais rápido que 1024
+      this.sky = new Sky(this.scene, this.sun, wantPhysical, 512);
     }
     this.camera.maxZ = Math.max(profile.viewDistance * 1.3, 1100);
     // com a atmosfera física, a névoa vem da perspectiva aérea
