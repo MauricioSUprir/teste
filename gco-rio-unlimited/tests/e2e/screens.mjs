@@ -30,11 +30,19 @@ const views = [
   ["14-fim-de-tarde", [120, 28, -85], [-40, 12, 30], 16.4],
   ["15-por-do-sol", [210, 3, -36], [-300, 22, -12], 17.7],
   ["16-noite", [-40, 2.5, -22], [60, 12, 32], 19.6],
+  // bairro em grade (etapa 2)
+  ["18-bairro-aereo", [-280, 150, -90], [30, 0, 250], 10],
+  ["19-rua-comercial", [-110, 1.7, 196.5], [40, 7, 199], 10.5],
+  ["20-cruzamento", [52, 8, 252], [74, 0, 274], 11],
+  ["21-transversal-morro", [71, 1.7, 212], [71, 22, 430], 9.5],
+  ["22-encosta", [-160, 1.7, 334], [-20, 8, 337], 16.8],
+  ["23-bairro-noite", [-60, 2.2, 268], [60, 8, 274], 19.8],
 ];
-for (const [name, pos, target, hour] of views) {
+const only = process.env.GCO_VIEWS ? new Set(process.env.GCO_VIEWS.split(",")) : null;
+for (const [name, pos, target, hour] of views.filter(([n]) => !only || only.has(n.slice(0, 2)))) {
   await page.evaluate(([p, t, h]) => { window.__gco.setHour(h); window.__gco.photo(p, t); }, [pos, target, hour]);
   await page.waitForTimeout(Number(process.env.GCO_WAIT ?? 9000));
-  await page.screenshot({ path: path.join(OUT, `${name}.png`) });
+  await page.screenshot({ path: path.join(OUT, `${name}.png`), timeout: 240_000 });
   console.log("captura:", name);
 }
 await page.evaluate(() => { window.__gco.photo(null); window.__gco.setHour(9); });

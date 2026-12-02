@@ -22,20 +22,23 @@ export function buildNature(kit: OrlaKit): void {
 
 function buildHills(kit: OrlaKit): void {
   const { scene, layout, textures, profile } = kit;
-  const startZ = layout.strips.backStreet[1];
+  const startZ = layout.cityEnd;
   const height = createHillHeight(layout.seed, startZ);
+  // o terreno começa na praia (morros laterais) e vai até bem atrás do bairro;
+  // dentro da cidade ele fica abaixo do asfalto
+  const z0 = -4;
   const W = 1700;
-  const D = 680;
-  const hill = CreateGround("morro", { width: W, height: D, subdivisionsX: 150, subdivisionsY: 60, updatable: true }, scene);
-  const cz = startZ + D / 2;
+  const D = startZ + 680 - z0;
+  const hill = CreateGround("morro", { width: W, height: D, subdivisionsX: 170, subdivisionsY: Math.round(D / 11), updatable: true }, scene);
+  const cz = z0 + D / 2;
   hill.position.set(0, 0, cz);
   displace(hill, (x, z) => height(x, z + cz));
-  scaleUVs(hill, W, D, -W / 2, startZ);
+  scaleUVs(hill, W, D, -W / 2, z0);
   hill.material = textures.surface("mata", { tile: 22, env: 0.25, tint: new Color3(0.55, 0.95, 0.5) });
   kit.register(hill);
 
   // mata atlântica: copas baixas e densas espalhadas pelo morro
-  const count = { low: 900, medium: 1800, high: 3400, ultra: 5000, cinematic: 5000 }[profile.level];
+  const count = { low: 1000, medium: 2200, high: 4200, ultra: 6000, cinematic: 6000 }[profile.level];
   const rng = createRng(layout.seed + 9);
   const trunk = CreateCylinder("mata-tronco", { height: 1, diameterTop: 0.5, diameterBottom: 0.8, tessellation: 5 }, scene);
   trunk.position.y = 0.5;
@@ -54,7 +57,7 @@ function buildHills(kit: OrlaKit): void {
   let placedCount = 0;
   for (let tries = 0; tries < count * 3 && placedCount < count; tries++) {
     const x = rng.range(-W / 2 + 20, W / 2 - 20);
-    const z = startZ + rng.range(30, D - 40);
+    const z = z0 + rng.range(20, D - 40);
     const y = height(x, z);
     if (y < 1.5) continue;
     // inclinação aproximada: evita topos de pedra muito íngremes
@@ -198,33 +201,89 @@ function buildPalms(kit: OrlaKit): void {
   }
 }
 
-/** Amendoeiras nas calçadas: copa em camadas horizontais, típica das ruas cariocas. */
+/**
+ * Amendoeiras nas calçadas: copa em camadas horizontais, típica das ruas
+ * cariocas. Com o bairro grande são centenas de árvores, então a copa tem dois
+ * níveis de detalhe por grupo de quarteirões: completa perto da câmera e
+ * simplificada longe (no perfil Baixo, só a simplificada).
+ */
 function buildSidewalkTrees(kit: OrlaKit): void {
-  const { scene, layout, collision, textures } = kit;
+  const { scene, layout, collision, textures, profile } = kit;
   const trunk = CreateCylinder("amendoeira-tronco", { height: 3.2, diameterTop: 0.22, diameterBottom: 0.34, tessellation: 8 }, scene);
   trunk.position.y = 1.6;
   trunk.bakeCurrentTransformIntoVertices();
   scaleUVs(trunk, 0.9, 3.2);
   trunk.material = textures.surface("casca", { tile: 1, env: 0.3 });
-  const tiers = [
-    place(CreateSphere("t1", { diameter: 1, segments: 10 }, scene), 0, 3.4, 0, 5.2, 1.3, 4.8),
-    place(CreateSphere("t2", { diameter: 1, segments: 10 }, scene), 0.3, 4.4, -0.2, 4.0, 1.2, 3.8),
-    place(CreateSphere("t3", { diameter: 1, segments: 8 }, scene), -0.2, 5.3, 0.2, 2.6, 1.0, 2.6),
-  ];
   const leaves = textures.surface("mata", { tile: 1.6, env: 0.3, tint: new Color3(0.55, 0.85, 0.45), bump: 1.4 });
-  const canopy = template("amendoeira-copa", tiers, leaves);
-  const m: number[] = [];
-  const colors: number[] = [];
+  const canopyModel = (name: string, seg: number) =>
+    template(name, [
+      place(CreateSphere("t1", { diameter: 1, segments: seg }, scene), 0, 3.4, 0, 5.2, 1.3, 4.8),
+      place(CreateSphere("t2", { diameter: 1, segments: seg }, scene), 0.3, 4.4, -0.2, 4.0, 1.2, 3.8),
+      place(CreateSphere("t3", { diameter: 1, segments: Math.max(3, seg - 2) }, scene), -0.2, 5.3, 0.2, 2.6, 1.0, 2.6),
+    ], leaves);
+  const lod = profile.level !== "low";
+  const hiModel = lod ? canopyModel("amendoeira-copa", 9) : null;
+  const loModel = canopyModel("amendoeira-copa-longe", 3);
+
+  // grupos por célula de ~130 × 100 m
+  const cells = new Map<string, { m: number[]; c: number[]; x: number; z: number; n: number }>();
   const rng = createRng(layout.seed + 13);
   for (const t of layout.sidewalkTrees) {
-    OrlaKit.addMatrix(m, new Vector3(t.x, 0.15, t.z), new Vector3(t.scale, t.scale, t.scale), t.rotY);
+    const k = `${Math.floor((t.x + 400) / 130)}:${Math.floor(t.z / 100)}`;
+    let cell = cells.get(k);
+    if (!cell) cells.set(k, (cell = { m: [], c: [], x: 0, z: 0, n: 0 }));
+    OrlaKit.addMatrix(cell.m, new Vector3(t.x, 0.15, t.z), new Vector3(t.scale, t.scale, t.scale), t.rotY);
     // amendoeiras têm folhas avermelhadas em parte do ano
     const red = rng.chance(0.2);
-    colors.push(red ? 1.25 : rng.range(0.85, 1.05), red ? 0.75 : rng.range(0.9, 1.05), red ? 0.5 : 0.9, 1);
+    cell.c.push(red ? 1.25 : rng.range(0.85, 1.05), red ? 0.75 : rng.range(0.9, 1.05), red ? 0.5 : 0.9, 1);
+    cell.x += t.x;
+    cell.z += t.z;
+    cell.n++;
     collision.addCylinder(new Vector3(t.x, 0.15, t.z), 3, 0.18 * t.scale);
   }
-  kit.setThin(trunk, m);
-  kit.setThin(canopy, m, colors);
-  kit.register(trunk, { cast: true });
-  kit.register(canopy, { cast: true });
+  // Cada grupo precisa de geometria própria: no Babylon as matrizes das
+  // instâncias finas ficam na geometria, e clones que a compartilham
+  // sobrescrevem as posições uns dos outros (árvores deformadas e gigantes).
+  const own = (model: Mesh, name: string): Mesh => {
+    const m = model.clone(name) as Mesh;
+    m.makeGeometryUnique();
+    return m;
+  };
+  const groups: Array<{ x: number; z: number; hi: Mesh | null; lo: Mesh }> = [];
+  let i = 0;
+  for (const cell of cells.values()) {
+    // os moldes ficam intactos (sem instâncias) e cada grupo recebe uma cópia
+    kit.register(kit.setThin(own(trunk, `amendoeira-tronco-${i}`), cell.m), { cast: true });
+    const lo = own(loModel, `amendoeira-copa-longe-${i}`);
+    kit.register(kit.setThin(lo, cell.m, cell.c), { cast: true });
+    let hi: Mesh | null = null;
+    if (hiModel) {
+      hi = own(hiModel, `amendoeira-copa-${i}`);
+      kit.register(kit.setThin(hi, cell.m, cell.c), { cast: true });
+    }
+    groups.push({ x: cell.x / cell.n, z: cell.z / cell.n, hi, lo });
+    i++;
+  }
+  trunk.dispose();
+  loModel.dispose();
+  hiModel?.dispose();
+  if (!lod) return;
+  // troca de detalhe pela distância da câmera ao centro do grupo
+  const NEAR = 95;
+  let wait = 0;
+  kit.updaters.push((dt) => {
+    wait -= dt;
+    if (wait > 0) return;
+    wait = 0.25;
+    const cam = scene.activeCamera?.globalPosition;
+    if (!cam) return;
+    for (const g of groups) {
+      const near = Math.hypot(cam.x - g.x, cam.z - g.z) < NEAR;
+      if (g.hi!.isEnabled() !== near) {
+        g.hi!.setEnabled(near);
+        g.lo.setEnabled(!near);
+      }
+    }
+  });
+  for (const g of groups) g.hi!.setEnabled(false);
 }

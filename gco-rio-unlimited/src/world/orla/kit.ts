@@ -16,6 +16,14 @@ import type { QualityProfile } from "../../render/quality";
 import type { TextureLibrary } from "../../render/TextureLibrary";
 import type { OrlaLayout, Rect } from "./layout";
 
+export interface SlabCurbs {
+  n: boolean;
+  s: boolean;
+  e: boolean;
+  w: boolean;
+}
+export const ALL_CURBS: SlabCurbs = { n: true, s: true, e: true, w: true };
+
 /**
  * Kit de construção compartilhado pelos módulos da orla: registro de malhas
  * estáticas, sombras, colisão, instâncias finas e utilidades de geometria.
@@ -74,7 +82,7 @@ export class OrlaKit {
    * As superfícies não se sobrepõem (superfícies quase coplanares "brigam" na
    * profundidade e uma vaza por cima da outra).
    */
-  slab(name: string, r: Rect, top: number, floor: Material, curbMat: Material, tile = 1, collide = true): Mesh {
+  slab(name: string, r: Rect, top: number, floor: Material, curbMat: Material, tile = 1, collide = true, curbs: SlabCurbs = ALL_CURBS): Mesh {
     const CURB = 0.16;
     const w = r.x1 - r.x0;
     const d = r.z1 - r.z0;
@@ -89,12 +97,19 @@ export class OrlaKit {
     };
     const cx = (r.x0 + r.x1) / 2;
     const cz = (r.z0 + r.z1) / 2;
-    curb(cx, r.z0 + CURB / 2, w, CURB);
-    curb(cx, r.z1 - CURB / 2, w, CURB);
-    curb(r.x0 + CURB / 2, cz, CURB, d - 2 * CURB);
-    curb(r.x1 - CURB / 2, cz, CURB, d - 2 * CURB);
+    // meio-fio só nos lados pedidos (onde a calçada encontra a rua); nos lados
+    // em que duas calçadas se encostam o piso continua sem emenda
+    const zs = curbs.s ? CURB : 0;
+    const zn = curbs.n ? CURB : 0;
+    if (curbs.s) curb(cx, r.z0 + CURB / 2, w, CURB);
+    if (curbs.n) curb(cx, r.z1 - CURB / 2, w, CURB);
+    if (curbs.w) curb(r.x0 + CURB / 2, cz + (zs - zn) / 2, CURB, d - zs - zn);
+    if (curbs.e) curb(r.x1 - CURB / 2, cz + (zs - zn) / 2, CURB, d - zs - zn);
     if (collide) this.collision.addBox(new Vector3(cx, (top - 0.5) / 2, cz), new Vector3(w, top + 0.5, d));
-    return this.flat(`${name}-topo`, { x0: r.x0 + CURB, x1: r.x1 - CURB, z0: r.z0 + CURB, z1: r.z1 - CURB }, top, floor, tile);
+    // sem meio-fio, o piso vai até a borda: o lado encosta em outra calçada ou
+    // no quarteirão, na mesma altura
+    const floorRect = { x0: r.x0 + (curbs.w ? CURB : 0), x1: r.x1 - (curbs.e ? CURB : 0), z0: r.z0 + zs, z1: r.z1 - zn };
+    return this.flat(`${name}-topo`, floorRect, top, floor, tile);
   }
 
   static addMatrix(arr: number[], center: Vector3, size: Vector3, rotY = 0, pitch = 0, roll = 0): void {

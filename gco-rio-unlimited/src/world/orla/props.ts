@@ -62,8 +62,8 @@ function buildStreetLights(kit: OrlaKit): void {
   const pools: number[] = [];
   for (const p of layout.streetLights) {
     OrlaKit.addMatrix(m, new Vector3(p.x, 0.15, p.z), Vector3.One(), p.rotY);
-    const dz = Math.cos(p.rotY) * 2;
-    OrlaKit.addMatrix(pools, new Vector3(p.x, 0.06, p.z + dz), new Vector3(16, 1, 16));
+    // a luz do braço cai 2 m à frente do poste, na direção em que ele aponta
+    OrlaKit.addMatrix(pools, new Vector3(p.x + Math.sin(p.rotY) * 2, 0.06, p.z + Math.cos(p.rotY) * 2), new Vector3(16, 1, 16));
     collision.addCylinder(new Vector3(p.x, 0.15, p.z), 8, 0.15);
   }
   kit.register(kit.setThin(pole, m), { cast: true });

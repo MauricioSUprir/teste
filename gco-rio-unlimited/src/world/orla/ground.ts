@@ -5,7 +5,7 @@ import { PBRMaterial } from "@babylonjs/core/Materials/PBR/pbrMaterial";
 import { Color3 } from "@babylonjs/core/Maths/math.color";
 import { Vector3 } from "@babylonjs/core/Maths/math.vector";
 import { createRng, smoothstep } from "../../core/math";
-import { ORLA_HALF_LENGTH, type Rect, sandHeightAt } from "./layout";
+import { ORLA_HALF_LENGTH, type Rect, STREET_SIDEWALK, sandHeightAt } from "./layout";
 import { OrlaKit, boxUVsInMeters, displace, scaleUVs } from "./kit";
 import { calcadaoTextures } from "./textures";
 
@@ -38,29 +38,41 @@ export function buildGround(kit: OrlaKit): GroundMaterials {
   calcadao.environmentIntensity = 0.45;
 
   // ---- asfalto único sob toda a cidade (sem buracos nas esquinas) ----
-  kit.flat("asfalto", { x0: -L, x1: L, z0: s.roadSea[0], z1: s.backStreet[1] }, 0, asphalt);
+  const end = layout.cityEnd;
+  kit.flat("asfalto", { x0: -L, x1: L, z0: s.roadSea[0], z1: end }, 0, asphalt);
   kit.flat("ciclovia", { x0: -L, x1: L, z0: s.bikeLane[0], z1: s.bikeLane[1] }, 0.004, bike);
-  collision.addBox(new Vector3(0, -0.5, (s.bikeLane[0] + s.backStreet[1]) / 2), new Vector3(2 * L, 1, s.backStreet[1] - s.bikeLane[0]));
+  collision.addBox(new Vector3(0, -0.5, (s.bikeLane[0] + end) / 2), new Vector3(2 * L, 1, end - s.bikeLane[0]));
 
   kit.slab("calcadao", { x0: -L, x1: L, z0: s.calcadao[0], z1: s.calcadao[1] }, 0.15, calcadao, concrete);
   kit.slab("canteiro", { x0: -L, x1: L, z0: s.median[0], z1: s.median[1] }, 0.2, sidewalk, concrete);
-  kit.slab("calcada-fundos", { x0: -L, x1: L, z0: s.backStreet[0], z1: s.backStreet[0] + 3 }, 0.15, sidewalk, concrete);
-  kit.slab("calcada-limite", { x0: -L, x1: L, z0: s.backStreet[1] - 3, z1: s.backStreet[1] }, 0.15, sidewalk, concrete);
+  // calçada do fim da cidade, ao pé do morro
+  kit.slab("calcada-limite", { x0: -L, x1: L, z0: end - STREET_SIDEWALK, z1: end }, 0.15, sidewalk, concrete, 1, true, { n: false, s: true, e: false, w: false });
 
-  // calçada da avenida (interrompida nas ruas transversais) e calçadas das transversais
+  // calçada da avenida (interrompida nas ruas transversais)
   let cursor = -L;
   for (const st of [...layout.crossStreets, { x0: L, x1: L, z0: 0, z1: 0 }]) {
     if (st.x0 > cursor) kit.slab(`calcada-av-${cursor}`, { x0: cursor, x1: st.x0, z0: s.sidewalkCity[0], z1: s.sidewalkCity[1] }, 0.15, sidewalk, concrete);
-    if (st.x1 > st.x0) {
-      kit.slab(`calcada-tr-a-${st.x0}`, { x0: st.x0, x1: st.x0 + 3, z0: s.sidewalkCity[1], z1: s.backStreet[0] }, 0.15, sidewalk, concrete);
-      kit.slab(`calcada-tr-b-${st.x0}`, { x0: st.x1 - 3, x1: st.x1, z0: s.sidewalkCity[1], z1: s.backStreet[0] }, 0.15, sidewalk, concrete);
-    }
     cursor = st.x1;
+  }
+
+  // calçadas em anel em volta de cada quarteirão: meio-fio só do lado da rua.
+  // Na fileira da orla, o lado sul é a calçada da avenida.
+  const W = STREET_SIDEWALK;
+  for (const b of layout.blocks) {
+    const hasW = b.x0 > -L + 1;
+    const hasE = b.x1 < L - 1;
+    const xa = hasW ? b.x0 - W : b.x0;
+    const xb = hasE ? b.x1 + W : b.x1;
+    const id = `${b.row}-${b.x0}`;
+    kit.slab(`calcada-n-${id}`, { x0: xa, x1: xb, z0: b.z1, z1: b.z1 + W }, 0.15, sidewalk, concrete, 1, true, { n: true, s: false, e: hasE, w: hasW });
+    if (b.row > 0) kit.slab(`calcada-s-${id}`, { x0: xa, x1: xb, z0: b.z0 - W, z1: b.z0 }, 0.15, sidewalk, concrete, 1, true, { n: false, s: true, e: hasE, w: hasW });
+    if (hasW) kit.slab(`calcada-o-${id}`, { x0: b.x0 - W, x1: b.x0, z0: b.z0, z1: b.z1 }, 0.15, sidewalk, concrete, 1, true, { n: false, s: false, e: false, w: true });
+    if (hasE) kit.slab(`calcada-l-${id}`, { x0: b.x1, x1: b.x1 + W, z0: b.z0, z1: b.z1 }, 0.15, sidewalk, concrete, 1, true, { n: false, s: false, e: true, w: false });
   }
 
   // pátios internos e muros nas pontas dos quarteirões
   for (const b of layout.blocks) {
-    kit.slab(`patio-${b.x0}`, b, 0.15, concrete, concrete, 1, false);
+    kit.slab(`patio-${b.row}-${b.x0}`, b, 0.15, concrete, concrete, 1, false);
     for (const wx of [b.x0 + 0.15, b.x1 - 0.15]) {
       const depth = b.z1 - b.z0;
       const wall = CreateBox(`muro-${wx}`, { width: 0.3, height: 2.6, depth }, scene);

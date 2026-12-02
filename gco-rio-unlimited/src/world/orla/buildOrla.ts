@@ -37,12 +37,13 @@ export function buildOrla(scene: Scene, layout: OrlaLayout, collision: StaticCol
   // limites invisíveis da área jogável
   const s = layout.strips;
   const L = ORLA_HALF_LENGTH;
-  const zMid = (s.waterEdge + s.backStreet[1]) / 2;
-  const zLen = s.backStreet[1] - s.waterEdge + 10;
+  const end = layout.cityEnd;
+  const zMid = (s.waterEdge + end) / 2;
+  const zLen = end - s.waterEdge + 10;
   collision.addBox(new Vector3(-L - 0.5, 10, zMid), new Vector3(1, 40, zLen));
   collision.addBox(new Vector3(L + 0.5, 10, zMid), new Vector3(1, 40, zLen));
   collision.addBox(new Vector3(0, 10, s.waterEdge + 2), new Vector3(2 * L, 40, 1));
-  collision.addBox(new Vector3(0, 10, s.backStreet[1] + 0.5), new Vector3(2 * L, 40, 1));
+  collision.addBox(new Vector3(0, 10, end + 0.5), new Vector3(2 * L, 40, 1));
   // a colisão é criada depois, quando a física terminar de carregar
   t("mescla", () => kit.finalize());
 

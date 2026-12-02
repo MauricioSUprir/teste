@@ -13,7 +13,7 @@ trabalho intensivo, não versões simplificadas):
 | Etapa | Conteúdo | Status |
 |-------|----------|--------|
 | **1. Gráfico** | Texturas fotográficas, sombras suaves, céu físico com pôr do sol, nuvens, noite com janelas e postes acesos, mar turquesa com espuma, mata nos morros, praia com guarda-sóis, ciclovia, prédios em 5 estilos | **Concluída em 02/12/2026** |
-| 2. NPCs | Pessoas no calçadão, na areia e nos quiosques, com rotina e reações | Próxima |
+| **2. Cidade viva e jogável** | Pedido ampliado em 02/12/2026: NPCs, carros, trânsito, armas, polícia, mapa além da orla e o laço de jogo de mundo aberto (ver plano abaixo) | **Em andamento** |
 | 3. Realismo | Ciclo dia/noite automático, clima, carro dirigível (antigo M2), trânsito, sons | Pendente |
 | 4. História | Protagonista (para aprovação), primeiro capítulo, primeira missão | Pendente |
 | 5. Extensão do mapa | Novos bairros fictícios além da orla (centro histórico, lagoa, morro com comunidade, túnel, porto, rodovia), carregamento por regiões (streaming) para o mapa crescer sem pesar | Pedido em 02/12/2026 |
@@ -27,6 +27,35 @@ Entregas fora das etapas:
   toca com som depois do "toque para entrar", enquanto o jogo carrega por
   trás; pode ser pulado e desligado nas configurações. O logo do título vem do
   último quadro do vídeo (fundo transparente com base escura no contorno).
+
+## Etapa 2: cidade viva e jogável (plano, 02/12/2026)
+
+Pedido do proprietário: "junto com os NPCs vêm os carros, polícia, armas, e
+deixar o jogo funcionável igual ao GTA", "expandir o mapa, o jogo não se
+baseia só a uma orla" e "tudo com extrema qualidade".
+
+**Regra de identidade:** o jogo terá o mesmo *tipo* de jogabilidade de mundo
+aberto (andar, dirigir, combate, polícia que persegue, dinheiro, hospital),
+mas com identidade 100% própria: nada de nomes, personagens, mapa, HUD
+(por exemplo as estrelas de procurado), músicas, missões ou logotipos de
+outras franquias. Cidade, bairros, marcas e lojas são fictícios.
+
+| Módulo | Conteúdo | Recursos (licença) |
+|--------|----------|--------------------|
+| 2.1 Mapa ampliado | Bairro em grade atrás da orla: ruas paralelas e transversais com cruzamentos, faixas, calçadas, postes, árvores, nomes de rua fictícios; caráter diferente por faixa (comercial, residencial, encosta); morros recuados; **rede viária como grafo** (faixas, sentidos, cruzamentos) para trânsito e pedestres. Depois: túnel, centro, lagoa, porto, comunidade no morro e carregamento por regiões | Código próprio + texturas CC0 já usadas |
+| 2.2 Carros | Modelos próprios (pintura com verniz, vidro, cromados, rodas com pneu, faróis e lanternas que acendem), física de suspensão por raios no Havok (tração, freio, freio de mão, derrapagem, rolagem), entrar/sair, câmera de perseguição, controles de teclado, controle e toque, carros estacionados pela cidade | Código próprio |
+| 2.3 Pedestres | Pessoas com esqueleto e 46 animações (andar, correr, conversar, sentar, levar tiro, cair), variedade de pele, cabelo e roupa, andando pelas calçadas e atravessando nas faixas, fugindo de perigo; níveis de detalhe para o celular | Quaternius: *Universal Animation Library* e *Universal Base Characters* (CC0) |
+| 2.4 Trânsito | Carros com IA nas faixas, semáforos, preferência, desvio, buzina, reação a batidas | Código próprio |
+| 2.5 Combate | Soco e pistola: mirar por cima do ombro, atirar, recarregar, recuo, clarão, marcas de impacto, vida e colete, queda e morte | Animações CC0 + código próprio |
+| 2.6 Polícia | Nível de alerta com visual próprio (sirene, não estrelas), viaturas e policiais que respondem, perseguição, bloqueio, prisão, fuga e esfriamento | Código próprio |
+| 2.7 Laço de jogo | Dinheiro, HUD próprio, minimapa, morrer → hospital, preso → delegacia, salvar | Código próprio |
+
+Cada módulo só é dado como pronto com testes automatizados, capturas
+conferidas, medição de carregamento e quadros, e publicação no link.
+
+**Pendente do proprietário:** baixar o pacote de corpos (*Universal Base
+Characters*, 122 MB) no itch.io, que não permite download automatizado
+daqui; as animações já foram baixadas.
 
 ### Etapa 1: o que mudou
 

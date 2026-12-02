@@ -105,10 +105,13 @@ export class Environment {
       this.sun.diffuse = new Color3(1, 1, 1);
       this.sun.specular = new Color3(1, 1, 1);
       this.sun.intensity = 4.2 * up;
-      // de dia a atmosfera dá a luz do céu; à noite, um luar azulado
-      this.hemi.intensity = lerp(0.22, 0.04, s.dayFactor);
-      this.hemi.diffuse = new Color3(0.42, 0.52, 0.78);
-      this.hemi.groundColor = new Color3(0.08, 0.08, 0.1);
+      // De dia a atmosfera dá a luz do céu, mas não há luz rebatida (prédios e
+      // chão iluminados clareiam a sombra): sem ela as ruas entre prédios ficam
+      // escuras demais. A luz hemisférica faz esse rebatimento, morno de baixo e
+      // neutro de cima. À noite vira um luar azulado.
+      this.hemi.intensity = lerp(0.22, 0.34, s.dayFactor);
+      this.hemi.diffuse = Color3.Lerp(new Color3(0.42, 0.52, 0.78), new Color3(0.78, 0.8, 0.84), s.dayFactor);
+      this.hemi.groundColor = Color3.Lerp(new Color3(0.08, 0.08, 0.1), new Color3(0.62, 0.55, 0.46), s.dayFactor);
       this.scene.environmentIntensity = lerp(0.06, 0.75, s.dayFactor);
     } else {
       this.sun.intensity = 3.2 * up;
