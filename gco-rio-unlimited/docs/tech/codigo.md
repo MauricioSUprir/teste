@@ -24,6 +24,7 @@ Parâmetros de URL úteis:
 | `?autostart=1` | pula a tela de título |
 | `?dynres=0` | desliga a resolução dinâmica |
 | `?test=1` | modo de teste: expõe `window.__gco` e alerta módulos do motor não importados |
+| `?intro=0` / `?intro=1` | pula / força a abertura em vídeo (o modo de teste pula por padrão) |
 
 ## Estrutura
 
@@ -66,12 +67,13 @@ src/
     CameraRig.ts          câmeras 1ª/3ª pessoa com transição e anticolisão
   interaction/            contrato Interactable + escolha do alvo (puro)
   audio/AmbientAudio.ts   mar e cidade sintetizados (WebAudio)
-  ui/                     HTML/CSS sobre o canvas: telas, HUD, toque
+  ui/                     HTML/CSS sobre o canvas: telas, HUD, toque, abertura em vídeo (Intro.ts)
   debug/                  estatísticas de quadro, teste de desempenho, relatório
 tests/
   unit/                   Vitest (Node, sem GPU)
   e2e/                    Playwright (Chromium headless): smoke, ui, screens (capturas)
-tools/pipeline/           baixa e converte texturas CC0 (textures.sh, pack_detail.py)
+tools/pipeline/           texturas CC0 (textures.sh, pack_detail.py) e marca: vídeo, logo, ícones (brand.sh)
+assets/source/marca/      originais do vídeo de abertura e da folha de marca
 public/textures/          texturas prontas (1k = PC, 512 = celular)
 ```
 

@@ -2,14 +2,11 @@ import { GAME } from "../config/game";
 import type { Game } from "../core/Game";
 import type { Settings } from "../core/settings";
 import { TouchControls } from "./TouchControls";
+import { Intro } from "./Intro";
 
 const esc = (s: string) => s.replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]!);
 
-const LOGO = `
-  <div class="logo" aria-label="${GAME.short}: ${GAME.title}">
-    <div class="logo-mark"><span class="l-g">G</span><span class="l-c">C</span><span class="l-o">O</span></div>
-    <div class="logo-sub"><i></i>${GAME.title.toUpperCase()}<i></i></div>
-  </div>`;
+const LOGO = `<img class="logo-img" src="./marca/gco-logo.webp" alt="${GAME.short}: ${GAME.title}" draggable="false">`;
 
 /** Interface em HTML sobre o canvas: carregamento, título, HUD, pausa e painéis. */
 export class Ui {
@@ -19,6 +16,7 @@ export class Ui {
   private hintTimer = 0;
   private fpsTimer = 0;
   private settingsReturn: "title" | "pause" = "title";
+  private intro: Intro | null = null;
   private readonly $ = <T extends HTMLElement = HTMLElement>(sel: string) => this.root.querySelector<T>(sel)!;
 
   constructor(private readonly root: HTMLElement) {
@@ -89,6 +87,17 @@ export class Ui {
   setLoading(fraction: number, text: string): void {
     this.$(".bar-fill").style.width = `${Math.round(fraction * 100)}%`;
     this.$(".load-text").textContent = text;
+    this.intro?.setProgress(fraction, text);
+  }
+
+  /** Abertura em vídeo enquanto o jogo carrega por trás. */
+  async runIntro(small: boolean, isTouch: boolean): Promise<void> {
+    this.$("#loading").classList.add("hidden");
+    this.intro = new Intro(this.root, small, isTouch);
+    await this.intro.run();
+    this.intro = null;
+    // se o jogo ainda não terminou de carregar, volta a tela de carregamento
+    if (!this.game) this.$("#loading").classList.remove("hidden");
   }
 
   showFatal(err: unknown): void {
@@ -238,6 +247,7 @@ export class Ui {
       <label>Volume <span class="val">${Math.round(s.volume * 100)}%</span>
         <input type="range" min="0" max="100" step="5" value="${s.volume * 100}" data-k="volume"></label>
       <label class="check"><input type="checkbox" data-k="showFps"${s.showFps ? " checked" : ""}> Mostrar FPS</label>
+      <label class="check"><input type="checkbox" data-k="showIntro"${s.showIntro ? " checked" : ""}> Mostrar a abertura em vídeo ao iniciar</label>
       <label>Hora do dia (teste) <span class="val">${fmtHour(g.env.hour)}</span>
         <input type="range" min="5" max="20" step="0.25" value="${g.env.hour}" data-k="hour"></label>`;
     form.oninput = form.onchange = (e) => {

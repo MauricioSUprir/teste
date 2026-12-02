@@ -6,7 +6,9 @@ dirigível, interação básica, HUD e menus.
 
 ## Etapas pedidas pelo proprietário (02/12/2026)
 
-Depois do M1, o proprietário pediu para avançar em quatro etapas, nesta ordem:
+Depois do M1, o proprietário pediu para avançar nestas etapas (as quatro
+primeiras nesta ordem; as demais foram acrescentadas depois e todas exigem
+trabalho intensivo, não versões simplificadas):
 
 | Etapa | Conteúdo | Status |
 |-------|----------|--------|
@@ -14,6 +16,17 @@ Depois do M1, o proprietário pediu para avançar em quatro etapas, nesta ordem:
 | 2. NPCs | Pessoas no calçadão, na areia e nos quiosques, com rotina e reações | Próxima |
 | 3. Realismo | Ciclo dia/noite automático, clima, carro dirigível (antigo M2), trânsito, sons | Pendente |
 | 4. História | Protagonista (para aprovação), primeiro capítulo, primeira missão | Pendente |
+| 5. Extensão do mapa | Novos bairros fictícios além da orla (centro histórico, lagoa, morro com comunidade, túnel, porto, rodovia), carregamento por regiões (streaming) para o mapa crescer sem pesar | Pedido em 02/12/2026 |
+| 6. Fontes | Tipografia própria do jogo: fonte de títulos com a cara do logo e fonte de interface bem legível no celular, ambas com licença livre (OFL) ou criadas para o jogo, embutidas no pacote (sem depender de servidores externos) | Pedido em 02/12/2026 |
+| 8. Qualidade dos personagens | Personagens realistas (protagonista e NPCs): corpo com esqueleto e pele, rostos, cabelos e roupas; personalizáveis (roupas, acessórios, cabelo, tom de pele) e adaptáveis (altura, biotipo, idade) por um gerador paramétrico, com níveis de detalhe para rodar no celular | Pedido em 02/12/2026: trabalho intensivo |
+| 9. Movimento de tudo | Animações e física com acabamento: pessoas (andar, correr, gestos, transições suaves, pés no chão em rampas e degraus), carros (suspensão, rolagem, rodas, derrapagem), vida da cidade (pássaros, folhas, bandeiras, roupas no varal), mar (ondas que se movem de verdade, arrebentação, espuma), palmeiras ao vento | Pedido em 02/12/2026: trabalho intensivo |
+| 7. Identidade própria | Guia de identidade do jogo: HUD e menus com estilo próprio, ícones, sons de interface e vinheta sonora, marcas/lojas/rádios fictícias, placas de rua e sinalização da cidade, tela de carregamento com arte própria | Pedido em 02/12/2026 |
+
+Entregas fora das etapas:
+- **Abertura em vídeo e logo oficial** (02/12/2026): vídeo enviado pelo proprietário
+  toca com som depois do "toque para entrar", enquanto o jogo carrega por
+  trás; pode ser pulado e desligado nas configurações. O logo do título vem do
+  último quadro do vídeo (fundo transparente com base escura no contorno).
 
 ### Etapa 1: o que mudou
 

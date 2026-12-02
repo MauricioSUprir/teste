@@ -13,6 +13,7 @@ Android e iOS com o mesmo código.
 **Etapa 1 (gráfico) concluída:** céu físico com pôr do sol, texturas
 fotográficas, sombras suaves, noite com janelas e postes acesos, mar turquesa
 com espuma, mata nos morros, praia com guarda-sóis e prédios em 5 estilos.
+O jogo abre com o vídeo de abertura oficial e o logo novo.
 Próxima etapa: NPCs. Detalhes em [`docs/FASE-01-PLANO.md`](docs/FASE-01-PLANO.md).
 
 | Fase | Nome | Status |

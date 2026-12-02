@@ -15,6 +15,8 @@ export interface Settings {
   volume: number; // 0 a 1
   showFps: boolean;
   cameraMode: "third" | "first";
+  /** Toca o vídeo de abertura ao iniciar. */
+  showIntro: boolean;
 }
 
 export const DEFAULT_SETTINGS: Settings = {
@@ -28,6 +30,7 @@ export const DEFAULT_SETTINGS: Settings = {
   volume: 0.8,
   showFps: false,
   cameraMode: "third",
+  showIntro: true,
 };
 
 const QUALITY_VALUES = ["auto", "low", "medium", "high", "ultra", "cinematic"] as const;
@@ -48,5 +51,6 @@ export function sanitizeSettings(raw: unknown): Settings {
   if (typeof r.invertY === "boolean") s.invertY = r.invertY;
   if (typeof r.showFps === "boolean") s.showFps = r.showFps;
   if (r.cameraMode === "first" || r.cameraMode === "third") s.cameraMode = r.cameraMode;
+  if (typeof r.showIntro === "boolean") s.showIntro = r.showIntro;
   return s;
 }

@@ -19,6 +19,10 @@ Registro das respostas às perguntas da Fase 00 (seção 11 de
 | 12 | Idiomas | Pendente. Padrão adotado: português, com textos centralizados para tradução futura. | — |
 | 13 | IA generativa em NPCs | Pendente. Nada que gere custo recorrente sem aprovação. | — |
 | 14 | Ordem de trabalho | **Gráfico → NPCs → Realismo → História.** Pedido explícito de qualidade visual "de outro mundo": texturas, sombras, pôr do sol. | 02/12/2026 |
+| 16 | Abertura do jogo | Vídeo de 5 s enviado pelo proprietário (gerado com Kling AI 4.0) é a entrada oficial do jogo. Logo oficial atualizado (versão do fim do vídeo). | 02/12/2026 |
+| 17 | Novos itens na lista | Extensão do mapa, fontes próprias e identidade própria do jogo (etapas 5 a 7). | 02/12/2026 |
+| 18 | Mais itens na lista | Qualidade dos personagens (realistas, personalizáveis, adaptáveis) e movimento de tudo (pessoas, carros, vida, mar). "Tudo tem que ter um trabalho intensivo." (etapas 8 e 9) | 02/12/2026 |
+| 19 | Publicação | Link público fora do artifact: site estático no Render do proprietário, atualizado a cada envio da branch. | 02/12/2026 |
 | 15 | Rede do ambiente | Aprovada a liberação de `api.polyhaven.com`, `dl.polyhaven.org` e `ambientcg.com` para baixar texturas CC0. | 02/12/2026 |
 
 ## Identidade visual
@@ -30,8 +34,9 @@ título "RIO UNLIMITED".
 - **Paleta adotada na interface:** Emerald Green `#008F65`, Tropical Green
   `#39B879`, Turquoise `#00B8C8`, Sand `#E8D5AE`, Deep Black `#101512`,
   White `#FFFFFF`.
-- O jogo usa por enquanto um logotipo em texto com essas cores. A imagem
-  original não foi incorporada.
+- **Desde 02/12/2026 o jogo usa o logo oficial** (tirado do último quadro do
+  vídeo de abertura), nas telas de carregamento e de título, e o ícone
+  simplificado da folha de marca como ícone do app.
 - **Ponto de atenção:** o "O" do logo traz a silhueta do Cristo Redentor. O uso
   comercial da imagem do monumento é controlado pela Arquidiocese do Rio de
   Janeiro. Recomenda-se trocar por um monumento fictício (ou pelo morro sem a

@@ -21,6 +21,14 @@ por `tools/pipeline/textures.sh`, em `public/textures/`.
 | madeira (balcões, bancos) | [Dark Wooden Planks](https://polyhaven.com/a/dark_wooden_planks) | Amal Kumar | CC0 | 02/12/2026 |
 | reboco_detalhe (textura fina das fachadas) | [White Stucco](https://polyhaven.com/a/white_stucco) | Amal Kumar | CC0 | 02/12/2026 |
 
+## Marca e abertura (fornecidas pelo proprietário)
+
+| Arquivo | Origem | Observações | Data |
+|---------|--------|-------------|------|
+| `assets/source/marca/abertura-original.mp4` → `public/intro/abertura-*.mp4/webm` | Vídeo enviado pelo proprietário, gerado com **Kling AI 4.0** | Tem marcas d'água "AI" e "KlingAI 4.0", mantidas sem alteração. Antes de lançar comercialmente: confirmar nos termos da Kling se o plano usado permite uso comercial e gerar uma versão sem marca d'água (planos pagos). | 02/12/2026 |
+| `public/marca/gco-logo.webp` | Último quadro do vídeo de abertura, recortado e com fundo transparente (`tools/pipeline/brand.sh`) | Contém a silhueta do Cristo Redentor: ver ponto de atenção em `docs/design/decisoes-do-proprietario.md` | 02/12/2026 |
+| `public/marca/icone-*.png` | Ícone simplificado da folha de marca "Tropical Freedom" (`assets/source/marca/folha-de-marca.webp`) | Idem | 02/12/2026 |
+
 ## Gerado pelo próprio projeto
 
 Calçadão em pedra portuguesa, fachadas (5 estilos), vitrines, letreiros de

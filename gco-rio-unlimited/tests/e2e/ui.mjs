@@ -66,6 +66,28 @@ try {
   check("sem erros de página", errors.length === 0, errors.slice(0, 2).join(" | "));
   await page.close();
 
+  // ---------- abertura em vídeo ----------
+  const pi = await browser.newPage({ viewport: { width: 1280, height: 720 } });
+  const introErrors = [];
+  pi.on("pageerror", (e) => introErrors.push(e.message));
+  await pi.goto(`${BASE}?test=1&intro=1&quality=low`);
+  await pi.waitForSelector("#intro .gate", { timeout: T });
+  await pi.screenshot({ path: path.join(OUT, "25-abertura-botao.png") });
+  await pi.click("#intro .gate");
+  await pi.waitForFunction(() => (document.querySelector("#intro video")?.currentTime ?? 0) > 1.5, null, { timeout: T });
+  const src = await pi.evaluate(() => document.querySelector("#intro video").currentSrc.split("/").pop());
+  check("abertura: vídeo toca depois do toque", true, src);
+  await pi.screenshot({ path: path.join(OUT, "26-abertura-video.png") });
+  await visible(pi, "#title");
+  const logoOk = await pi.evaluate(() => {
+    const img = document.querySelector("#title .logo-img");
+    return !!img && img.complete && img.naturalWidth > 500 && !document.querySelector("#intro");
+  });
+  check("abertura termina e abre o título com o logo oficial", logoOk, introErrors.join(" | "));
+  await pi.waitForFunction(() => window.__gco?.ready(), null, { timeout: T });
+  await pi.screenshot({ path: path.join(OUT, "27-titulo-logo.png") });
+  await pi.close();
+
   // ---------- teste de desempenho ----------
   const bench = await browser.newPage({ viewport: { width: 960, height: 540 } });
   await bench.goto(`${BASE}?test=1&quality=low&benchmark=1`);
