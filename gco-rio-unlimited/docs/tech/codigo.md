@@ -26,6 +26,15 @@ Parâmetros de URL úteis:
 | `?test=1` | modo de teste: expõe `window.__gco` e alerta módulos do motor não importados |
 | `?intro=0` / `?intro=1` | pula / força a abertura em vídeo (o modo de teste pula por padrão) |
 
+## Publicação
+
+- **Público:** https://gco-rio-unlimited.onrender.com, site estático no Render
+  (serviço `gco-rio-unlimited`). Comando de build:
+  `cd gco-rio-unlimited && npm ci && npm run build`; pasta publicada:
+  `gco-rio-unlimited/dist`. Atualiza automaticamente a cada push na branch.
+- Quando o repositório próprio existir (ADR-0002), basta apontar o serviço
+  para ele.
+
 ## Estrutura
 
 ```

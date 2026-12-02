@@ -22,7 +22,7 @@ Registro das respostas às perguntas da Fase 00 (seção 11 de
 | 16 | Abertura do jogo | Vídeo de 5 s enviado pelo proprietário (gerado com Kling AI 4.0) é a entrada oficial do jogo. Logo oficial atualizado (versão do fim do vídeo). | 02/12/2026 |
 | 17 | Novos itens na lista | Extensão do mapa, fontes próprias e identidade própria do jogo (etapas 5 a 7). | 02/12/2026 |
 | 18 | Mais itens na lista | Qualidade dos personagens (realistas, personalizáveis, adaptáveis) e movimento de tudo (pessoas, carros, vida, mar). "Tudo tem que ter um trabalho intensivo." (etapas 8 e 9) | 02/12/2026 |
-| 19 | Publicação | Link público fora do artifact: site estático no Render do proprietário, atualizado a cada envio da branch. | 02/12/2026 |
+| 19 | Publicação | Link público fora do artifact: https://gco-rio-unlimited.onrender.com (site estático gratuito no Render do proprietário, serviço `gco-rio-unlimited`, atualiza a cada envio da branch `claude/tender-cerf-30guoq`). Qualquer pessoa com o link pode jogar. | 02/12/2026 |
 | 15 | Rede do ambiente | Aprovada a liberação de `api.polyhaven.com`, `dl.polyhaven.org` e `ambientcg.com` para baixar texturas CC0. | 02/12/2026 |
 
 ## Identidade visual

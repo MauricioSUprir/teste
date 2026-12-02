@@ -8,6 +8,12 @@ Android e iOS com o mesmo código.
 ![Orla fictícia vista do alto](docs/imagens/etapa1-10-orla-aerea.jpg)
 ![Pôr do sol](docs/imagens/etapa1-15-por-do-sol.jpg)
 
+## Jogar
+
+**Link público:** https://gco-rio-unlimited.onrender.com
+(site estático no Render; atualiza sozinho a cada envio da branch
+`claude/tender-cerf-30guoq`).
+
 ## Estado atual
 
 **Etapa 1 (gráfico) concluída:** céu físico com pôr do sol, texturas
