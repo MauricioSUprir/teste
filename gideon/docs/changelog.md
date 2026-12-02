@@ -258,3 +258,9 @@
     - tirar o GIDEON dessa organização, para ele ter os 5 GB só dele;
     - em todos os casos, tirar os banners do banco, senão acontece de novo (e sem período de tolerância).
   - A Bancada, o robô e a rede neural do Core continuam funcionando, porque rodam no aparelho.
+  - **Decisão do dono:** separar o GIDEON numa organização só dele (5 GB só do GIDEON) e corrigir as lojas.
+  - **Correção das lojas** (commit `f4a5bed` no ramo `claude/beauty-now-ecommerce-fbfxh2`, com OK do dono):
+    - função nova `ler_dados_resumo` no `lojas-dados`, que lê tudo menos a imagem dos banners;
+    - o boot do servidor caiu de 16 MB para 47 kB;
+    - as imagens vêm do `banners-enviados.json` do GitHub; só um banner mais novo que o backup é buscado no banco;
+    - testado com banco e backup falsos: 1 leitura leve, banner igual vindo do GitHub, banner novo vindo do banco, apagado não aparece.
