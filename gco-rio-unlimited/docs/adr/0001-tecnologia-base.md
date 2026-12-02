@@ -1,6 +1,6 @@
 # ADR-0001: Tecnologia base do jogo
 
-- **Status:** Proposto (aguardando aprovação do proprietário)
+- **Status:** Aceito em 02/12/2026 (o proprietário delegou a escolha técnica ao Claude)
 - **Data:** 02/12/2026
 - **Contexto completo:** `docs/FASE-00-FOUNDATION.md`, seções 1 a 3
 
@@ -11,7 +11,7 @@ um desenvolvimento conduzido principalmente pelo Claude Code, num ambiente sem
 GPU, sem tela e sem editores gráficos instalados. A rede permite apenas npm e
 PyPI.
 
-## Decisão proposta
+## Decisão
 
 Desenvolver o jogo em **TypeScript com Babylon.js 9** (WebGPU com fallback
 WebGL2), **Havok** como motor de física e **Recast** para navegação. A
@@ -49,3 +49,10 @@ distribuído como PWA (navegador), Electron (Windows) e Capacitor
 **Reversibilidade:** a lógica de jogo e os dados (mapa, NPCs, economia,
 missões) ficam independentes do motor, o que reduz o custo de uma eventual
 migração.
+
+## Ajuste na implementação (Fase 01)
+
+O renderizador padrão ("automático") é **WebGL2**, o único caminho testável
+no ambiente de desenvolvimento (sem GPU). **WebGPU** fica como opção
+experimental nas configurações até ser validado no Dell e no celular do
+proprietário. Depois disso, poderá virar o padrão nos aparelhos compatíveis.

@@ -1,0 +1,299 @@
+import { GAME } from "../config/game";
+import type { Game } from "../core/Game";
+import type { Settings } from "../core/settings";
+import { TouchControls } from "./TouchControls";
+
+const esc = (s: string) => s.replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]!);
+
+const LOGO = `
+  <div class="logo" aria-label="${GAME.short}: ${GAME.title}">
+    <div class="logo-mark"><span class="l-g">G</span><span class="l-c">C</span><span class="l-o">O</span></div>
+    <div class="logo-sub"><i></i>${GAME.title.toUpperCase()}<i></i></div>
+  </div>`;
+
+/** Interface em HTML sobre o canvas: carregamento, título, HUD, pausa e painéis. */
+export class Ui {
+  private game: Game | null = null;
+  private touch: TouchControls | null = null;
+  private toastTimer = 0;
+  private hintTimer = 0;
+  private fpsTimer = 0;
+  private settingsReturn: "title" | "pause" = "title";
+  private readonly $ = <T extends HTMLElement = HTMLElement>(sel: string) => this.root.querySelector<T>(sel)!;
+
+  constructor(private readonly root: HTMLElement) {
+    root.innerHTML = `
+      <div id="loading" class="screen">
+        ${LOGO}
+        <div class="bar"><div class="bar-fill"></div></div>
+        <p class="load-text">Iniciando…</p>
+      </div>
+      <div id="title" class="screen hidden">
+        ${LOGO}
+        <nav class="menu">
+          <button class="btn primary" data-act="play">Jogar</button>
+          <button class="btn" data-act="settings">Configurações</button>
+          <button class="btn" data-act="bench">Testar desempenho</button>
+          <button class="btn" data-act="device">Meu aparelho</button>
+        </nav>
+        <p class="foot">${GAME.franchise} · v${GAME.version} · ${GAME.milestone}<br>Protótipo: gráficos, corpo do personagem e sons provisórios.</p>
+      </div>
+      <div id="hud" class="hidden">
+        <div class="fps hidden"></div>
+        <div class="toast hidden"></div>
+        <div class="crosshair hidden"></div>
+        <div class="prompt hidden"><kbd>E</kbd><span></span></div>
+        <div class="hint hidden"></div>
+      </div>
+      <div id="pause" class="screen dim hidden">
+        <div class="card">
+          <h2>Pausa</h2>
+          <nav class="menu">
+            <button class="btn primary" data-act="resume">Continuar</button>
+            <button class="btn" data-act="settings">Configurações</button>
+            <button class="btn" data-act="controls">Controles</button>
+            <button class="btn" data-act="device">Meu aparelho</button>
+          </nav>
+        </div>
+      </div>
+      <div id="settings" class="screen dim hidden"><div class="card wide"><h2>Configurações</h2><div class="form"></div>
+        <button class="btn primary" data-act="close-settings">Voltar</button></div></div>
+      <div id="controls" class="screen dim hidden"><div class="card wide"><h2>Controles</h2>
+        <div class="controls-grid">
+          <section><h3>Teclado e mouse</h3><ul>
+            <li><kbd>W A S D</kbd> mover</li><li><kbd>Mouse</kbd> olhar (clique na tela para capturar)</li>
+            <li><kbd>Shift</kbd> sprint</li><li><kbd>Z</kbd> alternar andar/correr</li>
+            <li><kbd>Espaço</kbd> pular</li><li><kbd>C</kbd> agachar</li><li><kbd>V</kbd> 1ª/3ª pessoa</li>
+            <li><kbd>E</kbd> interagir</li><li><kbd>Esc</kbd> pausar</li></ul></section>
+          <section><h3>Controle (Xbox/PlayStation)</h3><ul>
+            <li>Analógico esquerdo: mover</li><li>Analógico direito: olhar</li><li>A / ✕: pular</li>
+            <li>B / ○: agachar</li><li>X / □: interagir</li><li>Y / △: câmera</li><li>RB / R1 ou L3: sprint</li><li>Start: pausar</li></ul></section>
+          <section><h3>Celular</h3><ul>
+            <li>Lado esquerdo da tela: arraste para mover</li><li>Lado direito: arraste para olhar</li>
+            <li>Botões: Pular, Correr, Agachar, Câmera, Usar</li></ul></section>
+        </div>
+        <button class="btn primary" data-act="close-controls">Voltar</button></div></div>
+      <div id="device" class="screen dim hidden"><div class="card wide"><h2>Meu aparelho</h2>
+        <p class="note">Copie este relatório e cole na conversa com o Claude. Assim ele sabe como o jogo roda no seu aparelho.</p>
+        <pre class="report"></pre>
+        <div class="row"><button class="btn primary" data-act="copy">Copiar relatório</button><button class="btn" data-act="close-device">Fechar</button></div></div></div>
+      <div id="bench" class="hidden"><p>Teste de desempenho em andamento… <b>0%</b></p><p class="note">Não mexa em nada por 25 segundos.</p></div>
+      <div id="fatal" class="screen hidden"><div class="card"><h2>Não foi possível iniciar</h2><pre class="report"></pre></div></div>
+    `;
+    root.addEventListener("click", (e) => {
+      const act = (e.target as HTMLElement).closest<HTMLElement>("[data-act]")?.dataset.act;
+      if (act) this.onAction(act);
+    });
+  }
+
+  setLoading(fraction: number, text: string): void {
+    this.$(".bar-fill").style.width = `${Math.round(fraction * 100)}%`;
+    this.$(".load-text").textContent = text;
+  }
+
+  showFatal(err: unknown): void {
+    this.show("fatal");
+    this.$("#fatal .report").textContent = `${String(err instanceof Error ? err.message : err)}\n\n${navigator.userAgent}`;
+  }
+
+  attach(game: Game): void {
+    this.game = game;
+    if (game.device.isTouch || game.testMode && new URLSearchParams(location.search).get("touch") === "1") {
+      this.touch = new TouchControls(this.root, game.input, () => game.pause());
+      this.touch.setVisible(false);
+      this.root.classList.add("touch-ui");
+    }
+    game.bus.on("game:state", ({ state }) => this.onState(state));
+    game.bus.on("interaction:focus", ({ prompt }) => this.setPrompt(prompt));
+    game.bus.on("ui:toast", ({ message }) => this.toast(message));
+    game.bus.on("camera:mode", ({ mode }) => this.$(".crosshair").classList.toggle("hidden", mode !== "first"));
+    game.bus.on("settings:changed", ({ settings }) => this.$(".fps").classList.toggle("hidden", !settings.showFps));
+    this.$(".fps").classList.toggle("hidden", !game.settings.showFps);
+    this.$(".crosshair").classList.toggle("hidden", game.settings.cameraMode !== "first");
+    game.scene.getEngine().getRenderingCanvas()?.addEventListener("click", () => game.requestPointer());
+    this.fpsTimer = window.setInterval(() => {
+      if (!this.game) return;
+      this.$(".fps").textContent = `${this.game.engine.getFps().toFixed(0)} FPS · ${this.game.rendererKind} · ${this.game.profile.label}`;
+      if (this.game.state === "benchmark") this.$("#bench b").textContent = `${Math.round(this.game.benchmarkProgress * 100)}%`;
+    }, 500);
+    this.onState(game.state);
+  }
+
+  private onState(state: string): void {
+    const game = this.game!;
+    this.hideAll();
+    if (state === "title") this.show("title");
+    if (state === "paused") this.show("pause");
+    if (state === "playing") {
+      this.$("#hud").classList.remove("hidden");
+      this.touch?.setVisible(true);
+      if (!this.hintTimer) this.showHint(game);
+    }
+    if (state === "benchmark") this.$("#bench").classList.remove("hidden");
+  }
+
+  private onAction(act: string): void {
+    const game = this.game;
+    if (!game) return;
+    switch (act) {
+      case "play":
+        game.play();
+        break;
+      case "resume":
+        game.resume();
+        break;
+      case "settings":
+        this.settingsReturn = game.state === "paused" ? "pause" : "title";
+        this.renderSettings();
+        this.hideAll();
+        this.show("settings");
+        break;
+      case "close-settings":
+        this.hideAll();
+        this.show(this.settingsReturn);
+        break;
+      case "controls":
+        this.hideAll();
+        this.show("controls");
+        break;
+      case "close-controls":
+        this.hideAll();
+        this.show("pause");
+        break;
+      case "device":
+        this.openDevice(game.deviceReport());
+        break;
+      case "close-device":
+        this.hideAll();
+        this.show(game.state === "paused" ? "pause" : "title");
+        break;
+      case "copy":
+        void this.copyReport();
+        break;
+      case "bench":
+        this.startBenchmark();
+        break;
+    }
+  }
+
+  startBenchmark(): void {
+    this.game?.runBenchmark((report) => this.openDevice(report));
+  }
+
+  private openDevice(report: string): void {
+    this.hideAll();
+    this.show("device");
+    this.$("#device .report").textContent = report;
+  }
+
+  private async copyReport(): Promise<void> {
+    const text = this.$("#device .report").textContent ?? "";
+    const btn = this.$<HTMLButtonElement>('[data-act="copy"]');
+    try {
+      await navigator.clipboard.writeText(text);
+      btn.textContent = "Copiado!";
+    } catch {
+      const range = document.createRange();
+      range.selectNodeContents(this.$("#device .report"));
+      const sel = window.getSelection();
+      sel?.removeAllRanges();
+      sel?.addRange(range);
+      btn.textContent = "Texto selecionado: copie com Ctrl+C ou segure o dedo";
+    }
+    setTimeout(() => (btn.textContent = "Copiar relatório"), 2500);
+  }
+
+  private renderSettings(): void {
+    const g = this.game!;
+    const s = g.settings;
+    const q: Array<[Settings["quality"], string]> = [
+      ["auto", "Automático"], ["low", "Baixo"], ["medium", "Médio"], ["high", "Alto"], ["ultra", "Ultra"], ["cinematic", "Cinematográfico"],
+    ];
+    const r: Array<[Settings["renderer"], string]> = [["auto", "Automático (WebGL2)"], ["webgl2", "WebGL2"], ["webgpu", "WebGPU (experimental)"]];
+    const opt = <T extends string>(list: Array<[T, string]>, cur: T) =>
+      list.map(([v, l]) => `<option value="${v}"${v === cur ? " selected" : ""}>${esc(l)}</option>`).join("");
+    const form = this.$("#settings .form");
+    form.innerHTML = `
+      <label>Qualidade gráfica <select data-k="quality">${opt(q, s.quality)}</select></label>
+      <label>Escala de resolução <span class="val">${Math.round(s.renderScale * 100)}%</span>
+        <input type="range" min="50" max="100" step="5" value="${s.renderScale * 100}" data-k="renderScale"></label>
+      <label class="check"><input type="checkbox" data-k="dynamicResolution"${s.dynamicResolution ? " checked" : ""}> Resolução dinâmica (mantém o jogo fluido)</label>
+      <label>Renderizador <select data-k="renderer">${opt(r, s.renderer)}</select></label>
+      <p class="note renderer-note hidden">Para trocar o renderizador o jogo precisa recarregar. <button class="btn small" data-act-reload>Recarregar agora</button></p>
+      <label>Câmera <select data-k="cameraMode">${opt([["third", "Terceira pessoa"], ["first", "Primeira pessoa"]] as Array<["third" | "first", string]>, s.cameraMode)}</select></label>
+      <label>Sensibilidade do olhar <span class="val">${s.mouseSensitivity.toFixed(1)}</span>
+        <input type="range" min="0.2" max="3" step="0.1" value="${s.mouseSensitivity}" data-k="mouseSensitivity"></label>
+      <label class="check"><input type="checkbox" data-k="invertY"${s.invertY ? " checked" : ""}> Inverter eixo vertical</label>
+      <label>Volume <span class="val">${Math.round(s.volume * 100)}%</span>
+        <input type="range" min="0" max="100" step="5" value="${s.volume * 100}" data-k="volume"></label>
+      <label class="check"><input type="checkbox" data-k="showFps"${s.showFps ? " checked" : ""}> Mostrar FPS</label>
+      <label>Hora do dia (teste) <span class="val">${fmtHour(g.env.hour)}</span>
+        <input type="range" min="5" max="20" step="0.25" value="${g.env.hour}" data-k="hour"></label>`;
+    form.oninput = form.onchange = (e) => {
+      const el = e.target as HTMLInputElement | HTMLSelectElement;
+      const k = el.dataset.k;
+      if (!k) return;
+      const val = el.closest("label")?.querySelector(".val");
+      if (k === "hour") {
+        g.setHour(Number(el.value));
+        if (val) val.textContent = fmtHour(Number(el.value));
+        return;
+      }
+      if (e.type === "input" && el instanceof HTMLInputElement && el.type === "range") {
+        if (val) val.textContent = k === "mouseSensitivity" ? Number(el.value).toFixed(1) : `${el.value}%`;
+        if (k !== "volume" && k !== "mouseSensitivity") return; // escala aplica ao soltar
+      }
+      let v: unknown = el instanceof HTMLInputElement && el.type === "checkbox" ? el.checked : el.value;
+      if (k === "renderScale" || k === "volume") v = Number(el.value) / 100;
+      if (k === "mouseSensitivity") v = Number(el.value);
+      if (k === "cameraMode") {
+        g.setCameraMode(v as "third" | "first");
+        return;
+      }
+      g.updateSettings({ [k]: v } as Partial<Settings>);
+      if (k === "renderer") form.querySelector(".renderer-note")?.classList.remove("hidden");
+    };
+    form.querySelector("[data-act-reload]")?.addEventListener("click", () => location.reload());
+  }
+
+  private setPrompt(prompt: string | null): void {
+    const el = this.$(".prompt");
+    el.classList.toggle("hidden", !prompt);
+    const dev = this.game?.input.lastDevice;
+    this.$(".prompt kbd").textContent = dev === "gamepad" ? "X" : dev === "touch" ? "Usar" : "E";
+    this.$(".prompt span").textContent = prompt ?? "";
+    this.touch?.setInteractAvailable(!!prompt);
+  }
+
+  private toast(message: string): void {
+    const el = this.$(".toast");
+    el.textContent = message;
+    el.classList.remove("hidden");
+    clearTimeout(this.toastTimer);
+    this.toastTimer = window.setTimeout(() => el.classList.add("hidden"), 3800);
+  }
+
+  private showHint(game: Game): void {
+    const el = this.$(".hint");
+    el.textContent = game.device.isTouch
+      ? "Arraste à esquerda para andar e à direita para olhar. Na horizontal a visão é melhor."
+      : "WASD andar · Mouse olhar · Shift sprint · Espaço pular · C agachar · V câmera · E interagir · Esc pausa";
+    el.classList.remove("hidden");
+    this.hintTimer = window.setTimeout(() => el.classList.add("hidden"), 14000);
+  }
+
+  private hideAll(): void {
+    for (const id of ["loading", "title", "pause", "settings", "controls", "device", "bench", "hud"]) this.$(`#${id}`).classList.add("hidden");
+    this.touch?.setVisible(false);
+  }
+
+  private show(id: string): void {
+    this.$(`#${id}`).classList.remove("hidden");
+  }
+
+  dispose(): void {
+    clearInterval(this.fpsTimer);
+  }
+}
+
+const fmtHour = (h: number) => `${String(Math.floor(h)).padStart(2, "0")}:${String(Math.round((h % 1) * 60)).padStart(2, "0")}`;

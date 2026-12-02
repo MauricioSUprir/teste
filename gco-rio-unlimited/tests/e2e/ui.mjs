@@ -1,0 +1,111 @@
+// Teste da interface: título, configurações, relatório do aparelho, pausa,
+// teste de desempenho e controles de toque num celular emulado.
+// Uso: npm run build && node tests/e2e/ui.mjs
+import { chromium, devices } from "playwright";
+import http from "node:http";
+import fs from "node:fs";
+import path from "node:path";
+
+const ROOT = path.resolve("dist");
+const OUT = path.resolve("tests/e2e/output");
+fs.mkdirSync(OUT, { recursive: true });
+const TYPES = { ".html": "text/html", ".js": "text/javascript", ".css": "text/css", ".wasm": "application/wasm", ".svg": "image/svg+xml" };
+const server = http.createServer((req, res) => {
+  const u = (req.url ?? "/").split("?")[0];
+  const file = path.join(ROOT, u === "/" ? "index.html" : u);
+  fs.readFile(file, (err, data) => (err ? res.writeHead(404).end() : (res.writeHead(200, { "Content-Type": TYPES[path.extname(file)] ?? "application/octet-stream" }), res.end(data))));
+}).listen(4324);
+const BASE = "http://localhost:4324/";
+const T = 300_000;
+const results = [];
+const check = (name, ok, detail = "") => {
+  results.push(ok);
+  console.log(`${ok ? "PASSOU" : "FALHOU"}  ${name}${detail ? `  (${detail})` : ""}`);
+};
+const browser = await chromium.launch();
+const visible = (page, sel) => page.waitForSelector(`${sel}:not(.hidden)`, { timeout: T });
+
+try {
+  // ---------- computador ----------
+  const page = await browser.newPage({ viewport: { width: 1280, height: 720 } });
+  const errors = [];
+  page.on("pageerror", (e) => errors.push(e.message));
+  await page.goto(`${BASE}?test=1&quality=low`);
+  await visible(page, "#title");
+  check("tela de título aparece", true);
+  await page.screenshot({ path: path.join(OUT, "20-titulo.png") });
+
+  await page.click('#title [data-act="device"]');
+  await visible(page, "#device");
+  const report = await page.textContent("#device .report");
+  check("relatório do aparelho", /Placa de vídeo/.test(report) && /Renderizador em uso: WebGL2/.test(report));
+  await page.screenshot({ path: path.join(OUT, "21-aparelho.png") });
+  await page.click('[data-act="close-device"]');
+
+  await page.click('#title [data-act="settings"]');
+  await visible(page, "#settings");
+  await page.selectOption('[data-k="quality"]', "medium");
+  await page.waitForFunction(() => window.__gco.stats().quality === "medium", null, { timeout: T });
+  check("trocar qualidade nas configurações", true, "Baixo → Médio");
+  await page.screenshot({ path: path.join(OUT, "22-configuracoes.png") });
+  await page.click('[data-act="close-settings"]');
+
+  await page.click('#title [data-act="play"]');
+  await page.waitForFunction(() => window.__gco.state() === "playing", null, { timeout: T });
+  await page.keyboard.press("KeyP");
+  await page.waitForFunction(() => window.__gco.state() === "paused", null, { timeout: T });
+  await visible(page, "#pause");
+  await page.screenshot({ path: path.join(OUT, "23-pausa.png") });
+  await page.waitForTimeout(500);
+  await page.click('#pause [data-act="resume"]');
+  await page.waitForFunction(() => window.__gco.state() === "playing", null, { timeout: T });
+  check("pausar e continuar", true);
+  check("sem erros de página", errors.length === 0, errors.slice(0, 2).join(" | "));
+  await page.close();
+
+  // ---------- teste de desempenho ----------
+  const bench = await browser.newPage({ viewport: { width: 960, height: 540 } });
+  await bench.goto(`${BASE}?test=1&quality=low&benchmark=1`);
+  await visible(bench, "#device");
+  const benchReport = await bench.textContent("#device .report");
+  const fps = /média ([\d.]+) FPS/.exec(benchReport)?.[1];
+  check("teste de desempenho gera relatório", !!fps, `média ${fps} FPS neste servidor sem GPU`);
+  await bench.close();
+
+  // ---------- celular emulado ----------
+  const ctx = await browser.newContext({ ...devices["Pixel 7"] });
+  const phone = await ctx.newPage();
+  await phone.goto(`${BASE}?test=1&autostart=1`);
+  await phone.waitForFunction(() => window.__gco?.state() === "playing" && window.__gco.player().grounded, null, { timeout: T });
+  await visible(phone, "#touch");
+  const q = await phone.evaluate(() => window.__gco.stats().quality);
+  check("celular: controles de toque visíveis e perfil Baixo automático", q === "low", `perfil ${q}`);
+  const y0 = (await phone.evaluate(() => window.__gco.player())).y;
+  const jumpBox = await phone.locator('.tbtn[data-a="jump"]').boundingBox();
+  await phone.touchscreen.tap(jumpBox.x + jumpBox.width / 2, jumpBox.y + jumpBox.height / 2);
+  await phone.waitForFunction((y) => window.__gco.player().y > y + 0.3, y0, { timeout: T });
+  check("celular: botão Pular funciona", true);
+  // analógico virtual: arrasta o dedo para cima na metade esquerda
+  const p0 = await phone.evaluate(() => window.__gco.player());
+  await phone.evaluate(() => {
+    const zone = document.querySelector(".joy-zone");
+    const r = zone.getBoundingClientRect();
+    const x = r.left + r.width / 2;
+    const y = r.top + r.height / 2;
+    const ev = (type, dy) => new PointerEvent(type, { pointerId: 7, pointerType: "touch", clientX: x, clientY: y + dy, bubbles: true });
+    zone.dispatchEvent(ev("pointerdown", 0));
+    zone.dispatchEvent(ev("pointermove", -60));
+  });
+  await phone.waitForFunction((p) => Math.hypot(window.__gco.player().x - p.x, window.__gco.player().z - p.z) > 2, p0, { timeout: T });
+  check("celular: analógico virtual move o personagem", true);
+  await phone.screenshot({ path: path.join(OUT, "24-celular.png") });
+  await ctx.close();
+} catch (err) {
+  check("execução sem exceções", false, String(err).slice(0, 300));
+} finally {
+  await browser.close();
+  server.close();
+}
+const failed = results.filter((r) => !r).length;
+console.log(`\n${results.length - failed}/${results.length} verificações de interface passaram.`);
+process.exit(failed ? 1 : 0);

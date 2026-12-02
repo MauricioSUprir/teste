@@ -1,0 +1,398 @@
+import { Scene } from "@babylonjs/core/scene";
+import { Vector3 } from "@babylonjs/core/Maths/math.vector";
+import type { AbstractEngine } from "@babylonjs/core/Engines/abstractEngine";
+import type { PhysicsEngine } from "@babylonjs/core/Physics/v2/physicsEngine";
+import { EventBus } from "./EventBus";
+import type { CameraMode, GameEvents, GameState } from "./events";
+import { type Settings, sanitizeSettings } from "./settings";
+import { storage } from "../platform/storage";
+import { type DeviceInfo, detectDevice } from "../platform/capabilities";
+import { Input } from "../platform/input/Input";
+import { createEngine } from "../render/createEngine";
+import { PROFILES, type QualityProfile, pickDefaultQuality } from "../render/quality";
+import { Environment } from "../render/Environment";
+import { PostFx } from "../render/PostFx";
+import { DynamicResolution } from "../render/DynamicResolution";
+import { FIXED_STEP, StaticCollision, initPhysics } from "../physics/Physics";
+import { createOrlaLayout, type OrlaLayout } from "../world/orla/layout";
+import { buildOrla, type BuiltOrla } from "../world/orla/buildOrla";
+import { PlayerController } from "../character/PlayerController";
+import { Avatar } from "../character/Avatar";
+import { CameraRig } from "../character/CameraRig";
+import { InteractionSystem } from "../interaction/Interaction";
+import { AmbientAudio } from "../audio/AmbientAudio";
+import { FrameStats } from "../debug/FrameStats";
+import { Benchmark } from "../debug/Benchmark";
+import { buildReport } from "../debug/report";
+
+export interface GameOptions {
+  canvas: HTMLCanvasElement;
+  params: URLSearchParams;
+  onProgress: (fraction: number, text: string) => void;
+}
+
+const EYE_STAND = 1.64;
+const EYE_CROUCH = 1.08;
+
+/**
+ * Raiz de composição: cria e conecta os módulos. A lógica de cada sistema
+ * fica no próprio módulo; aqui só existe a "fiação" e o laço principal.
+ */
+export class Game {
+  readonly bus = new EventBus<GameEvents>();
+  state: GameState = "loading";
+  settings: Settings;
+  readonly device: DeviceInfo;
+  readonly testMode: boolean;
+
+  engine!: AbstractEngine;
+  rendererKind = "";
+  scene!: Scene;
+  physics!: PhysicsEngine;
+  profile!: QualityProfile;
+  env!: Environment;
+  post!: PostFx;
+  rig!: CameraRig;
+  player!: PlayerController;
+  avatar!: Avatar;
+  input!: Input;
+  layout!: OrlaLayout;
+  orla!: BuiltOrla;
+  readonly interaction = new InteractionSystem();
+  readonly audio = new AmbientAudio();
+  readonly frameStats = new FrameStats(600);
+  private dynRes!: DynamicResolution;
+  private renderScale = 1;
+  private benchmark: Benchmark | null = null;
+  private benchmarkDone: ((report: string) => void) | null = null;
+  private pausedAt = 0;
+  /** Câmera fixa usada só pelos testes para fotografar o cenário. */
+  private photo: { pos: Vector3; target: Vector3 } | null = null;
+
+  private constructor(private readonly opts: GameOptions) {
+    this.testMode = opts.params.get("test") === "1";
+    this.settings = sanitizeSettings(storage.load("settings"));
+    this.device = detectDevice();
+    const q = opts.params.get("quality");
+    if (q && q in PROFILES) this.settings.quality = q as Settings["quality"];
+    const r = opts.params.get("renderer");
+    if (r === "webgl2" || r === "webgpu") this.settings.renderer = r;
+    if (opts.params.get("dynres") === "0") this.settings.dynamicResolution = false;
+  }
+
+  static async create(opts: GameOptions): Promise<Game> {
+    const g = new Game(opts);
+    await g.init();
+    return g;
+  }
+
+  private async init(): Promise<void> {
+    const { canvas, onProgress } = this.opts;
+    onProgress(0.05, "Preparando o motor gráfico");
+    const { engine, kind } = await createEngine(canvas, this.settings.renderer, this.testMode);
+    this.engine = engine;
+    this.rendererKind = kind;
+    this.profile = this.resolveProfile();
+
+    const scene = new Scene(engine);
+    scene.skipPointerMovePicking = true;
+    scene.autoClear = true;
+    this.scene = scene;
+
+    onProgress(0.2, "Carregando a física");
+    this.physics = await initPhysics(scene);
+
+    this.layout = createOrlaLayout(2026);
+    const sp = this.layout.spawn;
+    this.rig = new CameraRig(scene, this.physics, this.settings.cameraMode, sp.yaw);
+    this.env = new Environment(scene, this.rig.camera, this.profile);
+    this.env.setHour(Number(this.opts.params.get("hora") ?? 9));
+
+    onProgress(0.4, "Construindo a orla");
+    await nextFrame();
+    const collision = new StaticCollision(scene);
+    this.orla = buildOrla(scene, this.layout, collision, this.profile);
+    for (const m of this.orla.shadowCasters) this.env.addShadowCaster(m);
+
+    onProgress(0.7, "Criando o protagonista");
+    await nextFrame();
+    this.player = new PlayerController(scene, new Vector3(sp.x, 0.15, sp.z), sp.yaw);
+    this.avatar = new Avatar(scene);
+    this.avatar.yaw = sp.yaw;
+    for (const m of this.avatar.meshes) this.env.addShadowCaster(m);
+
+    for (const k of this.orla.kiosks) {
+      this.interaction.register({
+        id: k.id,
+        position: k.position,
+        radius: 2.6,
+        getPrompt: () => `Tomar uma água de coco no ${k.name}`,
+        interact: () => `${k.name}: água de coco geladinha! (dinheiro e loja chegam na Fase 03)`,
+      });
+    }
+
+    this.input = new Input(canvas);
+    this.input.sensitivity = this.settings.mouseSensitivity;
+    this.input.invertY = this.settings.invertY;
+
+    this.post = new PostFx(scene, this.rig.camera);
+    this.post.apply(this.profile);
+    this.dynRes = new DynamicResolution(this.profile.targetFps, this.profile.minRenderScale, 1);
+    this.applyRenderScale();
+
+    onProgress(0.85, "Compilando materiais");
+    await scene.whenReadyAsync();
+
+    scene.onBeforeStepObservable.add(() => this.fixedUpdate(FIXED_STEP));
+    scene.onBeforeRenderObservable.add(() => this.lateUpdate(Math.min(engine.getDeltaTime() / 1000, 0.1)));
+    engine.runRenderLoop(() => {
+      this.input.poll(Math.min(engine.getDeltaTime() / 1000, 0.1));
+      this.handleGlobalInput();
+      scene.render();
+    });
+    window.addEventListener("resize", () => engine.resize());
+    document.addEventListener("pointerlockchange", () => {
+      if (document.pointerLockElement !== canvas && this.state === "playing" && !this.device.isTouch) this.pause();
+    });
+    document.addEventListener("visibilitychange", () => {
+      if (document.hidden && this.state === "playing") this.pause();
+    });
+    this.setState("title");
+    onProgress(1, "Pronto");
+  }
+
+  // ------------------------------------------------------------------ laço
+
+  private fixedUpdate(dt: number): void {
+    if (this.state !== "playing") return;
+    const i = this.input;
+    this.player.fixedStep(dt, {
+      move: i.getMove(),
+      sprint: i.isHeld("sprint"),
+      jump: i.consumePressed("jump"),
+      crouchToggle: i.consumePressed("crouch"),
+      walkToggle: i.consumePressed("walk"),
+      yaw: this.rig.yaw,
+    });
+  }
+
+  private lateUpdate(dt: number): void {
+    const frameMs = this.engine.getDeltaTime();
+    this.frameStats.push(frameMs);
+    this.orla.update(dt);
+
+    if (this.state === "benchmark" && this.benchmark) {
+      this.benchmark.update(dt, frameMs, this.rig.camera);
+      if (this.benchmark.done) this.finishBenchmark();
+      return;
+    }
+
+    if (this.photo) {
+      const cam = this.rig.camera;
+      cam.position.copyFrom(this.photo.pos);
+      const dir = this.photo.target.subtract(this.photo.pos).normalize();
+      cam.rotation.set(-Math.asin(dir.y), Math.atan2(dir.x, dir.z), 0);
+      return;
+    }
+
+    const playing = this.state === "playing";
+    const look = playing ? this.input.takeLook() : { x: 0, y: 0 };
+    const feet = this.player.feet;
+    this.rig.update(dt, look, {
+      feet,
+      eyeHeight: this.player.crouched ? EYE_CROUCH : EYE_STAND,
+      sprinting: this.player.sprinting,
+    });
+    const fp = this.rig.firstPersonAmount;
+    this.avatar.setVisible(fp < 0.6);
+    this.avatar.root.position.copyFrom(feet);
+    const moving = this.player.horizontalSpeed > 0.3;
+    this.avatar.update(
+      dt,
+      { speed: this.player.horizontalSpeed, grounded: this.player.grounded, crouched: this.player.crouched, verticalSpeed: this.player.verticalSpeed },
+      fp > 0.5 || !moving ? (fp > 0.5 ? this.rig.yaw : this.avatar.yaw) : this.player.heading,
+    );
+
+    if (playing) {
+      const fwd = { x: Math.sin(this.rig.yaw), z: Math.cos(this.rig.yaw) };
+      if (this.interaction.update(feet, fwd)) {
+        this.bus.emit("interaction:focus", { prompt: this.interaction.focused?.getPrompt() ?? null });
+      }
+      if (this.input.consumePressed("interact")) {
+        const r = this.interaction.interact();
+        if (r) {
+          this.bus.emit("interaction:performed", r);
+          this.bus.emit("ui:toast", { message: r.message });
+        }
+      }
+      if (this.input.consumePressed("camera")) this.setCameraMode(this.rig.toggle());
+    }
+
+    const distWater = Math.max(0, feet.z - this.layout.strips.waterEdge);
+    const nearRoad = feet.z > 5 && feet.z < 40 ? 1 : 0.3;
+    this.audio.update(dt, distWater, nearRoad);
+
+    if (this.settings.dynamicResolution && this.dynRes.update(frameMs, dt)) this.applyRenderScale();
+  }
+
+  private handleGlobalInput(): void {
+    if (this.input.consumePressed("pause")) {
+      if (this.state === "playing") this.pause();
+      // o Esc que solta o mouse também pode chegar como tecla: evita "despausar" na hora
+      else if (this.state === "paused" && performance.now() - this.pausedAt > 400) this.resume();
+    }
+  }
+
+  // ------------------------------------------------------------------ estado
+
+  private setState(state: GameState): void {
+    this.state = state;
+    this.input.enabled = state === "playing";
+    this.bus.emit("game:state", { state });
+  }
+
+  play(): void {
+    this.audio.start(this.settings.volume);
+    this.input.clearTransient();
+    this.setState("playing");
+    this.lockPointer();
+  }
+
+  pause(): void {
+    if (this.state !== "playing") return;
+    this.input.clearTransient();
+    this.audio.suspend();
+    this.pausedAt = performance.now();
+    this.setState("paused");
+    if (document.pointerLockElement) document.exitPointerLock();
+  }
+
+  resume(): void {
+    if (this.state !== "paused") return;
+    this.input.clearTransient();
+    this.audio.resume();
+    this.setState("playing");
+    this.lockPointer();
+  }
+
+  private lockPointer(): void {
+    if (this.device.isTouch || this.testMode) return;
+    const c = this.opts.canvas;
+    try {
+      const p = c.requestPointerLock() as unknown as Promise<void> | undefined;
+      p?.catch?.(() => undefined);
+    } catch {
+      /* sem pointer lock: o jogador clica na tela para capturar o mouse */
+    }
+  }
+
+  /** Recaptura o mouse ao clicar na tela durante o jogo. */
+  requestPointer(): void {
+    if (this.state === "playing") this.lockPointer();
+  }
+
+  setCameraMode(mode: CameraMode): void {
+    this.rig.mode = mode;
+    this.updateSettings({ cameraMode: mode });
+    this.bus.emit("camera:mode", { mode });
+  }
+
+  // ------------------------------------------------------------------ configurações
+
+  private resolveProfile(): QualityProfile {
+    const level = this.settings.quality === "auto" ? pickDefaultQuality(this.device) : this.settings.quality;
+    return PROFILES[level];
+  }
+
+  updateSettings(patch: Partial<Settings>): void {
+    const prevQuality = this.profile?.level;
+    this.settings = sanitizeSettings({ ...this.settings, ...patch });
+    storage.save("settings", this.settings);
+    this.input.sensitivity = this.settings.mouseSensitivity;
+    this.input.invertY = this.settings.invertY;
+    this.audio.setVolume(this.settings.volume);
+    const profile = this.resolveProfile();
+    if (profile.level !== prevQuality) {
+      this.profile = profile;
+      this.env.applyQuality(profile);
+      this.post.apply(profile);
+      this.dynRes = new DynamicResolution(profile.targetFps, profile.minRenderScale, 1);
+    }
+    if (!this.settings.dynamicResolution) this.dynRes.scale = 1;
+    this.applyRenderScale();
+    this.bus.emit("settings:changed", { settings: this.settings });
+  }
+
+  private applyRenderScale(): void {
+    const dpr = Math.min(window.devicePixelRatio || 1, this.profile.maxPixelRatio);
+    this.renderScale = this.settings.renderScale * (this.settings.dynamicResolution ? this.dynRes.scale : 1);
+    this.engine.setHardwareScalingLevel(1 / (dpr * this.renderScale));
+  }
+
+  setHour(h: number): void {
+    this.env.setHour(h);
+    this.bus.emit("time:changed", { hour: this.env.hour });
+  }
+
+  // ------------------------------------------------------------------ diagnóstico
+
+  deviceReport(perfLabel = "últimos quadros", stats = this.frameStats): string {
+    const s = stats.summary();
+    return buildReport({
+      device: this.device,
+      renderer: this.rendererKind,
+      quality: `${this.profile.label}${this.settings.quality === "auto" ? " (automático)" : ""}`,
+      renderScale: this.renderScale,
+      canvas: { width: this.engine.getRenderWidth(), height: this.engine.getRenderHeight() },
+      perf: { ...s, label: perfLabel },
+    });
+  }
+
+  runBenchmark(onDone: (report: string) => void): void {
+    this.benchmark = new Benchmark();
+    this.benchmarkDone = onDone;
+    this.avatar.setVisible(false);
+    this.setState("benchmark");
+  }
+
+  get benchmarkProgress(): number {
+    return this.benchmark?.progress ?? 0;
+  }
+
+  private finishBenchmark(): void {
+    const b = this.benchmark!;
+    const report = this.deviceReport("teste de desempenho de 25 s", b.stats);
+    this.benchmark = null;
+    this.setState("title");
+    this.benchmarkDone?.(report);
+    this.benchmarkDone = null;
+  }
+
+  /** Ganchos para os testes automatizados (somente com ?test=1). */
+  debugApi() {
+    return {
+      state: () => this.state,
+      player: () => {
+        const f = this.player.feet;
+        return { x: f.x, y: f.y, z: f.z, grounded: this.player.grounded, crouched: this.player.crouched, speed: this.player.horizontalSpeed };
+      },
+      camera: () => ({ mode: this.rig.mode, fp: this.rig.firstPersonAmount, yaw: this.rig.yaw }),
+      focus: () => this.interaction.focused?.id ?? null,
+      teleport: (x: number, z: number, yaw: number) => {
+        this.player.teleport(new Vector3(x, 0.2, z), yaw);
+        this.rig.yaw = yaw;
+      },
+      setYaw: (yaw: number) => (this.rig.yaw = yaw),
+      photo: (pos: number[] | null, target?: number[]) => {
+        this.photo = pos && target ? { pos: Vector3.FromArray(pos), target: Vector3.FromArray(target) } : null;
+      },
+      setHour: (h: number) => this.setHour(h),
+      scene: () => this.scene,
+      activeMeshes: () => this.scene.getActiveMeshes().data.slice(0, this.scene.getActiveMeshes().length).map((m) => m.name),
+      kiosks: () => this.orla.kiosks.map((k) => ({ id: k.id, x: k.position.x, z: k.position.z })),
+      stats: () => ({ ...this.orla.stats, renderer: this.rendererKind, quality: this.profile.level, ...this.frameStats.summary() }),
+    };
+  }
+}
+
+const nextFrame = () => new Promise<void>((r) => requestAnimationFrame(() => r()));
