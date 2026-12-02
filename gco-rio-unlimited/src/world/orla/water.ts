@@ -1,0 +1,118 @@
+import { CreateGround } from "@babylonjs/core/Meshes/Builders/groundBuilder";
+import { VertexBuffer } from "@babylonjs/core/Buffers/buffer";
+import { PBRMaterial } from "@babylonjs/core/Materials/PBR/pbrMaterial";
+import { Color3 } from "@babylonjs/core/Maths/math.color";
+import type { Texture } from "@babylonjs/core/Materials/Textures/texture";
+import { lerp, smoothstep } from "../../core/math";
+import { ORLA_HALF_LENGTH } from "./layout";
+import type { OrlaKit } from "./kit";
+import { foamTexture, waterNormalTexture } from "./textures";
+
+const WATER_Y = -0.42;
+
+/** Mar: degradê de profundidade (turquesa na beira, azul fundo ao longe), duas camadas de ondas e espuma. */
+export function buildWater(kit: OrlaKit): void {
+  const { scene } = kit;
+  const W = 3200;
+  const D = 1500;
+  const water = CreateGround("mar", { width: W, height: D, subdivisionsX: 4, subdivisionsY: 80 }, kit.scene);
+  const centerZ = -40 - D / 2;
+  water.position.set(0, WATER_Y, centerZ);
+
+  // cor por profundidade: vértices perto da praia mais claros
+  const pos = water.getVerticesData(VertexBuffer.PositionKind)!;
+  const colors: number[] = [];
+  const shallow = new Color3(0.13, 0.62, 0.6); // turquesa da paleta, escurecido pela água
+  const mid = new Color3(0.03, 0.3, 0.36);
+  const deep = new Color3(0.01, 0.1, 0.17);
+  for (let i = 0; i < pos.length; i += 3) {
+    const wz = pos[i + 2]! + centerZ;
+    const d = Math.max(0, -wz - 50); // distância da arrebentação
+    const t1 = smoothstep(0, 60, d);
+    const t2 = smoothstep(60, 600, d);
+    const c = Color3.Lerp(Color3.Lerp(shallow, mid, t1), deep, t2);
+    colors.push(c.r, c.g, c.b, 1);
+  }
+  water.setVerticesData(VertexBuffer.ColorKind, colors);
+
+  const size = kit.high ? 512 : 256;
+  const n1 = waterNormalTexture(scene, 0, size);
+  n1.uScale = W / 14;
+  n1.vScale = D / 14;
+  n1.level = 0.5;
+  const mat = new PBRMaterial("agua", scene);
+  mat.albedoColor = Color3.White();
+  mat.metallic = 0;
+  mat.roughness = 0.04;
+  mat.bumpTexture = n1;
+  mat.environmentIntensity = 1.15;
+  mat.specularIntensity = 1;
+  // segunda camada de ondas (mapa de detalhe) andando em outra direção
+  const n2 = waterNormalTexture(scene, 1, size);
+  if (kit.high) {
+    const det = packDetailFromNormal(n2);
+    det.uScale = W / 5;
+    det.vScale = D / 5;
+    mat.detailMap.texture = det;
+    mat.detailMap.isEnabled = true;
+    mat.detailMap.diffuseBlendLevel = 0;
+    mat.detailMap.roughnessBlendLevel = 0;
+    mat.detailMap.bumpLevel = 0.7;
+  }
+  water.material = mat;
+  kit.register(water, { receive: kit.profile.level !== "low" });
+
+  // espuma da arrebentação: faixa ao longo da praia que vai e volta
+  const foam = CreateGround("espuma", { width: 2 * ORLA_HALF_LENGTH + 240, height: 6 }, scene);
+  foam.position.set(0, WATER_Y + 0.03, -51.5);
+  const foamTex = foamTexture(scene);
+  foamTex.uScale = (2 * ORLA_HALF_LENGTH + 240) / 30;
+  const foamMat = new PBRMaterial("espuma", scene);
+  foamMat.albedoTexture = foamTex;
+  foamMat.useAlphaFromAlbedoTexture = true;
+  foamMat.transparencyMode = PBRMaterial.PBRMATERIAL_ALPHABLEND;
+  foamMat.metallic = 0;
+  foamMat.roughness = 0.7;
+  foamMat.environmentIntensity = 0.8;
+  foam.material = foamMat;
+  foam.alphaIndex = 1;
+  kit.register(foam, { receive: false });
+
+  const detail = mat.detailMap.texture as Texture | null;
+  kit.updaters.push((_dt, t) => {
+    n1.uOffset = t * 0.0016;
+    n1.vOffset = t * 0.0027;
+    if (detail) {
+      detail.uOffset = -t * 0.011;
+      detail.vOffset = t * 0.006;
+    }
+    // vai e vem da onda na areia
+    const swash = Math.sin(t * 0.55) * 0.5 + Math.sin(t * 0.21 + 1.3) * 0.5;
+    foam.position.z = lerp(-52.8, -49.6, swash * 0.5 + 0.5);
+    foamTex.vOffset = t * 0.03;
+    foamMat.alpha = 0.5 + swash * 0.15;
+  });
+}
+
+/**
+ * O mapa de detalhe do Babylon espera: R difuso (0,5 neutro), G normal Y,
+ * B rugosidade (0,5 neutro), A normal X. Reaproveita o normal map gerado.
+ */
+function packDetailFromNormal(normal: ReturnType<typeof waterNormalTexture>): ReturnType<typeof waterNormalTexture> {
+  const ctx = normal.getContext() as CanvasRenderingContext2D;
+  const { width, height } = normal.getSize();
+  const img = ctx.getImageData(0, 0, width, height);
+  const d = img.data;
+  for (let i = 0; i < d.length; i += 4) {
+    const nx = d[i]!;
+    const ny = d[i + 1]!;
+    d[i] = 128;
+    d[i + 1] = ny;
+    d[i + 2] = 128;
+    d[i + 3] = nx;
+  }
+  ctx.putImageData(img, 0, 0);
+  normal.hasAlpha = true;
+  normal.update(false, false);
+  return normal;
+}

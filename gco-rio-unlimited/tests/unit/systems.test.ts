@@ -76,10 +76,11 @@ describe("sol", () => {
     expect(d.y).toBeLessThan(0); // de dia a luz vem de cima
   });
 
-  it("à tarde o sol fica atrás dos prédios (sombra avança sobre a areia)", () => {
-    // direção da luz com componente Z negativa = luz indo da cidade para o mar
-    expect(sunForHour(16).direction.z).toBeLessThan(0);
-    expect(sunForHour(8).direction.z).toBeGreaterThan(0);
+  it("o sol passa sobre o mar (ilumina as fachadas da orla) e se põe na ponta -X", () => {
+    // luz com componente Z positiva = vem do mar em direção à cidade
+    for (const h of [10, 12, 15]) expect(sunForHour(h).direction.z).toBeGreaterThan(0);
+    expect(sunForHour(17.5).direction.x).toBeGreaterThan(0.8); // luz indo para +X: sol baixo em -X
+    expect(sunForHour(6.5).direction.x).toBeLessThan(-0.8); // amanhecer em +X
   });
 });
 

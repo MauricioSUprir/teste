@@ -4,13 +4,60 @@ Objetivo (do relatório da Fase 00, seção 10): um trecho de orla fictícia
 jogável no PC e no celular, com personagem em 1ª e 3ª pessoa, um carro
 dirigível, interação básica, HUD e menus.
 
-## Marcos
+## Etapas pedidas pelo proprietário (02/12/2026)
+
+Depois do M1, o proprietário pediu para avançar em quatro etapas, nesta ordem:
+
+| Etapa | Conteúdo | Status |
+|-------|----------|--------|
+| **1. Gráfico** | Texturas fotográficas, sombras suaves, céu físico com pôr do sol, nuvens, noite com janelas e postes acesos, mar turquesa com espuma, mata nos morros, praia com guarda-sóis, ciclovia, prédios em 5 estilos | **Concluída em 02/12/2026** |
+| 2. NPCs | Pessoas no calçadão, na areia e nos quiosques, com rotina e reações | Próxima |
+| 3. Realismo | Ciclo dia/noite automático, clima, carro dirigível (antigo M2), trânsito, sons | Pendente |
+| 4. História | Protagonista (para aprovação), primeiro capítulo, primeira missão | Pendente |
+
+### Etapa 1: o que mudou
+
+- **Céu físico** (atmosfera do Babylon.js: dispersão de Rayleigh/Mie) nos
+  perfis Médio e acima. O sol fica dourado no fim de tarde e há névoa
+  atmosférica na distância. O perfil Baixo mantém o céu analítico, mais leve.
+- **Caminho do sol:** nasce numa ponta da praia, passa sobre o mar ao meio-dia
+  (fachadas da orla iluminadas) e se põe atrás do morro da outra ponta.
+- **Texturas fotográficas CC0** (Poly Haven): areia, asfalto, concreto,
+  calçada, pedra, mata, casca e madeira, em 1024 px (PC) ou 512 px (celular).
+- **Fachadas:** 5 estilos (art déco, moderno, clássico com venezianas,
+  modernista com brise e cobogó, pele de vidro), relevo, rugosidade, reboco em
+  detalhe, cortinas e persianas, janelas acesas à noite.
+- **Prédios:** coberturas escalonadas, pilotis, toldos coloridos, letreiros de
+  16 lojas fictícias que acendem à noite, platibandas, casas de máquinas.
+- **Sombras:** suaves com endurecimento de contato (PCSS) no Alto e acima.
+- **Pós-processamento:** antisserrilhado MSAA no PC, gradação de cor
+  tropical, bloom, oclusão de ambiente e raios de sol com o sol baixo.
+- **Cena:** mar com degradê de profundidade, duas camadas de ondas e espuma;
+  areia molhada na beira; nuvens; estrelas; luar; poças de luz dos postes;
+  ciclovia vermelha; guarda-sóis e cadeiras; postos de salvamento; amendoeiras;
+  palmeiras com coqueiros; mata atlântica nos morros; pedras irregulares.
+
+### Verificação da Etapa 1
+
+| Suíte | Resultado |
+|-------|-----------|
+| Testes de unidade (inclui layout novo: ciclovia, guarda-sóis, árvores, estilos, relevo, caminho do sol) | 30/30 |
+| `tests/e2e/smoke.mjs` | 10/10 |
+| `tests/e2e/ui.mjs` (inclui celular emulado) | 9/9 |
+| Capturas de referência em `docs/imagens/etapa1-*.jpg` (manhã, calçadão, rua, pôr do sol, noite) | Conferidas visualmente |
+
+**Ainda não medido:** desempenho real com o céu físico e as texturas novas.
+O servidor de desenvolvimento não tem GPU e roda a ~2 FPS por software, então
+esse número não vale. Os relatórios do Dell e do celular do proprietário são
+necessários.
+
+## Marcos originais da Fase 01
 
 | Marco | Conteúdo | Status |
 |-------|----------|--------|
 | **M1: orla e personagem** | Orla procedural (~600 × 180 m), céu, sol, sombras, mar, personagem (andar, correr, sprint, pular, agachar), câmeras 1ª/3ª pessoa, teclado/mouse, controle e toque, interação com quiosque, menus, configurações, relatório do aparelho, teste de desempenho, som ambiente | **Concluído em 02/12/2026** (ver "Verificação") |
-| M2: carro | Carro popular fictício: entrar/sair, suspensão por raios, aceleração, freio, ré, freio de mão, direção, câmeras interna/externa, velocímetro, faróis, buzina, som de motor | Próximo |
-| M3: acabamento visual | Mais estilos de prédio (Blender headless), variação de fachadas, mobiliário urbano, espuma na beira do mar, árvores no morro | Pendente |
+| M2: carro | Carro popular fictício: entrar/sair, suspensão por raios, aceleração, freio, ré, freio de mão, direção, câmeras interna/externa, velocímetro, faróis, buzina, som de motor | Movido para a Etapa 3 (Realismo) |
+| M3: acabamento visual | Mais estilos de prédio, variação de fachadas, mobiliário urbano, espuma na beira do mar, árvores no morro | Feito na Etapa 1 |
 | M4: desempenho | Medições no Dell e no celular do proprietário, ajustes dos perfis, metas de FPS | Pendente (depende dos relatórios do proprietário) |
 
 ## Verificação do M1
@@ -40,9 +87,9 @@ videogame e sensação de controle.
 
 - O corpo do protagonista é **provisório** (bonecos de cápsulas). Ele será
   substituído quando o protagonista for definido.
-- Prédios ainda são volumes retangulares com fachadas por textura, sem
-  interiores. Janelas não acendem à noite.
-- O mar é uma superfície animada simples, sem ondas quebrando nem espuma.
-- Ainda não há NPCs, trânsito, ciclo dia/noite automático nem clima (Fase 02).
+- Prédios ainda são volumes retangulares (com relevo por textura), sem interiores.
+- O mar tem ondas por textura e espuma, mas a superfície não se move (sem ondas físicas).
+- Ainda não há NPCs, trânsito, ciclo dia/noite automático nem clima.
 - WebGPU é experimental e não foi testado.
-- Download inicial aproximado: 1,4 MB compactado (motor 0,67 MB + física 0,67 MB + jogo).
+- Download inicial aproximado: ~1,5 MB compactado de código + texturas (1,5 MB no
+  celular, 6,6 MB no PC).

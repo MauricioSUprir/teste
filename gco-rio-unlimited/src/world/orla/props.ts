@@ -1,0 +1,185 @@
+import { CreateBox } from "@babylonjs/core/Meshes/Builders/boxBuilder";
+import { CreateCylinder } from "@babylonjs/core/Meshes/Builders/cylinderBuilder";
+import { CreateGround } from "@babylonjs/core/Meshes/Builders/groundBuilder";
+import { CreateSphere } from "@babylonjs/core/Meshes/Builders/sphereBuilder";
+import { StandardMaterial } from "@babylonjs/core/Materials/standardMaterial";
+import { Constants } from "@babylonjs/core/Engines/constants";
+import { Color3 } from "@babylonjs/core/Maths/math.color";
+import { Vector3 } from "@babylonjs/core/Maths/math.vector";
+import type { Mesh } from "@babylonjs/core/Meshes/mesh";
+import { sandHeightAt } from "./layout";
+import { OrlaKit, placed, template } from "./kit";
+import type { GroundMaterials } from "./ground";
+import { glowTexture } from "./textures";
+
+export interface KioskAnchor {
+  id: string;
+  name: string;
+  position: Vector3;
+}
+
+const UMBRELLA_COLORS = ["#00B8C8", "#008F65", "#F2B134", "#E8623A", "#FFFFFF", "#D93A5B"].map((h) => Color3.FromHexString(h));
+
+/** Mobiliário urbano e da praia: postes (com luz à noite), bancos, quiosques, guarda-sóis e postos. */
+export function buildProps(kit: OrlaKit, mats: GroundMaterials): KioskAnchor[] {
+  buildStreetLights(kit);
+  buildBenches(kit, mats);
+  buildBeach(kit);
+  return buildKiosks(kit, mats);
+}
+
+function buildStreetLights(kit: OrlaKit): void {
+  const { scene, layout, collision } = kit;
+  const metal = kit.pbr("metal-poste", new Color3(0.36, 0.4, 0.42), 0.4);
+  metal.metallic = 0.7;
+  const pole = template("postes", [
+    placed(CreateCylinder("haste", { height: 8, diameterTop: 0.12, diameterBottom: 0.22, tessellation: 12 }, scene), 0, 4, 0),
+    placed(CreateCylinder("base", { height: 0.5, diameter: 0.36, tessellation: 12 }, scene), 0, 0.25, 0),
+    placed(CreateBox("braco", { width: 0.1, height: 0.1, depth: 2.2 }, scene), 0, 7.95, 1.05),
+  ], metal);
+  const lamp = placed(CreateBox("luminarias", { width: 0.36, height: 0.14, depth: 0.75 }, scene), 0, 7.85, 2.0);
+  lamp.bakeCurrentTransformIntoVertices();
+  const lampMat = kit.pbr("lampada", new Color3(1, 0.96, 0.85), 0.3);
+  lampMat.emissiveColor = new Color3(1, 0.82, 0.55);
+  lampMat.emissiveIntensity = 0.05;
+  lamp.material = lampMat;
+
+  // poça de luz no chão sob cada luminária (só aparece à noite)
+  const pool = CreateGround("luz-postes", { width: 1, height: 1 }, scene);
+  const poolMat = new StandardMaterial("luz-postes", scene);
+  poolMat.diffuseTexture = glowTexture(scene);
+  poolMat.diffuseTexture.hasAlpha = true;
+  poolMat.useAlphaFromDiffuseTexture = true;
+  poolMat.emissiveColor = new Color3(1, 0.78, 0.48);
+  poolMat.disableLighting = true;
+  poolMat.alphaMode = Constants.ALPHA_ADD;
+  poolMat.alpha = 0;
+  poolMat.zOffset = -3;
+  poolMat.zOffsetUnits = -6;
+  pool.material = poolMat;
+
+  const m: number[] = [];
+  const pools: number[] = [];
+  for (const p of layout.streetLights) {
+    OrlaKit.addMatrix(m, new Vector3(p.x, 0.15, p.z), Vector3.One(), p.rotY);
+    const dz = Math.cos(p.rotY) * 2;
+    OrlaKit.addMatrix(pools, new Vector3(p.x, 0.06, p.z + dz), new Vector3(16, 1, 16));
+    collision.addCylinder(new Vector3(p.x, 0.15, p.z), 8, 0.15);
+  }
+  kit.register(kit.setThin(pole, m), { cast: true });
+  kit.register(kit.setThin(lamp, m), { cast: true });
+  kit.register(kit.setThin(pool, pools), { receive: false });
+  pool.isVisible = false;
+
+  kit.lightingHooks.push((day) => {
+    const night = Math.max(0, 1 - day * 1.8);
+    lampMat.emissiveIntensity = 0.05 + night * 6;
+    poolMat.alpha = night * 0.8;
+    pool.isVisible = night > 0.02;
+  });
+}
+
+function buildBenches(kit: OrlaKit, mats: GroundMaterials): void {
+  const { scene, layout, collision } = kit;
+  const seat = template("banco-assento", [
+    placed(CreateBox("assento", { width: 1.8, height: 0.06, depth: 0.45 }, scene), 0, 0.45, 0),
+    placed(CreateBox("encosto", { width: 1.8, height: 0.32, depth: 0.05 }, scene), 0, 0.76, 0.21),
+  ], mats.wood);
+  const feet = template("banco-pes", [
+    placed(CreateBox("pe1", { width: 0.12, height: 0.42, depth: 0.42 }, scene), -0.75, 0.21, 0),
+    placed(CreateBox("pe2", { width: 0.12, height: 0.42, depth: 0.42 }, scene), 0.75, 0.21, 0),
+  ], mats.concrete);
+  const m: number[] = [];
+  for (const b of layout.benches) {
+    OrlaKit.addMatrix(m, new Vector3(b.x, 0.15, b.z), Vector3.One(), b.rotY);
+    collision.addBox(new Vector3(b.x, 0.6, b.z), new Vector3(1.8, 0.9, 0.5), b.rotY);
+  }
+  for (const mesh of [seat, feet]) kit.register(kit.setThin(mesh, m), { cast: true });
+}
+
+/** Guarda-sóis coloridos, cadeiras de praia e postos de salvamento. */
+function buildBeach(kit: OrlaKit): void {
+  const { scene, layout, collision } = kit;
+  const canopyMat = kit.pbr("guarda-sol", Color3.White(), 0.75);
+  canopyMat.backFaceCulling = false;
+  canopyMat.twoSidedLighting = true;
+  const canopy = placed(CreateCylinder("lona", { height: 0.55, diameterTop: 0.08, diameterBottom: 2.6, tessellation: 12, cap: 0 }, scene), 0, 2.15, 0);
+  canopy.bakeCurrentTransformIntoVertices();
+  canopy.material = canopyMat;
+  const stick = placed(CreateCylinder("haste-gs", { height: 2.4, diameter: 0.05, tessellation: 6 }, scene), 0, 1.2, 0);
+  stick.bakeCurrentTransformIntoVertices();
+  stick.material = kit.pbr("aluminio", new Color3(0.8, 0.8, 0.8), 0.35);
+  const chairMat = kit.pbr("cadeira", Color3.White(), 0.6);
+  const chair = template("cadeira-praia", [
+    placed(CreateBox("assento-c", { width: 0.55, height: 0.04, depth: 0.5 }, scene), 0, 0.28, 0),
+    placed(CreateBox("encosto-c", { width: 0.55, height: 0.6, depth: 0.04 }, scene), 0, 0.55, 0.3),
+  ], chairMat);
+
+  const mU: number[] = [];
+  const cU: number[] = [];
+  const mC: number[] = [];
+  const cC: number[] = [];
+  const chairColors = [Color3.FromHexString("#F2B134"), Color3.FromHexString("#FFFFFF"), Color3.FromHexString("#00B8C8"), Color3.FromHexString("#E8623A")];
+  for (const u of layout.umbrellas) {
+    const y = sandHeightAt(u.z);
+    OrlaKit.addMatrix(mU, new Vector3(u.x, y, u.z), Vector3.One(), u.rotY, u.tilt, 0);
+    const c = UMBRELLA_COLORS[u.color % UMBRELLA_COLORS.length]!;
+    cU.push(c.r, c.g, c.b, 1);
+    for (let i = 0; i < u.chairs; i++) {
+      const a = u.rotY + i * 0.9 - 0.4;
+      const cx = u.x + Math.cos(a) * 0.9;
+      const cz = u.z + Math.sin(a) * 0.9;
+      OrlaKit.addMatrix(mC, new Vector3(cx, sandHeightAt(cz), cz), Vector3.One(), a + Math.PI / 2, -0.35);
+      const cc = chairColors[(u.color + i) % chairColors.length]!;
+      cC.push(cc.r, cc.g, cc.b, 1);
+    }
+  }
+  kit.register(kit.setThin(canopy, mU, cU), { cast: true });
+  kit.register(kit.setThin(stick, mU), { cast: false });
+  if (mC.length) kit.register(kit.setThin(chair, mC, cC), { cast: kit.high });
+
+  // postos de salvamento: torre com cabine, cobertura e bandeira
+  const white = kit.pbr("posto", new Color3(0.95, 0.95, 0.93), 0.55);
+  const red = kit.pbr("posto-teto", Color3.FromHexString("#B8432F"), 0.5);
+  const legs = template("posto-pernas", [-1, 1].flatMap((sx) => [-1, 1].map((sz) =>
+    placed(CreateBox(`perna${sx}${sz}`, { width: 0.18, height: 3.2, depth: 0.18 }, scene), sx * 1.1, 1.6, sz * 1.1))), white);
+  const cabin = template("posto-cabine", [
+    placed(CreateBox("cabine", { width: 2.8, height: 2.2, depth: 2.8 }, scene), 0, 4.3, 0),
+    placed(CreateBox("varanda-p", { width: 3.6, height: 0.12, depth: 3.6 }, scene), 0, 3.2, 0),
+    placed(CreateCylinder("mastro", { height: 3, diameter: 0.07 }, scene), 1.5, 6.4, 1.5),
+  ], white);
+  const roof = template("posto-teto", [placed(CreateCylinder("teto", { height: 0.9, diameterTop: 0.2, diameterBottom: 4.6, tessellation: 4 }, scene), 0, 5.85, 0)], red);
+  roof.rotation.y = Math.PI / 4;
+  roof.bakeCurrentTransformIntoVertices();
+  const flag = template("bandeira", [placed(CreateBox("pano", { width: 0.9, height: 0.6, depth: 0.02 }, scene), 1.95, 7.55, 1.5)], kit.pbr("bandeira", Color3.FromHexString("#E8623A"), 0.7));
+  const mP: number[] = [];
+  for (const p of layout.lifeguardPosts) {
+    OrlaKit.addMatrix(mP, new Vector3(p.x, sandHeightAt(p.z) - 0.1, p.z), Vector3.One(), p.rotY);
+    collision.addBox(new Vector3(p.x, 1.6, p.z), new Vector3(2.6, 3.2, 2.6), p.rotY);
+  }
+  for (const mesh of [legs, cabin, roof, flag]) kit.register(kit.setThin(mesh, mP), { cast: true });
+}
+
+function buildKiosks(kit: OrlaKit, mats: GroundMaterials): KioskAnchor[] {
+  const { scene, layout, collision } = kit;
+  const body = template("quiosque-corpo", [placed(CreateCylinder("corpo", { height: 2.7, diameter: 3.6, tessellation: 8 }, scene), 0, 1.35, 0)], kit.pbr("quiosque", new Color3(0.96, 0.96, 0.93), 0.5));
+  const roofMat = kit.pbr("quiosque-teto", Color3.FromHexString("#008F65"), 0.45);
+  const roof = template("quiosque-teto", [placed(CreateCylinder("teto", { height: 1.3, diameterTop: 0.3, diameterBottom: 5.6, tessellation: 8 }, scene), 0, 3.35, 0)], roofMat);
+  const counter = template("quiosque-balcao", [placed(CreateBox("balcao", { width: 2.8, height: 1.1, depth: 0.6 }, scene), 0, 0.55, 2.05)], mats.wood);
+  const stools: Mesh[] = [];
+  for (let i = -1; i <= 1; i++) stools.push(placed(CreateCylinder(`banqueta${i}`, { height: 0.75, diameter: 0.38, tessellation: 10 }, scene), i * 0.85, 0.375, 2.75));
+  const seats = template("quiosque-banquetas", stools, kit.pbr("banqueta", Color3.FromHexString("#00B8C8"), 0.5));
+  const coconuts = template("quiosque-cocos", Array.from({ length: 6 }, (_, i) => placed(CreateSphere(`coco${i}`, { diameter: 0.24, segments: 6 }, scene), -0.9 + i * 0.32, 1.22, 2.0)), kit.pbr("coco-verde", new Color3(0.32, 0.5, 0.16), 0.5));
+
+  const anchors: KioskAnchor[] = [];
+  const m: number[] = [];
+  for (const k of layout.kiosks) {
+    const y = sandHeightAt(k.z);
+    OrlaKit.addMatrix(m, new Vector3(k.x, y, k.z), Vector3.One());
+    collision.addCylinder(new Vector3(k.x, y, k.z), 2.7, 1.85);
+    collision.addBox(new Vector3(k.x, y + 0.55, k.z + 2.05), new Vector3(2.8, 1.1, 0.6));
+    anchors.push({ id: k.id, name: k.name, position: new Vector3(k.x, y + 1, k.z + 2.6) });
+  }
+  for (const mesh of [body, roof, counter, seats, coconuts]) kit.register(kit.setThin(mesh, m), { cast: true });
+  return anchors;
+}

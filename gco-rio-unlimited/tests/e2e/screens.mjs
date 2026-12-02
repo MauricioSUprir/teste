@@ -24,19 +24,21 @@ await page.evaluate(() => document.querySelector(".hint")?.classList.add("hidden
 
 const views = [
   ["10-orla-aerea", [-150, 55, -120], [20, 8, 40], 9],
-  ["11-calcadao", [-30, 1.7, 4], [40, 6, 8], 9],
-  ["12-avenida", [-58, 1.7, 31.5], [20, 8, 18], 9],
-  ["13-rua-transversal", [61, 1.7, 40], [66, 12, 115], 9],
-  ["14-fim-de-tarde", [40, 30, -70], [-60, 10, 40], 16.75],
+  ["11-calcadao", [-30, 1.7, 4], [40, 6, 8], 9.5],
+  ["12-avenida", [-58, 1.7, 34], [20, 8, 22], 10],
+  ["13-rua-transversal", [71, 1.7, 40], [72, 14, 118], 10.5],
+  ["14-fim-de-tarde", [120, 28, -85], [-40, 12, 30], 16.4],
+  ["15-por-do-sol", [210, 3, -36], [-300, 22, -12], 17.7],
+  ["16-noite", [-40, 2.5, -22], [60, 12, 32], 19.6],
 ];
 for (const [name, pos, target, hour] of views) {
   await page.evaluate(([p, t, h]) => { window.__gco.setHour(h); window.__gco.photo(p, t); }, [pos, target, hour]);
-  await page.waitForTimeout(6000);
+  await page.waitForTimeout(Number(process.env.GCO_WAIT ?? 9000));
   await page.screenshot({ path: path.join(OUT, `${name}.png`) });
   console.log("captura:", name);
 }
 await page.evaluate(() => { window.__gco.photo(null); window.__gco.setHour(9); });
 await page.waitForTimeout(5000);
-await page.screenshot({ path: path.join(OUT, "15-personagem.png") });
+await page.screenshot({ path: path.join(OUT, "17-personagem.png") });
 await browser.close();
 server.close();

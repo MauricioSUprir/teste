@@ -5,20 +5,30 @@ import { createRng } from "../../core/math";
 import type { BuildingStyle } from "./layout";
 
 /**
- * Texturas geradas por código (sem arquivos externos): calçadão em pedra
- * portuguesa, asfalto, areia, fachadas e água. Todas são repetíveis (tileable).
+ * Texturas geradas por código: calçadão em pedra portuguesa, fachadas (cor,
+ * relevo, rugosidade e janelas acesas), letreiros, nuvens, espuma e brilhos.
+ * As superfícies naturais usam fotos CC0 (ver TextureLibrary).
  */
 
-type Pixel = (x: number, y: number) => [number, number, number, number?];
+type RGBA = [number, number, number, number?];
 
-function fromPixels(scene: Scene, name: string, size: number, fn: Pixel, opts: { srgb?: boolean } = {}): DynamicTexture {
-  const tex = new DynamicTexture(name, { width: size, height: size }, scene, true, Texture.TRILINEAR_SAMPLINGMODE);
-  const ctx = tex.getContext() as CanvasRenderingContext2D;
-  const img = ctx.createImageData(size, size);
-  for (let y = 0; y < size; y++) {
-    for (let x = 0; x < size; x++) {
+function canvasTexture(scene: Scene, name: string, w: number, h: number, linear = false, alpha = false): { tex: DynamicTexture; ctx: CanvasRenderingContext2D } {
+  const tex = new DynamicTexture(name, { width: w, height: h }, scene, true, Texture.TRILINEAR_SAMPLINGMODE);
+  tex.wrapU = Texture.WRAP_ADDRESSMODE;
+  tex.wrapV = Texture.WRAP_ADDRESSMODE;
+  tex.anisotropicFilteringLevel = 8;
+  if (linear) tex.gammaSpace = false;
+  tex.hasAlpha = alpha;
+  return { tex, ctx: tex.getContext() as CanvasRenderingContext2D };
+}
+
+function fill(scene: Scene, name: string, w: number, h: number, fn: (x: number, y: number) => RGBA, linear = false, alpha = false): DynamicTexture {
+  const { tex, ctx } = canvasTexture(scene, name, w, h, linear, alpha);
+  const img = ctx.createImageData(w, h);
+  for (let y = 0; y < h; y++) {
+    for (let x = 0; x < w; x++) {
       const [r, g, b, a = 255] = fn(x, y);
-      const i = (y * size + x) * 4;
+      const i = (y * w + x) * 4;
       img.data[i] = r;
       img.data[i + 1] = g;
       img.data[i + 2] = b;
@@ -27,21 +37,42 @@ function fromPixels(scene: Scene, name: string, size: number, fn: Pixel, opts: {
   }
   ctx.putImageData(img, 0, 0);
   tex.update(false);
-  tex.wrapU = Texture.WRAP_ADDRESSMODE;
-  tex.wrapV = Texture.WRAP_ADDRESSMODE;
-  tex.anisotropicFilteringLevel = 8;
-  if (opts.srgb === false) tex.gammaSpace = false;
   return tex;
 }
 
-/** Ruído de valor repetível (periódico em `period` células). */
-function valueNoise(seed: number, period: number) {
+/** Normal map (espaço tangente) a partir de um mapa de alturas, com bordas repetíveis. */
+function normalFromHeight(scene: Scene, name: string, w: number, h: number, height: Float32Array, strength: number): DynamicTexture {
+  const at = (x: number, y: number) => height[((y + h) % h) * w + ((x + w) % w)]!;
+  return fill(
+    scene,
+    name,
+    w,
+    h,
+    (x, y) => {
+      const dx = (at(x + 1, y) - at(x - 1, y)) * strength;
+      const dy = (at(x, y + 1) - at(x, y - 1)) * strength;
+      const len = Math.hypot(dx, dy, 1);
+      // convenção OpenGL (Y para cima na imagem invertida pelo carregamento)
+      return [(-dx / len * 0.5 + 0.5) * 255, (dy / len * 0.5 + 0.5) * 255, (1 / len * 0.5 + 0.5) * 255];
+    },
+    true,
+  );
+}
+
+const hash2 = (x: number, y: number): number => {
+  let h = (x * 374761393 + y * 668265263) | 0;
+  h = Math.imul(h ^ (h >>> 13), 1274126177);
+  return ((h ^ (h >>> 16)) >>> 0) / 4294967296;
+};
+
+/** Ruído de valor repetível (periódico em px e py células). */
+function valueNoise(seed: number, px: number, py = px) {
   const rng = createRng(seed);
-  const grid = Array.from({ length: period * period }, () => rng.next());
-  const at = (ix: number, iy: number) => grid[((iy % period) + period) % period * period + (((ix % period) + period) % period)]!;
+  const grid = Array.from({ length: px * py }, () => rng.next());
+  const at = (ix: number, iy: number) => grid[(((iy % py) + py) % py) * px + (((ix % px) + px) % px)]!;
   return (u: number, v: number): number => {
-    const x = u * period;
-    const y = v * period;
+    const x = u * px;
+    const y = v * py;
     const x0 = Math.floor(x);
     const y0 = Math.floor(y);
     const fx = x - x0;
@@ -54,103 +85,293 @@ function valueNoise(seed: number, period: number) {
   };
 }
 
-const hash2 = (x: number, y: number): number => {
-  let h = (x * 374761393 + y * 668265263) | 0;
-  h = Math.imul(h ^ (h >>> 13), 1274126177);
-  return ((h ^ (h >>> 16)) >>> 0) / 4294967296;
-};
+// ---------------------------------------------------------------------------
+// Calçadão em pedra portuguesa (cor + relevo das pedrinhas)
 
-/** Pedra portuguesa em ondas (padrão tradicional), com mosaico de pedrinhas. */
-export function calcadaoTexture(scene: Scene): DynamicTexture {
-  const S = 512;
-  const cell = 5;
-  return fromPixels(scene, "tex-calcadao", S, (x, y) => {
+export function calcadaoTextures(scene: Scene, size: number): { albedo: DynamicTexture; normal: DynamicTexture } {
+  const S = size;
+  const cell = Math.max(3, Math.round(S / 100));
+  const height = new Float32Array(S * S);
+  const albedo = fill(scene, "tex-calcadao", S, S, (x, y) => {
     const cx = Math.floor(x / cell);
     const cy = Math.floor(y / cell);
     const u = (cx * cell + cell / 2) / S;
     const v = (cy * cell + cell / 2) / S;
     const w = v * 4 + 0.22 * Math.sin(u * Math.PI * 2 * 2);
     const dark = w - Math.floor(w) < 0.5;
-    const jitter = (hash2(cx, cy) - 0.5) * 26;
-    const grout = x % cell === 0 || y % cell === 0;
-    let base = dark ? 38 : 226;
-    if (grout) base = dark ? 70 : 182;
+    const jitter = (hash2(cx, cy) - 0.5) * 30;
+    const lx = (x % cell) / cell;
+    const ly = (y % cell) / cell;
+    const edge = Math.min(lx, ly, 1 - lx, 1 - ly);
+    const grout = edge < 0.12;
+    height[y * S + x] = grout ? 0 : Math.min(1, edge * 4) * (0.7 + hash2(cx * 3, cy * 7) * 0.3);
+    let base = dark ? 36 : 222;
+    if (grout) base = dark ? 58 : 168;
     const c = base + jitter;
-    return dark ? [c, c, c + 2] : [c, c - 4, c - 12];
+    return dark ? [c, c, c + 2] : [c, c - 5, c - 14];
   });
+  const normal = normalFromHeight(scene, "tex-calcadao-nor", S, S, height, 1.6);
+  return { albedo, normal };
 }
 
-export function asphaltTexture(scene: Scene): DynamicTexture {
-  const n = valueNoise(11, 32);
-  return fromPixels(scene, "tex-asfalto", 512, (x, y) => {
-    const grain = (hash2(x, y) - 0.5) * 30;
-    const patch = (n(x / 512, y / 512) - 0.5) * 18;
-    const c = 58 + grain + patch;
-    return [c, c, c + 3];
-  });
+// ---------------------------------------------------------------------------
+// Fachadas: módulo de 4 vãos × 2 andares
+
+export interface FacadeTextures {
+  albedo: DynamicTexture;
+  metalRough: DynamicTexture;
+  normal: DynamicTexture;
+  emissive: DynamicTexture;
 }
 
-export function sidewalkTexture(scene: Scene): DynamicTexture {
-  const S = 256;
-  const tile = 32;
-  return fromPixels(scene, "tex-calcada", S, (x, y) => {
-    const gx = x % tile < 1 || y % tile < 1;
-    const t = (hash2(Math.floor(x / tile), Math.floor(y / tile)) - 0.5) * 16;
-    const c = (gx ? 150 : 196) + t + (hash2(x, y) - 0.5) * 10;
-    return [c, c - 2, c - 6];
-  });
+type Region = "wall" | "glass" | "frame" | "shutter" | "trim" | "brise" | "hole" | "spandrel";
+
+interface Cell {
+  region: Region;
+  height: number;
 }
 
-export function sandTexture(scene: Scene): DynamicTexture {
-  const n = valueNoise(5, 16);
-  return fromPixels(scene, "tex-areia", 512, (x, y) => {
-    const ripple = Math.sin((y / 512) * Math.PI * 2 * 12 + n(x / 512, y / 512) * 6) * 6;
-    const g = (hash2(x, y) - 0.5) * 28;
-    return [222 + g + ripple, 204 + g + ripple, 166 + g * 0.8 + ripple];
-  });
+/** Desenho de um vão (u: 0..1 na largura do vão; h: 0..1 na altura do andar, 0 = piso). */
+function facadeCell(style: BuildingStyle, u: number, h: number, bay: number): Cell {
+  switch (style) {
+    case "modern":
+      if (h > 0.3 && h < 0.94) {
+        if (u < 0.015 || u > 0.985 || Math.abs(u - 0.5) < 0.01 || h < 0.32 || h > 0.92) return { region: "frame", height: 0.62 };
+        return { region: "glass", height: 0.3 };
+      }
+      if (h > 0.26) return { region: "trim", height: 0.58 };
+      return { region: "wall", height: 0.5 };
+    case "deco":
+      if (u < 0.07 || u > 0.93) return { region: "trim", height: 0.78 };
+      if (h > 0.9) return { region: "trim", height: 0.68 };
+      if (h > 0.28 && h < 0.86 && u > 0.2 && u < 0.8) {
+        if (u < 0.225 || u > 0.775 || h < 0.305 || h > 0.835) return { region: "frame", height: 0.6 };
+        if (Math.abs(h - 0.66) < 0.012 || Math.abs(u - 0.5) < 0.01) return { region: "frame", height: 0.55 };
+        return { region: "glass", height: 0.28 };
+      }
+      if (h > 0.24 && h <= 0.28 && u > 0.17 && u < 0.83) return { region: "trim", height: 0.72 }; // peitoril
+      return { region: "wall", height: 0.5 };
+    case "classic":
+      if (h > 0.3 && h < 0.82) {
+        if (u > 0.3 && u < 0.7) {
+          if (u < 0.32 || u > 0.68 || h < 0.32 || h > 0.8 || Math.abs(u - 0.5) < 0.012) return { region: "frame", height: 0.62 };
+          return { region: "glass", height: 0.3 };
+        }
+        if ((u > 0.15 && u <= 0.3) || (u >= 0.7 && u < 0.85)) return { region: "shutter", height: 0.66 };
+      }
+      if (h > 0.82 && h < 0.87 && u > 0.12 && u < 0.88) return { region: "trim", height: 0.74 };
+      if (h > 0.26 && h < 0.3 && u > 0.28 && u < 0.72) return { region: "trim", height: 0.72 };
+      return { region: "wall", height: 0.5 };
+    case "modernist": {
+      // brise-soleil horizontal sobre o vidro; um vão de cada módulo em cobogó
+      if (bay === 3) {
+        if (h < 0.06) return { region: "wall", height: 0.5 };
+        const gu = (u * 6) % 1;
+        const gh = (h * 6) % 1;
+        if (gu > 0.2 && gu < 0.8 && gh > 0.2 && gh < 0.8) return { region: "hole", height: 0.1 };
+        return { region: "wall", height: 0.6 };
+      }
+      if (h > 0.24) {
+        if ((h * 9) % 1 < 0.28) return { region: "brise", height: 0.85 };
+        if (u < 0.02 || u > 0.98) return { region: "frame", height: 0.6 };
+        return { region: "glass", height: 0.25 };
+      }
+      return { region: "wall", height: 0.5 };
+    }
+    case "glass":
+      if (h < 0.2) return { region: "spandrel", height: 0.45 };
+      if (u < 0.012 || u > 0.988 || Math.abs(u - 0.5) < 0.006 || h < 0.215 || h > 0.985) return { region: "frame", height: 0.6 };
+      return { region: "glass", height: 0.4 };
+  }
 }
 
-export function vegetationTexture(scene: Scene): DynamicTexture {
-  const n1 = valueNoise(21, 8);
-  const n2 = valueNoise(22, 32);
-  return fromPixels(scene, "tex-mata", 512, (x, y) => {
-    const u = x / 512;
-    const v = y / 512;
-    const k = n1(u, v) * 0.6 + n2(u, v) * 0.4;
-    const leaf = (hash2(x, y) - 0.5) * 30;
-    return [30 + k * 40 + leaf * 0.5, 70 + k * 70 + leaf, 32 + k * 30 + leaf * 0.4];
-  });
-}
+export function facadeTextures(scene: Scene, style: BuildingStyle, size: number, seed: number): FacadeTextures {
+  const W = size; // 4 vãos
+  const H = size / 2; // 2 andares
+  const bayPx = W / 4;
+  const floorPx = H / 2;
+  const rng = createRng(seed);
+  // sorteio por janela: cortina, persiana, luz acesa à noite
+  const windows = Array.from({ length: 8 }, () => ({
+    curtain: rng.chance(0.45) ? rng.int(0, 3) : -1,
+    blind: rng.chance(0.3) ? rng.range(0.2, 0.7) : 0,
+    lit: rng.chance(0.3),
+    warm: rng.chance(0.8),
+    glow: rng.range(0.35, 1),
+  }));
+  const cells: Cell[] = new Array(W * H);
+  const winOf = new Int8Array(W * H);
+  const hInFloor = new Float32Array(W * H);
+  for (let y = 0; y < H; y++) {
+    const floor = 1 - Math.floor(y / floorPx); // linha de cima da imagem = andar de cima
+    const h = 1 - (y % floorPx) / floorPx;
+    for (let x = 0; x < W; x++) {
+      const bay = Math.floor(x / bayPx);
+      const u = (x % bayPx) / bayPx;
+      const i = y * W + x;
+      cells[i] = facadeCell(style, u, h, bay);
+      winOf[i] = floor * 4 + bay;
+      hInFloor[i] = h;
+    }
+  }
+  const curtainColors: Array<[number, number, number]> = [[226, 214, 190], [240, 236, 228], [190, 150, 110], [170, 196, 205]];
+  const glassBase: [number, number, number] = style === "glass" ? [40, 78, 88] : style === "modern" ? [44, 58, 66] : [38, 50, 58];
 
-export function rockTexture(scene: Scene): DynamicTexture {
-  const n = valueNoise(31, 16);
-  return fromPixels(scene, "tex-pedra", 256, (x, y) => {
-    const k = n(x / 256, y / 256);
-    const g = (hash2(x, y) - 0.5) * 24;
-    const c = 92 + k * 60 + g;
-    return [c, c - 4, c - 8];
+  const albedo = fill(scene, `fachada-${style}`, W, H, (x, y) => {
+    const i = y * W + x;
+    const c = cells[i]!;
+    const n = (hash2(x, y) - 0.5) * 7;
+    const win = windows[winOf[i]!]!;
+    switch (c.region) {
+      case "glass": {
+        const h = hInFloor[i]!;
+        if (win.blind > 0 && h > 1 - win.blind * 0.6) return [214 + n, 210 + n, 200 + n];
+        if (win.curtain >= 0 && style !== "glass") {
+          const cc = curtainColors[win.curtain]!;
+          const fold = Math.sin(x * 0.9) * 8;
+          return [cc[0] * 0.55 + fold, cc[1] * 0.55 + fold, cc[2] * 0.55 + fold];
+        }
+        return [glassBase[0] + n, glassBase[1] + n, glassBase[2] + n];
+      }
+      case "frame":
+        return style === "modern" || style === "glass" ? [70 + n, 76 + n, 80 + n] : [238 + n, 237 + n, 232 + n];
+      case "shutter": {
+        const slat = y % 5 < 2 ? -16 : 0;
+        return [42 + slat + n, 96 + slat + n, 70 + slat + n];
+      }
+      case "brise":
+        return [236 + n, 234 + n, 228 + n];
+      case "hole":
+        return [28, 30, 32];
+      case "spandrel":
+        return [36 + n, 52 + n, 60 + n];
+      case "trim":
+        return [250 + n, 248 + n, 242 + n];
+      default:
+        return [242 + n, 242 + n, 240 + n]; // parede: a cor vem do material (tinta do prédio)
+    }
   });
-}
 
-/**
- * Normal map da água: soma de senoides com frequências inteiras (repetível).
- * Gerada em espaço linear.
- */
-export function waterNormalTexture(scene: Scene): DynamicTexture {
-  const waves: Array<[number, number, number, number]> = [
-    [3, 1, 0.5, 0.0],
-    [-2, 4, 0.35, 1.3],
-    [5, -3, 0.22, 2.1],
-    [-7, -5, 0.14, 0.7],
-    [11, 6, 0.08, 4.0],
-  ];
-  return fromPixels(
+  const metalRough = fill(
     scene,
-    "tex-agua-normal",
-    256,
+    `fachada-mr-${style}`,
+    W,
+    H,
     (x, y) => {
-      const u = x / 256;
-      const v = y / 256;
+      const c = cells[y * W + x]!;
+      const n = (hash2(x * 3, y * 5) - 0.5) * 30;
+      switch (c.region) {
+        case "glass":
+        case "spandrel":
+          return [255, 14, style === "glass" ? 120 : 70];
+        case "frame":
+          return style === "modern" || style === "glass" ? [255, 70, 210] : [255, 120, 0];
+        case "hole":
+          return [80, 240, 0];
+        default:
+          return [255, 215 + n, 0];
+      }
+    },
+    true,
+  );
+
+  const heights = new Float32Array(W * H);
+  for (let i = 0; i < heights.length; i++) heights[i] = cells[i]!.height;
+  const normal = normalFromHeight(scene, `fachada-nor-${style}`, W, H, heights, size / 40);
+
+  const emissive = fill(scene, `fachada-luz-${style}`, W, H, (x, y) => {
+    const i = y * W + x;
+    const c = cells[i]!;
+    const win = windows[winOf[i]!]!;
+    if ((c.region !== "glass" && c.region !== "hole") || !win.lit) return [0, 0, 0];
+    const g = win.glow * (win.curtain >= 0 ? 1 : 0.75) * (c.region === "hole" ? 0.6 : 1);
+    return win.warm ? [255 * g, 196 * g, 128 * g] : [190 * g, 214 * g, 255 * g];
+  });
+  return { albedo, metalRough, normal, emissive };
+}
+
+/** Térreo comercial: módulo de 4 vãos de vitrine. Retorna cor e luz noturna. */
+export function storefrontTextures(scene: Scene, size: number): { albedo: DynamicTexture; emissive: DynamicTexture } {
+  const W = size;
+  const H = size / 4;
+  const bayPx = W / 4;
+  const shade = (x: number, y: number) => 40 + hash2(Math.floor(x / 9), Math.floor(y / 11)) * 50;
+  const region = (x: number, y: number) => {
+    const u = (x % bayPx) / bayPx;
+    const h = 1 - y / H;
+    if (h > 0.8) return "band";
+    if (u < 0.04 || u > 0.96 || h < 0.05) return "frame";
+    if (Math.abs(u - 0.5) < 0.008) return "mullion";
+    return "glass";
+  };
+  const albedo = fill(scene, "lojas", W, H, (x, y) => {
+    const r = region(x, y);
+    const n = (hash2(x, y) - 0.5) * 8;
+    if (r === "band") return [232 + n, 229 + n, 222 + n];
+    if (r === "frame") return [196 + n, 192 + n, 186 + n];
+    if (r === "mullion") return [60, 62, 64];
+    const s = shade(x, y);
+    return [s * 0.8 + n, s * 0.76 + n, s * 0.7 + n];
+  });
+  const emissive = fill(scene, "lojas-luz", W, H, (x, y) => {
+    if (region(x, y) !== "glass") return [0, 0, 0];
+    const s = shade(x, y) / 90;
+    return [255 * s, 220 * s, 170 * s];
+  });
+  return { albedo, emissive };
+}
+
+// ---------------------------------------------------------------------------
+
+export const SHOP_NAMES = [
+  "Padaria Maré", "Farmácia Brisa", "Café Calçadão", "Bar Onda Verde",
+  "Mercado Sol", "Ótica Horizonte", "Lanchonete Coqueiro", "Hotel Mirante",
+  "Sorveteria Tropical", "Livraria Baía", "Academia Pedra", "Restaurante Arrecife",
+  "Pet Shop Areia", "Floricultura Ipê", "Pizzaria Morro", "Surf Shop Swell",
+];
+
+/** Atlas de letreiros (4 × 4). Cada letreiro ocupa 1/4 da largura e 1/4 da altura. */
+export function signAtlasTexture(scene: Scene): DynamicTexture {
+  const W = 1024;
+  const H = 512;
+  const { tex, ctx } = canvasTexture(scene, "letreiros", W, H);
+  tex.wrapU = Texture.CLAMP_ADDRESSMODE;
+  tex.wrapV = Texture.CLAMP_ADDRESSMODE;
+  const backs = ["#008F65", "#101512", "#00B8C8", "#B8432F", "#E8D5AE", "#1F3A6B", "#F2B134", "#FFFFFF"];
+  SHOP_NAMES.forEach((name, i) => {
+    const cx = (i % 4) * 256;
+    const cy = Math.floor(i / 4) * 128;
+    const bg = backs[i % backs.length]!;
+    ctx.fillStyle = bg;
+    ctx.fillRect(cx + 4, cy + 4, 248, 120);
+    const light = bg === "#E8D5AE" || bg === "#FFFFFF" || bg === "#F2B134";
+    ctx.fillStyle = light ? "#101512" : "#FFFFFF";
+    ctx.textAlign = "center";
+    ctx.textBaseline = "middle";
+    let fs = 40;
+    ctx.font = `900 ${fs}px Arial, sans-serif`;
+    while (ctx.measureText(name).width > 228 && fs > 18) {
+      fs -= 2;
+      ctx.font = `900 ${fs}px Arial, sans-serif`;
+    }
+    ctx.fillText(name, cx + 128, cy + 64);
+  });
+  tex.update(false);
+  return tex;
+}
+
+/** Normal map da água: soma de senoides com frequências inteiras (repetível). */
+export function waterNormalTexture(scene: Scene, seed = 0, size = 256): DynamicTexture {
+  const rng = createRng(100 + seed);
+  const waves = Array.from({ length: 6 }, (_, k) => [rng.int(-9, 9) || 2, rng.int(-9, 9) || 3, 0.5 / (k + 1), rng.range(0, 6.28)] as const);
+  return fill(
+    scene,
+    `agua-normal-${seed}`,
+    size,
+    size,
+    (x, y) => {
+      const u = x / size;
+      const v = y / size;
       let dx = 0;
       let dy = 0;
       for (const [kx, ky, a, ph] of waves) {
@@ -158,141 +379,111 @@ export function waterNormalTexture(scene: Scene): DynamicTexture {
         dx += c * kx;
         dy += c * ky;
       }
-      const nx = -dx * 0.06;
-      const ny = -dy * 0.06;
+      const nx = -dx * 0.05;
+      const ny = -dy * 0.05;
       const len = Math.hypot(nx, ny, 1);
       return [(nx / len * 0.5 + 0.5) * 255, (ny / len * 0.5 + 0.5) * 255, (1 / len * 0.5 + 0.5) * 255];
     },
-    { srgb: false },
+    true,
   );
 }
 
-export interface FacadeTextures {
-  albedo: DynamicTexture;
-  /** G = rugosidade, B = metalicidade (convenção glTF). */
-  metalRough: DynamicTexture;
+/** Espuma da arrebentação: faixas irregulares com transparência. */
+export function foamTexture(scene: Scene): DynamicTexture {
+  const n1 = valueNoise(41, 16, 4);
+  const n2 = valueNoise(42, 64, 8);
+  return fill(
+    scene,
+    "espuma",
+    512,
+    128,
+    (x, y) => {
+      const u = x / 512;
+      const v = y / 128;
+      const band = Math.sin((v * 3 + n1(u, v) * 1.4) * Math.PI * 2) * 0.5 + 0.5;
+      const k = band * 0.7 + n2(u, v) * 0.6 - 0.45;
+      const a = Math.max(0, Math.min(1, k * 2.2)) * Math.min(1, v * 4, (1 - v) * 4);
+      return [255, 255, 255, a * 230];
+    },
+    false,
+    true,
+  );
 }
 
 /**
- * Fachada: um módulo de 1 vão × 1 andar. A faixa inferior (peitoril entre
- * andares) é parede lisa, usada também para empenas e cobertura.
+ * Nuvens (vistas de baixo): ruído fractal repetível nas duas direções. Partes
+ * mais densas ficam um pouco mais escuras (base da nuvem); as bordas, claras.
  */
-export function facadeTextures(scene: Scene, style: BuildingStyle): FacadeTextures {
-  const S = 256;
-  type Region = "wall" | "glass" | "frame" | "shutter" | "trim";
-  const regionAt = (u: number, v: number): Region => {
-    // v = 0 no topo da imagem; convertemos para "altura no andar" (0 = piso)
-    const h = 1 - v;
-    if (style === "modern") {
-      if (h > 0.3 && h < 0.94) {
-        if (u < 0.02 || u > 0.98) return "frame";
-        if (Math.abs(u - 0.5) < 0.012) return "frame";
-        return "glass";
-      }
-      if (h > 0.26 && h <= 0.3) return "trim";
-      return "wall";
-    }
-    if (style === "deco") {
-      if (u < 0.07 || u > 0.93) return "trim"; // pilastras verticais
-      if (h > 0.28 && h < 0.86 && u > 0.2 && u < 0.8) {
-        if (u < 0.225 || u > 0.775 || h < 0.305 || h > 0.835) return "frame";
-        if (Math.abs(h - 0.66) < 0.012 || Math.abs(u - 0.5) < 0.01) return "frame";
-        return "glass";
-      }
-      return "wall";
-    }
-    // classic: janela com venezianas laterais
-    if (h > 0.3 && h < 0.82) {
-      if (u > 0.3 && u < 0.7) {
-        if (u < 0.32 || u > 0.68 || h < 0.32 || h > 0.8 || Math.abs(u - 0.5) < 0.012) return "frame";
-        return "glass";
-      }
-      if ((u > 0.15 && u <= 0.3) || (u >= 0.7 && u < 0.85)) return "shutter";
-    }
-    if (h > 0.82 && h < 0.86 && u > 0.12 && u < 0.88) return "trim";
-    return "wall";
+export function cloudTexture(scene: Scene, size: number): DynamicTexture {
+  const octaves = [valueNoise(51, 4), valueNoise(52, 8), valueNoise(53, 16), valueNoise(54, 32), valueNoise(55, 64)];
+  const amps = [0.5, 0.25, 0.13, 0.07, 0.04];
+  const smooth = (e0: number, e1: number, x: number) => {
+    const t = Math.min(1, Math.max(0, (x - e0) / (e1 - e0)));
+    return t * t * (3 - 2 * t);
   };
-
-  const albedo = fromPixels(scene, `tex-fachada-${style}`, S, (x, y) => {
-    const region = regionAt(x / S, y / S);
-    const n = (hash2(x, y) - 0.5) * 8;
-    switch (region) {
-      case "glass": {
-        const refl = 30 + (y / S) * 30;
-        return [refl * 0.55 + n, refl * 0.75 + n, refl + 10 + n];
-      }
-      case "frame":
-        return style === "modern" ? [60 + n, 66 + n, 70 + n] : [236 + n, 236 + n, 232 + n];
-      case "shutter": {
-        const slat = (y % 6) < 2 ? -18 : 0;
-        return [40 + slat + n, 92 + slat + n, 66 + slat + n];
-      }
-      case "trim":
-        return [248 + n, 246 + n, 240 + n];
-      default:
-        return [242 + n, 242 + n, 242 + n]; // parede branca: a cor vem do material
-    }
-  });
-
-  const metalRough = fromPixels(
+  return fill(
     scene,
-    `tex-fachada-mr-${style}`,
-    S,
+    "nuvens",
+    size,
+    size,
     (x, y) => {
-      const region = regionAt(x / S, y / S);
-      if (region === "glass") return [255, 18, 40];
-      if (region === "frame") return [255, style === "modern" ? 90 : 150, style === "modern" ? 200 : 0];
-      return [255, 225 + (hash2(x, y) - 0.5) * 30, 0];
+      const u = x / size;
+      const v = y / size;
+      let f = 0;
+      for (let i = 0; i < octaves.length; i++) f += octaves[i]!(u, v) * amps[i]!;
+      const a = smooth(0.5, 0.66, f);
+      const shade = 250 - smooth(0.6, 0.85, f) * 70;
+      return [shade, shade, shade + 3, a * 255];
     },
-    { srgb: false },
+    false,
+    true,
   );
-  return { albedo, metalRough };
 }
 
-/** Térreo comercial: vitrine de vidro com faixa de letreiro. */
-export function storefrontTexture(scene: Scene): DynamicTexture {
-  const S = 256;
-  return fromPixels(scene, "tex-loja", S, (x, y) => {
-    const u = x / S;
-    const h = 1 - y / S;
-    const n = (hash2(x, y) - 0.5) * 8;
-    if (h > 0.78) return [235 + n, 232 + n, 225 + n]; // faixa do letreiro
-    if (h > 0.74) return [70, 72, 74];
-    if (u < 0.05 || u > 0.95 || h < 0.06) return [205 + n, 200 + n, 192 + n];
-    if (Math.abs(u - 0.5) < 0.01) return [70, 72, 74];
-    const inside = 40 + (hash2(Math.floor(x / 24), Math.floor(y / 30)) * 50);
-    return [inside * 0.8 + n, inside * 0.75 + n, inside * 0.7 + n];
-  });
+/** Brilho radial (poças de luz dos postes e disco do sol). */
+export function glowTexture(scene: Scene): DynamicTexture {
+  const S = 128;
+  return fill(
+    scene,
+    "brilho",
+    S,
+    S,
+    (x, y) => {
+      const d = Math.hypot(x - S / 2 + 0.5, y - S / 2 + 0.5) / (S / 2);
+      const a = Math.max(0, 1 - d) ** 2.2;
+      return [255, 255, 255, a * 255];
+    },
+    false,
+    true,
+  );
 }
 
 /** Folha de palmeira com transparência (canal alfa). */
 export function palmFrondTexture(scene: Scene): DynamicTexture {
   const W = 256;
   const H = 64;
-  const tex = new DynamicTexture("tex-folha-palmeira", { width: W, height: H }, scene, true);
-  const ctx = tex.getContext() as CanvasRenderingContext2D;
+  const { tex, ctx } = canvasTexture(scene, "folha-palmeira", W, H, false, true);
   ctx.clearRect(0, 0, W, H);
   const rng = createRng(7);
-  for (let i = 6; i < W - 4; i += 4) {
+  for (let i = 6; i < W - 4; i += 3) {
     const t = i / W;
     const len = (H / 2 - 2) * Math.sin(Math.PI * Math.min(1, t * 1.15)) * (0.75 + rng.next() * 0.25);
-    const shade = 70 + rng.next() * 50;
-    ctx.strokeStyle = `rgb(${shade * 0.45}, ${shade + 30}, ${shade * 0.35})`;
+    const shade = 60 + rng.next() * 55;
+    ctx.strokeStyle = `rgb(${shade * 0.5}, ${shade + 36}, ${shade * 0.32})`;
     ctx.lineWidth = 2;
     for (const dir of [-1, 1]) {
       ctx.beginPath();
       ctx.moveTo(i, H / 2);
-      ctx.lineTo(i + len * 0.55, H / 2 + dir * len);
+      ctx.quadraticCurveTo(i + len * 0.25, H / 2 + dir * len * 0.6, i + len * 0.6, H / 2 + dir * len);
       ctx.stroke();
     }
   }
-  ctx.strokeStyle = "rgb(110, 120, 60)";
+  ctx.strokeStyle = "rgb(120, 126, 64)";
   ctx.lineWidth = 3;
   ctx.beginPath();
   ctx.moveTo(0, H / 2);
   ctx.lineTo(W, H / 2);
   ctx.stroke();
   tex.update(false);
-  tex.hasAlpha = true;
   return tex;
 }

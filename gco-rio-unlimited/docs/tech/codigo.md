@@ -43,13 +43,22 @@ src/
     createEngine.ts       WebGL2 (padrão) ou WebGPU (experimental)
     quality.ts            perfis Baixo → Cinematográfico
     DynamicResolution.ts  controlador de resolução dinâmica (puro)
-    Environment.ts, sun.ts céu, sol, sombras em cascata, neblina, reflexo do céu
-    PostFx.ts             tone mapping, bloom, FXAA, SSAO
+    sun.ts                caminho do sol por hora do dia (puro, testado)
+    Environment.ts        sol, luz ambiente, sombras (PCF/PCSS), reflexo do céu
+    Sky.ts                céu físico (atmosfera) ou analítico, nuvens, estrelas, disco do sol
+    TextureLibrary.ts     texturas fotográficas por perfil e materiais PBR completos
+    PostFx.ts             ACES, gradação de cor, bloom, MSAA/FXAA, SSAO, raios de sol
   physics/Physics.ts      Havok, colisão estática composta, raios, camadas
   world/orla/
-    layout.ts             layout de dados da orla (puro, testado)
-    textures.ts           texturas geradas por código
-    buildOrla.ts          constrói as malhas e colisões a partir do layout
+    layout.ts             layout de dados da orla, relevo da areia e do morro (puro, testado)
+    kit.ts                utilidades compartilhadas (registro, instâncias, UV em metros, mescla)
+    ground.ts             asfalto, ciclovia, calçadão, calçadas, areia, sinalização
+    water.ts              mar (degradê, duas camadas de ondas) e espuma
+    nature.ts             morros com mata, pedras, palmeiras, amendoeiras
+    buildings.ts          prédios: 5 estilos, térreo/pilotis, recuos, varandas, toldos, letreiros
+    props.ts              postes (luz à noite), bancos, quiosques, guarda-sóis, postos
+    textures.ts           texturas geradas por código (fachadas, calçadão, nuvens, espuma...)
+    buildOrla.ts          orquestra os módulos e devolve a orla pronta
   character/
     PlayerController.ts   movimento sobre o controlador de personagem do Havok
     Avatar.ts             corpo provisório com animação procedural
@@ -60,7 +69,9 @@ src/
   debug/                  estatísticas de quadro, teste de desempenho, relatório
 tests/
   unit/                   Vitest (Node, sem GPU)
-  e2e/                    Playwright (Chromium headless)
+  e2e/                    Playwright (Chromium headless): smoke, ui, screens (capturas)
+tools/pipeline/           baixa e converte texturas CC0 (textures.sh, pack_detail.py)
+public/textures/          texturas prontas (1k = PC, 512 = celular)
 ```
 
 ## Convenções
@@ -79,6 +90,15 @@ tests/
 - Nenhum asset externo sem registro de origem e licença em `assets/licenses.md`.
 
 ## Lições registradas
+
+- **Texturas fotográficas:** a oclusão de ambiente embutida nas fotos (canal R
+  do mapa ARM) escurecia demais a luz do céu em superfícies grandes e
+  repetidas; fica desligada por padrão. Fotos de areia acinzentada precisam de
+  tingimento forte para chegar ao tom da areia carioca.
+- **Nuvens:** uma esfera em volta da câmera deixava as nuvens borradas e só no
+  alto; uma camada plana alta acompanhando a câmera dá a perspectiva certa.
+- **Materiais sem iluminação (StandardMaterial):** a textura emissiva é
+  somada, não multiplicada. Para tingir nuvens, usa-se cor difusa × textura.
 
 - **Superfícies quase coplanares:** um piso texturizado 5 mm acima de outro
   sumia a poucos metros (precisão de profundidade do pós-processamento). Pisos

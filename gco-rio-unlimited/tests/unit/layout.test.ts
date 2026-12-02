@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { buildingHeight, createOrlaLayout, pointInRect, rectsOverlap } from "../../src/world/orla/layout";
+import { BUILDING_STYLES, buildingHeight, createHillHeight, createOrlaLayout, pointInRect, rectsOverlap, sandHeightAt } from "../../src/world/orla/layout";
 
 describe("layout da orla", () => {
   const L = createOrlaLayout(2026);
@@ -12,7 +12,8 @@ describe("layout da orla", () => {
   it("faixas paralelas à praia são contíguas e em ordem", () => {
     const s = L.strips;
     expect(s.calcadao[0]).toBe(s.sandStart);
-    expect(s.roadSea[0]).toBe(s.calcadao[1]);
+    expect(s.bikeLane[0]).toBe(s.calcadao[1]);
+    expect(s.roadSea[0]).toBe(s.bikeLane[1]);
     expect(s.median[0]).toBe(s.roadSea[1]);
     expect(s.roadCity[0]).toBe(s.median[1]);
     expect(s.sidewalkCity[0]).toBe(s.roadCity[1]);
@@ -59,5 +60,45 @@ describe("layout da orla", () => {
       expect(k.z).toBeLessThan(0);
       expect(k.z).toBeGreaterThan(L.strips.waterEdge + 30);
     }
+  });
+
+  it("guarda-sóis ficam na areia, sem encostar nos quiosques nem uns nos outros", () => {
+    expect(L.umbrellas.length).toBeGreaterThan(30);
+    for (const u of L.umbrellas) {
+      expect(u.z).toBeLessThan(-5);
+      expect(u.z).toBeGreaterThan(L.strips.waterEdge + 10);
+      for (const k of L.kiosks) expect(Math.hypot(u.x - k.x, u.z - k.z)).toBeGreaterThanOrEqual(6);
+    }
+    for (let i = 0; i < L.umbrellas.length; i++)
+      for (let j = i + 1; j < L.umbrellas.length; j++)
+        expect(Math.hypot(L.umbrellas[i]!.x - L.umbrellas[j]!.x, L.umbrellas[i]!.z - L.umbrellas[j]!.z)).toBeGreaterThanOrEqual(3.2);
+  });
+
+  it("árvores de calçada não caem na pista nem dentro de prédios", () => {
+    expect(L.sidewalkTrees.length).toBeGreaterThan(20);
+    for (const t of L.sidewalkTrees) {
+      expect(L.buildings.some((b) => pointInRect(t.x, t.z, b.rect))).toBe(false);
+      const onAvenue = t.z >= L.strips.sidewalkCity[0] && t.z <= L.strips.sidewalkCity[1];
+      const onCrossSidewalk = L.crossStreets.some((s) => (t.x >= s.x0 && t.x <= s.x0 + 3) || (t.x >= s.x1 - 3 && t.x <= s.x1));
+      expect(onAvenue || onCrossSidewalk).toBe(true);
+    }
+  });
+
+  it("estilos, letreiros e recuos são válidos", () => {
+    for (const b of L.buildings) {
+      expect(BUILDING_STYLES).toContain(b.style);
+      expect(b.setbackFloors).toBeLessThan(b.floors);
+      if (b.pilotis) expect(b.shopSign).toBe(-1);
+    }
+    expect(new Set(L.buildings.map((b) => b.style)).size).toBeGreaterThanOrEqual(4);
+  });
+
+  it("relevo: areia desce até o mar e o morro começa plano atrás da cidade", () => {
+    expect(sandHeightAt(5)).toBeCloseTo(0.15);
+    expect(sandHeightAt(-10)).toBeGreaterThan(sandHeightAt(-50));
+    expect(sandHeightAt(-60)).toBeLessThan(-0.42); // abaixo do nível da água
+    const hill = createHillHeight(L.seed, L.strips.backStreet[1]);
+    expect(Math.abs(hill(0, L.strips.backStreet[1] + 2))).toBeLessThan(0.5);
+    expect(hill(0, L.strips.backStreet[1] + 300)).toBeGreaterThan(20);
   });
 });

@@ -13,6 +13,7 @@ import { PROFILES, type QualityProfile, pickDefaultQuality } from "../render/qua
 import { Environment } from "../render/Environment";
 import { PostFx } from "../render/PostFx";
 import { DynamicResolution } from "../render/DynamicResolution";
+import { TextureLibrary } from "../render/TextureLibrary";
 import { FIXED_STEP, StaticCollision, initPhysics } from "../physics/Physics";
 import { createOrlaLayout, type OrlaLayout } from "../world/orla/layout";
 import { buildOrla, type BuiltOrla } from "../world/orla/buildOrla";
@@ -58,6 +59,7 @@ export class Game {
   input!: Input;
   layout!: OrlaLayout;
   orla!: BuiltOrla;
+  textures!: TextureLibrary;
   readonly interaction = new InteractionSystem();
   readonly audio = new AmbientAudio();
   readonly frameStats = new FrameStats(600);
@@ -111,8 +113,11 @@ export class Game {
     onProgress(0.4, "Construindo a orla");
     await nextFrame();
     const collision = new StaticCollision(scene);
-    this.orla = buildOrla(scene, this.layout, collision, this.profile);
+    // texturas fotográficas: 1024 px no PC (Alto+) e 512 px nos demais perfis
+    this.textures = new TextureLibrary(scene, !["low", "medium"].includes(this.profile.level));
+    this.orla = buildOrla(scene, this.layout, collision, this.profile, this.textures);
     for (const m of this.orla.shadowCasters) this.env.addShadowCaster(m);
+    if (this.env.sky.atmosphere) await this.env.sky.atmosphere.preloadMaterialPluginShaderIncludesAsync();
 
     onProgress(0.7, "Criando o protagonista");
     await nextFrame();
@@ -136,7 +141,8 @@ export class Game {
     this.input.invertY = this.settings.invertY;
 
     this.post = new PostFx(scene, this.rig.camera);
-    this.post.apply(this.profile);
+    this.applyPost();
+    this.syncDaylight();
     this.dynRes = new DynamicResolution(this.profile.targetFps, this.profile.minRenderScale, 1);
     this.applyRenderScale();
 
@@ -180,6 +186,7 @@ export class Game {
     const frameMs = this.engine.getDeltaTime();
     this.frameStats.push(frameMs);
     this.orla.update(dt);
+    this.env.update(dt);
 
     if (this.state === "benchmark" && this.benchmark) {
       this.benchmark.update(dt, frameMs, this.rig.camera);
@@ -315,7 +322,8 @@ export class Game {
     if (profile.level !== prevQuality) {
       this.profile = profile;
       this.env.applyQuality(profile);
-      this.post.apply(profile);
+      this.applyPost();
+      this.syncDaylight();
       this.dynRes = new DynamicResolution(profile.targetFps, profile.minRenderScale, 1);
     }
     if (!this.settings.dynamicResolution) this.dynRes.scale = 1;
@@ -331,7 +339,20 @@ export class Game {
 
   setHour(h: number): void {
     this.env.setHour(h);
+    this.syncDaylight();
     this.bus.emit("time:changed", { hour: this.env.hour });
+  }
+
+  /** Luzes da cidade e raios de sol acompanham a hora do dia. */
+  private syncDaylight(): void {
+    const s = this.env.sunState;
+    this.orla?.setDaylight(s.dayFactor);
+    this.post?.setSun(s);
+  }
+
+  private applyPost(): void {
+    const sky = this.env.sky;
+    this.post.apply(this.profile, sky.sunDisc, [sky.clouds, sky.stars, sky.skybox]);
   }
 
   // ------------------------------------------------------------------ diagnóstico
@@ -388,6 +409,7 @@ export class Game {
       },
       setHour: (h: number) => this.setHour(h),
       scene: () => this.scene,
+      env: () => this.env,
       activeMeshes: () => this.scene.getActiveMeshes().data.slice(0, this.scene.getActiveMeshes().length).map((m) => m.name),
       kiosks: () => this.orla.kiosks.map((k) => ({ id: k.id, x: k.position.x, z: k.position.z })),
       stats: () => ({ ...this.orla.stats, renderer: this.rendererKind, quality: this.profile.level, ...this.frameStats.summary() }),

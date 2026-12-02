@@ -18,6 +18,8 @@ Registro das respostas às perguntas da Fase 00 (seção 11 de
 | 11 | Bairros e monumentos | "Tanto faz". **Adotado: nomes e monumentos fictícios inspirados no Rio** (menor risco jurídico). | 02/12/2026 |
 | 12 | Idiomas | Pendente. Padrão adotado: português, com textos centralizados para tradução futura. | — |
 | 13 | IA generativa em NPCs | Pendente. Nada que gere custo recorrente sem aprovação. | — |
+| 14 | Ordem de trabalho | **Gráfico → NPCs → Realismo → História.** Pedido explícito de qualidade visual "de outro mundo": texturas, sombras, pôr do sol. | 02/12/2026 |
+| 15 | Rede do ambiente | Aprovada a liberação de `api.polyhaven.com`, `dl.polyhaven.org` e `ambientcg.com` para baixar texturas CC0. | 02/12/2026 |
 
 ## Identidade visual
 

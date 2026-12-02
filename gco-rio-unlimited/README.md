@@ -5,19 +5,20 @@ aberto 3D, ambientado numa cidade fictícia inspirada no Rio de Janeiro.
 Feito para a web (TypeScript + Babylon.js + Havok) e preparado para Windows,
 Android e iOS com o mesmo código.
 
-![Orla fictícia vista do alto](docs/imagens/10-orla-aerea.jpg)
+![Orla fictícia vista do alto](docs/imagens/etapa1-10-orla-aerea.jpg)
+![Pôr do sol](docs/imagens/etapa1-15-por-do-sol.jpg)
 
 ## Estado atual
 
-**Fase 01, marco M1 concluído:** orla jogável com personagem, câmeras em 1ª e
-3ª pessoa, controles de teclado/mouse, controle de videogame e toque,
-interação com quiosques, menus, perfis gráficos e teste de desempenho.
-Próximo marco: o carro. Detalhes em [`docs/FASE-01-PLANO.md`](docs/FASE-01-PLANO.md).
+**Etapa 1 (gráfico) concluída:** céu físico com pôr do sol, texturas
+fotográficas, sombras suaves, noite com janelas e postes acesos, mar turquesa
+com espuma, mata nos morros, praia com guarda-sóis e prédios em 5 estilos.
+Próxima etapa: NPCs. Detalhes em [`docs/FASE-01-PLANO.md`](docs/FASE-01-PLANO.md).
 
 | Fase | Nome | Status |
 |------|------|--------|
 | 00 | Foundation | Aprovada |
-| 01 | First Playable | Em andamento (M1 de 4 concluído) |
+| 01 | First Playable | Em andamento (M1 + Etapa 1 gráfico concluídos) |
 | 02 | Living District | — |
 | 03 | Rio Unlimited Alpha | — |
 | 04 | Rio Unlimited Beta | — |
