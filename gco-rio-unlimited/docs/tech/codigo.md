@@ -67,7 +67,7 @@ src/
     capabilities.ts       detecção do aparelho e classificação da GPU
     storage.ts            armazenamento local tolerante a falhas
     reload.ts             recarregar pedindo a versão nova ao servidor (uma vez só por minuto)
-    errors.ts             registro dos erros depois de começar (página, motor gráfico, laço do jogo) para o relatório e o aviso na tela
+    errors.ts             registro dos erros depois de começar (página, laço do jogo, motor gráfico: efeito que não compila vira uma linha com o nome e o erro) para o relatório e o aviso na tela
     input/                ações abstratas, teclado/mouse, controle e toque
   render/
     createEngine.ts       WebGL2 (padrão) ou WebGPU (experimental)

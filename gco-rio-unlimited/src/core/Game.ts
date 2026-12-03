@@ -32,7 +32,7 @@ import { AmbientAudio } from "../audio/AmbientAudio";
 import { FrameStats } from "../debug/FrameStats";
 import { Benchmark } from "../debug/Benchmark";
 import { buildReport } from "../debug/report";
-import { errorLines, logError } from "../platform/errors";
+import { errorLines, logError, watchEngineErrors } from "../platform/errors";
 import { RenderWatchdog, describeSetup, frameLooksBlank, type RenderSetup } from "../render/RenderWatchdog";
 import { LoadTimer } from "./LoadTimer";
 import { VehicleSystem } from "../vehicles/VehicleSystem";
@@ -158,6 +158,7 @@ export class Game {
     const { engine, kind } = await createEngine(canvas, this.settings.renderer, this.testMode && this.opts.params.get("pdb") !== "0");
     this.engine = engine;
     this.rendererKind = kind;
+    watchEngineErrors(engine);
     this.loadTimer.mark("motor");
     this.profile = this.resolveProfile();
 

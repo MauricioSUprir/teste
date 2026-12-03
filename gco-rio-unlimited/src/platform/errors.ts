@@ -1,4 +1,5 @@
 import { Logger } from "@babylonjs/core/Misc/logger";
+import type { AbstractEngine } from "@babylonjs/core/Engines/abstractEngine";
 
 /**
  * Registro dos erros do jogo depois de começar. Antes, um erro numa parte do
@@ -91,7 +92,33 @@ export function installErrorLog(): void {
   Logger.OnNewCacheEntry = (entry: string) => {
     prev?.(entry);
     if (!/color:\s*red/i.test(entry)) return;
-    const text = entry.replace(/<br\s*\/?>/gi, "\n").replace(/<[^>]+>/g, "").replace(/&lt;/g, "<").replace(/&gt;/g, ">").trim();
-    logError("motor gráfico", text.replace(/^BJS - \[[^\]]*\]:\s*/, ""));
+    const text = entry
+      .replace(/<br\s*\/?>/gi, "\n")
+      .replace(/<[^>]+>/g, "")
+      .replace(/&lt;/g, "<")
+      .replace(/&gt;/g, ">")
+      .trim()
+      .replace(/^\[[^\]]*\]:\s*/, "");
+    // o detalhe de um efeito que não compila (uniforms, código do shader...) vem
+    // em várias linhas: fica uma linha só, registrada por watchEngineErrors
+    if (EFFECT_DUMP.test(text) || text.split("\n").length > 3) return;
+    logError("motor gráfico", text);
   };
+}
+
+const EFFECT_DUMP = /^(Unable to compile effect|Error compiling effect|Uniforms:|Attributes:|Defines:|Vertex code:|Fragment code:|Offending line|Error: )/;
+
+/** Efeito (shader) que não compilou nesta placa de vídeo: uma linha com o nome e o erro. */
+export function watchEngineErrors(engine: AbstractEngine): void {
+  engine.onEffectErrorObservable.add(({ effect, errors }) => {
+    const n = effect.name as unknown;
+    const name =
+      typeof n === "string"
+        ? n
+        : n && typeof n === "object"
+          ? String((n as { fragment?: unknown; fragmentElement?: unknown }).fragment ?? (n as { fragmentElement?: unknown }).fragmentElement ?? JSON.stringify(n))
+          : "?";
+    const first = String(errors).split("\n").map((l) => l.trim()).filter(Boolean).slice(0, 2).join(" / ");
+    logError("motor gráfico", `efeito "${name}" não compilou: ${first.slice(0, 220)}`);
+  });
 }

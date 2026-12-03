@@ -361,11 +361,25 @@ WebKit foi bloqueado pela rede).
   relatório de Meu aparelho, junto com o que o vigia fez.
 
 **Verificação** (`tests/e2e/render.mjs`, iPhone 13 deitado emulado, sem
-guardar o quadro desenhado, como no celular): jogo normal sem nenhuma ação do
-vigia (8 leituras, 0 vazias, Médio completo) e sem erros; erro proposital a
-cada quadro na atualização do jogo, com a cena continuando a ser desenhada e o
-aviso na tela. Os cenários de efeito que não compila e de nada desenhar estão
-nesta mesma suíte.
+guardar o quadro desenhado, como no celular), 7/7:
+- jogo normal: o vigia leu a imagem 8 vezes, nenhuma vazia, e não mexeu em
+  nada (Médio, efeitos completos); nenhum erro registrado;
+- erro proposital a cada quadro na atualização do jogo: a cena continua
+  desenhando, o erro aparece uma vez na tela ("Aviso técnico (atualização do
+  jogo)…"), vai para o relatório com a contagem de repetições e gera um único
+  erro de página;
+- efeito de imagem que não compila (shader quebrado de propósito, último passo
+  da imagem): o erro fica registrado numa linha ("efeito "gcoQuebrado" não
+  compilou: FRAGMENT SHADER ERROR…"); o plano B passa para os efeitos simples
+  em 14 s (no teste o navegador desenha cerca de 1 quadro por segundo), a imagem
+  volta e a escolha fica guardada;
+- nada desenha: o vigia tenta os outros 3 passos e mostra a tela "A imagem 3D
+  não aparece neste aparelho", com o relatório (inclui o que o vigia fez e os
+  erros) e os botões sempre à vista (o relatório rola dentro do cartão);
+- nenhum outro erro de página.
+
+Capturas: `imagens/v072-97-plano-b-efeitos-simples.jpg` (cena de volta, com o
+aviso do ajuste) e `imagens/v072-98-aviso-imagem-nao-aparece.jpg`.
 
 ### Etapa 1: o que mudou
 

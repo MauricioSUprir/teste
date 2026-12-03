@@ -84,6 +84,8 @@ kbd { display: inline-block; min-width: 26px; padding: 3px 7px; border-radius: 6
 .form select, .form input[type="range"] { width: 100%; min-height: 40px; font-size: 16px; accent-color: var(--tropical); }
 .form select { background: #1d2620; color: var(--white); border: 1px solid rgba(232, 213, 174, 0.35); border-radius: 8px; padding: 6px; }
 .form input[type="checkbox"] { width: 22px; height: 22px; accent-color: var(--tropical); }
+/* o relatório rola dentro do cartão: os botões embaixo ficam sempre à vista */
+.card .report { flex: 1 1 auto; min-height: 72px; overflow: auto; }
 .report { white-space: pre-wrap; word-break: break-word; background: #0b0f0d; border-radius: 10px; padding: 12px; margin: 0; font-size: 13px; color: var(--sand); user-select: text; -webkit-user-select: text; }
 
 /* ---------- HUD ---------- */
