@@ -154,9 +154,13 @@ try {
   o = out(bank, 2.8);
   await tp(o.x, o.z, o.yaw + Math.PI);
   await step("primeiro-dia", 4).catch(() => null);
-  // a fala do Cação entra depois da fala do caixa
-  await until(() => window.__gco.story().line?.who === "Cação", null, 60_000).catch(() => null);
-  s = await st();
+  // a fala do Cação entra depois da fala do caixa, que dura o tempo de leitura
+  // no relógio do jogo: no CI sem placa de vídeo isso passa de 60 s de
+  // relógio de parede. O estado é lido no mesmo instante em que a fala aparece.
+  s =
+    (await until(() => { const q = window.__gco.story(); return q.line?.who === "Cação" ? q : null; }, null, 300_000)
+      .then((h) => h.jsonValue())
+      .catch(() => null)) ?? (await st());
   const olheiro = s.groups.find((g) => g.id === "olheiro");
   check("na saída o Cação aparece, fala e foge", s.step === 4 && !!olheiro && olheiro.members[0].state === "fugir" && /Cação/.test(s.line?.who ?? ""), olheiro ? `${olheiro.members[0].state}, fala: ${s.line?.who}` : "sem olheiro");
   await shot("olheiro");
