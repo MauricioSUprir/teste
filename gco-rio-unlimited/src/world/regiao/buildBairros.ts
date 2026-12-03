@@ -3,6 +3,7 @@ import { PBRMaterial } from "@babylonjs/core/Materials/PBR/pbrMaterial";
 import { Color3 } from "@babylonjs/core/Maths/math.color";
 import { Vector3 } from "@babylonjs/core/Maths/math.vector";
 import { CreateCylinder } from "@babylonjs/core/Meshes/Builders/cylinderBuilder";
+import { CreateIcoSphere } from "@babylonjs/core/Meshes/Builders/icoSphereBuilder";
 import { CreateSphere } from "@babylonjs/core/Meshes/Builders/sphereBuilder";
 import type { Mesh } from "@babylonjs/core/Meshes/mesh";
 import { createRng } from "../../core/math";
@@ -34,7 +35,10 @@ import { TELHA_M, chapaTextures, gradilTexture, telhaTextures } from "./texturas
  */
 
 export interface BuiltBairros {
+  /** Prédios dos bairros novos (sem contar os lotes da cidade). */
   buildings: number;
+  /** Sobrados, casas, galpões e igreja da cidade em grade, montados aqui também. */
+  cityLots: number;
   triangles: number;
   meshes: number;
   containers: number;
@@ -818,7 +822,7 @@ export function buildBairros(kit: OrlaKit, region: Region, lots: readonly Lot[])
     }
   });
   const largo = net.roads.find((q) => q.plan.id === "largo");
-  const igrejaLot = lots.find((l) => l.kind === "igreja");
+  const igrejaLot = lots.find((l) => l.kind === "igreja" && l.district === "centro");
   const centro = DISTRICTS.find((q) => q.id === "centro")!;
   if (largo) {
     // piso da praça: calçada de pedra no miolo do largo, na altura do meio-fio
@@ -861,7 +865,7 @@ export function buildBairros(kit: OrlaKit, region: Region, lots: readonly Lot[])
     const pm = piso.toMesh("praca-piso", scene, false);
     if (pm) {
       pm.material = matCalcada;
-      kit.register(pm);
+      kit.register(pm, { far: kit.ranges.fogCut });
       collision.addMesh(pm);
     }
     const xs = largo.pts.map((p) => p[0]);
@@ -905,14 +909,16 @@ export function buildBairros(kit: OrlaKit, region: Region, lots: readonly Lot[])
     if (!m) continue;
     m.material = e.mat;
     triangles += e.g.indices.length / 3;
-    kit.register(m, { cast: e.cast });
+    // cada malha é de um bairro só: some quando a névoa já a apagou (perfil Baixo)
+    kit.register(m, { cast: e.cast, far: kit.ranges.fogCut });
     meshes++;
   }
   kit.lightingHooks.push((day) => {
     const night = Math.max(0, 1 - day * 1.6);
     for (const m of emissive) m.emissiveIntensity = night * 1.7;
   });
-  return { buildings: lots.length, triangles, meshes, containers, trees };
+  const city = lots.filter((l) => l.district === "cidade").length;
+  return { buildings: lots.length - city, cityLots: city, triangles, meshes, containers, trees };
 }
 
 interface TreeSpot {
@@ -944,7 +950,7 @@ function insidePoly(poly: ReadonlyArray<readonly [number, number]>, x: number, z
   return c;
 }
 
-/** Árvores dos bairros (oitis, ipês floridos, mangueiras): copa redonda em instâncias finas, um grupo por bairro. */
+/** Árvores dos bairros (oitis, ipês floridos, mangueiras): copa redonda em instâncias finas, em pedaços de 200 m. */
 function buildTrees(kit: OrlaKit, spots: readonly TreeSpot[]): number {
   if (!spots.length) return 0;
   const { scene, collision, textures } = kit;
@@ -960,7 +966,8 @@ function buildTrees(kit: OrlaKit, spots: readonly TreeSpot[]): number {
   trunk.bakeCurrentTransformIntoVertices();
   scaleUVs(trunk, 0.9, 3);
   trunk.material = bark;
-  const seg = kit.profile.level === "low" ? 4 : 8;
+  // copa completa (só perto da câmera): 576 triângulos no Baixo, 1024 no Médio, 1600 acima
+  const seg = { low: 4, medium: 6, high: 8, ultra: 8, cinematic: 8 }[kit.profile.level];
   const sphere = (x: number, y: number, z: number, sx: number, sy: number, sz: number): Mesh => {
     const m = CreateSphere("c", { diameter: 1, segments: seg }, scene);
     m.position.set(x, y, z);
@@ -969,28 +976,30 @@ function buildTrees(kit: OrlaKit, spots: readonly TreeSpot[]): number {
   };
   // copa cheia e arredondada, um pouco irregular
   const crown = template("bairro-copa", [sphere(0, 4.1, 0, 4.4, 3.4, 4.2), sphere(0.9, 4.9, -0.5, 3.2, 2.8, 3.0), sphere(-0.8, 4.6, 0.7, 3.0, 2.6, 3.0), sphere(0.1, 3.4, 0.9, 3.0, 2.0, 2.6)], leaves);
-  const groups = new Map<string, { m: number[]; c: number[] }>();
-  const rng = createRng(kit.layout.seed + 917);
-  for (const t of spots) {
-    let g = groups.get(t.district);
-    if (!g) groups.set(t.district, (g = { m: [], c: [] }));
-    OrlaKit.addMatrix(g.m, new Vector3(t.x, t.y, t.z), new Vector3(t.s, t.s * rng.range(0.9, 1.1), t.s), rng.range(0, Math.PI * 2));
-    // alguns ipês amarelos e roxos floridos entre as copas verdes
-    const r = rng.next();
-    g.c.push(...(r < 0.06 ? [2.3, 1.45, 0.45, 1] : r < 0.1 ? [1.6, 0.85, 2.3, 1] : [rng.range(0.8, 1.15), rng.range(0.85, 1.12), rng.range(0.75, 1.1), 1]));
-    if (t.collide !== false) collision.addCylinder(new Vector3(t.x, t.y, t.z), 3, 0.2 * t.s);
-  }
-  const own = (model: Mesh, name: string): Mesh => {
-    const m = model.clone(name) as Mesh;
-    m.makeGeometryUnique();
+  // de longe: a mesma silhueta com duas bolas facetadas (40 a 160 triângulos em vez de 576 a 1600)
+  const farSub = kit.profile.level === "low" ? 1 : 2;
+  const ico = (x: number, y: number, z: number, sx: number, sy: number, sz: number): Mesh => {
+    const m = CreateIcoSphere("c", { radius: 0.5, subdivisions: farSub }, scene);
+    m.position.set(x, y, z);
+    m.scaling.set(sx, sy, sz);
     return m;
   };
-  let i = 0;
-  for (const g of groups.values()) {
-    kit.register(kit.setThin(own(trunk, `bairro-tronco-${i}`), g.m), { cast: true });
-    kit.register(kit.setThin(own(crown, `bairro-copa-${i}`), g.m, g.c), { cast: true });
-    i++;
+  const crownFar = template("bairro-copa-longe", [ico(0, 4.2, 0, 4.6, 3.6, 4.4), ico(0.6, 4.9, -0.2, 3.4, 2.8, 3.2)], leaves);
+  const m: number[] = [];
+  const c: number[] = [];
+  const rng = createRng(kit.layout.seed + 917);
+  for (const t of spots) {
+    OrlaKit.addMatrix(m, new Vector3(t.x, t.y, t.z), new Vector3(t.s, t.s * rng.range(0.9, 1.1), t.s), rng.range(0, Math.PI * 2));
+    // alguns ipês amarelos e roxos floridos entre as copas verdes
+    const r = rng.next();
+    c.push(...(r < 0.06 ? [2.3, 1.45, 0.45, 1] : r < 0.1 ? [1.6, 0.85, 2.3, 1] : [rng.range(0.8, 1.15), rng.range(0.85, 1.12), rng.range(0.75, 1.1), 1]));
+    if (t.collide !== false) collision.addCylinder(new Vector3(t.x, t.y, t.z), 3, 0.2 * t.s);
   }
+  // em pedaços de 200 m: copa completa perto, simplificada longe; tronco só perto
+  const { ranges } = kit;
+  kit.thinCells(trunk, "bairro-tronco", m, null, { cell: 200, pad: 6, far: ranges.trunkFar, cast: true });
+  kit.thinCells(crown, "bairro-copa", m, c, { cell: 200, pad: 6, far: ranges.fogCut, cast: true, simple: { model: crownFar, near: ranges.treeNear } });
+  crownFar.dispose();
   trunk.dispose();
   crown.dispose();
   return spots.length;

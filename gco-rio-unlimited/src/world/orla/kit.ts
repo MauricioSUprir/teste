@@ -16,6 +16,7 @@ import type { QualityProfile } from "../../render/quality";
 import type { TextureLibrary } from "../../render/TextureLibrary";
 import type { OrlaLayout, Rect } from "./layout";
 import { CityLights } from "./cityLights";
+import { ChunkCuller, type DetailRanges, cellGroups, detailRanges } from "../pedacos";
 
 export interface SlabCurbs {
   n: boolean;
@@ -41,6 +42,12 @@ export class OrlaKit {
   reliefStats = { triangles: 0, meshes: 0 };
   /** Luzes de verdade da cidade à noite (postes, vitrines). */
   readonly cityLights: CityLights;
+  /** Pedaços do mapa desenhados conforme a distância da câmera. */
+  readonly chunks = new ChunkCuller();
+  /** Distâncias de detalhe do perfil (árvores, troncos, miudezas, névoa). */
+  readonly ranges: DetailRanges;
+  /** Malhas escondidas além de uma distância (vira pedaço no finalize). */
+  private readonly farMeshes: Array<{ mesh: Mesh; far: number }> = [];
 
   constructor(
     readonly scene: Scene,
@@ -50,6 +57,15 @@ export class OrlaKit {
     readonly textures: TextureLibrary,
   ) {
     this.cityLights = new CityLights(scene, profile.level);
+    this.ranges = detailRanges(profile.level, profile.viewDistance);
+    let wait = 0;
+    this.updaters.push((dt) => {
+      wait -= dt;
+      if (wait > 0) return;
+      wait = 0.2;
+      const cam = this.scene.activeCamera?.globalPosition;
+      if (cam) this.chunks.update(cam.x, cam.z);
+    });
   }
 
   get high(): boolean {
@@ -65,12 +81,71 @@ export class OrlaKit {
     return m;
   }
 
-  register(m: Mesh, opts: { cast?: boolean; receive?: boolean; merge?: boolean } = {}): Mesh {
+  /**
+   * Registra uma malha estática. `far`: além dessa distância da câmera (no
+   * chão, até a caixa da malha) ela não é desenhada; vale para malhas de uma
+   * região só (um bairro, uma encosta), não para as que cruzam o mapa.
+   */
+  register(m: Mesh, opts: { cast?: boolean; receive?: boolean; merge?: boolean; far?: number } = {}): Mesh {
     m.receiveShadows = opts.receive ?? true;
     if (opts.cast) this.casters.push(m);
     this.statics.push(m);
     if (opts.merge) this.mergeable.add(m);
+    if (opts.far !== undefined && Number.isFinite(opts.far)) this.farMeshes.push({ mesh: m, far: opts.far });
     return m;
+  }
+
+  /**
+   * Instâncias finas divididas em pedaços (células de lado `cell`): cada
+   * pedaço é uma cópia do molde com as suas instâncias. Com `simple`, cada
+   * pedaço ganha também a versão simplificada, desenhada além de
+   * `simple.near`; tudo some além de `far`. Devolve as cópias criadas.
+   */
+  thinCells(
+    model: Mesh,
+    name: string,
+    matrices: ArrayLike<number>,
+    colors: ArrayLike<number> | null,
+    opts: { cell: number; pad?: number; far?: number; cast?: boolean; receive?: boolean; simple?: { model: Mesh; near: number } },
+  ): Mesh[] {
+    const n = Math.floor(matrices.length / 16);
+    const xs = new Float32Array(n);
+    const zs = new Float32Array(n);
+    for (let i = 0; i < n; i++) {
+      xs[i] = matrices[i * 16 + 12]!;
+      zs[i] = matrices[i * 16 + 14]!;
+    }
+    const pad = opts.pad ?? 4;
+    const far = opts.far ?? Infinity;
+    const out: Mesh[] = [];
+    let k = 0;
+    for (const g of cellGroups(xs, zs, opts.cell)) {
+      const m: number[] = [];
+      const c: number[] = [];
+      for (const i of g.items) {
+        for (let j = 0; j < 16; j++) m.push(matrices[i * 16 + j]!);
+        if (colors) for (let j = 0; j < 4; j++) c.push(colors[i * 4 + j]!);
+      }
+      // cada pedaço tem geometria própria: as matrizes das instâncias finas
+      // ficam na geometria, e cópias que a compartilham se sobrescrevem
+      const own = (src: Mesh, nm: string): Mesh => {
+        const copy = src.clone(nm) as Mesh;
+        copy.makeGeometryUnique();
+        this.register(this.setThin(copy, m, colors ? c : undefined), { cast: opts.cast, receive: opts.receive });
+        out.push(copy);
+        return copy;
+      };
+      const main = own(model, `${name}-${k}`);
+      const box = { x0: g.box.x0 - pad, x1: g.box.x1 + pad, z0: g.box.z0 - pad, z1: g.box.z1 + pad };
+      if (opts.simple) {
+        const lo = own(opts.simple.model, `${opts.simple.model.name}-${k}`);
+        this.chunks.add(box, { full: [main], simple: [lo] }, far, opts.simple.near);
+      } else {
+        this.chunks.add(box, { both: [main] }, far);
+      }
+      k++;
+    }
+    return out;
   }
 
   /** Plano horizontal com UV em metros (u ao longo de X, v ao longo de Z). */
@@ -149,6 +224,13 @@ export class OrlaKit {
     const alive = this.statics.filter((m) => !m.isDisposed());
     this.statics.length = 0;
     this.statics.push(...alive);
+    // malhas de uma região só: somem quando ficam longe (caixa no chão, em mundo)
+    for (const { mesh, far } of this.farMeshes) {
+      if (mesh.isDisposed()) continue;
+      mesh.computeWorldMatrix(true);
+      const bb = mesh.getBoundingInfo().boundingBox;
+      this.chunks.add({ x0: bb.minimumWorld.x, x1: bb.maximumWorld.x, z0: bb.minimumWorld.z, z1: bb.maximumWorld.z }, { both: [mesh] }, far);
+    }
     for (const m of this.statics) {
       m.isPickable = false;
       m.freezeWorldMatrix();

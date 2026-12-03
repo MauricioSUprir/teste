@@ -82,10 +82,12 @@ function buildHills(kit: OrlaKit, fav: FavelaLayout, region: Region): PBRMateria
     colors.push(g[0]! * k, g[1]! * k, g[2]! * k, 1);
     placedCount++;
   }
-  kit.setThin(trunk, mats);
-  kit.setThin(crown, mats, colors);
-  kit.register(trunk, { receive: false });
-  kit.register(crown, { receive: false });
+  // em pedaços de 400 m: o celular só desenha a mata que está na frente da
+  // câmera; o tronco some de longe (a copa o esconde) e tudo some na névoa
+  kit.thinCells(trunk, "mata-tronco", mats, null, { cell: 400, pad: 8, far: kit.ranges.trunkFar, receive: false });
+  kit.thinCells(crown, "mata-copas", mats, colors, { cell: 400, pad: 8, far: kit.ranges.fogCut, receive: false });
+  trunk.dispose();
+  crown.dispose();
 
   // pedras nas pontas da praia (com mata por cima)
   const rockMat = textures.surface("pedra", { tile: 18, env: 0.3, tint: new Color3(0.82, 0.8, 0.78) });
@@ -201,7 +203,7 @@ function buildPalms(kit: OrlaKit): void {
   const crown = template("palmeira-copa", fronds, frondMat);
   const nuts = template(
     "palmeira-cocos",
-    Array.from({ length: 5 }, (_, i) => place(CreateSphere(`coco-${i}`, { diameter: 0.28, segments: 6 }, scene), Math.cos(i * 1.3) * 0.22, trunkH - 0.45 - (i % 2) * 0.15, Math.sin(i * 1.3) * 0.22, 1, 1.15, 1)),
+    Array.from({ length: 5 }, (_, i) => place(CreateSphere(`coco-${i}`, { diameter: 0.28, segments: 4 }, scene), Math.cos(i * 1.3) * 0.22, trunkH - 0.45 - (i % 2) * 0.15, Math.sin(i * 1.3) * 0.22, 1, 1.15, 1)),
     kit.pbr("coco", new Color3(0.36, 0.4, 0.16), 0.6),
   );
   addWind(nuts.material!, palmWind);
@@ -213,10 +215,13 @@ function buildPalms(kit: OrlaKit): void {
     Matrix.Compose(new Vector3(p.scale, p.scale, p.scale), Quaternion.RotationYawPitchRoll(p.rotY, p.lean, 0), base).copyToArray(m, m.length);
     collision.addCylinder(base, 3, 0.22 * p.scale);
   }
-  for (const mesh of [trunk, crown, nuts]) {
+  for (const mesh of [trunk, crown]) {
     kit.setThin(mesh, m);
     kit.register(mesh, { cast: true });
   }
+  // cocos são miudezas: em pedaços, só perto da câmera
+  kit.thinCells(nuts, "palmeira-cocos", m, null, { cell: 200, pad: 4, far: kit.ranges.smallFar, cast: true });
+  nuts.dispose();
 }
 
 /**
@@ -245,65 +250,23 @@ function buildSidewalkTrees(kit: OrlaKit): void {
   const hiModel = lod ? canopyModel("amendoeira-copa", 9) : null;
   const loModel = canopyModel("amendoeira-copa-longe", 3);
 
-  // grupos por célula de ~130 × 100 m
-  const cells = new Map<string, { m: number[]; c: number[]; x: number; z: number; n: number }>();
+  const m: number[] = [];
+  const c: number[] = [];
   const rng = createRng(layout.seed + 13);
   for (const t of layout.sidewalkTrees) {
-    const k = `${Math.floor((t.x + 400) / 130)}:${Math.floor(t.z / 100)}`;
-    let cell = cells.get(k);
-    if (!cell) cells.set(k, (cell = { m: [], c: [], x: 0, z: 0, n: 0 }));
-    OrlaKit.addMatrix(cell.m, new Vector3(t.x, 0.15, t.z), new Vector3(t.scale, t.scale, t.scale), t.rotY);
+    OrlaKit.addMatrix(m, new Vector3(t.x, 0.15, t.z), new Vector3(t.scale, t.scale, t.scale), t.rotY);
     // amendoeiras têm folhas avermelhadas em parte do ano
     const red = rng.chance(0.2);
-    cell.c.push(red ? 1.25 : rng.range(0.85, 1.05), red ? 0.75 : rng.range(0.9, 1.05), red ? 0.5 : 0.9, 1);
-    cell.x += t.x;
-    cell.z += t.z;
-    cell.n++;
+    c.push(red ? 1.25 : rng.range(0.85, 1.05), red ? 0.75 : rng.range(0.9, 1.05), red ? 0.5 : 0.9, 1);
     collision.addCylinder(new Vector3(t.x, 0.15, t.z), 3, 0.18 * t.scale);
   }
-  // Cada grupo precisa de geometria própria: no Babylon as matrizes das
-  // instâncias finas ficam na geometria, e clones que a compartilham
-  // sobrescrevem as posições uns dos outros (árvores deformadas e gigantes).
-  const own = (model: Mesh, name: string): Mesh => {
-    const m = model.clone(name) as Mesh;
-    m.makeGeometryUnique();
-    return m;
-  };
-  const groups: Array<{ x: number; z: number; hi: Mesh | null; lo: Mesh }> = [];
-  let i = 0;
-  for (const cell of cells.values()) {
-    // os moldes ficam intactos (sem instâncias) e cada grupo recebe uma cópia
-    kit.register(kit.setThin(own(trunk, `amendoeira-tronco-${i}`), cell.m), { cast: true });
-    const lo = own(loModel, `amendoeira-copa-longe-${i}`);
-    kit.register(kit.setThin(lo, cell.m, cell.c), { cast: true });
-    let hi: Mesh | null = null;
-    if (hiModel) {
-      hi = own(hiModel, `amendoeira-copa-${i}`);
-      kit.register(kit.setThin(hi, cell.m, cell.c), { cast: true });
-    }
-    groups.push({ x: cell.x / cell.n, z: cell.z / cell.n, hi, lo });
-    i++;
-  }
+  // pedaços de 120 m (grupos de quarteirões): copa completa até 95 m da
+  // câmera, simplificada depois (no Baixo só a simplificada); some na névoa
+  const { ranges } = kit;
+  kit.thinCells(trunk, "amendoeira-tronco", m, null, { cell: 120, pad: 5, far: ranges.trunkFar, cast: true });
+  if (hiModel) kit.thinCells(hiModel, "amendoeira-copa", m, c, { cell: 120, pad: 5, far: ranges.fogCut, cast: true, simple: { model: loModel, near: 95 } });
+  else kit.thinCells(loModel, "amendoeira-copa-longe", m, c, { cell: 120, pad: 5, far: ranges.fogCut, cast: true });
   trunk.dispose();
   loModel.dispose();
   hiModel?.dispose();
-  if (!lod) return;
-  // troca de detalhe pela distância da câmera ao centro do grupo
-  const NEAR = 95;
-  let wait = 0;
-  kit.updaters.push((dt) => {
-    wait -= dt;
-    if (wait > 0) return;
-    wait = 0.25;
-    const cam = scene.activeCamera?.globalPosition;
-    if (!cam) return;
-    for (const g of groups) {
-      const near = Math.hypot(cam.x - g.x, cam.z - g.z) < NEAR;
-      if (g.hi!.isEnabled() !== near) {
-        g.hi!.setEnabled(near);
-        g.lo.setEnabled(!near);
-      }
-    }
-  });
-  for (const g of groups) g.hi!.setEnabled(false);
 }

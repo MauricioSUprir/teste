@@ -218,6 +218,46 @@ await page.keyboard.up("KeyW");
 p = await player();
 check("limite do mapa segura o jogador", p.x < 1350 && p.x > 1320, `x=${p.x.toFixed(1)}`);
 
+// 9) cidade variada (v0.9.1): tipos de prédio, posto aberto pela esquina, muro da casa, postes das vias novas
+const v = await page.evaluate(() => window.__gco.variety());
+const n = v.counts;
+check(
+  "cidade com prédios variados (torre, sobrado, casa, galpão, igreja, posto, jardim)",
+  n.torre >= 2 && n.sobrado >= 16 && n.casa >= 10 && n.galpao >= 2 && n.igreja === 1 && n.posto >= 2 && n.jardim >= 8,
+  Object.entries(n).map(([k, q]) => `${q} ${k}`).join(", "),
+);
+const po = v.postos[0];
+{
+  const f = po.facing;
+  const D = po.rect.z1 - po.rect.z0;
+  const line = f === -1 ? po.rect.z0 : po.rect.z1;
+  const ccz = line - f * (1.6 + Math.min(D * 0.6, 11) / 2); // entre as duas ilhas de bombas
+  const edge = po.corner === -1 ? po.rect.x0 : po.rect.x1;
+  await page.evaluate(([x, z, yaw]) => window.__gco.teleport(x, z, yaw), [edge + po.corner * 1.5, ccz, po.corner === -1 ? Math.PI / 2 : -Math.PI / 2]);
+  await until(() => window.__gco.player().grounded);
+  await page.keyboard.down("KeyW");
+  await sim(4);
+  await page.keyboard.up("KeyW");
+  p = await player();
+  const inside = (edge - p.x) * po.corner;
+  check(`${po.name}: entra a pé pela rua transversal (sem o muro da ponta do quarteirão)`, inside > 2, `${inside.toFixed(1)} m para dentro do lote`);
+}
+const casa = v.lots.find((l) => l.kind === "casa");
+{
+  const f = casa.facing;
+  const line = f === -1 ? casa.rect.z0 : casa.rect.z1;
+  await page.evaluate(([x, z, yaw]) => window.__gco.teleport(x, z, yaw), [casa.x, line + f * 1.6, f === -1 ? 0 : Math.PI]);
+  await until(() => window.__gco.player().grounded);
+  await page.keyboard.down("KeyW");
+  await sim(4);
+  await page.keyboard.up("KeyW");
+  p = await player();
+  const past = (line - p.z) * f;
+  check("casa da encosta: o muro da frente segura quem anda contra ele", past < 0.1 && Math.abs(p.x - casa.x) < 1.5, `${past.toFixed(2)} m além da divisa`);
+}
+const lights = await page.evaluate(() => window.__gco.cityLights());
+check("postes de luz nas ruas dos bairros e na via expressa", info.roadLights >= 120 && lights.count >= info.roadLights + 300, `${info.roadLights} postes nas vias novas, ${lights.count} luzes na cidade toda`);
+
 check("sem erros no console", errors.length === 0, errors.slice(0, 3).join(" | "));
 await page.screenshot({ path: path.join(OUT, "regiao.png") });
 await browser.close();

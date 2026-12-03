@@ -12,6 +12,7 @@ import { OrlaKit, placed, template } from "./kit";
 import type { GroundMaterials } from "./ground";
 import { glowTexture } from "./textures";
 import { LIGHT_COLORS } from "./cityLights";
+import type { PolePoint } from "../regiao/postes";
 
 export interface KioskAnchor {
   id: string;
@@ -22,20 +23,22 @@ export interface KioskAnchor {
 const UMBRELLA_COLORS = ["#00B8C8", "#008F65", "#F2B134", "#E8623A", "#FFFFFF", "#D93A5B"].map((h) => Color3.FromHexString(h));
 
 /** Mobiliário urbano e da praia: postes (com luz à noite), bancos, quiosques, guarda-sóis e postos. */
-export function buildProps(kit: OrlaKit, mats: GroundMaterials): KioskAnchor[] {
-  buildStreetLights(kit);
+export function buildProps(kit: OrlaKit, mats: GroundMaterials, roadPoles: readonly PolePoint[] = []): KioskAnchor[] {
+  buildStreetLights(kit, roadPoles);
   buildBenches(kit, mats);
   buildBeach(kit);
   return buildKiosks(kit, mats);
 }
 
-function buildStreetLights(kit: OrlaKit): void {
+/** Postes da cidade (layout) e das vias novas (`roadPoles`, com a altura do pé). */
+function buildStreetLights(kit: OrlaKit, roadPoles: readonly PolePoint[]): void {
   const { scene, layout, collision } = kit;
   const metal = kit.pbr("metal-poste", new Color3(0.36, 0.4, 0.42), 0.4);
   metal.metallic = 0.7;
   const pole = template("postes", [
-    placed(CreateCylinder("haste", { height: 8, diameterTop: 0.12, diameterBottom: 0.22, tessellation: 12 }, scene), 0, 4, 0),
-    placed(CreateCylinder("base", { height: 0.5, diameter: 0.36, tessellation: 12 }, scene), 0, 0.25, 0),
+    // 8 lados bastam para um poste de 22 cm (com as vias novas são mais de 400 postes)
+    placed(CreateCylinder("haste", { height: 8, diameterTop: 0.12, diameterBottom: 0.22, tessellation: 8 }, scene), 0, 4, 0),
+    placed(CreateCylinder("base", { height: 0.5, diameter: 0.36, tessellation: 8 }, scene), 0, 0.25, 0),
     placed(CreateBox("braco", { width: 0.1, height: 0.1, depth: 2.2 }, scene), 0, 7.95, 1.05),
   ], metal);
   const lamp = placed(CreateBox("luminarias", { width: 0.36, height: 0.14, depth: 0.75 }, scene), 0, 7.85, 2.0);
@@ -62,16 +65,17 @@ function buildStreetLights(kit: OrlaKit): void {
   const m: number[] = [];
   const pools: number[] = [];
   const lights: number[] = [];
-  for (const p of layout.streetLights) {
-    OrlaKit.addMatrix(m, new Vector3(p.x, 0.15, p.z), Vector3.One(), p.rotY);
+  const all = [...layout.streetLights.map((p) => ({ ...p, y: 0.15, ground: 0 })), ...roadPoles];
+  for (const p of all) {
+    OrlaKit.addMatrix(m, new Vector3(p.x, p.y, p.z), Vector3.One(), p.rotY);
     // a luz do braço cai 2 m à frente do poste, na direção em que ele aponta
     const fx = Math.sin(p.rotY);
     const fz = Math.cos(p.rotY);
-    OrlaKit.addMatrix(pools, new Vector3(p.x + fx * 2, 0.06, p.z + fz * 2), new Vector3(16, 1, 16));
-    collision.addCylinder(new Vector3(p.x, 0.15, p.z), 8, 0.15);
+    OrlaKit.addMatrix(pools, new Vector3(p.x + fx * 2, p.ground + 0.06, p.z + fz * 2), new Vector3(16, 1, 16));
+    collision.addCylinder(new Vector3(p.x, p.y, p.z), 8, 0.15);
     // luz de verdade: facho largo, um pouco inclinado para a rua (como as luminárias de LED)
     lights.push(kit.cityLights.add({
-      position: new Vector3(p.x + fx * 2, 7.72, p.z + fz * 2),
+      position: new Vector3(p.x + fx * 2, p.y + 7.57, p.z + fz * 2),
       direction: new Vector3(fx * 0.22, -1, fz * 0.22),
       color: LIGHT_COLORS.street,
       intensity: STREET_LIGHT_INTENSITY,

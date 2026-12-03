@@ -241,7 +241,9 @@ export function buildRelief(kit: OrlaKit, region: Region, fav: FavelaLayout): Bu
       const m = geo.toMesh(`${name}-${n}`, scene, true);
       if (!m) continue;
       m.material = mat;
-      kit.register(m);
+      // pedaço de 600 m: some quando a névoa já o apagou (perfil Baixo; o céu
+      // desse perfil também recebe a névoa, então não sobra silhueta)
+      kit.register(m, { far: kit.ranges.fogCut });
       collision.addMesh(m);
       triangles += geo.indices.length / 3;
       meshes++;

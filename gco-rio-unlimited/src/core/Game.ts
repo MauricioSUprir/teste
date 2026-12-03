@@ -1,3 +1,5 @@
+import type { Mesh } from "@babylonjs/core/Meshes/mesh";
+import { SceneInstrumentation } from "@babylonjs/core/Instrumentation/sceneInstrumentation";
 import { Scene } from "@babylonjs/core/scene";
 import { Vector3 } from "@babylonjs/core/Maths/math.vector";
 import { SpotLight } from "@babylonjs/core/Lights/spotLight";
@@ -915,6 +917,8 @@ export class Game {
   }
 
   /** Ganchos para os testes automatizados (somente com ?test=1). */
+  private instrumentation: SceneInstrumentation | null = null;
+
   debugApi() {
     return {
       /** Simula a placa de vídeo que não desenha: "bloom" (só os efeitos completos), "pos" (qualquer efeito) ou "tudo". */
@@ -996,6 +1000,18 @@ export class Game {
       headlight: () => (this.headlight ? { intensity: this.headlight.intensity, x: this.headlight.position.x, z: this.headlight.position.z } : null),
       scene: () => this.scene,
       env: () => this.env,
+      /** Quanto a cena desenha agora: malhas (total e visíveis), triângulos e chamadas de desenho do último quadro. */
+      renderStats: () => {
+        this.instrumentation ??= new SceneInstrumentation(this.scene);
+        const act = this.scene.getActiveMeshes();
+        let tris = 0;
+        for (let i = 0; i < act.length; i++) {
+          const m = act.data[i]! as Mesh;
+          tris += (m.getTotalIndices() / 3) * Math.max(1, m.thinInstanceCount ?? 0);
+        }
+        return { meshes: this.scene.meshes.length, active: act.length, tris: Math.round(tris), draws: this.instrumentation.drawCallsCounter.lastSecAverage, drawsNow: this.instrumentation.drawCallsCounter.current };
+      },
+      chunks: () => this.orla.chunks(),
       activeMeshes: () => this.scene.getActiveMeshes().data.slice(0, this.scene.getActiveMeshes().length).map((m) => m.name),
       kiosks: () => this.orla.kiosks.map((k) => ({ id: k.id, x: k.position.x, z: k.position.z })),
       places: () =>
@@ -1018,6 +1034,20 @@ export class Game {
         return { id: v.id, model: v.spec.name, x: v.position.x, y: v.position.y, z: v.position.z, yaw: v.yaw, speed: v.speed, kmh: v.kmh, gear: v.gear, upY: up.y, contacts: v.wheels.filter((w) => w.contact).length };
       },
       simTime: () => this.simSeconds,
+      /** Variedade dos prédios da cidade: quantos de cada tipo e onde ficam os postos, a igreja e as torres. */
+      variety: () => {
+        const v = this.orla.variety;
+        const mid = (r: { x0: number; x1: number; z0: number; z1: number }) => ({ x: (r.x0 + r.x1) / 2, z: (r.z0 + r.z1) / 2 });
+        return {
+          counts: v.counts,
+          buildings: this.orla.stats.buildings,
+          postos: v.postos.map((p) => ({ name: p.name, ...mid(p.rect), facing: p.facing, corner: p.corner, rect: p.rect })),
+          igreja: v.lots.filter((l) => l.kind === "igreja").map((l) => ({ ...mid(l.rect), facing: l.facing })),
+          torres: v.buildings.filter((b) => b.floors >= 16).map((b) => ({ ...mid(b.rect), floors: b.floors, facing: b.facing })),
+          lots: v.lots.map((l) => ({ kind: l.kind, ...mid(l.rect), facing: l.facing, rect: l.rect })),
+          jardins: v.buildings.filter((b) => b.frontYard).map((b) => ({ ...mid(b.rect), facing: b.facing, yard: b.frontYard, rect: b.rect })),
+        };
+      },
       /** Região: estrada mais perto de um ponto, altura do relevo e números da malha. */
       region: (x?: number, z?: number, look = 14) => {
         const reg = this.orla.region;

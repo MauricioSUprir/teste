@@ -18,7 +18,8 @@ export type LotKind = "sobrado" | "igreja" | "casa" | "armazem" | "escritorio";
 
 export interface Lot {
   id: number;
-  district: DistrictSpec["id"];
+  /** Bairro novo, ou "cidade" para os lotes da cidade em grade (variedade.ts). */
+  district: DistrictSpec["id"] | "cidade";
   kind: LotKind;
   /** Centro da planta. */
   x: number;

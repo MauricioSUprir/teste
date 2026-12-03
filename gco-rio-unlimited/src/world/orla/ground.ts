@@ -17,7 +17,11 @@ export interface GroundMaterials {
 }
 
 /** Chão da orla: asfalto, ciclovia, calçadão, calçadas, canteiro, areia e sinalização. */
-export function buildGround(kit: OrlaKit): GroundMaterials {
+/**
+ * `openings`: trechos sem o muro da ponta do quarteirão (x do muro e faixa Z),
+ * onde a esquina é aberta para a rua transversal (os postos de gasolina).
+ */
+export function buildGround(kit: OrlaKit, openings: ReadonlyArray<{ x: number; z0: number; z1: number }> = []): GroundMaterials {
   const { scene, layout, collision, textures } = kit;
   const s = layout.strips;
   const L = ORLA_HALF_LENGTH;
@@ -87,13 +91,21 @@ export function buildGround(kit: OrlaKit): GroundMaterials {
   for (const b of layout.blocks) {
     kit.slab(`patio-${b.row}-${b.x0}`, b, 0.15, concrete, concrete, 1, false);
     for (const wx of [b.x0 + 0.15, b.x1 - 0.15]) {
-      const depth = b.z1 - b.z0;
-      const wall = CreateBox(`muro-${wx}`, { width: 0.3, height: 2.6, depth }, scene);
-      wall.position.set(wx, 1.3, (b.z0 + b.z1) / 2);
-      boxUVsInMeters(wall, 0.3, 2.6, depth);
-      wall.material = concrete;
-      kit.register(wall, { merge: true });
-      collision.addBox(wall.position.clone(), new Vector3(0.3, 2.6, depth));
+      // o muro corre a ponta toda, menos onde a esquina é aberta
+      let parts: Array<[number, number]> = [[b.z0, b.z1]];
+      for (const o of openings) {
+        if (Math.abs(o.x - wx) > 1) continue;
+        parts = parts.flatMap(([a, c]): Array<[number, number]> => (o.z1 <= a || o.z0 >= c ? [[a, c]] : ([[a, o.z0], [o.z1, c]] as Array<[number, number]>).filter(([p, q]) => q - p > 0.05)));
+      }
+      for (const [za, zb] of parts) {
+        const depth = zb - za;
+        const wall = CreateBox(`muro-${wx}`, { width: 0.3, height: 2.6, depth }, scene);
+        wall.position.set(wx, 1.3, (za + zb) / 2);
+        boxUVsInMeters(wall, 0.3, 2.6, depth);
+        wall.material = concrete;
+        kit.register(wall, { merge: true });
+        collision.addBox(wall.position.clone(), new Vector3(0.3, 2.6, depth));
+      }
     }
   }
 

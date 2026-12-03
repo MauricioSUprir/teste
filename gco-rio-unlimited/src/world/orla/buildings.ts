@@ -1,6 +1,7 @@
 import { CreateBox } from "@babylonjs/core/Meshes/Builders/boxBuilder";
 import { CreateCylinder } from "@babylonjs/core/Meshes/Builders/cylinderBuilder";
 import { CreatePlane } from "@babylonjs/core/Meshes/Builders/planeBuilder";
+import { CreateSphere } from "@babylonjs/core/Meshes/Builders/sphereBuilder";
 import { Mesh } from "@babylonjs/core/Meshes/mesh";
 import { VertexBuffer } from "@babylonjs/core/Buffers/buffer";
 import { PBRMaterial } from "@babylonjs/core/Materials/PBR/pbrMaterial";
@@ -15,6 +16,7 @@ import { addWet } from "../../render/weatherMaterials";
 import { LIGHT_COLORS } from "./cityLights";
 import type { PlaceSpec } from "../places/places";
 import { frontSpec, groundPieces } from "../places/structure";
+import { gradilTexture } from "../regiao/texturas";
 
 /** Intensidade da luz que cada vitrine joga na calçada à noite. */
 export const SHOP_LIGHT_INTENSITY = 360;
@@ -37,8 +39,12 @@ const FACE = { pz: 0, nz: 1, px: 2, nx: 3, top: 4, bottom: 5 } as const;
 const PLAIN = new Vector4(0.04, 0.015, 0.21, 0.1);
 const BAY = 3.6;
 
-/** Prédios da orla: fachadas com relevo, térreo comercial ou pilotis, recuos, varandas, toldos e letreiros. */
-export function buildBuildings(kit: OrlaKit, places: readonly PlaceSpec[] = []): void {
+/**
+ * Prédios da orla: fachadas com relevo, térreo comercial ou pilotis, recuos,
+ * varandas, toldos e letreiros. `specs` são os prédios comuns que ficaram
+ * depois da variedade da cidade (variedade.ts); alguns têm jardim na frente.
+ */
+export function buildBuildings(kit: OrlaKit, places: readonly PlaceSpec[] = [], specs: readonly BuildingSpec[] = kit.layout.buildings): void {
   const { scene, layout, collision, textures } = kit;
   const placeOf = new Map(places.map((p) => [p.buildingId, p]));
   const texSize = kit.high ? 1024 : 512;
@@ -112,7 +118,27 @@ export function buildBuildings(kit: OrlaKit, places: readonly PlaceSpec[] = []):
   const awnings: number[] = [];
   const awningColors: number[] = [];
   const signs: Mesh[] = [];
+  const bushes: number[] = [];
   const rng = createRng(layout.seed + 3);
+
+  // jardins na frente dos prédios recuados: grama, mureta com grade, arbustos
+  const matGrass = textures.surface("mata", { tile: 2.2, env: 0.3, tint: new Color3(0.62, 0.86, 0.5) });
+  addWet(matGrass, { darken: 0.7 });
+  const matBush = textures.surface("mata", { tile: 1.2, env: 0.25, tint: new Color3(0.42, 0.66, 0.36), bump: 1.4 });
+  const matPath = kit.pbr("caminho-jardim", new Color3(0.82, 0.79, 0.74), 0.8);
+  addWet(matPath, { puddles: 0.5, darken: 0.7 });
+  let matFence: PBRMaterial | null = null;
+  const fenceMat = () => {
+    if (matFence) return matFence;
+    matFence = kit.pbr("grade-jardim", Color3.White(), 0.5, gradilTexture(scene));
+    matFence.useAlphaFromAlbedoTexture = true;
+    matFence.transparencyMode = PBRMaterial.PBRMATERIAL_ALPHATEST;
+    matFence.alphaCutOff = 0.5;
+    matFence.backFaceCulling = false;
+    matFence.twoSidedLighting = true;
+    matFence.metallic = 0.5;
+    return matFence;
+  };
 
   const box = (name: string, w: number, h: number, d: number, cx: number, cy: number, cz: number, faceUV?: Vector4[]) => {
     const m = CreateBox(name, { width: w, height: h, depth: d, faceUV }, scene);
@@ -132,9 +158,81 @@ export function buildBuildings(kit: OrlaKit, places: readonly PlaceSpec[] = []):
     return uv;
   };
 
-  for (const b of layout.buildings) buildOne(b);
+  /** Planta com UV em metros (para grama e piso). */
+  const flatBox = (name: string, w: number, h: number, d: number, x: number, y0: number, z: number) => {
+    const uv = (a: number, c: number) => new Vector4(0, 0, a, c);
+    const faceUV = [uv(w, h), uv(w, h), uv(d, h), uv(d, h), uv(w, d), uv(w, d)];
+    return box(name, w, h, d, x, y0 + h / 2, z, faceUV);
+  };
 
-  function buildOne(b: BuildingSpec): void {
+  for (const b of specs) buildOne(b);
+
+  function buildYard(b: BuildingSpec, yard: number): void {
+    const { x0, x1 } = b.rect;
+    const cx = (x0 + x1) / 2;
+    const f = b.facing;
+    const line = f === -1 ? b.rect.z0 : b.rect.z1; // divisa com a calçada
+    const zMid = line - f * (yard / 2);
+    const gate = 2.4;
+    const g0 = cx - gate / 2;
+    const g1 = cx + gate / 2;
+    const ground = 0.15;
+    // caminho do portão até a portaria e canteiros dos dois lados
+    push(matPath, flatBox(`${b.id}-caminho`, gate, 0.05, yard, cx, ground, zMid));
+    for (const [a0, a1] of [
+      [x0 + 0.25, g0],
+      [g1, x1 - 0.25],
+    ] as const) {
+      if (a1 - a0 < 0.6) continue;
+      push(matGrass, flatBox(`${b.id}-grama`, a1 - a0, 0.32, yard - 0.5, (a0 + a1) / 2, ground, line - f * (yard / 2 + 0.1)));
+      // arbustos redondos no canteiro
+      const n = Math.max(1, Math.round((a1 - a0) / 3.2));
+      for (let i = 0; i < n; i++) {
+        const r = rng.range(0.55, 0.95);
+        const bx = a0 + ((i + 0.5) / n) * (a1 - a0) + rng.range(-0.4, 0.4);
+        const bz = line - f * rng.range(1.2, Math.max(1.3, yard - 1.4));
+        OrlaKit.addMatrix(bushes, new Vector3(bx, ground + 0.32 + r * 0.55, bz), new Vector3(r * 2.1, r * 1.5, r * 2.1));
+      }
+    }
+    // mureta com grade na calçada (o portão fica aberto) e muretas nas divisas
+    const H = 0.9;
+    const FH = 1.05;
+    for (const [a0, a1] of [
+      [x0, g0],
+      [g1, x1],
+    ] as const) {
+      const sw = a1 - a0;
+      if (sw < 0.3) continue;
+      const mx = (a0 + a1) / 2;
+      const mz = line - f * 0.14;
+      push(matSlab, box(`${b.id}-mureta`, sw, H, 0.28, mx, ground + H / 2, mz));
+      const grade = CreatePlane(`${b.id}-grade`, { width: sw, height: FH, sideOrientation: Mesh.FRONTSIDE }, scene);
+      grade.position.set(mx, ground + H + FH / 2, mz);
+      grade.setVerticesData(VertexBuffer.UVKind, [0, 0, sw, 0, sw, 1, 0, 1]);
+      push(fenceMat(), grade);
+      collision.addBox(new Vector3(mx, ground + (H + FH) / 2, mz), new Vector3(sw, H + FH, 0.3));
+    }
+    for (const sx of [x0 + 0.12, x1 - 0.12]) {
+      push(matSlab, box(`${b.id}-divisa`, 0.24, H, yard, sx, ground + H / 2, zMid));
+      collision.addBox(new Vector3(sx, ground + H / 2, zMid), new Vector3(0.24, H, yard));
+    }
+    // à noite, uma arandela no portão ilumina a entrada
+    kit.cityLights.add({
+      position: new Vector3(cx, ground + 2.6, line - f * 0.6),
+      direction: new Vector3(0, -1, -f * 0.6),
+      color: LIGHT_COLORS.shopWarm,
+      intensity: 120,
+      range: 9,
+      angle: 2.2,
+      inner: 1.1,
+    });
+  }
+
+  function buildOne(spec: BuildingSpec): void {
+    const yard = spec.frontYard ?? 0;
+    // o prédio recuado ocupa só o fundo do lote; a frente vira jardim
+    const b: BuildingSpec = yard > 0 ? { ...spec, rect: spec.facing === -1 ? { ...spec.rect, z0: spec.rect.z0 + yard } : { ...spec.rect, z1: spec.rect.z1 - yard } } : spec;
+    if (yard > 0) buildYard(spec, yard);
     const { rect } = b;
     const w = rect.x1 - rect.x0;
     const d = rect.z1 - rect.z0;
@@ -266,6 +364,8 @@ export function buildBuildings(kit: OrlaKit, places: readonly PlaceSpec[] = []):
     const mz = rcz + rng.range(-rd / 6, rd / 6);
     OrlaKit.addMatrix(roofObj, new Vector3(mx, topY + 1.4, mz), new Vector3(rng.range(3.5, 5.5), 2.8, rng.range(3.5, 5)));
     OrlaKit.addMatrix(roofObj, new Vector3(mx + rng.range(-1, 1), topY + 3.6, mz), new Vector3(2.6, 1.6, 2.6));
+    // torres comerciais: mastro de antena sobre a casa de máquinas
+    if (b.floors >= 16) OrlaKit.addMatrix(roofObj, new Vector3(mx, topY + 2.8 + 4, mz), new Vector3(0.35, 8, 0.35));
   }
 
   // ---- mescla por material ----
@@ -288,6 +388,11 @@ export function buildBuildings(kit: OrlaKit, places: readonly PlaceSpec[] = []):
   col.material = matColumn;
   if (columns.length) kit.register(kit.setThin(col, columns), { cast: true });
   else col.dispose();
+  if (bushes.length) {
+    const bush = CreateSphere("arbustos", { diameter: 1, segments: 6 }, scene);
+    bush.material = matBush;
+    kit.register(kit.setThin(bush, bushes), { cast: true });
+  } else matBush.dispose();
   const awn = unit("toldos", kit.pbr("toldo", Color3.White(), 0.8));
   kit.register(kit.setThin(awn, awnings, awningColors), { cast: true });
 

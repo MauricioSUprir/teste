@@ -135,7 +135,8 @@ export function buildFavela(kit: OrlaKit, fav: FavelaLayout, terrainMat: Materia
     const m = g.toMesh(name, scene, colors);
     if (!m) return null;
     m.material = mat;
-    kit.register(m, { cast: opts.cast });
+    // cada malha é de uma encosta só: some quando a névoa já a apagou (perfil Baixo)
+    kit.register(m, { cast: opts.cast, far: kit.ranges.fogCut });
     if (opts.collide) collision.addMesh(m);
     if (opts.visible === false) m.isVisible = false;
     return m;
@@ -1071,17 +1072,17 @@ function buildFarHouses(kit: OrlaKit, fav: FavelaLayout, mats: Map<HouseFinish, 
       const m = gr[finish].toMesh(`morro-casas-${finish}-${k}`, scene, true);
       if (!m) continue;
       m.material = mats.get(finish)!;
-      kit.register(m);
+      kit.register(m, { far: kit.ranges.fogCut });
     }
     const t = gr.tank.toMesh(`morro-caixas-${k}`, scene, true);
     if (t) {
       t.material = matTank;
-      kit.register(t);
+      kit.register(t, { far: kit.ranges.fogCut });
     }
     const r = gr.roof.toMesh(`morro-telhas-${k}`, scene, true);
     if (r) {
       r.material = matRoof;
-      kit.register(r);
+      kit.register(r, { far: kit.ranges.fogCut });
     }
   }
   return n;

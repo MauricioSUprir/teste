@@ -39,6 +39,8 @@ export interface BuildingSpec {
   shopSign: number;
   /** Cor do toldo da loja (índice na paleta de toldos). */
   awningColor: number;
+  /** Jardim na frente: o prédio fica recuado tantos metros da calçada (v0.9.1). */
+  frontYard?: number;
 }
 
 /** Caráter de cada fileira de quarteirões, da praia para o morro. */

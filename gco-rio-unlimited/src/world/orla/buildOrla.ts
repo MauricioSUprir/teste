@@ -11,6 +11,7 @@ import { MAP_LIMITS } from "../regiao/plano";
 import { SHOULDER_FLAT } from "../regiao/rede";
 import { type BuiltRoads, buildEstradas } from "../regiao/buildEstradas";
 import { createDistrictLots } from "../regiao/bairros";
+import { createRoadLights } from "../regiao/postes";
 import { type BuiltBairros, buildBairros } from "../regiao/buildBairros";
 import { type FavelaLayout, createFavelaLayout } from "../favela/layout";
 import { type BuiltFavela, buildFavela } from "../favela/buildFavela";
@@ -22,6 +23,8 @@ import { buildNature } from "./nature";
 import { buildBuildings } from "./buildings";
 import { type KioskAnchor, buildProps } from "./props";
 import { createPlaces } from "../places/places";
+import { type CityVariety, cityLotsAsDistrictLots, diversifyCity } from "./variedade";
+import { buildPostos } from "./posto";
 import { type PlacesWorld, buildPlaces } from "../places/buildPlaces";
 
 export type { KioskAnchor };
@@ -42,26 +45,37 @@ export interface BuiltOrla {
   places: PlacesWorld;
   /** Região em volta da cidade: relevo, estradas, via expressa e bairros novos. */
   region: Region;
-  regionStats: BuiltRoads & { reliefTriangles: number; reliefMeshes: number };
+  regionStats: BuiltRoads & { reliefTriangles: number; reliefMeshes: number; roadLights: number };
   /** Prédios, cais e árvores dos bairros novos. */
   bairros: BuiltBairros;
+  /** Variedade dos prédios da cidade: torres, sobrados, casas, galpões, igreja, postos e jardins. */
+  variety: CityVariety;
+  /** Pedaços desenhados conforme a distância: quantos estão completos, simplificados e escondidos agora. */
+  chunks(): { chunks: number; full: number; simple: number; hidden: number };
 }
 
 /** Constrói toda a orla a partir do layout de dados, módulo por módulo. */
 export function buildOrla(scene: Scene, layout: OrlaLayout, collision: StaticCollision, profile: QualityProfile, textures: TextureLibrary, timer?: LoadTimer): BuiltOrla {
   const kit = new OrlaKit(scene, layout, collision, profile, textures);
   const t = <T>(name: string, fn: () => T): T => (timer ? timer.measure(name, fn) : fn());
-  const mats = t("chão", () => buildGround(kit));
+  // dados da cidade: as lojas primeiro (ficam como estão), depois a variedade dos outros lotes
+  const placeSpecs = t("estabelecimentos (dados)", () => createPlaces(layout));
+  const variety = t("variedade (dados)", () => diversifyCity(layout, new Set(placeSpecs.map((p) => p.buildingId))));
+  // a esquina do posto é aberta para a rua transversal (sem o muro da ponta do quarteirão)
+  const openings = variety.postos.map((p) => ({ x: p.corner === -1 ? p.rect.x0 + 0.15 : p.rect.x1 - 0.15, z0: p.rect.z0, z1: p.rect.z1 }));
+  const mats = t("chão", () => buildGround(kit, openings));
   t("mar", () => buildWater(kit));
   // região em volta (relevo, estradas, bairros); as comunidades usam o mesmo relevo
   const region = t("região (dados)", () => createRegion(layout));
   const favela = t("comunidades (dados)", () => createFavelaLayout(layout, region.height));
   setSeabed(region.height);
   const terrainMat = t("natureza", () => buildNature(kit, favela, region));
-  const placeSpecs = t("estabelecimentos (dados)", () => createPlaces(layout));
-  t("prédios", () => buildBuildings(kit, placeSpecs));
+  t("prédios", () => buildBuildings(kit, placeSpecs, variety.buildings));
+  t("postos", () => buildPostos(kit, variety.postos));
   const places = t("estabelecimentos", () => buildPlaces(kit, placeSpecs));
-  const kiosks = t("objetos", () => buildProps(kit, mats));
+  // postes da cidade e das vias novas (ruas dos bairros e via expressa)
+  const roadPoles = createRoadLights(region.net);
+  const kiosks = t("objetos", () => buildProps(kit, mats, roadPoles));
   // casinhas de cenário: fora das estradas (asfalto, acostamento e talude) e dos bairros novos
   const avoid = (x: number, z: number, r: number) => {
     if (region.terrain.districtAt(x, z, r + 10)) return true;
@@ -73,7 +87,8 @@ export function buildOrla(scene: Scene, layout: OrlaLayout, collision: StaticCol
   const favelaStats = t("comunidades", () => buildFavela(kit, favela, terrainMat, avoid));
   const roads = t("estradas", () => buildEstradas(kit, region));
   const lots = t("bairros (dados)", () => createDistrictLots(region.net, layout.seed));
-  const bairros = t("bairros", () => buildBairros(kit, region, lots));
+  // os sobrados, casas, galpões e a igreja da cidade usam os mesmos construtores dos bairros
+  const bairros = t("bairros", () => buildBairros(kit, region, [...lots, ...cityLotsAsDistrictLots(variety.lots)]));
   t("luzes", () => kit.cityLights.build());
 
   // limites invisíveis da área jogável: só em volta da região inteira. A
@@ -97,14 +112,16 @@ export function buildOrla(scene: Scene, layout: OrlaLayout, collision: StaticCol
   return {
     kiosks,
     shadowCasters: kit.casters,
-    stats: { meshes: kit.statics.length, buildings: layout.buildings.length, colliders: collision.count },
+    stats: { meshes: kit.statics.length, buildings: variety.buildings.length + variety.lots.length + variety.postos.length, colliders: collision.count },
     lights: kit.cityLights,
     favela,
     favelaStats,
     places,
     region,
-    regionStats: { ...roads, reliefTriangles: kit.reliefStats.triangles, reliefMeshes: kit.reliefStats.meshes },
+    regionStats: { ...roads, reliefTriangles: kit.reliefStats.triangles, reliefMeshes: kit.reliefStats.meshes, roadLights: roadPoles.length },
     bairros,
+    variety,
+    chunks: () => kit.chunks.stats(),
     update(dt: number) {
       time += dt;
       for (const u of kit.updaters) u(dt, time);
