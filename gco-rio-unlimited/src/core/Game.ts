@@ -1019,7 +1019,7 @@ export class Game {
       },
       simTime: () => this.simSeconds,
       /** Região: estrada mais perto de um ponto, altura do relevo e números da malha. */
-      region: (x?: number, z?: number) => {
+      region: (x?: number, z?: number, look = 14) => {
         const reg = this.orla.region;
         const at = x !== undefined && z !== undefined ? reg.net.roadAt(x, z, 40) : null;
         return {
@@ -1030,9 +1030,11 @@ export class Game {
           at: at
             ? (() => {
                 const road = reg.net.roads[at.r]!;
-                // ponto 14 m à frente no sentido da via (os testes guiam o carro por ele)
-                const [ax, az] = pointAtLength(road.pts, Math.min(road.s[road.s.length - 1]!, at.s + 14));
-                return { road: road.plan.id, name: road.plan.name, d: at.d, y: at.y, s: at.s, hw: road.hw, ahead: { x: ax, z: az } };
+                // ponto no eixo e `look` m à frente no sentido da via (os testes guiam o carro por ele)
+                const end = road.s[road.s.length - 1]!;
+                const [px, pz] = pointAtLength(road.pts, at.s);
+                const [ax, az] = pointAtLength(road.pts, Math.min(end, at.s + look));
+                return { road: road.plan.id, name: road.plan.name, d: at.d, y: at.y, s: at.s, hw: road.hw, axis: { x: px, z: pz }, ahead: { x: ax, z: az } };
               })()
             : null,
           ground: x !== undefined && z !== undefined ? this.groundAt(x, z) : null,

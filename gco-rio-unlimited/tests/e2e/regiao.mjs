@@ -39,7 +39,7 @@ await page.waitForFunction(() => window.__gco?.state() === "playing" && window._
 const until = (fn, arg, timeout = 120_000) => page.waitForFunction(fn, arg, { timeout, polling: 100 });
 const player = () => page.evaluate(() => window.__gco.player());
 const car = () => page.evaluate(() => window.__gco.car());
-const region = (x, z) => page.evaluate(([a, b]) => window.__gco.region(a, b), [x, z]);
+const region = (x, z, look) => page.evaluate(([a, b, l]) => window.__gco.region(a, b, l), [x, z, look]);
 const sim = async (seconds) => {
   // espera `seconds` do relógio da simulação (o passo fixo da física)
   const t0 = await page.evaluate(() => window.__gco.simTime());
@@ -64,8 +64,9 @@ await until(() => { const c = window.__gco.car(); return c && c.contacts === 4 &
 let c = await car();
 const y0 = c.y;
 check("carro assenta nas 4 rodas na estrada", c.contacts === 4 && c.upY > 0.95, `y=${c.y.toFixed(2)}`);
-// piloto simples: mira num ponto 14 m à frente na própria via e segura ~40 km/h
-const follow = async (road, stop, maxSteps = 900) => {
+// piloto simples: mira num ponto à frente na própria via (no eixo ou deslocado
+// `lane` m para a direita, na faixa) e segura a velocidade `speed` (m/s)
+const follow = async (road, stop, maxSteps = 900, { speed = 11, lane = 0 } = {}) => {
   let held = null;
   const hold = async (key) => {
     if (held === key) return;
@@ -77,15 +78,22 @@ const follow = async (road, stop, maxSteps = 900) => {
   for (let i = 0; i < maxSteps; i++) {
     const st = await page.evaluate((id) => {
       const c = window.__gco.car();
-      const r = window.__gco.region(c.x, c.z);
+      // olha mais longe quanto mais rápido (a 80 km/h, ~27 m)
+      const r = window.__gco.region(c.x, c.z, Math.max(14, Math.abs(c.speed) * 1.2));
       return { c, r: r.at && r.at.road === id ? r.at : null };
     }, road);
     if (!st.r || stop(st.c, st.r)) break;
-    const want = Math.atan2(st.r.ahead.x - st.c.x, st.r.ahead.z - st.c.z);
+    // direita de quem anda no sentido da via: (dz, -dx)
+    const dx = st.r.ahead.x - st.r.axis.x;
+    const dz = st.r.ahead.z - st.r.axis.z;
+    const L = Math.hypot(dx, dz) || 1;
+    const tx = st.r.ahead.x + (dz / L) * lane;
+    const tz = st.r.ahead.z - (dx / L) * lane;
+    const want = Math.atan2(tx - st.c.x, tz - st.c.z);
     let d = want - st.c.yaw;
     d = Math.atan2(Math.sin(d), Math.cos(d));
     await hold(d > 0.06 ? "KeyD" : d < -0.06 ? "KeyA" : null);
-    const wantGas = st.c.speed < 11;
+    const wantGas = st.c.speed < speed;
     if (wantGas !== gas) {
       if (wantGas) await page.keyboard.down("KeyW");
       else await page.keyboard.up("KeyW");
@@ -113,15 +121,28 @@ await page.keyboard.down("KeyS");
 await until(() => Math.abs(window.__gco.car().speed) < 1);
 await page.keyboard.up("KeyS");
 
-// 3) via expressa: reta longa, velocidade alta, sem sair da pista
-await page.evaluate(() => window.__gco.moveCar(-640, 772, Math.atan2(150, 32)));
+// 3) via expressa: reta longa, velocidade alta, sem sair da pista. O carro
+// nasce na faixa da direita (o eixo é a mureta do canteiro), virado no sentido
+// da via, e o piloto segue a faixa acelerando até passar de 80 km/h.
+const LANE = 6.4; // centro da faixa de fora: canteiro 1,3 m + faixa 3,5 m + meia faixa
+const v0 = (await region(-700, 755)).at;
+{
+  const dx = v0.ahead.x - v0.axis.x;
+  const dz = v0.ahead.z - v0.axis.z;
+  const L = Math.hypot(dx, dz);
+  const sx = v0.axis.x + (dz / L) * LANE;
+  const sz = v0.axis.z - (dx / L) * LANE;
+  await page.evaluate(([x, z, yaw]) => window.__gco.moveCar(x, z, yaw), [sx, sz, Math.atan2(dx, dz)]);
+}
 await until(() => { const c = window.__gco.car(); return c.contacts === 4 && Math.abs(c.speed) < 0.3; });
-await page.keyboard.down("KeyW");
-await until(() => window.__gco.car().speed > 22, undefined, 180_000);
-await page.keyboard.up("KeyW");
+let laneWorst = 0;
+await follow("via-oeste", (car, at) => {
+  laneWorst = Math.max(laneWorst, Math.abs(at.d - LANE));
+  return car.speed > 22;
+}, 2000, { speed: 30, lane: LANE });
 c = await car();
 r = await region(c.x, c.z);
-check("via expressa: passa de 80 km/h na pista", c.kmh > 79 && r.at?.road === "via-oeste" && r.at.d < r.at.hw, `${Math.round(c.kmh)} km/h, ${r.at?.d.toFixed(1)} m do eixo`);
+check("via expressa: passa de 80 km/h na faixa", c.kmh > 79 && r.at?.road === "via-oeste" && r.at.d > 1.3 && r.at.d < r.at.hw, `${Math.round(c.kmh)} km/h, ${r.at?.d.toFixed(1)} m do eixo, maior desvio da faixa ${laneWorst.toFixed(1)} m`);
 await page.keyboard.down("KeyS");
 await until(() => Math.abs(window.__gco.car().speed) < 1);
 await page.keyboard.up("KeyS");
