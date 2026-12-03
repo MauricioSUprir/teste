@@ -198,16 +198,45 @@ partes internas de lugares garagem e muito mais". Plano em
 | Oficina | Parar um carro no elevador e falar com o mecânico pinta o carro de outra cor (R$ 120; a cor nova nunca é igual à anterior). | `commerce.test.ts`; `interiors.mjs` (pinta e cobra) |
 | Minimapa | Ícone de cada estabelecimento no minimapa ($ banco, G garagem, O oficina, T tiro, + farmácia, R roupas, P padaria, L lanchonete, B bar, M mercado) | conferido nas capturas |
 
-Testes depois desta rodada: 119 de unidade (novos: `places`, `interiors`,
-`commerce`); ponta a ponta `interiors` 21/21 (novo) e `ui` com 2 verificações
-novas dos botões de toque. Dois testes da cidade que às vezes falhavam no CI
-(motor do trânsito, que dependia de um carro passar perto por acaso, e a fuga
-de quem brigava, que dependia de a briga ainda não ter acabado) ficaram
-determinísticos.
+Testes depois desta rodada (Chromium headless sem placa de vídeo, 03/12/2026):
 
-Defeito achado nas capturas e corrigido: os clientes sentados nas banquetas
-ficavam 25 cm à frente do assento (pareciam flutuar); agora o quadril cai no
-meio do assento, medido no jogo.
+| Suíte | Resultado |
+|-------|-----------|
+| Unidade (novos: `places`, `interiors`, `commerce`) | 119/119 |
+| `tests/e2e/interiors.mjs` (novo: entrar andando, vidro, atendente, compra, banco, roupa, assalto, garagem, oficina, recarregar a página) | 21/21 |
+| `tests/e2e/smoke.mjs` | 10/10 |
+| `tests/e2e/ui.mjs` (2 verificações novas dos botões de toque) | 17/17 |
+| `tests/e2e/drive.mjs` | 11/11 |
+| `tests/e2e/city.mjs` | 18/18 |
+| `tests/e2e/sea.mjs` | 12/12 |
+| `tests/e2e/weather.mjs` | 18/18 |
+
+O CI passou a rodar cada suíte de ponta a ponta num job próprio, em paralelo:
+sem placa de vídeo o jogo roda a cerca de 1 quadro por segundo, e em sequência
+as 7 suítes passariam do limite de tempo do job.
+
+Defeitos achados nesta rodada e corrigidos:
+- **Clientes flutuando** (nas capturas): os clientes sentados nas banquetas
+  ficavam 25 cm à frente do assento. Agora o quadril cai no meio do assento,
+  medido no jogo.
+- **Briga travada** (no CI): quem estava brigando com o jogador não fugia
+  quando ele sacava a pistola e ficava parado no estado de briga. A reação ao
+  susto ignorava quem estava brigando (para não fugir do barulho da própria
+  briga). Agora a pessoa sai da briga antes de se assustar.
+- **Clarão do raio piscando** (no CI): se o clima recalculava a luz no mesmo
+  quadro do raio, o clarão sumia por um quadro.
+- **Quiosque sem água de coco**: com a vida cheia, o quiosque recusava sem
+  dizer o que vendia. Agora a mensagem diz o produto e o preço.
+- Testes que dependiam do acaso ou do tempo real ficaram determinísticos:
+  - som do motor: dependia de um carro passar perto;
+  - fuga de quem brigava: dependia de a briga ainda não ter acabado;
+  - pessoa mais próxima: podia ser alguém de dentro de uma loja, que fica
+    parado de propósito;
+  - traço do raio: dura 0,28 s de jogo e era medido depois de um tempo real
+    qualquer;
+  - mira do assalto: a mira de teste oscilava em volta do atendente, porque
+    a câmera por cima do ombro gira junto com a mira. Agora é calculada a
+    partir do ombro.
 
 ![Lanchonete à noite vista do calçadão](imagens/v070-90-lanchonete-noite.jpg)
 ![Bar com clientes nas banquetas e o atendente](imagens/v070-91-bar-com-clientes.jpg)

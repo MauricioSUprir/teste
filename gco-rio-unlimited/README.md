@@ -29,8 +29,10 @@ atendente e clientes. Dá para comprar comida, remédio, munição, colete e rou
 nova; depositar e sacar no banco (o dinheiro rende e não se perde no hospital
 nem na prisão); assaltar o caixa; guardar o carro na garagem (continua lá
 depois de recarregar) e pintar o carro na oficina. Os botões de toque do
-celular foram refeitos e não se mexem mais ao apertar. Detalhes e limitações
-em [`docs/FASE-01-PLANO.md`](docs/FASE-01-PLANO.md).
+celular foram refeitos e não se mexem mais ao apertar. Corrigidos também:
+quem brigava com o jogador agora foge quando ele saca a arma, e o clarão do
+raio não pisca mais. Detalhes, testes e limitações em
+[`docs/FASE-01-PLANO.md`](docs/FASE-01-PLANO.md).
 
 **v0.6.0 (03/12/2026), correções pedidas pelo proprietário:** comunidades
 nas laterais subindo o morro (casas, lajes, caixas d'água, ruas, ladeiras e
