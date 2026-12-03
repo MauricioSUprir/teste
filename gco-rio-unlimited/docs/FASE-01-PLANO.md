@@ -541,7 +541,9 @@ do controle LB, LT e RT, os botões Arma e Atirar do celular, o balcão das loja
 | Controle | R3 recarrega (antes não havia botão de recarregar no controle; a arma só recarregava sozinha ao esvaziar) | `controls-help.test.ts` |
 
 Testes: unidade 151/151 (6 novos em `controls-help.test.ts`); `ui.mjs` ganhou 3
-verificações (dica com armas, tela de Controles no PC e no celular).
+verificações (dica com armas, tela de Controles no PC e no celular) e passou
+20/20 aqui. CI no commit 28b8e3b: 11 de 11 (verificar e os 10 de ponta a
+ponta). Publicado no Render às 17:04 (UTC).
 
 ## Etapa 1: gráfico, detalhes (02/12/2026)
 
