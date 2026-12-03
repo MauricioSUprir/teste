@@ -582,6 +582,34 @@ pedra. Na varredura de 2 m da região inteira, os degraus de mais de 6 m
 caíram de 1535 para 1441. Os maiores que sobram ficam na beira do recorte do
 mar da cidade, onde o relevo novo não é desenhado.
 
+**Morros à noite.** Com o mapa novo, à noite os morros ao fundo ganhavam uma
+faixa alaranjada, com as copas das árvores claras. O brilho da cidade, as
+estrelas e o céu encoberto são cúpulas que acompanham a câmera, a uns 450 m
+dela, e são desenhadas depois do cenário, com teste de profundidade. Os morros
+a mais de 450 m ficavam atrás dessas cúpulas e recebiam o brilho por cima.
+Agora as cúpulas, o sol e a lua ficam a 90% do fim da visão (1,35 km no
+mínimo). No perfil Baixo, o céu era uma caixa, e os cantos dela passariam do
+fim da visão, com um triângulo claro recortado no céu da noite (visto na
+captura de conferência). O céu do perfil Baixo virou uma esfera.
+
+**Muro de arrimo só junto da via.** Na vista de cima do Mirante apareciam
+placas retangulares de concreto no meio da encosta, longe da pista. O muro de
+arrimo agora fica só até uns 10 m além da faixa plana da via. Um corte mais
+alto na encosta vira pedra, e na borda da Pedra Alta o talude parece um
+afloramento de pedra.
+
+| Antes | Depois |
+|-------|--------|
+| ![Borda da Pedra Alta, antes](imagens/v090-97-pedra-alta-antes.jpg) | ![Borda da Pedra Alta, depois](imagens/v090-98-pedra-alta-depois.jpg) |
+| ![Centro Antigo à noite, antes](imagens/v090-99-noite-antes.jpg) | ![Centro Antigo à noite, depois](imagens/v090-96-centro-antigo-noite.jpg) |
+
+![Via Expressa Serra-Mar](imagens/v090-90-via-expressa.jpg)
+![Estrada do Mirante, com os cotovelos, vista de cima](imagens/v090-91-mirante-cotovelos.jpg)
+![Centro Antigo e a igreja matriz](imagens/v090-92-centro-antigo.jpg)
+![Praça da igreja matriz](imagens/v090-93-igreja-matriz.jpg)
+![Jardim do Alto](imagens/v090-94-jardim-do-alto.jpg)
+![Pátio do Cais Velho](imagens/v090-95-cais-velho.jpg)
+
 **Colisão mais rápida.** O Havok fica mais lento a cada peça somada à mesma
 forma composta: 500 peças levam 23 ms, 4000 levam 852 ms. Com os bairros, a
 montagem da colisão chegou a 17 s no Chromium headless. Agora a colisão fixa
@@ -589,6 +617,26 @@ montagem da colisão chegou a 17 s no Chromium headless. Agora a colisão fixa
 caiu de 11,3 s (antes dos bairros) para 0,5 s (com os bairros), medida no
 Chromium headless. No aparelho de verdade os números são menores, mas a
 proporção vale.
+
+**Carregamento.** Medido no Chromium headless (sem placa de vídeo), uma rodada
+por perfil, comparando a v0.9.0 final com a versão do A3 (vias novas, sem os
+bairros e com a colisão antiga):
+
+| Perfil | Jogável (A3 → final) | Cidade pronta | Colisão | Vértices | Memória JS |
+|--------|----------------------|---------------|---------|----------|------------|
+| Baixo | 7,7 s → 4,9 s | 25,6 s → 25,3 s | 3,14 s → 0,42 s | 888 mil → 1,03 mi (+16%) | 239 → 225 MB |
+| Médio | 13,3 s → 7,6 s | 37,2 s → 36,8 s | 6,95 s → 0,47 s | 1,14 mi → 1,28 mi (+12%) | 225 → 269 MB |
+
+Mesmo com os três bairros, o jogo fica jogável mais cedo, porque a colisão
+caiu de segundos para menos de meio segundo. O tempo até a cidade ficar
+pronta quase não mudou: quem manda nele é a carga das pessoas (18 a 30 s
+neste navegador de testes, que desenha sem placa de vídeo). No aparelho de
+verdade os números são outros; a proporção é o que vale.
+
+**Testes da v0.9.0.** Unidade 174/174. Ponta a ponta aqui, na versão final:
+`regiao.mjs` 13/13. Antes das últimas correções do relevo e do céu: `drive.mjs`
+11/11 e `city.mjs` 18/18. No CI, todas as 12 tarefas passaram nos commits
+dc819df e 4dfc3e1.
 
 **Limitações conhecidas.**
 - O miolo dos quarteirões tem só árvores e quintais, sem prédios.
@@ -600,6 +648,12 @@ proporção vale.
   ficam para a v0.9.1.
 - O mapa inteiro ainda é montado na abertura. O carregamento por pedaços para
   o celular fica para a v0.9.1.
+- Vistos de cima, os muros de arrimo junto das vias ainda parecem placas
+  retangulares (a malha do relevo tem 10 m na área jogável).
+- Na borda das comunidades a encosta continua íngreme: o vão entre a borda e
+  a estrada é curto para a diferença de altura.
+- As vias novas e as ruas dos bairros não têm postes de luz: à noite ficam
+  escuras. Só as janelas acendem, e dois refletores iluminam a igreja.
 
 ## Etapa 1: gráfico, detalhes (02/12/2026)
 

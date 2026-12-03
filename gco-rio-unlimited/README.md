@@ -5,6 +5,9 @@ aberto 3D, ambientado numa cidade fictícia inspirada no Rio de Janeiro.
 Feito para a web (TypeScript + Babylon.js + Havok) e preparado para Windows,
 Android e iOS com o mesmo código.
 
+![Via Expressa Serra-Mar (v0.9.0)](docs/imagens/v090-90-via-expressa.jpg)
+![Centro Antigo e a igreja matriz (v0.9.0)](docs/imagens/v090-92-centro-antigo.jpg)
+![Estrada do Mirante vista de cima (v0.9.0)](docs/imagens/v090-91-mirante-cotovelos.jpg)
 ![Comunidade vista de cima (v0.8.1)](docs/imagens/v081-90-comunidade-vista-de-cima.jpg)
 ![Beco com escadaria (v0.8.1)](docs/imagens/v081-91-beco-com-escadaria.jpg)
 ![Missão Taxa de proteção: a turma chegando na orla (v0.8.0)](docs/imagens/v080-81-briga-na-orla.jpg)
@@ -34,7 +37,8 @@ estradas pelo litoral até a Pedra do Farol. Três bairros com cara própria: o
 matriz numa praça; o **Jardim do Alto**, com 100 casas com muro e jardim; e o
 **Cais Velho**, com armazéns, gruas e contêineres. Trânsito, polícia,
 pedestres e minimapa funcionam nas vias novas. A montagem da colisão ficou
-mais de 20 vezes mais rápida. Detalhes e limitações em
+mais de 20 vezes mais rápida. À noite, os morros ao fundo ficam escuros, com o
+brilho da cidade só no horizonte. Detalhes e limitações em
 [`docs/FASE-01-PLANO.md`](docs/FASE-01-PLANO.md).
 
 **v0.8.2 (03/12/2026), controles atualizados:** a tela de Controles agora
