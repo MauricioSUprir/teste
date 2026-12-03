@@ -830,7 +830,9 @@ export function buildBairros(kit: OrlaKit, region: Region, lots: readonly Lot[])
       cx += x / n;
       cz += z / n;
     }
-    const off = largo.hw + largo.sidewalk - 0.25;
+    // até a beira do asfalto: onde a calçada se abre (a boca da Rua do Comércio)
+    // não sobra terra; no resto, o piso fica 3 cm abaixo do topo da calçada
+    const off = largo.hw + 0.05;
     const ring: V3[] = largo.pts.map(([x, z], i) => {
       const [px, pz] = largo.pts[(i - 1 + n) % n]!;
       const [qx, qz] = largo.pts[(i + 1) % n]!;
@@ -846,7 +848,7 @@ export function buildBairros(kit: OrlaKit, region: Region, lots: readonly Lot[])
       }
       const ix = x + nx * off;
       const iz = z + nz * off;
-      return [ix, districtY(centro, iz) + 0.13, iz];
+      return [ix, largo.y[i]! + 0.12, iz];
     });
     const piso = new Geo();
     const c: V3 = [cx, districtY(centro, cz) + 0.13, cz];

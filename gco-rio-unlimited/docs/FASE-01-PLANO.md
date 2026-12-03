@@ -558,6 +558,19 @@ A região nova cresce em volta dela, e o mapa passou de uns 1 km × 0,35 km para
 | A3: vida nas vias novas | Trânsito da IA nas faixas curvas, com a velocidade de cada curva (cotovelos ~25 km/h, via expressa 80 km/h). Polícia nasce nas estradas novas. Pedestres nas calçadas dos bairros. O minimapa mostra o traçado curvo e o litoral, e o zoom abre com a velocidade | unitários do grafo, faixas e calçadas; `regiao.mjs`: trânsito na altura do asfalto e pedestres na calçada |
 | A4: bairros | **Centro Antigo:** 273 sobrados coloniais colados, de 1 a 3 andares, com sacadas de ferro, cunhais, cornijas, telha colonial ou platibanda. A igreja matriz tem duas torres, frontão e praça calçada com árvores. **Jardim do Alto:** 100 casas soltas, com muro, jardim, telhado de quatro águas e árvore no quintal. **Cais Velho:** 50 armazéns e 24 escritórios, pátio do cais com faixa amarela, cabeços, defensas, duas gruas e 409 contêineres empilhados. As ruas têm árvores, com ipês amarelos e roxos. As janelas acendem à noite | `bairros.test.ts`: tipos por bairro, nenhum prédio sobre via, calçada ou outro prédio, fachada para a rua, igreja na praça, pátio do cais fora das vias; `regiao.mjs`: prédios montados, andar na Rua Direita e na praça |
 
+**Encosta entre os cotovelos do Mirante.** As capturas de cima mostraram
+terraços planos de até 55 m entre um nível e outro da estrada, com um paredão
+de uns 30 m de altura no meio do caminho. O relevo de cada ponto usava só o
+trecho mais perto de cada via, e o Mirante passa três vezes pela mesma encosta.
+Na metade da distância entre dois níveis, a referência trocava de um para o
+outro de uma vez. Agora cada nível da mesma via conta separado, e a via mais
+perto manda perto da beira da sua faixa plana. Entre os cotovelos ficou uma
+encosta contínua (de 34,7 m a 71,6 m em 40 m, no perfil em x = −40). Numa
+varredura da área jogável a cada 1 m, os degraus de mais de 3 m caíram de 22
+para 16. Os que sobraram já existiam antes: ficam na borda das duas
+comunidades, onde o morro delas encontra o corte das estradas do litoral, e um
+na costa da Pedra do Farol.
+
 **Colisão mais rápida.** O Havok fica mais lento a cada peça somada à mesma
 forma composta: 500 peças levam 23 ms, 4000 levam 852 ms. Com os bairros, a
 montagem da colisão chegou a 17 s no Chromium headless. Agora a colisão fixa

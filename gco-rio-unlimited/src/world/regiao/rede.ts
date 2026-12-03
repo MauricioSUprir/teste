@@ -346,10 +346,15 @@ export function buildRegionNetwork(terrain: RegionTerrain): RegionNetwork {
     }
   });
 
-  /** Distância até cada via perto do ponto (a menor por via). */
+  /**
+   * Distância até cada via perto do ponto: a menor por via e por nível. Uma
+   * estrada que passa duas vezes perto (os cotovelos do Mirante) conta uma
+   * vez em cada altura; com só o trecho mais perto, o relevo entre os dois
+   * níveis saltava de um para o outro (terraço plano e paredão de 30 m).
+   */
   const near = (x: number, z: number, reach: number) => {
     const list = cells.get(key(Math.floor(x / GRID), Math.floor(z / GRID)));
-    const best = new Map<number, { d: number; s: number; side: number }>();
+    const best: Array<[number, { d: number; s: number; side: number; y: number }]> = [];
     if (!list) return best;
     for (const { r, k } of list) {
       const road = roads[r]!;
@@ -363,8 +368,13 @@ export function buildRegionNetwork(terrain: RegionTerrain): RegionNetwork {
       const pz = a[1] + dz * t;
       const d = Math.hypot(x - px, z - pz);
       if (d > reach) continue;
-      const cur = best.get(r);
-      if (!cur || d < cur.d) best.set(r, { d, s: road.s[k]! + Math.sqrt(l2) * t, side: (x - px) * dz - (z - pz) * dx >= 0 ? 1 : -1 });
+      const sq = road.s[k]! + Math.sqrt(l2) * t;
+      const y = road.y[k]! + (road.y[k + 1]! - road.y[k]!) * t;
+      const hit = { d, s: sq, side: (x - px) * dz - (z - pz) * dx >= 0 ? 1 : -1, y };
+      // mesmo nível da mesma via (até 2,5 m de diferença): fica o mais perto
+      const cur = best.find(([br, q]) => br === r && Math.abs(q.y - y) < 2.5);
+      if (!cur) best.push([r, hit]);
+      else if (d < cur[1].d) cur[1] = hit;
     }
     return best;
   };
@@ -373,10 +383,11 @@ export function buildRegionNetwork(terrain: RegionTerrain): RegionNetwork {
     const h0 = terrain.natural(x, z);
     if (terrain.protectedAt(x, z)) return h0;
     const hits = near(x, z, 200);
-    if (!hits.size) return h0;
+    if (!hits.length) return h0;
     let flat: { y: number; e: number } | null = null;
     let wSum = 0;
     let ySum = 0;
+    let reachMax = 0;
     for (const [r, q] of hits) {
       const road = roads[r]!;
       const yr = sampleAt(road.s, road.y, q.s) - 0.25;
@@ -389,14 +400,17 @@ export function buildRegionNetwork(terrain: RegionTerrain): RegionNetwork {
       // talude de ~1:1,8 (corte ou aterro), entre 3 e 70 m de largura
       const bank = Math.min(BANK_MAX, Math.max(3, Math.abs(h0 - yr) * 1.8));
       if (edge >= bank) continue;
-      const w = 1 - smoothstep(0, bank, edge);
+      const a = 1 - smoothstep(0, bank, edge);
+      // a via mais perto manda perto da beira da sua faixa plana (peso ~1/distância):
+      // o relevo encosta nela sem degrau, e entre dois níveis vira uma encosta só
+      const w = a / (edge + 0.05);
       wSum += w;
       ySum += w * yr;
+      reachMax = Math.max(reachMax, a);
     }
     if (flat) return flat.y;
     if (wSum <= 0) return h0;
-    const n = Math.max(1, wSum);
-    return (ySum + Math.max(0, 1 - wSum) * h0) / n;
+    return h0 + (ySum / wSum - h0) * reachMax;
   };
 
   const roadAt = (x: number, z: number, reach: number) => {
