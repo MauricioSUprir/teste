@@ -108,8 +108,13 @@ export class VehicleSystem {
   }
 
   setHeadlights(on: boolean): void {
+    if (on === this.headlights) return;
     this.headlights = on;
-    this.driven?.setLights(on);
+    for (const v of this.vehicles) if (v === this.driven || v.ai) v.setLights(on);
+  }
+
+  get headlightsOn(): boolean {
+    return this.headlights;
   }
 
   /** Passo fixo: acorda/estaciona carros perto do jogador e simula os dinâmicos. */

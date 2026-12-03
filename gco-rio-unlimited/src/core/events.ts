@@ -12,7 +12,7 @@ export interface GameEvents {
   "interaction:focus": { prompt: string | null };
   "interaction:performed": { id: string; message: string };
   "settings:changed": { settings: Settings };
-  "time:changed": { hour: number };
+  "time:changed": { hour: number; weather?: string };
   "ui:toast": { message: string };
   /** Disparo de arma de fogo (pedestres fogem; a polícia ouve). */
   "combat:shot": { x: number; y: number; z: number; byPlayer: boolean };

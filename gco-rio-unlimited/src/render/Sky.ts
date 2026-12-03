@@ -38,6 +38,17 @@ export class Sky {
   readonly sunDisc: Mesh;
   private readonly sunMat: StandardMaterial;
   private cloudDrift = 0;
+  /** Céu encoberto: cúpula cinza por cima do céu, opaca com chuva forte. */
+  readonly overcast: Mesh;
+  private readonly overcastMat: StandardMaterial;
+  /** Raio (aparece por uma fração de segundo na tempestade). */
+  private bolt: Mesh | null = null;
+  private readonly boltMat: StandardMaterial;
+  private boltLife = 0;
+  private cloudCover = 0;
+  private flash = 0;
+  private dayFactor = 1;
+  private sunsetAmount = 0;
 
   constructor(scene: Scene, sun: DirectionalLight, usePhysical: boolean, cloudRes: number) {
     this.skyMat = new SkyMaterial("mat-ceu", scene);
@@ -98,6 +109,39 @@ export class Sky {
     this.clouds.alphaIndex = -10;
     this.clouds.renderingGroupId = 1;
 
+    // céu encoberto: cúpula com degradê (mais clara no horizonte, como nos dias
+    // de chuva); abaixo do horizonte some, para o mar e a cidade aparecerem
+    this.overcast = CreateSphere("ceu-encoberto", { diameter: 860, segments: 24, sideOrientation: Mesh.BACKSIDE }, scene);
+    this.overcast.infiniteDistance = true;
+    this.overcast.isPickable = false;
+    const op = this.overcast.getVerticesData(VertexBuffer.PositionKind)!;
+    const oc: number[] = [];
+    for (let i = 0; i < op.length; i += 3) {
+      const h = op[i + 1]! / 430;
+      const shade = lerp(1.12, 0.78, smoothstep(0, 0.6, h));
+      oc.push(shade, shade, shade, smoothstep(-0.12, 0.02, h));
+    }
+    this.overcast.setVerticesData(VertexBuffer.ColorKind, oc);
+    this.overcast.hasVertexAlpha = true;
+    this.overcastMat = new StandardMaterial("ceu-encoberto", scene);
+    this.overcastMat.disableLighting = true;
+    this.overcastMat.fogEnabled = false;
+    this.overcastMat.disableDepthWrite = true;
+    this.overcastMat.backFaceCulling = false;
+    this.overcastMat.alpha = 0;
+    this.overcast.material = this.overcastMat;
+    this.overcast.alphaIndex = -15;
+    this.overcast.renderingGroupId = 1;
+    this.overcast.setEnabled(false);
+
+    this.boltMat = new StandardMaterial("raio", scene);
+    this.boltMat.disableLighting = true;
+    this.boltMat.emissiveColor = new Color3(0.85, 0.9, 1);
+    this.boltMat.fogEnabled = false;
+    this.boltMat.alphaMode = Constants.ALPHA_ADD;
+    this.boltMat.disableDepthWrite = true;
+    this.boltMat.backFaceCulling = false;
+
     // estrelas: pontos numa textura, visíveis só à noite
     this.stars = CreateSphere("estrelas", { diameter: 880, segments: 16, sideOrientation: Mesh.BACKSIDE }, scene);
     this.stars.infiniteDistance = true;
@@ -143,13 +187,19 @@ export class Sky {
     const orange = new Color3(1.0, 0.55, 0.32);
     const pink = new Color3(0.95, 0.5, 0.6);
     const night = new Color3(0.1, 0.12, 0.18);
+    this.dayFactor = day;
+    this.sunsetAmount = sunset;
+    const cover = this.cloudCover;
     let c = Color3.Lerp(night, white, day);
-    c = Color3.Lerp(c, Color3.Lerp(orange, pink, 0.35), sunset * 0.85);
+    c = Color3.Lerp(c, Color3.Lerp(orange, pink, 0.35), sunset * 0.85 * (1 - cover * 0.8));
+    // nuvens de chuva: cinza-chumbo
+    c = Color3.Lerp(c, new Color3(0.42, 0.45, 0.5).scale(lerp(0.25, 1, day)), smoothstep(0.3, 1, cover));
     this.cloudMat.diffuseColor = c.scale(lerp(0.18, 1, day));
     this.cloudMat.emissiveColor = Color3.Black();
-    this.cloudMat.alpha = lerp(0.5, 0.95, day);
+    this.cloudMat.alpha = Math.min(1, lerp(0.5, 0.95, day) + cover * 0.5);
+    this.applyOvercast();
 
-    this.starMat.alpha = Math.max(0, 1 - day * 2.5);
+    this.starMat.alpha = Math.max(0, 1 - day * 2.5) * (1 - smoothstep(0.3, 0.8, cover));
     if (this.starMat.alpha > 0.01 && !this.starMat.emissiveTexture) {
       const st = starTexture(this.stars.getScene());
       this.starMat.emissiveTexture = st;
@@ -159,18 +209,108 @@ export class Sky {
 
     this.sunMat.diffuseColor = Color3.Lerp(new Color3(1, 0.92, 0.75), new Color3(1, 0.5, 0.2), sunset).scale(smoothstep(-3 * DEG, 2 * DEG, s.elevation));
     this.sunMat.emissiveColor = Color3.Black();
-    this.sunDisc.setEnabled(s.elevation > -3 * DEG);
+    this.sunDisc.setEnabled(s.elevation > -3 * DEG && cover < 0.85);
+    this.sunMat.alpha = 1 - smoothstep(0.35, 0.85, cover);
+  }
+
+  /** Cobertura de nuvens (0 a 1): chamado quando o clima muda. */
+  setCloudCover(cover: number): void {
+    this.cloudCover = cover;
+  }
+
+  /** Clarão do relâmpago (0 a 1), por quadro. */
+  setFlash(f: number): void {
+    if (f === this.flash) return;
+    this.flash = f;
+    this.applyOvercast();
+  }
+
+  private applyOvercast(): void {
+    const cover = this.cloudCover;
+    const day = this.dayFactor;
+    const a = smoothstep(0.25, 0.95, cover) * 0.96;
+    // de dia cinza claro; ao entardecer, cinza quente; à noite quase preto
+    let col = Color3.Lerp(new Color3(0.035, 0.04, 0.05), new Color3(0.6, 0.63, 0.67), day);
+    col = Color3.Lerp(col, new Color3(0.62, 0.5, 0.45), this.sunsetAmount * 0.5);
+    col = Color3.Lerp(col, new Color3(0.82, 0.86, 1), this.flash * 0.85);
+    this.overcastMat.emissiveColor = col;
+    this.overcastMat.alpha = Math.min(1, a + this.flash * 0.3 * a);
+    this.overcast.setEnabled(this.overcastMat.alpha > 0.01);
+    this.cloudMat.emissiveColor = new Color3(0.7, 0.75, 0.9).scale(this.flash * 0.6);
+  }
+
+  /**
+   * Desenha um raio caindo longe, na direção `yaw` (radianos) a partir da
+   * câmera. O traço é gerado por deslocamento do ponto médio (zigue-zague).
+   */
+  strike(camera: Camera, yaw: number, rnd: () => number): void {
+    this.bolt?.dispose();
+    const dist = 380 + rnd() * 300;
+    const base = camera.globalPosition.add(new Vector3(Math.sin(yaw) * dist, 0, Math.cos(yaw) * dist));
+    let pts = [new Vector3(0, 300, 0), new Vector3((rnd() - 0.5) * 60, -10, (rnd() - 0.5) * 60)];
+    let spread = 55;
+    for (let k = 0; k < 6; k++) {
+      const next: Vector3[] = [pts[0]!];
+      for (let i = 1; i < pts.length; i++) {
+        const a = pts[i - 1]!;
+        const b = pts[i]!;
+        const mid = Vector3.Center(a, b).add(new Vector3((rnd() - 0.5) * spread, (rnd() - 0.5) * spread * 0.3, (rnd() - 0.5) * spread));
+        next.push(mid, b);
+      }
+      pts = next;
+      spread *= 0.55;
+    }
+    // fita virada para a câmera (largura ~2,5 m vista de longe)
+    const positions: number[] = [];
+    const indices: number[] = [];
+    const toCam = camera.globalPosition.subtract(base);
+    toCam.y = 0;
+    toCam.normalize();
+    const side = Vector3.Cross(toCam, Vector3.Up()).normalize();
+    pts.forEach((p, i) => {
+      const w = 1.4 * (1 - (i / pts.length) * 0.5);
+      positions.push(p.x - side.x * w, p.y, p.z - side.z * w, p.x + side.x * w, p.y, p.z + side.z * w);
+      if (i > 0) {
+        const a = (i - 1) * 2;
+        indices.push(a, a + 1, a + 2, a + 1, a + 3, a + 2);
+      }
+    });
+    const m = new Mesh("raio", camera.getScene());
+    m.setVerticesData(VertexBuffer.PositionKind, positions);
+    m.setIndices(indices);
+    m.position.copyFrom(base);
+    m.material = this.boltMat;
+    m.isPickable = false;
+    m.renderingGroupId = 1;
+    m.alphaIndex = -5;
+    this.bolt = m;
+    this.boltLife = 0.28;
   }
 
   /** Mantém o disco do sol na direção do sol e faz as nuvens andarem. */
   update(dt: number, camera: Camera, s: SunState): void {
     const toSun = new Vector3(-s.direction.x, -s.direction.y, -s.direction.z);
     this.sunDisc.position.copyFrom(camera.globalPosition.add(toSun.scale(420)));
-    this.cloudDrift += dt * 0.0009;
+    this.cloudDrift += dt * this.cloudSpeed;
     const ct = this.cloudMat.diffuseTexture as DynamicTexture;
     ct.uOffset = this.cloudDrift;
     ct.vOffset = this.cloudDrift * 0.35;
+    if (this.bolt) {
+      this.boltLife -= dt;
+      // pisca duas vezes antes de sumir
+      this.boltMat.alpha = this.boltLife > 0.18 ? 1 : this.boltLife > 0.12 ? 0.25 : this.boltLife / 0.12;
+      if (this.boltLife <= 0) {
+        this.bolt.dispose();
+        this.bolt = null;
+      }
+    }
   }
+
+  /** Deixa o vento acelerar as nuvens. */
+  set windSpeed(w: number) {
+    this.cloudSpeed = 0.0009 * (0.6 + w * 1.6);
+  }
+  private cloudSpeed = 0.0009;
 
   /** Durante a captura do reflexo do céu, mostra o céu analítico (a atmosfera não é uma malha). */
   enableForProbe(on: boolean): void {
@@ -181,6 +321,8 @@ export class Sky {
     this.atmosphere?.dispose();
     this.skybox.dispose();
     this.clouds.dispose();
+    this.overcast.dispose();
+    this.bolt?.dispose();
     this.stars.dispose();
     this.sunDisc.dispose();
   }

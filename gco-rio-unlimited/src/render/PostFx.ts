@@ -5,6 +5,8 @@ import "@babylonjs/core/Rendering/depthRendererSceneComponent";
 import "@babylonjs/core/Culling/ray";
 import { DefaultRenderingPipeline } from "@babylonjs/core/PostProcesses/RenderPipeline/Pipelines/defaultRenderingPipeline";
 import { SSAO2RenderingPipeline } from "@babylonjs/core/PostProcesses/RenderPipeline/Pipelines/ssao2RenderingPipeline";
+import { SSRRenderingPipeline } from "@babylonjs/core/PostProcesses/RenderPipeline/Pipelines/ssrRenderingPipeline";
+import { Constants } from "@babylonjs/core/Engines/constants";
 import { VolumetricLightScatteringPostProcess } from "@babylonjs/core/PostProcesses/volumetricLightScatteringPostProcess";
 import { ImageProcessingConfiguration } from "@babylonjs/core/Materials/imageProcessingConfiguration";
 import { ColorCurves } from "@babylonjs/core/Materials/colorCurves";
@@ -15,6 +17,7 @@ import type { Scene } from "@babylonjs/core/scene";
 import { smoothstep } from "../core/math";
 import type { QualityProfile } from "./quality";
 import type { SunState } from "./sun";
+import { patchSsrFloorOnly } from "./ssrPatch";
 
 const DEG = Math.PI / 180;
 
@@ -27,12 +30,44 @@ export class PostFx {
   private pipeline: DefaultRenderingPipeline | null = null;
   private ssao: SSAO2RenderingPipeline | null = null;
   private godRays: VolumetricLightScatteringPostProcess | null = null;
+  /** Reflexos em tela: só ligados com o chão molhado (poças refletem prédios e luzes). */
+  private ssr: SSRRenderingPipeline | null = null;
 
   constructor(private readonly scene: Scene, private readonly camera: Camera) {}
 
   apply(profile: QualityProfile, sunDisc: Mesh | null, excluded: Mesh[] = []): void {
     this.dispose();
     const high = profile.level === "high" || profile.level === "ultra" || profile.level === "cinematic";
+    // reflexos em tela: shader GLSL ajustado (só o chão reflete); no WebGPU experimental ficam desligados
+    if (high && !this.scene.getEngine().isWebGPU && patchSsrFloorOnly()) {
+      // criado antes do resto: os reflexos entram antes do tone mapping
+      const r = new SSRRenderingPipeline("reflexos", this.scene, [this.camera], true, Constants.TEXTURETYPE_UNSIGNED_BYTE);
+      const top = profile.level !== "high";
+      // "high": reflexo calculado em meia resolução (4x mais barato) e desfocado
+      r.ssrDownsample = top ? 0 : 1;
+      r.blurDownsample = 1;
+      r.step = 1;
+      r.maxSteps = top ? 200 : 120;
+      r.maxDistance = 300;
+      r.thickness = 0.6;
+      r.selfCollisionNumSkip = 2;
+      r.strength = 1;
+      r.reflectionSpecularFalloffExponent = 1.2;
+      // dielétricos têm F0 = 0,04 no buffer de geometria: o limite fica abaixo disso
+      // (quem separa chão de parede é o ajuste em ssrPatch.ts)
+      r.reflectivityThreshold = 0.03;
+      r.roughnessFactor = 0.12;
+      // desfoque pela rugosidade (asfalto molhado reflete borrado, poça reflete nítido)
+      r.blurDispersionStrength = 0.025;
+      r.enableSmoothReflections = true;
+      r.useFresnel = true;
+      r.attenuateScreenBorders = true;
+      r.attenuateIntersectionDistance = true;
+      r.attenuateBackfaceReflection = true;
+      r.clipToFrustum = true;
+      r.isEnabled = false;
+      this.ssr = r;
+    }
     const p = new DefaultRenderingPipeline("pos", true, this.scene, [this.camera]);
     p.samples = high ? 4 : 1;
     p.fxaaEnabled = !high || profile.level !== "high";
@@ -96,13 +131,33 @@ export class PostFx {
   }
 
   /** Raios de sol mais fortes com o sol baixo; somem à noite. */
-  setSun(s: SunState): void {
+  setSun(s: SunState, cloud = 0): void {
+    // céu encoberto: cores mais frias e menos saturadas, sem raios de sol
+    const curves = this.pipeline?.imageProcessing.colorCurves;
+    if (curves) {
+      curves.globalSaturation = 14 - 26 * smoothstep(0.3, 1, cloud);
+      curves.highlightsDensity = 18 * (1 - cloud);
+    }
     if (!this.godRays) return;
     const lowSun = smoothstep(40 * DEG, 4 * DEG, s.elevation) * smoothstep(-4 * DEG, 2 * DEG, s.elevation);
-    this.godRays.exposure = 0.06 + lowSun * 0.28;
+    this.godRays.exposure = (0.06 + lowSun * 0.28) * (1 - smoothstep(0.2, 0.8, cloud));
+  }
+
+  /** Chão molhado (0 a 1): liga os reflexos em tela a partir de um pouco de água. */
+  setWet(wet: number): void {
+    if (!this.ssr) return;
+    const on = wet > 0.12;
+    if (this.ssr.isEnabled !== on) this.ssr.isEnabled = on;
+    if (on) this.ssr.strength = Math.min(1.2, wet * 1.4);
+  }
+
+  get reflectionsOn(): boolean {
+    return this.ssr?.isEnabled ?? false;
   }
 
   dispose(): void {
+    this.ssr?.dispose();
+    this.ssr = null;
     this.godRays?.dispose(this.camera);
     this.godRays = null;
     this.ssao?.dispose();

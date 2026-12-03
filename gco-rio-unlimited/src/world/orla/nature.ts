@@ -12,6 +12,7 @@ import { createRng } from "../../core/math";
 import { ORLA_HALF_LENGTH, createHillHeight, sandHeightAt } from "./layout";
 import { OrlaKit, displace, scaleUVs, template } from "./kit";
 import { palmFrondTexture } from "./textures";
+import { addWet, addWind } from "../../render/weatherMaterials";
 
 /** Morros com mata, pedras nas pontas da praia, palmeiras e árvores de calçada. */
 export function buildNature(kit: OrlaKit): void {
@@ -51,6 +52,7 @@ function buildHills(kit: OrlaKit): void {
   ];
   const crown = template("mata-copas", crownParts, kit.pbr("mata-folhas", Color3.White(), 0.92));
   (crown.material as PBRMaterial).environmentIntensity = 0.35;
+  addWind(crown.material!, { height: 3, amplitude: 0.12, flutter: 0.25 });
   const mats: number[] = [];
   const colors: number[] = [];
   const greens = [[0.16, 0.32, 0.12], [0.2, 0.38, 0.15], [0.12, 0.27, 0.1], [0.24, 0.36, 0.14], [0.28, 0.4, 0.2]];
@@ -134,6 +136,10 @@ function buildPalms(kit: OrlaKit): void {
   trunk.bakeCurrentTransformIntoVertices();
   scaleUVs(trunk, 1.1, trunkH);
   trunk.material = textures.surface("casca", { tile: 1.2, env: 0.3, tint: new Color3(0.85, 0.78, 0.68) });
+  // palmeira inteira balança junto (mesma altura e amplitude no tronco, folhas e cocos)
+  const palmWind = { height: trunkH, amplitude: 0.42 };
+  addWind(trunk.material, palmWind);
+  addWet(trunk.material as PBRMaterial, { darken: 0.7, vertical: 1 });
 
   const seg = 10;
   const len = 3.6;
@@ -181,12 +187,14 @@ function buildPalms(kit: OrlaKit): void {
   frondMat.twoSidedLighting = true;
   frondMat.metallic = 0;
   frondMat.roughness = 0.65;
+  addWind(frondMat, { ...palmWind, flutter: 1 });
   const crown = template("palmeira-copa", fronds, frondMat);
   const nuts = template(
     "palmeira-cocos",
     Array.from({ length: 5 }, (_, i) => place(CreateSphere(`coco-${i}`, { diameter: 0.28, segments: 6 }, scene), Math.cos(i * 1.3) * 0.22, trunkH - 0.45 - (i % 2) * 0.15, Math.sin(i * 1.3) * 0.22, 1, 1.15, 1)),
     kit.pbr("coco", new Color3(0.36, 0.4, 0.16), 0.6),
   );
+  addWind(nuts.material!, palmWind);
 
   const palmsToUse = layout.palms.filter((_, i) => profile.propDensity >= 1 || i % Math.round(1 / profile.propDensity) === 0 || i < 40);
   const m: number[] = [];
@@ -215,6 +223,8 @@ function buildSidewalkTrees(kit: OrlaKit): void {
   scaleUVs(trunk, 0.9, 3.2);
   trunk.material = textures.surface("casca", { tile: 1, env: 0.3 });
   const leaves = textures.surface("mata", { tile: 1.6, env: 0.3, tint: new Color3(0.55, 0.85, 0.45), bump: 1.4 });
+  addWind(leaves, { height: 5.5, amplitude: 0.1, flutter: 0.55 });
+  addWet(leaves, { darken: 0.8, vertical: 1 });
   const canopyModel = (name: string, seg: number) =>
     template(name, [
       place(CreateSphere("t1", { diameter: 1, segments: seg }, scene), 0, 3.4, 0, 5.2, 1.3, 4.8),

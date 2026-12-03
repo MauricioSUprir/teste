@@ -17,6 +17,10 @@ export interface Settings {
   cameraMode: "third" | "first";
   /** Toca o vídeo de abertura ao iniciar. */
   showIntro: boolean;
+  /** Minutos reais por dia de jogo (0 = hora parada). */
+  dayMinutes: 0 | 24 | 48 | 96;
+  /** Clima: automático ou fixo. */
+  weather: "auto" | "limpo" | "nublado" | "chuva" | "tempestade";
 }
 
 export const DEFAULT_SETTINGS: Settings = {
@@ -31,6 +35,8 @@ export const DEFAULT_SETTINGS: Settings = {
   showFps: false,
   cameraMode: "third",
   showIntro: true,
+  dayMinutes: 24,
+  weather: "auto",
 };
 
 const QUALITY_VALUES = ["auto", "low", "medium", "high", "ultra", "cinematic"] as const;
@@ -52,5 +58,7 @@ export function sanitizeSettings(raw: unknown): Settings {
   if (typeof r.showFps === "boolean") s.showFps = r.showFps;
   if (r.cameraMode === "first" || r.cameraMode === "third") s.cameraMode = r.cameraMode;
   if (typeof r.showIntro === "boolean") s.showIntro = r.showIntro;
+  if (r.dayMinutes === 0 || r.dayMinutes === 24 || r.dayMinutes === 48 || r.dayMinutes === 96) s.dayMinutes = r.dayMinutes;
+  if (["auto", "limpo", "nublado", "chuva", "tempestade"].includes(r.weather as string)) s.weather = r.weather as Settings["weather"];
   return s;
 }

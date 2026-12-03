@@ -11,6 +11,7 @@ import { createRng } from "../../core/math";
 import { BUILDING_STYLES, type BuildingSpec, type BuildingStyle, SHOP_SIGN_COUNT } from "./layout";
 import { OrlaKit } from "./kit";
 import * as T from "./textures";
+import { addWet } from "../../render/weatherMaterials";
 
 const BUILDING_COLORS = [
   new Color3(0.95, 0.94, 0.91), // branco gelo
@@ -73,6 +74,8 @@ export function buildBuildings(kit: OrlaKit): void {
       m.detailMap.roughnessBlendLevel = 0.3;
       m.detailMap.bumpLevel = 0.8;
     }
+    // chuva: paredes escurecem um pouco (a água escorre)
+    addWet(m, { darken: 0.78, vertical: 0.6 });
     facadeMats.set(key, m);
     allEmissive.push(m);
     return m;
@@ -90,6 +93,8 @@ export function buildBuildings(kit: OrlaKit): void {
   const matSlab = kit.pbr("lajes", new Color3(0.93, 0.92, 0.89), 0.75);
   const matRoof = textures.surface("concreto", { tile: 3, env: 0.4, tint: new Color3(0.8, 0.79, 0.76) });
   const matColumn = kit.pbr("colunas", new Color3(0.9, 0.89, 0.86), 0.6);
+  addWet(matRoof, { puddles: 0.8, darken: 0.6 });
+  addWet(matSlab, { darken: 0.7 });
 
   const byMaterial = new Map<PBRMaterial, Mesh[]>();
   const push = (mat: PBRMaterial, mesh: Mesh) => byMaterial.set(mat, [...(byMaterial.get(mat) ?? []), mesh]);

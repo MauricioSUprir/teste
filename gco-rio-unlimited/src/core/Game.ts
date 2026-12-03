@@ -1,5 +1,7 @@
 import { Scene } from "@babylonjs/core/scene";
 import { Vector3 } from "@babylonjs/core/Maths/math.vector";
+import { SpotLight } from "@babylonjs/core/Lights/spotLight";
+import { Color3 } from "@babylonjs/core/Maths/math.color";
 import type { AbstractEngine } from "@babylonjs/core/Engines/abstractEngine";
 import type { PhysicsEngine } from "@babylonjs/core/Physics/v2/physicsEngine";
 import { EventBus } from "./EventBus";
@@ -12,6 +14,10 @@ import { createEngine } from "../render/createEngine";
 import { PROFILES, type QualityProfile, pickDefaultQuality } from "../render/quality";
 import { Environment } from "../render/Environment";
 import { PostFx } from "../render/PostFx";
+import { Climate } from "../render/Climate";
+import { WEATHER_UNIFORMS } from "../render/weatherMaterials";
+import { WEATHER_KINDS, type WeatherKind, advanceHour } from "../world/sky-time";
+import { smoothstep } from "./math";
 import { DynamicResolution } from "../render/DynamicResolution";
 import { TextureLibrary } from "../render/TextureLibrary";
 import { FIXED_STEP, StaticCollision, initPhysics } from "../physics/Physics";
@@ -27,7 +33,7 @@ import { Benchmark } from "../debug/Benchmark";
 import { buildReport } from "../debug/report";
 import { LoadTimer } from "./LoadTimer";
 import { VehicleSystem } from "../vehicles/VehicleSystem";
-import type { Vehicle } from "../vehicles/Vehicle";
+import { Vehicle } from "../vehicles/Vehicle";
 import { buildRoadGraph, parkingSpots, type RoadGraph } from "../world/roads";
 import { CityLife } from "../city/CityLife";
 import type { PlayerAvatar } from "../player/PlayerAvatar";
@@ -86,6 +92,17 @@ export class Game {
   /** Texturas e efeitos gráficos prontos (o botão Jogar libera). */
   ready = false;
   private readyPromise: Promise<void> = Promise.resolve();
+  /** Clima (chuva, nuvens, vento, relâmpagos). */
+  climate!: Climate;
+  /** Hora do relógio do jogo (a luz é atualizada a cada meio segundo). */
+  private clockHour = 9;
+  private clockApplyAt = 0;
+  private probeAt = 0;
+  /** Nos testes o relógio fica parado (a não ser com ?relogio=1). */
+  private clockFrozen = false;
+  /** Farol do carro dirigido (luz de verdade, ilumina a rua à noite). */
+  private headlight: SpotLight | null = null;
+  private stepDist = 0;
   /** Câmera fixa usada só pelos testes para fotografar o cenário. */
   private photo: { pos: Vector3; target: Vector3 } | null = null;
 
@@ -129,6 +146,14 @@ export class Game {
     this.rig = new CameraRig(scene, this.settings.cameraMode, sp.yaw);
     this.env = new Environment(scene, this.rig.camera, this.profile);
     this.env.setHour(Number(this.opts.params.get("hora") ?? 9));
+    this.clockHour = this.env.hour;
+    this.clockFrozen = this.testMode && this.opts.params.get("relogio") !== "1";
+    // clima: começa com céu limpo (no modo automático muda depois de alguns
+    // minutos); nos testes fica fixo, a não ser que a URL peça (?clima=chuva)
+    const pedido = this.opts.params.get("clima");
+    const wanted: WeatherKind | "auto" =
+      pedido === "auto" || WEATHER_KINDS.includes(pedido as WeatherKind) ? (pedido as WeatherKind | "auto") : this.testMode ? "limpo" : this.settings.weather;
+    this.climate = new Climate(scene, this.env, this.profile, { auto: wanted === "auto", start: wanted === "auto" ? "limpo" : wanted, seed: Date.now() });
     this.loadTimer.mark("céu e luz");
 
     onProgress(0.4, "Construindo a orla");
@@ -161,6 +186,16 @@ export class Game {
     for (const m of this.vehicles.shadowCasters) this.env.addShadowCaster(m);
     for (const v of this.vehicles.vehicles) this.registerVehicle(v);
     this.graph = buildRoadGraph(this.layout);
+    if (this.profile.level !== "low") {
+      // criado já aceso (intensidade zero de dia): ligar e desligar a luz
+      // recompilaria os materiais da cena inteira
+      const h = new SpotLight("farol", Vector3.Zero(), new Vector3(0, -0.1, 1), 1.05, 3, scene);
+      h.diffuse = new Color3(1, 0.93, 0.8);
+      h.specular = h.diffuse;
+      h.intensity = 0;
+      h.range = 70;
+      this.headlight = h;
+    }
 
     for (const k of this.orla.kiosks) {
       this.interaction.register({
@@ -199,6 +234,7 @@ export class Game {
 
     this.post = new PostFx(scene, this.rig.camera);
     this.applyPost();
+    this.climate.onWet = (wet) => this.post.setWet(wet);
     this.syncDaylight();
     this.dynRes = new DynamicResolution(this.profile.targetFps, this.profile.minRenderScale, 1);
     this.applyRenderScale();
@@ -279,6 +315,9 @@ export class Game {
     this.frameStats.push(frameMs);
     this.orla.update(dt);
     this.env.update(dt);
+    const strike = this.climate.update(dt, this.rig.camera, this.state === "playing" || this.state === "title");
+    if (strike) this.audio.thunder(strike.distance);
+    if (this.state === "playing") this.tickClock(dt);
 
     if (this.state === "benchmark" && this.benchmark) {
       this.benchmark.update(dt, frameMs, this.rig.camera);
@@ -337,6 +376,19 @@ export class Game {
     const distWater = Math.max(0, feet.z - this.layout.strips.waterEdge);
     const nearRoad = feet.z > 5 && feet.z < 40 ? 1 : 0.3;
     this.audio.update(dt, distWater, nearRoad);
+    if (playing) {
+      this.natureAudio(feet.z);
+      // passos: um a cada passada (mais longa correndo)
+      const sp = this.player.horizontalSpeed;
+      if (this.player.grounded && sp > 0.4) {
+        this.stepDist += sp * dt;
+        const stride = sp > 4.5 ? 1.3 : sp > 2.4 ? 0.98 : 0.74;
+        if (this.stepDist >= stride) {
+          this.stepDist = 0;
+          this.audio.footstep(feet.z < -0.3 ? "areia" : "duro", sp, this.climate.params.wet);
+        }
+      }
+    }
 
     if (this.settings.dynamicResolution && this.dynRes.update(frameMs, dt)) this.applyRenderScale();
   }
@@ -368,6 +420,42 @@ export class Game {
     if (playing && this.input.consumePressed("camera")) this.bus.emit("ui:toast", { message: "Dirigindo, a câmera fica atrás do carro" });
     this.audio.update(dt, Math.max(0, car.position.z - this.layout.strips.waterEdge), 1);
     this.audio.updateEngine(playing, car.rpm, car.input.throttle);
+    if (playing) this.natureAudio(car.position.z);
+    // farol: na frente do carro, apontando um pouco para baixo
+    const h = this.headlight;
+    if (h) {
+      const fwd = new Vector3(0, 0, 1).applyRotationQuaternionInPlace(car.root.rotationQuaternion!);
+      h.position.copyFrom(car.position).addInPlace(fwd.scale(s.length / 2 + 0.2));
+      h.position.y += 0.75;
+      h.direction.set(fwd.x, fwd.y - 0.14, fwd.z).normalize();
+      h.intensity = this.vehicles.headlightsOn ? 260 : 0;
+    }
+  }
+
+  /** Chuva, vento, grilos e pássaros. */
+  private natureAudio(z: number): void {
+    const p = this.climate.params;
+    const night = 1 - this.env.sunState.dayFactor;
+    this.audio.updateWeather(p.rain, p.wind, night, z < 14 ? 1 : 0.55);
+  }
+
+  /** Relógio do jogo: avança a hora e atualiza luz e reflexos de tempos em tempos. */
+  private tickClock(dt: number): void {
+    const mins = this.clockFrozen ? 0 : this.settings.dayMinutes;
+    if (mins > 0) this.clockHour = advanceHour(this.clockHour, dt, mins);
+    this.clockApplyAt -= dt;
+    if (this.clockApplyAt <= 0) {
+      this.clockApplyAt = 0.5;
+      if (mins > 0) this.env.setHour(this.clockHour, false);
+      this.syncDaylight();
+      this.bus.emit("time:changed", { hour: this.clockHour, weather: this.climate.weather.kind });
+    }
+    // reflexo do céu: renderizado de novo a cada ~4 s se a luz mudou
+    this.probeAt -= dt;
+    if (this.probeAt <= 0 && this.env.needsProbeRefresh) {
+      this.probeAt = 4;
+      this.env.refreshProbe();
+    }
   }
 
   private registerVehicle(v: Vehicle): void {
@@ -399,6 +487,7 @@ export class Game {
       return;
     }
     this.vehicles.exit();
+    if (this.headlight) this.headlight.intensity = 0;
     const q = v.root.rotationQuaternion!;
     const right = new Vector3(1, 0, 0).applyRotationQuaternionInPlace(q);
     right.y = 0;
@@ -504,6 +593,7 @@ export class Game {
     this.input.sensitivity = this.settings.mouseSensitivity;
     this.input.invertY = this.settings.invertY;
     this.audio.setVolume(this.settings.volume);
+    if (patch.weather) this.climate.set(this.settings.weather);
     const profile = this.resolveProfile();
     if (profile.level !== prevQuality) {
       this.profile = profile;
@@ -525,21 +615,28 @@ export class Game {
 
   setHour(h: number): void {
     this.env.setHour(h);
+    this.clockHour = this.env.hour;
     this.syncDaylight();
-    this.bus.emit("time:changed", { hour: this.env.hour });
+    this.bus.emit("time:changed", { hour: this.env.hour, weather: this.climate?.weather.kind });
   }
 
-  /** Luzes da cidade e raios de sol acompanham a hora do dia. */
+  /**
+   * Luzes da cidade e raios de sol acompanham a hora do dia. Com tempestade
+   * escurece mais cedo: postes, janelas e faróis acendem antes.
+   */
   private syncDaylight(): void {
     const s = this.env.sunState;
-    this.orla?.setDaylight(s.dayFactor);
-    this.vehicles?.setHeadlights(s.dayFactor < 0.4);
-    this.post?.setSun(s);
+    const cloud = this.climate?.params.cloud ?? 0;
+    const day = s.dayFactor * (1 - 0.55 * smoothstep(0.55, 1, cloud));
+    this.orla?.setDaylight(day);
+    this.vehicles?.setHeadlights(day < 0.4);
+    this.post?.setSun(s, cloud);
   }
 
   private applyPost(): void {
     const sky = this.env.sky;
-    this.post.apply(this.profile, sky.sunDisc, [sky.clouds, sky.stars, sky.skybox]);
+    this.post.apply(this.profile, sky.sunDisc, [sky.clouds, sky.stars, sky.skybox, sky.overcast]);
+    if (this.climate) this.post.setWet(this.climate.params.wet);
   }
 
   // ------------------------------------------------------------------ diagnóstico
@@ -596,6 +693,19 @@ export class Game {
         this.photo = pos && target ? { pos: Vector3.FromArray(pos), target: Vector3.FromArray(target) } : null;
       },
       setHour: (h: number) => this.setHour(h),
+      clock: () => this.clockHour,
+      setWeather: (kind: WeatherKind | "auto", instant = true) => {
+        this.climate.set(kind, instant);
+        this.syncDaylight();
+      },
+      weather: () => ({ kind: this.climate.weather.kind, auto: this.climate.weather.auto, ...this.climate.params, grip: Vehicle.roadGrip, reflections: this.post.reflectionsOn }),
+      strike: () => {
+        const st = this.climate.forceStrike(this.rig.camera);
+        this.audio.thunder(st.distance);
+      },
+      /** Depuração: pinta a máscara de poças (vermelho) e de molhado (verde). */
+      weatherDebug: (on: boolean) => (WEATHER_UNIFORMS.debug = on ? 1 : 0),
+      headlight: () => (this.headlight ? { intensity: this.headlight.intensity, x: this.headlight.position.x, z: this.headlight.position.z } : null),
       scene: () => this.scene,
       env: () => this.env,
       activeMeshes: () => this.scene.getActiveMeshes().data.slice(0, this.scene.getActiveMeshes().length).map((m) => m.name),

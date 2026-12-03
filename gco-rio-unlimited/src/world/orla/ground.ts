@@ -8,6 +8,7 @@ import { createRng, smoothstep } from "../../core/math";
 import { ORLA_HALF_LENGTH, type Rect, STREET_SIDEWALK, sandHeightAt } from "./layout";
 import { OrlaKit, boxUVsInMeters, displace, scaleUVs } from "./kit";
 import { calcadaoTextures } from "./textures";
+import { addWet } from "../../render/weatherMaterials";
 
 export interface GroundMaterials {
   concrete: PBRMaterial;
@@ -36,6 +37,14 @@ export function buildGround(kit: OrlaKit): GroundMaterials {
   calcadao.metallic = 0;
   calcadao.roughness = 0.82;
   calcadao.environmentIntensity = 0.45;
+
+  // chuva: asfalto e calçadas escurecem e formam poças; o resto só escurece
+  addWet(asphalt, { puddles: 1, darken: 0.5 });
+  addWet(bike, { puddles: 0.8, darken: 0.55 });
+  addWet(sidewalk, { puddles: 0.55, darken: 0.62 });
+  addWet(calcadao, { puddles: 0.45, darken: 0.6 });
+  addWet(concrete, { darken: 0.68 });
+  addWet(wood, { darken: 0.6 });
 
   // ---- asfalto único sob toda a cidade (sem buracos nas esquinas) ----
   const end = layout.cityEnd;
@@ -131,7 +140,9 @@ function buildSand(kit: OrlaKit): void {
   sand.setVerticesData(VertexBuffer.ColorKind, colors);
   scaleUVs(sand, width, depth, -width / 2, -depth);
   // a foto é de areia fina mais escura; o tom é levado ao dourado claro da areia carioca
-  sand.material = textures.surface("areia", { tile: 3, env: 0.4, tint: new Color3(2.4, 2.6, 2.9), bump: 0.7 });
+  const sandMat = textures.surface("areia", { tile: 3, env: 0.4, tint: new Color3(2.4, 2.6, 2.9), bump: 0.7 });
+  addWet(sandMat, { darken: 0.62 });
+  sand.material = sandMat;
   kit.register(sand);
   // colisão com malha bem mais simples e o mesmo relevo (as ondulações têm
   // 100 a 300 m de comprimento): 13× menos triângulos para o motor de física
@@ -151,6 +162,7 @@ function buildRoadPaint(kit: OrlaKit): void {
   // tinta no asfalto: deslocamento de profundidade evita que pisque à distância
   paint.zOffset = -2;
   paint.zOffsetUnits = -4;
+  addWet(paint, { puddles: 1, darken: 0.8 });
   const mesh = CreateBox("sinalizacao", { size: 1 }, scene);
   mesh.material = paint;
   const m: number[] = [];

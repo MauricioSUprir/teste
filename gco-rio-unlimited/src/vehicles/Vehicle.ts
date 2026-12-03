@@ -67,6 +67,8 @@ export class Vehicle {
   /** Velocidade ao longo do carro (m/s, + para a frente). */
   speed = 0;
   steerAngle = 0;
+  /** Aderência do asfalto (1 seco; menor com a pista molhada). */
+  static roadGrip = 1;
   braking = false;
   reversing = false;
   dynamic = false;
@@ -227,8 +229,10 @@ export class Vehicle {
 
   /** Luzes do carro dirigido: faróis à noite e lanternas mais fortes ao frear. */
   setLights(headlights: boolean): void {
-    this.headGlow.setEnabled(this.driven && headlights);
-    this.tailGlow.setEnabled(this.driven && (headlights || this.braking));
+    // carro com alguém dirigindo (jogador ou trânsito) acende os faróis à noite
+    const occupied = this.driven || this.ai;
+    this.headGlow.setEnabled(occupied && headlights);
+    this.tailGlow.setEnabled(occupied && (headlights || this.braking));
   }
 
   /** Tempo de cabeça para baixo (ou de lado) parado: depois de um tempo o carro se desvira. */
@@ -358,7 +362,7 @@ export class Vehicle {
         fz: w.fz,
         drive: isDriven ? drivePerWheel : 0,
         brake: brake * brakeMax * (w.front ? 0.3 : 0.2),
-        mu: 1,
+        mu: Vehicle.roadGrip,
         locked,
       });
       // forças: suspensão no ponto da roda; pneus um pouco acima do chão

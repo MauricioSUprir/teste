@@ -128,6 +128,7 @@ export class TrafficSystem {
     const p = pointAt(path, s);
     const v = this.vehicles.spawn(spec, color, new Vector3(p.x, 0, p.z), p.yaw);
     v.ai = true;
+    v.setLights(this.vehicles.headlightsOn);
     const car: TrafficCar = { v, edge, lane, path, pathLen: seg.len, s, turning: false, speed: edge.speed * 0.6, steer: 0, lock: -1, waited: 0, blockedByPlayer: 0, honkCooldown: 0, chase, speedMul };
     this.cars.push(car);
     return car;
@@ -141,6 +142,7 @@ export class TrafficSystem {
     if (c.lock >= 0 && this.locks.get(c.lock) === v) this.locks.delete(c.lock);
     this.cars.splice(i, 1);
     v.ai = false;
+    if (!v.driven) v.setLights(false);
   }
 
   isTraffic(v: Vehicle): boolean {

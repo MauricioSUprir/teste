@@ -5,6 +5,9 @@ import { TouchControls } from "./TouchControls";
 import type { GameEvents } from "../core/events";
 import { Intro } from "./Intro";
 import { assetUrl } from "../core/assets";
+import { formatClock } from "../world/sky-time";
+
+const WEATHER_NAMES: Record<string, string> = { limpo: "Céu limpo", nublado: "Nublado", chuva: "Chuva", tempestade: "Tempestade" };
 
 const esc = (s: string) => s.replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]!);
 
@@ -43,11 +46,14 @@ export class Ui {
         <div class="toast hidden"></div>
         <div class="crosshair hidden"></div>
         <div class="prompt hidden"><kbd>E</kbd><span></span></div>
-        <div class="status hidden">
-          <div class="money">R$ 0</div>
-          <div class="bars"><i class="hp"><b></b></i><i class="ap"><b></b></i></div>
-          <div class="gun"><span class="gun-name">Pistola</span> <span class="gun-ammo"></span></div>
-          <div class="wanted" aria-label="Alerta da polícia">${'<i></i>'.repeat(5)}</div>
+        <div class="status">
+          <div class="clock"><b>09:00</b><span>Céu limpo</span></div>
+          <div class="vitals hidden">
+            <div class="money">R$ 0</div>
+            <div class="bars"><i class="hp"><b></b></i><i class="ap"><b></b></i></div>
+            <div class="gun"><span class="gun-name">Pistola</span> <span class="gun-ammo"></span></div>
+            <div class="wanted" aria-label="Alerta da polícia">${'<i></i>'.repeat(5)}</div>
+          </div>
         </div>
         <div class="mira hidden"><i></i><i></i><i></i><i></i></div>
         <div class="ferido"></div>
@@ -139,9 +145,11 @@ export class Ui {
     game.bus.on("vehicle:state", (v) => this.setVehicle(v));
     game.bus.on("player:status", (st) => this.setStatus(st));
     game.bus.on("wanted:changed", ({ level, seen }) => this.setWanted(level, seen));
+    game.bus.on("time:changed", ({ hour, weather }) => this.setClock(hour, weather));
     game.bus.on("player:down", ({ reason, cost }) => this.showDown(reason, cost));
+    // relógio e clima aparecem desde o início; dinheiro, vida e arma quando os personagens chegam
     game.bus.on("characters:ready", () => {
-      this.$(".status").classList.remove("hidden");
+      this.$(".status .vitals").classList.remove("hidden");
       this.$(".minimap").classList.remove("hidden");
     });
     window.setInterval(() => this.drawMinimap(game), 100);
@@ -276,8 +284,10 @@ export class Ui {
         <input type="range" min="0" max="100" step="5" value="${s.volume * 100}" data-k="volume"></label>
       <label class="check"><input type="checkbox" data-k="showFps"${s.showFps ? " checked" : ""}> Mostrar FPS</label>
       <label class="check"><input type="checkbox" data-k="showIntro"${s.showIntro ? " checked" : ""}> Mostrar a abertura em vídeo ao iniciar</label>
-      <label>Hora do dia (teste) <span class="val">${fmtHour(g.env.hour)}</span>
-        <input type="range" min="5" max="20" step="0.25" value="${g.env.hour}" data-k="hour"></label>`;
+      <label>Duração do dia <select data-k="dayMinutes">${opt([["24", "24 minutos"], ["48", "48 minutos"], ["96", "96 minutos"], ["0", "Hora parada"]] as Array<[string, string]>, String(s.dayMinutes))}</select></label>
+      <label>Clima <select data-k="weather">${opt([["auto", "Muda sozinho"], ["limpo", "Céu limpo"], ["nublado", "Nublado"], ["chuva", "Chuva"], ["tempestade", "Tempestade"]] as Array<[string, string]>, s.weather)}</select></label>
+      <label>Hora do dia <span class="val">${fmtHour(g.env.hour)}</span>
+        <input type="range" min="0" max="23.75" step="0.25" value="${g.env.hour}" data-k="hour"></label>`;
     form.oninput = form.onchange = (e) => {
       const el = e.target as HTMLInputElement | HTMLSelectElement;
       const k = el.dataset.k;
@@ -295,6 +305,7 @@ export class Ui {
       let v: unknown = el instanceof HTMLInputElement && el.type === "checkbox" ? el.checked : el.value;
       if (k === "renderScale" || k === "volume") v = Number(el.value) / 100;
       if (k === "mouseSensitivity") v = Number(el.value);
+      if (k === "dayMinutes") v = Number(el.value);
       if (k === "cameraMode") {
         g.setCameraMode(v as "third" | "first");
         return;
@@ -326,6 +337,13 @@ export class Ui {
       f.classList.add("on");
     }
     this.lastHealth = st.health;
+  }
+
+  /** Relógio do jogo e clima, no topo do painel. */
+  private setClock(hour: number, weather?: string): void {
+    const el = this.$(".status .clock");
+    el.querySelector("b")!.textContent = formatClock(hour);
+    if (weather) el.querySelector("span")!.textContent = WEATHER_NAMES[weather] ?? weather;
   }
 
   /** Alerta da polícia: luzes acesas pelo nível; piscam quando a polícia está vendo. */
