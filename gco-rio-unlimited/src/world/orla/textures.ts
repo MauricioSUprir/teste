@@ -136,14 +136,57 @@ export interface FacadeTextures {
 
 type Region = "wall" | "glass" | "frame" | "shutter" | "trim" | "brise" | "hole" | "spandrel";
 
+/** Estilos de fachada: os da orla e os dos bairros novos (sobrado colonial e armazém do porto). */
+export type FacadeStyle = BuildingStyle | "colonial" | "armazem";
+
+/**
+ * Pedaço de parede lisa de cada estilo na imagem (u0, v0, u1, v1): empenas,
+ * laterais e oitões usam só esse trecho, sem janelas.
+ */
+export const PLAIN_UV: Readonly<Record<FacadeStyle, readonly [number, number, number, number]>> = {
+  deco: [0.04, 0.015, 0.21, 0.1],
+  modern: [0.04, 0.015, 0.21, 0.1],
+  classic: [0.04, 0.015, 0.21, 0.1],
+  modernist: [0.04, 0.015, 0.21, 0.1],
+  glass: [0.04, 0.015, 0.21, 0.1],
+  colonial: [0.006, 0.2, 0.024, 0.33],
+  armazem: [0.022, 0.1, 0.05, 0.27],
+};
+
 interface Cell {
   region: Region;
   height: number;
 }
 
 /** Desenho de um vão (u: 0..1 na largura do vão; h: 0..1 na altura do andar, 0 = piso). */
-function facadeCell(style: BuildingStyle, u: number, h: number, bay: number): Cell {
+function facadeCell(style: FacadeStyle, u: number, h: number, bay: number): Cell {
   switch (style) {
+    case "colonial": {
+      // sobrado: porta-janela alta com verga em arco abatido, caixilho de
+      // guilhotina, moldura de cantaria e folhas de madeira abertas dos lados
+      const c = Math.abs(u - 0.5);
+      if (h > 0.94) return { region: "trim", height: 0.72 }; // cimalha entre os andares
+      const top = 0.8 + 0.05 * Math.sqrt(Math.max(0, 1 - (c / 0.17) ** 2));
+      if (c < 0.17 && h > 0.1 && h < top) {
+        if (c > 0.145 || h < 0.125 || h > top - 0.025) return { region: "frame", height: 0.6 };
+        if (c < 0.008 || Math.abs(h - 0.35) < 0.008 || Math.abs(h - 0.58) < 0.008) return { region: "frame", height: 0.55 };
+        return { region: "glass", height: 0.3 };
+      }
+      if (c < 0.21 && h > 0.07 && h < top + 0.04) return { region: "trim", height: 0.76 };
+      if (c > 0.215 && c < 0.335 && h > 0.1 && h < 0.79) return { region: "shutter", height: 0.66 };
+      if (h < 0.035) return { region: "trim", height: 0.68 };
+      return { region: "wall", height: 0.5 };
+    }
+    case "armazem":
+      // armazém: pilastras nas divisas, basculantes altos e cimalha (o andar da imagem cobre a parede toda)
+      if (u < 0.06 || u > 0.94) return { region: "trim", height: 0.7 };
+      if (h > 0.62 && h < 0.86 && u > 0.22 && u < 0.78) {
+        if (u < 0.245 || u > 0.755 || h < 0.64 || h > 0.84) return { region: "frame", height: 0.6 };
+        if ((h * 40) % 1 < 0.18) return { region: "frame", height: 0.5 };
+        return { region: "glass", height: 0.3 };
+      }
+      if (h > 0.93) return { region: "trim", height: 0.66 };
+      return { region: "wall", height: 0.5 };
     case "modern":
       if (h > 0.3 && h < 0.94) {
         if (u < 0.015 || u > 0.985 || Math.abs(u - 0.5) < 0.01 || h < 0.32 || h > 0.92) return { region: "frame", height: 0.62 };
@@ -197,7 +240,24 @@ function facadeCell(style: BuildingStyle, u: number, h: number, bay: number): Ce
 
 const R: Record<Region, number> = { wall: 0, glass: 1, frame: 2, shutter: 3, trim: 4, brise: 5, hole: 6, spandrel: 7 };
 
-export function facadeTextures(scene: Scene, style: BuildingStyle, size: number, seed: number): FacadeTextures {
+/** Pintura de uma fachada (0..255): parede, cantaria/molduras e folhas das janelas. */
+export interface FacadePaint {
+  wall?: readonly [number, number, number];
+  trim?: readonly [number, number, number];
+  shutter?: readonly [number, number, number];
+}
+
+interface FacadeLayout {
+  W: number;
+  H: number;
+  floorPx: number;
+  region: Uint8Array;
+  heights: Float32Array;
+  winOf: Uint8Array;
+  windows: Array<{ curtain: number; blind: number; lit: boolean; warm: boolean; glow: number }>;
+}
+
+function facadeLayout(style: FacadeStyle, size: number, seed: number): FacadeLayout {
   const W = size; // 4 vãos
   const H = size / 2; // 2 andares
   const bayPx = W / 4;
@@ -245,12 +305,20 @@ export function facadeTextures(scene: Scene, style: BuildingStyle, size: number,
       winOf[i] = floor * 4 + bay;
     }
   }
+  return { W, H, floorPx, region, heights, winOf, windows };
+}
+
+function facadeAlbedoFrom(scene: Scene, style: FacadeStyle, L: FacadeLayout, paint: FacadePaint = {}, name = `fachada-${style}`): DynamicTexture {
+  const { W, floorPx, region, winOf, windows } = L;
   const hInFloor = (y: number) => 1 - (y % floorPx) / floorPx;
   const curtainColors: Array<[number, number, number]> = [[226, 214, 190], [240, 236, 228], [190, 150, 110], [170, 196, 205]];
   const glassBase: [number, number, number] = style === "glass" ? [40, 78, 88] : style === "modern" ? [44, 58, 66] : [38, 50, 58];
   const metalFrames = style === "modern" || style === "glass";
+  const wall = paint.wall ?? [242, 242, 240];
+  const trim = paint.trim ?? [250, 248, 242];
+  const shutter = paint.shutter ?? [42, 96, 70];
 
-  const albedo = fill(scene, `fachada-${style}`, W, H, (x, y) => {
+  return fill(scene, name, W, L.H, (x, y) => {
     const i = y * W + x;
     const n = (hash2(x, y) - 0.5) * 7;
     switch (region[i]) {
@@ -268,7 +336,7 @@ export function facadeTextures(scene: Scene, style: BuildingStyle, size: number,
         return metalFrames ? [70 + n, 76 + n, 80 + n] : [238 + n, 237 + n, 232 + n];
       case R.shutter: {
         const slat = y % 5 < 2 ? -16 : 0;
-        return [42 + slat + n, 96 + slat + n, 70 + slat + n];
+        return [shutter[0] + slat + n, shutter[1] + slat + n, shutter[2] + slat + n];
       }
       case R.brise:
         return [236 + n, 234 + n, 228 + n];
@@ -277,11 +345,26 @@ export function facadeTextures(scene: Scene, style: BuildingStyle, size: number,
       case R.spandrel:
         return [36 + n, 52 + n, 60 + n];
       case R.trim:
-        return [250 + n, 248 + n, 242 + n];
-      default:
-        return [242 + n, 242 + n, 240 + n]; // parede: a cor vem do material (tinta do prédio)
+        return [trim[0] + n, trim[1] + n, trim[2] + n];
+      default: {
+        // parede: sem pintura, a cor vem do material (tinta do prédio); pintada, com manchas leves
+        const m = paint.wall ? (hash2(x >> 3, y >> 3) - 0.5) * 10 : 0;
+        return [wall[0] + n + m, wall[1] + n + m, wall[2] + n + m];
+      }
     }
   });
+}
+
+/** Só a cor de uma fachada pintada (mesmo desenho e mesmas janelas de facadeTextures com a mesma semente). */
+export function facadeAlbedo(scene: Scene, style: FacadeStyle, size: number, seed: number, paint: FacadePaint, name: string): DynamicTexture {
+  return facadeAlbedoFrom(scene, style, facadeLayout(style, size, seed), paint, name);
+}
+
+export function facadeTextures(scene: Scene, style: FacadeStyle, size: number, seed: number, paint?: FacadePaint): FacadeTextures {
+  const L = facadeLayout(style, size, seed);
+  const { W, H, region, heights, winOf, windows } = L;
+  const metalFrames = style === "modern" || style === "glass";
+  const albedo = facadeAlbedoFrom(scene, style, L, paint);
 
   const metalRough = fill(
     scene,
