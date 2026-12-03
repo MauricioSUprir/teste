@@ -56,7 +56,8 @@ export class PlayerCombat implements Target {
   health = 100;
   armor = 0;
   money: number;
-  weapon: WeaponSpec = WEAPONS.pistola;
+  /** Começa de mãos vazias; a pistola fica a um toque (tecla 1/Q ou botão Arma). */
+  weapon: WeaponSpec = WEAPONS.punhos;
   readonly owned: WeaponSpec["id"][] = ["punhos", "pistola"];
   ammo = 12;
   reserve = 48;

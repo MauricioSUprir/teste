@@ -55,6 +55,8 @@ const target = await page.evaluate(() => window.__gco.nearestPerson());
 await page.evaluate((t) => window.__gco.teleport(t.x - 5, t.z, Math.PI / 2), target);
 await page.waitForTimeout(600);
 let shots = 0;
+check("jogador começa de mãos vazias", (await city()).weapon === "punhos", (await city()).weapon);
+await page.evaluate(() => window.__gco.setArmed(true));
 const ammoBefore = await city();
 // segura a mira (botão direito), espera a câmera ir para o ombro e atira
 await page.mouse.move(320, 180);

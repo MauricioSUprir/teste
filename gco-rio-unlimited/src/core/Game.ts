@@ -86,6 +86,8 @@ export class Game {
   readonly frameStats = new FrameStats(600);
   private dynRes!: DynamicResolution;
   private renderScale = 1;
+  /** Altura do corpo do jogador, suavizada nos degraus. */
+  private avatarY = 0;
   private benchmark: Benchmark | null = null;
   private benchmarkDone: ((report: string) => void) | null = null;
   private pausedAt = 0;
@@ -351,7 +353,10 @@ export class Game {
     });
     const fp = this.rig.firstPersonAmount;
     this.avatar.setVisible(fp < 0.6);
-    this.avatar.root.position.copyFrom(feet);
+    // degrau pequeno (meio-fio): o corpo sobe suave em vez de saltar num quadro
+    const dy = feet.y - this.avatarY;
+    this.avatarY = this.player.grounded && Math.abs(dy) < 0.45 ? this.avatarY + dy * Math.min(1, dt * 16) : feet.y;
+    this.avatar.root.position.set(feet.x, this.avatarY, feet.z);
     const moving = this.player.horizontalSpeed > 0.3;
     this.avatar.update(
       dt,
