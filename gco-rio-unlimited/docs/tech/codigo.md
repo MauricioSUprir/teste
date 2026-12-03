@@ -104,15 +104,22 @@ src/
   story/Story.ts          missões no jogo: contatos parados no lugar, marcadores (anel, facho, losango),
                           turma e carro da missão, legendas, faixas, objetivo, minimapa, gravação
   world/sky-time.ts       relógio do jogo e máquina de clima (puros, testados)
+  world/pedacos.ts        mapa desenhado por pedaços (v0.9.1): distância até o pedaço, nível de detalhe
+                          com folga, distâncias por perfil, grupos por célula (puro, testado)
   world/orla/
     layout.ts             layout de dados da orla, relevo da areia e do morro (puro, testado)
-    kit.ts                utilidades compartilhadas (registro, instâncias, UV em metros, mescla)
+    kit.ts                utilidades compartilhadas (registro, instâncias, UV em metros, mescla,
+                          instâncias divididas em pedaços e malhas que somem de longe)
     ground.ts             asfalto, ciclovia, calçadão, calçadas, areia, sinalização
     water.ts              mar (malha mais densa perto da praia, ondas de verdade) e espuma
     sea.ts                altura do mar e profundidade por ponto (pura): nado, boia, câmera acima d'água
     nature.ts             morros com mata, pedras, palmeiras, amendoeiras
-    buildings.ts          prédios: 5 estilos, térreo/pilotis, recuos, varandas, toldos, letreiros
-    props.ts              postes (luz à noite), bancos, quiosques, guarda-sóis, postos
+    buildings.ts          prédios: 5 estilos, térreo/pilotis, recuos, varandas, toldos, letreiros,
+                          jardim na frente (grama, arbustos, mureta com gradil), mastro das torres
+    variedade.ts          variedade da cidade (v0.9.1): torres, jardins, sobrados, casas, galpões,
+                          igreja e postos no lugar de prédios iguais (puro, testado)
+    posto.ts              postos de combustível: pátio, cobertura, bombas, totem com preços, loja, luz
+    props.ts              postes da cidade e das vias novas (luz à noite), bancos, quiosques, guarda-sóis
     textures.ts           texturas geradas por código (fachadas, calçadão, nuvens, espuma...)
     buildOrla.ts          orquestra os módulos e devolve a orla pronta
   world/places/
@@ -136,6 +143,7 @@ src/
     regiao.ts             junta relevo e rede: altura final e "o que tem aqui" (via, calçada, bairro) (puro)
     rotas.ts              vias da região no grafo do trânsito e calçadas na rede de pedestres (puro, testado)
     bairros.ts            lotes dos prédios ao longo das ruas, sem invadir via nem outro lote (puro, testado)
+    postes.ts             postes das ruas dos bairros e da via expressa (puro, testado)
     buildRelevo.ts        malha do relevo em pedaços, pedra nas encostas, muro de arrimo nos cortes
     buildEstradas.ts      asfalto, calçada com meio-fio, pintura, mureta, guard-rail, cruzamentos, rotatória
     texturas.ts           telha colonial, chapa ondulada e gradil de ferro gerados por código

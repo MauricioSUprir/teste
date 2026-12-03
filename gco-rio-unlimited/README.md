@@ -5,6 +5,8 @@ aberto 3D, ambientado numa cidade fictícia inspirada no Rio de Janeiro.
 Feito para a web (TypeScript + Babylon.js + Havok) e preparado para Windows,
 Android e iOS com o mesmo código.
 
+![Posto Farol à noite (v0.9.1)](docs/imagens/v091-90-posto-noite.jpg)
+![Sobrados na rua comercial (v0.9.1)](docs/imagens/v091-92-sobrados.jpg)
 ![Via Expressa Serra-Mar (v0.9.0)](docs/imagens/v090-90-via-expressa.jpg)
 ![Centro Antigo e a igreja matriz (v0.9.0)](docs/imagens/v090-92-centro-antigo.jpg)
 ![Estrada do Mirante vista de cima (v0.9.0)](docs/imagens/v090-91-mirante-cotovelos.jpg)
@@ -25,6 +27,18 @@ Android e iOS com o mesmo código.
 `claude/tender-cerf-30guoq`).
 
 ## Estado atual
+
+**v0.9.1 (03/12/2026), mapa novo, parte B:** a cidade deixou de ser um bloco de
+prédios iguais. Dos 281 prédios de apartamentos, ficaram 200 (3 viraram torres
+comerciais com mastro e 15 ganharam jardim na frente). No lugar dos outros
+entraram 59 sobrados, 19 casas com muro, 3 galpões, uma igreja e 3 postos de
+combustível, com cobertura iluminada, bombas, totem com preços e loja de
+conveniência. As lojas onde se entra continuam no lugar. As ruas dos três
+bairros e a via expressa ganharam 188 postes de luz: à noite não ficam mais
+escuras. O mapa agora é desenhado por pedaços. De longe, as árvores ganham uma
+copa simplificada, e no perfil Baixo some o que a névoa já apagou. Nas
+vistas medidas, os triângulos desenhados por quadro caíram de 31% a 52%, o
+que alivia o celular.
 
 **v0.9.0 (03/12/2026), mapa novo, parte A:** pedido do proprietário ("não
 tem vias longas, curvas intensas ou estradas, tudo padronizado"). A cidade de

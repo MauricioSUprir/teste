@@ -655,6 +655,91 @@ dc819df e 4dfc3e1.
 - As vias novas e as ruas dos bairros não têm postes de luz: à noite ficam
   escuras. Só as janelas acendem, e dois refletores iluminam a igreja.
 
+### Mapa novo, parte B (v0.9.1)
+
+Até a v0.9.0, a cidade da orla tinha 281 prédios, todos do mesmo tipo:
+prédio de apartamentos com loja embaixo. Mudavam só a cor, a altura e o
+estilo da fachada. Agora cada fileira de quarteirões tem a sua mistura. A
+orla continua com os prédios altos de frente para o mar. As lojas, bancos,
+bares e garagens onde se entra ficam onde estavam.
+
+| Parte | O que entrou | Verificação |
+|-------|--------------|-------------|
+| B1: variedade (dados) | Dos 281 prédios, ficaram 200: 3 viraram torres comerciais de 16 a 21 andares (vidro ou modernas, com recuo nos últimos andares e mastro) e 15 ganharam jardim na frente. No lugar dos outros entraram 59 sobrados, 19 casas soltas, 3 galpões, 1 igreja e 3 postos de combustível. A fileira comercial mistura torres, sobrados, galpões e postos. A residencial tem prédios com jardim, a igreja e postos. A da encosta tem casas e sobrados baixos | `variedade.test.ts` (11 testes): nada se sobrepõe, tudo cabe no quarteirão, cada lado do quarteirão continua fechado, lojas e quiosques intactos, torres a mais de 140 m uma da outra, postos na esquina |
+| B2: tipos novos em 3D | Sobrados, casas, galpões e a igreja usam os mesmos construtores dos bairros novos (sacadas de ferro, telhado colonial, muro com portão). O jardim tem grama, arbustos, caminho até a portaria, mureta com gradil e uma luz no portão. O posto tem pátio, cobertura com o nome e luz por baixo, duas ilhas com bombas, totem com os preços, loja de conveniência e muro nos fundos. A esquina do posto é aberta para a rua transversal. Nomes fictícios: Auto Posto Brisa, Posto Farol e Posto Gaivota | `regiao.mjs`: contagens no jogo, entrar a pé no posto pela calçada, bater no muro de uma casa |
+| B3: postes nas vias novas | 188 postes: 60 na via expressa (lados alternados) e 128 nas ruas dos três bairros. O braço aponta para a pista, e a luz é a mesma dos postes da cidade. As estradas de serra (costões e Mirante) continuam sem luz, como estrada de morro | `postes.test.ts` (5 testes): fora do asfalto, longe de cruzamentos, fora dos prédios e do pátio do cais, espaçamento regular; `regiao.mjs`: postes e luzes montados |
+| B4: mapa em pedaços | Árvores, cocos das palmeiras, bairros, comunidades e relevo ficam em grupos por região (células de 120 a 600 m). Perto da câmera, a árvore é desenhada completa; mais longe, com uma copa simplificada; o tronco e os cocos somem de longe. No perfil Baixo, que usa névoa, some também o que a névoa já apagou (além de 2,3 × o alcance de visão, sobra menos de 0,2% da cor). As copas completas do perfil Médio ficaram mais leves | `pedacos.test.ts` (6 testes): distância até o pedaço, folga para não piscar, distâncias por perfil, grupos por célula, troca de nível |
+
+| Antes | Depois |
+|-------|--------|
+| ![Rua comercial, antes](imagens/v091-96-rua-comercial-antes.jpg) | ![Rua comercial, depois](imagens/v091-97-rua-comercial-depois.jpg) |
+| ![Cidade vista de lado, antes](imagens/v091-88-cidade-vista-de-lado-antes.jpg) | ![Cidade vista de lado, depois](imagens/v091-89-cidade-vista-de-lado.jpg) |
+
+![Posto Farol à noite](imagens/v091-90-posto-noite.jpg)
+![Posto Gaivota de dia](imagens/v091-91-posto-dia.jpg)
+![Sobrados na rua comercial](imagens/v091-92-sobrados.jpg)
+![Casas com muro na encosta](imagens/v091-93-casas-com-muro.jpg)
+![Prédio com jardim na frente](imagens/v091-94-predio-com-jardim.jpg)
+![Torre comercial com recuo e mastro](imagens/v091-95-torre-comercial.jpg)
+![Cais Velho à noite, com os postes novos](imagens/v091-98-cais-velho-noite.jpg)
+![Via expressa à noite](imagens/v091-99-via-expressa-noite.jpg)
+
+**O que custava mais caro.** Antes de mudar, medimos o que cada malha
+desenhava. Na rua da cidade, no perfil Baixo, eram 1,23 milhão de triângulos
+por quadro. Um quarto disso eram as copas das árvores dos bairros novos, a
+quase 1 km de distância. Depois vinham a mata dos morros e os cocos das
+palmeiras: cada coco tinha 256 triângulos para uma bola de 28 cm.
+
+**Desenho por quadro, antes e depois do B4.** Medido no Chromium headless,
+na mesma posição de câmera, contando os triângulos das malhas que o motor
+manda desenhar:
+
+| Perfil | Vista | Triângulos (antes → depois) | Malhas desenhadas |
+|--------|-------|-----------------------------|-------------------|
+| Baixo | rua da cidade | 1,23 mi → 0,74 mi (−40%) | 299 → 296 |
+| Baixo | praia | 1,05 mi → 0,72 mi (−31%) | 354 → 357 |
+| Baixo | Centro Antigo | 0,71 mi → 0,38 mi (−46%) | 50 → 58 |
+| Médio | rua da cidade | 2,07 mi → 1,07 mi (−48%) | 383 → 404 |
+| Médio | praia | 1,67 mi → 1,02 mi (−39%) | 409 → 440 |
+| Médio | Centro Antigo | 1,39 mi → 0,67 mi (−52%) | 49 → 73 |
+
+O número de malhas desenhadas quase não mudou: os pedaços somem quando estão
+longe, mas agora há mais pedaços. Os triângulos caíram de 31% a 52%. No Médio,
+parte da queda vem da copa completa mais leve (1024 triângulos em vez de 1600).
+
+**O que não mudou.** O mapa continua sendo montado inteiro na abertura: a
+montagem leva cerca de 2 s no navegador de testes, menos do que as texturas
+e os shaders. O que pesava no celular era desenhar, não montar, e é isso que
+os pedaços resolvem. Montar só os pedaços perto do jogador, enquanto ele
+anda, fica para quando a montagem pesar.
+
+**Correção durante o trabalho.** A primeira captura do posto mostrou os
+letreiros de cabeça para baixo, e o totem com o pedaço errado da textura. A
+textura dos letreiros sobe sem inverter, e a conta da coordenada vertical
+estava invertida. Corrigido e conferido nas capturas de dia e de noite.
+
+**Testes da v0.9.1.** Unidade 196/196 (novos: `variedade`, `postes` e
+`pedacos`). Ponta a ponta aqui, na versão final: `smoke` 10/10, `interiors`
+21/21, `regiao` 17/17 (agora confere a entrada no posto, o muro das casas, os
+188 postes com 646 luzes e a contagem de cada tipo de prédio), `story` 37/37
+e `city` 18/18. Fotos do perfil Baixo antes e depois do corte na névoa, de
+longe e de lado: iguais, nada some no horizonte. No CI, no commit 6c69362,
+9 das 12 tarefas já tinham passado quando este texto foi escrito (as outras
+3 ainda rodavam); o resultado final fica no PR.
+
+**Limitações conhecidas.**
+- Os postos ainda não têm função: não dá para abastecer nem entrar na loja
+  de conveniência.
+- As torres comerciais, os sobrados, as casas e os galpões da cidade não têm
+  interiores (como os prédios dos bairros).
+- A copa simplificada das árvores, vista de perto do limite, é mais facetada.
+  A troca acontece a 130 m (Baixo), 220 m (Médio) e 340 m (Alto).
+- As paredes de dentro das lojas formam uma malha só, desenhada sempre
+  (43 mil triângulos). Dividir em pedaços fica para depois.
+- Continuam valendo as limitações da v0.9.0 sobre o relevo (muros de arrimo
+  vistos de cima e a borda íngreme das comunidades) e sobre o miolo dos
+  quarteirões dos bairros.
+
 ## Etapa 1: gráfico, detalhes (02/12/2026)
 
 ### Etapa 1: o que mudou
