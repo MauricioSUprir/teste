@@ -1,5 +1,5 @@
-import { Vector3 } from "@babylonjs/core/Maths/math.vector";
-import { Quaternion } from "@babylonjs/core/Maths/math.vector";
+import { Matrix, Quaternion, Vector3 } from "@babylonjs/core/Maths/math.vector";
+import type { Node } from "@babylonjs/core/node";
 import { CreateBox } from "@babylonjs/core/Meshes/Builders/boxBuilder";
 import { Mesh } from "@babylonjs/core/Meshes/mesh";
 import { PBRMaterial } from "@babylonjs/core/Materials/PBR/pbrMaterial";
@@ -154,14 +154,39 @@ export class PlayerCombat implements Target {
 }
 
 /**
- * Coloca a pistola na mão direita do personagem, apontando para onde ele mira
- * (calculado no mundo a cada quadro: não depende dos eixos do osso da mão).
+ * Coloca a pistola na mão direita do personagem, apontando para onde ele mira.
+ *
+ * A arma fica presa ao corpo (filha da raiz do personagem), na posição da mão
+ * calculada neste quadro: assim ela acompanha o boneco sem atraso nem tremor,
+ * mesmo correndo. A direção não depende dos eixos do osso da mão: `relYaw` é
+ * o giro em relação ao corpo e `pitch` a inclinação da mira.
  */
-export function placePistol(pistol: Mesh, hand: TransformNode, yaw: number, pitch: number, aiming: boolean): void {
-  pistol.position.copyFrom(hand.getAbsolutePosition());
-  const q = Quaternion.RotationYawPitchRoll(yaw, aiming ? pitch : 0.25, 0);
+export function placePistol(pistol: Mesh, root: TransformNode, hand: TransformNode, relYaw: number, pitch: number, aiming: boolean): void {
+  // ossos deste quadro (as animações já foram aplicadas): da raiz até a mão
+  const chain: TransformNode[] = [];
+  for (let n: Node | null = hand; n && n !== root; n = n.parent) chain.push(n as TransformNode);
+  root.computeWorldMatrix(true);
+  for (let i = chain.length - 1; i >= 0; i--) chain[i]!.computeWorldMatrix(true);
+  root.getWorldMatrix().invertToRef(TMP_INV);
+  const local = Vector3.TransformCoordinatesToRef(hand.getAbsolutePosition(), TMP_INV, TMP_POS);
+  if (pistol.parent !== root) pistol.parent = root;
+  const s = root.scaling.x || 1;
+  pistol.scaling.setAll(1 / s);
+  const q = Quaternion.RotationYawPitchRoll(relYaw, aiming ? pitch : 0.25, 0);
   pistol.rotationQuaternion = q;
   // o punho fica na palma: recua um pouco a arma ao longo da direção
   const fwd = new Vector3(0, 0, 1).applyRotationQuaternionInPlace(q);
-  pistol.position.addInPlace(fwd.scale(-0.02)).addInPlace(new Vector3(0, -0.02, 0));
+  pistol.position.copyFrom(local).addInPlace(fwd.scale(-0.02 / s)).addInPlace(new Vector3(0, -0.02 / s, 0));
 }
+
+/** Larga a arma no chão ao lado de quem caiu (deitada, na altura do chão). */
+export function dropPistol(pistol: Mesh, groundY: number, yaw: number): void {
+  const at = pistol.getAbsolutePosition().clone();
+  pistol.parent = null;
+  pistol.scaling.setAll(1);
+  pistol.position.set(at.x, groundY + 0.03, at.z);
+  pistol.rotationQuaternion = Quaternion.RotationYawPitchRoll(yaw + 1.2, 0, Math.PI / 2);
+}
+
+const TMP_INV = new Matrix();
+const TMP_POS = new Vector3();

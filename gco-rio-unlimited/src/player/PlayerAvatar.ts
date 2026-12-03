@@ -117,7 +117,7 @@ export class PlayerAvatar {
     this.anim.update(dt);
     // pistola na mão
     this.pistol.isVisible = this.visible && this.armed;
-    if (this.armed && this.hand) placePistol(this.pistol, this.hand, this.yaw, this.aimPitch, this.aiming);
+    if (this.armed && this.hand) placePistol(this.pistol, this.root, this.hand, 0, this.aimPitch, this.aiming);
   }
 
   dispose(): void {

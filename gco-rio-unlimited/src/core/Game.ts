@@ -760,6 +760,26 @@ export class Game {
         }
         return best;
       },
+      /** Testes: mata ou fere uma pessoa (dano vindo do jogador). */
+      hurtPerson: (id: string, amount = 999) => {
+        const p = this.city.people?.people.find((q) => q.id === id);
+        p?.damage(amount, this.player.feet.clone(), { head: false, byPlayer: true, weapon: "punhos" });
+        return p ? { alive: p.alive, health: p.health } : null;
+      },
+      /** Testes: posição de ossos (cabeça, quadril, mão) de uma pessoa, para medir tremores. */
+      personBones: (id: string) => {
+        const p = this.city.people?.people.find((q) => q.id === id);
+        if (!p) return null;
+        const at = (n: string) => {
+          const node = p.char.nodes.get(n);
+          if (!node) return null;
+          node.computeWorldMatrix(true);
+          const v = node.getAbsolutePosition();
+          return [v.x, v.y, v.z];
+        };
+        return { root: [p.feet.x, p.feet.y, p.feet.z], yaw: p.yaw, state: p.state, base: p.anim.current, upper: p.anim.currentUpper, head: at("Head"), hips: at("pelvis"), hand: at("hand_r") };
+      },
+      people: () => (this.city.people?.people ?? []).map((p) => ({ id: p.id, role: p.role, state: p.state, alive: p.alive, x: p.feet.x, z: p.feet.z })),
       setWanted: (n: number) => {
         this.city.wanted.level = Math.max(0, Math.min(5, n));
         this.city.wanted.unseen = 0;

@@ -13,6 +13,9 @@ import { LayeredAnimator, upperGroupsFor } from "../characters/layers";
 import { type LookContext, randomLook } from "../characters/looks";
 import { WEAPONS } from "../combat/ballistics";
 import type { CombatSystem, Target } from "../combat/CombatSystem";
+import type { InstancedMesh } from "@babylonjs/core/Meshes/instancedMesh";
+import type { Mesh } from "@babylonjs/core/Meshes/mesh";
+import { buildPistol, dropPistol, placePistol } from "../player/PlayerCombat";
 
 export type PersonRole = "pedestre" | "banhista" | "policial";
 type State = "andar" | "esperar" | "parado" | "fugir" | "atingido" | "morto" | "policia";
@@ -78,6 +81,11 @@ export class Person implements Target {
   readonly anim: LayeredAnimator;
   /** Morto há quanto tempo (para sumir com o corpo). */
   deadFor = 0;
+  /** Pistola na mão (só policiais). */
+  gun: InstancedMesh | null = null;
+  /** Policial: andando atrás do jogador (com folga, para não ficar alternando parado/andando). */
+  private chasing = false;
+  private sprinting = false;
 
   constructor(
     readonly id: string,
@@ -106,6 +114,11 @@ export class Person implements Target {
       this.anim.play("Death01", false);
       // cai de costas para quem atirou
       this.yaw = Math.atan2(from.x - this.feet.x, from.z - this.feet.z);
+      // a arma cai da mão
+      if (this.gun) {
+        this.gun.isVisible = true;
+        dropPistol(this.gun as unknown as Mesh, this.groundY, this.yaw);
+      }
       people?.onDeath(this, info.byPlayer, info.weapon);
       return;
     }
@@ -163,6 +176,7 @@ export class Person implements Target {
   }
 
   dispose(): void {
+    this.gun?.dispose();
     this.anim.dispose();
     this.char.dispose();
   }
@@ -327,20 +341,27 @@ export class Person implements Target {
       // patrulha calma: fica perto da viatura
       this.anim.playUpper(null);
       this.anim.play("Idle_Loop");
+      this.chasing = false;
       this.applyTransform(dt);
+      this.holdGun(false, 0, 0);
       return;
     }
     const face = Math.atan2(dx, dz);
-    if (dist > (hostile ? 14 : 1.4)) {
-      const speed = dist > 25 ? 4.6 : 3.0;
-      this.stepToward(p.x, p.z, speed, dt);
-      this.anim.play(dist > 25 ? "Sprint_Loop" : "Jog_Fwd_Loop", true, 1);
+    // limites com folga: sem ela, perto do limite o policial alternava entre
+    // correr e parar a cada quadro (e o corpo tremia)
+    const stopAt = hostile ? 14 : 1.4;
+    this.chasing = this.chasing ? dist > stopAt : dist > stopAt + (hostile ? 4 : 0.9);
+    this.sprinting = this.sprinting ? dist > 21 : dist > 28;
+    const aiming = hostile && dist < 30;
+    if (this.chasing) {
+      this.stepToward(p.x, p.z, this.sprinting ? 4.6 : 3.0, dt);
+      this.anim.play(this.sprinting ? "Sprint_Loop" : "Jog_Fwd_Loop", true, 1);
     } else {
       this.yaw = dampAngle(this.yaw, face, 10, dt);
       this.anim.play(hostile ? "Pistol_Idle_Loop" : "Idle_Loop");
     }
-    if (hostile && dist < 30) {
-      this.anim.playUpper("Pistol_Aim_Neutral");
+    if (aiming) {
+      if (this.anim.currentUpper !== "Pistol_Shoot") this.anim.playUpper("Pistol_Aim_Neutral");
       if (this.shotCooldown <= 0 && sys.canSee(this, p)) {
         this.shotCooldown = 0.9 + Math.random() * 0.6;
         sys.policeShoot(this, p, dist);
@@ -351,6 +372,22 @@ export class Person implements Target {
     // sem arma na mão e com alerta baixo: o policial encosta e prende
     if (!hostile && dist < 1.8 && !sys.ctx.playerDriving()) sys.ctx.arrestProgress(dt / 2.2);
     this.applyTransform(dt);
+    // arma na mão com alerta alto; apontada para o jogador quando mira
+    const rel = Math.atan2(Math.sin(face - this.yaw), Math.cos(face - this.yaw));
+    const pitch = -Math.atan2(0.3, Math.max(1, dist));
+    this.holdGun(hostile, aiming ? rel : 0, pitch, aiming);
+  }
+
+  private holdGun(on: boolean, relYaw: number, pitch: number, aiming = false): void {
+    if (!on) {
+      if (this.gun) this.gun.isVisible = false;
+      return;
+    }
+    if (!this.gun) this.gun = PeopleSystem.current?.newGun(this.id) ?? null;
+    const hand = this.char.nodes.get("hand_r");
+    if (!this.gun || !hand) return;
+    this.gun.isVisible = true;
+    placePistol(this.gun as unknown as Mesh, this.char.root, hand, relYaw, pitch, aiming);
   }
 }
 
@@ -424,6 +461,21 @@ export class PeopleSystem {
     const target = to.add(new Vector3(0, 1.2, 0));
     this.ctx.physics.raycastToRef(eye, target, this.ray, { collideWith: MASK.world | MASK.vehicle });
     return !this.ray.hasHit || Vector3.Distance(eye, this.ray.hitPointWorld) > Vector3.Distance(eye, target) - 0.6;
+  }
+
+  private gunTemplate: Mesh | null = null;
+
+  /** Pistola de um policial (cópia leve do mesmo modelo). */
+  newGun(id: string): InstancedMesh | null {
+    if (!this.gunTemplate) {
+      const any = this.people[0]?.char.root;
+      if (!any) return null;
+      this.gunTemplate = buildPistol(any.getScene());
+      this.gunTemplate.isVisible = false;
+    }
+    const g = this.gunTemplate.createInstance(`pistola-${id}`);
+    this.ctx.addShadow(g);
+    return g;
   }
 
   policeShoot(cop: Person, target: Vector3, dist: number): void {

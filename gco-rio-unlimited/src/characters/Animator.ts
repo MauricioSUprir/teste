@@ -55,7 +55,8 @@ export class Animator {
     for (const [name, w] of this.weights) {
       const g = this.groups.get(name)!;
       const target = name === this.current ? 1 : 0;
-      const nw = target > w ? Math.min(1, w + rate) : Math.max(0, w - rate);
+      // anda até o alvo e para nele (o clipe ativo não pode oscilar entre quadros)
+      const nw = w < target ? Math.min(target, w + rate) : Math.max(target, w - rate);
       this.weights.set(name, nw);
       g.weight = nw;
       if (nw === 0 && target === 0) {

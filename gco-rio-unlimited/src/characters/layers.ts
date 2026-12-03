@@ -112,8 +112,10 @@ export class LayeredAnimator {
           if (g.isPlaying) g.stop();
           continue;
         }
-        const nw = target > w ? Math.min(1, w + rate) : Math.max(0, w - rate);
-        g.weight = nw;
+        // anda até o alvo e para nele (sem isso, o clipe ativo já em 1 descia e
+        // voltava a cada quadro, e o boneco tremia misturado com a pose de repouso)
+        const nw = w < target ? Math.min(target, w + rate) : Math.max(target, w - rate);
+        if (g.weight !== nw) g.weight = nw;
         if (nw === 0) {
           g.stop();
           weights.delete(name);
