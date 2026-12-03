@@ -37,6 +37,8 @@ export class OrlaKit {
   readonly updaters: Array<(dt: number, time: number) => void> = [];
   /** Reações à mudança de luz do dia (0 = noite, 1 = dia). */
   readonly lightingHooks: Array<(day: number) => void> = [];
+  /** Tamanho da malha do relevo da região (painel de desempenho). */
+  reliefStats = { triangles: 0, meshes: 0 };
   /** Luzes de verdade da cidade à noite (postes, vitrines). */
   readonly cityLights: CityLights;
 

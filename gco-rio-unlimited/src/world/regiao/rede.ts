@@ -58,8 +58,12 @@ export interface RegionNetwork {
   roadAt(x: number, z: number, reach: number): { r: number; d: number; s: number; y: number; side: number } | null;
 }
 
-/** Faixa plana além do asfalto/calçada e largura máxima dos taludes (m). */
-const FLAT_EXTRA = 1.6;
+/**
+ * Faixa plana além do asfalto/calçada (acostamento de terra) e largura máxima
+ * dos taludes (m). A faixa plana é larga de propósito: a malha do relevo tem
+ * 10 m entre vértices, e assim o morro nunca passa por cima da beira do asfalto.
+ */
+export const SHOULDER_FLAT = 11.6;
 const BANK_MAX = 70;
 const GRID = 32;
 
@@ -288,7 +292,7 @@ export function buildRegionNetwork(terrain: RegionTerrain): RegionNetwork {
   const cells = new Map<number, Array<{ r: number; k: number }>>();
   const key = (cx: number, cz: number) => cx * 4096 + cz;
   roads.forEach((road, r) => {
-    const reach = road.hw + road.sidewalk + FLAT_EXTRA + BANK_MAX;
+    const reach = road.hw + road.sidewalk + SHOULDER_FLAT + BANK_MAX;
     for (let k = 0; k + 1 < road.pts.length; k++) {
       const a = road.pts[k]!;
       const b = road.pts[k + 1]!;
@@ -341,13 +345,14 @@ export function buildRegionNetwork(terrain: RegionTerrain): RegionNetwork {
     for (const [r, q] of hits) {
       const road = roads[r]!;
       const yr = sampleAt(road.s, road.y, q.s) - 0.25;
-      const edge = q.d - (road.hw + road.sidewalk + FLAT_EXTRA);
+      const edge = q.d - (road.hw + road.sidewalk + SHOULDER_FLAT);
       if (edge <= 0) {
         // dentro da faixa plana: vale a via (a mais "por dentro", se houver duas)
         if (!flat || edge < flat.e) flat = { y: yr, e: edge };
         continue;
       }
-      const bank = Math.min(BANK_MAX, Math.max(3, Math.abs(h0 - yr) * 1.5));
+      // talude de ~1:1,8 (corte ou aterro), entre 3 e 70 m de largura
+      const bank = Math.min(BANK_MAX, Math.max(3, Math.abs(h0 - yr) * 1.8));
       if (edge >= bank) continue;
       const w = 1 - smoothstep(0, bank, edge);
       wSum += w;

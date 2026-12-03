@@ -1,4 +1,5 @@
 import { smoothstep } from "../../core/math";
+import { ORLA_HALF_LENGTH, SAND_PROFILE, sandHeightAt } from "../orla/layout";
 import { COAST_EAST, COAST_WEST, DISTRICTS, type DistrictSpec, PEDRA_DO_FAROL, ROAD_PLANS, districtY } from "./plano";
 import { createNoise2, fbm } from "./ruido";
 import { type P2, smoothLine } from "./spline";
@@ -200,6 +201,15 @@ export function createRegionTerrain(hill: (x: number, z: number) => number, seed
       h -= w * 0.75 * Math.max(0, h - 16);
     }
     h = coastCut(x, z, h);
+    // pontas da praia (fora da cidade): o chão encosta na areia na mesma
+    // altura (nas bordas dela: z = -4 e |x| = 420) e sobe devagar para fora e
+    // até a estrada do litoral; assim a borda da areia não aparece
+    const ax = Math.abs(x);
+    if (ax >= ORLA_HALF_LENGTH && ax < BEACH_HALF + 60 && z < 40) {
+      const ground = (z < 0 ? sandHeightAt(z) + 0.03 : SAND_PROFILE.top) + 0.04 * Math.max(0, z + 4);
+      const w = (1 - smoothstep(BEACH_HALF + 10, BEACH_HALF + 60, ax)) * (1 - smoothstep(-4, 36, z));
+      h += (ground - h) * w;
+    }
     return Math.max(h, pedra(x, z));
   };
 

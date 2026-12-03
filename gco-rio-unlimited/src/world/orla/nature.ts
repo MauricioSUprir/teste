@@ -13,68 +13,31 @@ import { OrlaKit, scaleUVs, template } from "./kit";
 import { palmFrondTexture } from "./textures";
 import { addWet, addWind } from "../../render/weatherMaterials";
 import type { FavelaLayout } from "../favela/layout";
-import { Geo } from "../favela/geo";
-import { TERRAIN_GRID, terrainNormal } from "../favela/terrain";
-import { HILL_TINT } from "../favela/buildFavela";
+import type { Region } from "../regiao/regiao";
+import { buildRelief } from "../regiao/buildRelevo";
+import { MAP_LIMITS } from "../regiao/plano";
 
 /**
  * Morros com mata, pedras nas pontas da praia, palmeiras e árvores de calçada.
  * Devolve o material do relevo (as comunidades usam o mesmo na malha fina).
  */
-export function buildNature(kit: OrlaKit, fav: FavelaLayout): PBRMaterial {
-  const terrain = buildHills(kit, fav);
+export function buildNature(kit: OrlaKit, fav: FavelaLayout, region: Region): PBRMaterial {
+  const terrain = buildHills(kit, fav, region);
   buildPalms(kit);
   buildSidewalkTrees(kit);
   return terrain;
 }
 
-function buildHills(kit: OrlaKit, fav: FavelaLayout): PBRMaterial {
+function buildHills(kit: OrlaKit, fav: FavelaLayout, region: Region): PBRMaterial {
   const { scene, layout, textures, profile, collision } = kit;
   const height = fav.height;
-  // o terreno começa na praia (morros laterais) e vai até bem atrás do bairro;
-  // dentro da cidade ele fica abaixo do asfalto. Nas comunidades a malha tem
-  // um buraco: lá entra a malha fina (buildFavela), com a mesma borda.
-  const G = TERRAIN_GRID;
-  const z0 = G.z0;
-  const W = G.width;
-  const D = layout.cityEnd + 680 - z0;
-  const nx = Math.round(W / G.step);
-  const nz = Math.ceil(D / G.step);
-  const geo = new Geo();
-  const row = nx + 1;
-  const hs = new Float32Array(row * (nz + 1));
-  for (let k = 0; k <= nz; k++) for (let i = 0; i <= nx; i++) hs[k * row + i] = height(G.x0 + i * G.step, z0 + k * G.step);
-  for (let k = 0; k <= nz; k++) {
-    for (let i = 0; i <= nx; i++) {
-      const x = G.x0 + i * G.step;
-      const z = z0 + k * G.step;
-      // normal pelos vizinhos da grade (= diferença central com o passo da grade,
-      // a mesma conta que a malha fina das comunidades usa na emenda)
-      let n = i > 0 && i < nx && k > 0 && k < nz ? null : terrainNormal(height, x, z, G.step);
-      if (!n) {
-        const dx = (hs[k * row + i + 1]! - hs[k * row + i - 1]!) / (2 * G.step);
-        const dz = (hs[(k + 1) * row + i]! - hs[(k - 1) * row + i]!) / (2 * G.step);
-        const l = Math.hypot(dx, 1, dz);
-        n = [-dx / l, 1 / l, -dz / l];
-      }
-      geo.vertex([x, hs[k * row + i]!, z], n, x, z, HILL_TINT);
-    }
-  }
-  const hole = (x: number, z: number) => fav.rects.some((r) => x >= r.x0 - 1e-6 && x + G.step <= r.x1 + 1e-6 && z >= r.z0 - 1e-6 && z + G.step <= r.z1 + 1e-6);
-  for (let k = 0; k < nz; k++) {
-    for (let i = 0; i < nx; i++) {
-      if (hole(G.x0 + i * G.step, z0 + k * G.step)) continue;
-      const a = k * row + i;
-      geo.indices.push(a, a + 1, a + row, a + 1, a + row + 1, a + row);
-    }
-  }
-  const hill = geo.toMesh("morro", scene, true)!;
-  const terrainMat = textures.surface("mata", { tile: 22, env: 0.25 });
-  hill.material = terrainMat;
-  kit.register(hill);
+  // relevo da região inteira (comunidades com buraco: lá entra a malha fina)
+  const relief = buildRelief(kit, region, fav);
+  kit.reliefStats = { triangles: relief.triangles, meshes: relief.meshes };
+  const terrainMat = relief.material;
 
   // mata atlântica: copas baixas e densas espalhadas pelo morro
-  const count = { low: 1000, medium: 2200, high: 4200, ultra: 6000, cinematic: 6000 }[profile.level];
+  const count = { low: 1500, medium: 3200, high: 6000, ultra: 8500, cinematic: 8500 }[profile.level];
   const rng = createRng(layout.seed + 9);
   const trunk = CreateCylinder("mata-tronco", { height: 1, diameterTop: 0.5, diameterBottom: 0.8, tessellation: 5 }, scene);
   trunk.position.y = 0.5;
@@ -92,19 +55,27 @@ function buildHills(kit: OrlaKit, fav: FavelaLayout): PBRMaterial {
   const colors: number[] = [];
   const greens = [[0.16, 0.32, 0.12], [0.2, 0.38, 0.15], [0.12, 0.27, 0.1], [0.24, 0.36, 0.14], [0.28, 0.4, 0.2]];
   let placedCount = 0;
-  for (let tries = 0; tries < count * 3 && placedCount < count; tries++) {
-    const x = rng.range(-W / 2 + 20, W / 2 - 20);
-    const z = z0 + rng.range(20, D - 40);
+  const A = MAP_LIMITS;
+  for (let tries = 0; tries < count * 4 && placedCount < count; tries++) {
+    const x = rng.range(A.x0 + 10, A.x1 - 10);
+    const z = rng.range(-60, A.z1 + 250);
+    // a cidade da orla tem as árvores de calçada; a praia, as palmeiras
+    if (Math.abs(x) < ORLA_HALF_LENGTH + 2 && z < layout.cityEnd + 4) continue;
     const y = height(x, z);
     if (y < 1.5) continue;
+    if (region.terrain.districtAt(x, z, 6)) continue;
+    const q = region.net.roadAt(x, z, 30);
+    if (q && q.d < region.net.roads[q.r]!.hw + region.net.roads[q.r]!.sidewalk + 4) continue;
     // na comunidade só no alto, longe das casas e dos becos (com tronco sólido)
     const inFavela = fav.inside(x, z);
     if (inFavela && (Math.abs(x) - ORLA_HALF_LENGTH < 186 || fav.occupied(x, z, 3))) continue;
-    // inclinação aproximada: evita topos de pedra muito íngremes
+    // inclinação aproximada: pouca árvore no paredão de pedra
     const slope = Math.abs(height(x + 4, z) - y) + Math.abs(height(x, z + 4) - y);
-    if (slope > 7 && rng.chance(0.6)) continue;
+    if (slope > 6 && rng.chance(0.75)) continue;
+    // tronco sólido dentro da área jogável (dá para bater o carro); além do limite é só paisagem
+    const solid = z < A.z1;
     const s = rng.range(3.5, 7.5);
-    if (inFavela) collision.addCylinder(new Vector3(x, y - 0.4, z), 3, 0.22 * s);
+    if (solid) collision.addCylinder(new Vector3(x, y - 0.4, z), 3, 0.22 * s);
     Matrix.Compose(new Vector3(s, s * rng.range(0.8, 1.2), s), Quaternion.RotationYawPitchRoll(rng.range(0, 6.28), 0, 0), new Vector3(x, y - 0.4, z)).copyToArray(mats, mats.length);
     const g = rng.pick(greens);
     const k = rng.range(0.85, 1.15);
@@ -118,7 +89,6 @@ function buildHills(kit: OrlaKit, fav: FavelaLayout): PBRMaterial {
 
   // pedras nas pontas da praia (com mata por cima)
   const rockMat = textures.surface("pedra", { tile: 18, env: 0.3, tint: new Color3(0.82, 0.8, 0.78) });
-  const greenCap = textures.surface("mata", { tile: 20, env: 0.25, tint: new Color3(0.7, 0.86, 0.62) });
   const L = ORLA_HALF_LENGTH;
   const blob = (name: string, mat: PBRMaterial, x: number, y: number, z: number, sx: number, sy: number, sz: number, cast = false) => {
     const m = CreateSphere(name, { diameter: 1, segments: 40, updatable: true }, scene);
@@ -130,12 +100,11 @@ function buildHills(kit: OrlaKit, fav: FavelaLayout): PBRMaterial {
     m.material = mat;
     kit.register(m, { cast });
   };
-  // as pontas da praia acabam antes das comunidades (que começam em z = 96)
-  blob("pedra-ponta", rockMat, L + 110, -14, -40, 130, 70, 236, true);
-  blob("pedra-ponta-mata", greenCap, L + 140, 2, -14, 110, 52, 176);
-  blob("pedra-ponta-2", rockMat, L + 60, -6, -95, 42, 26, 50, true);
-  blob("morro-ponta", greenCap, -L - 120, -10, -36, 200, 90, 236);
-  blob("morro-ponta-pedra", rockMat, -L - 70, -8, -70, 70, 40, 80, true);
+  // pontas da praia: pedras na beira d'água (as estradas do litoral passam
+  // por trás delas, em z ≈ 20 a 60; o morro com mata agora é o próprio relevo)
+  blob("pedra-ponta", rockMat, L + 96, -12, -62, 120, 46, 120, true);
+  blob("pedra-ponta-2", rockMat, L + 60, -6, -102, 42, 26, 50, true);
+  blob("morro-ponta-pedra", rockMat, -L - 90, -10, -70, 96, 40, 90, true);
   return terrainMat;
 }
 

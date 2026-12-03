@@ -21,8 +21,18 @@ export function seaSurfaceAt(x: number, z: number): number {
   return WATER_Y + seaOffsetAt(x, z, WEATHER_UNIFORMS.time, WEATHER_UNIFORMS.wind).dy;
 }
 
-/** Profundidade da água sobre a areia (0 fora do mar). */
+/** Areia da praia: |x| até aqui. Fora dela o fundo é o relevo da região (costões, cais). */
+const SAND_HALF = 420;
+let seabed: ((x: number, z: number) => number) | null = null;
+
+/** Liga o fundo do mar fora da praia ao relevo da região (chamado ao montar o mundo). */
+export function setSeabed(fn: (x: number, z: number) => number): void {
+  seabed = fn;
+}
+
+/** Profundidade da água sobre o fundo (0 fora do mar). */
 export function waterDepthAt(x: number, z: number): number {
   if (z > SEA_START_Z) return 0;
-  return Math.max(0, seaSurfaceAt(x, z) - sandHeightAt(z));
+  const floor = seabed && Math.abs(x) > SAND_HALF ? seabed(x, z) : sandHeightAt(z);
+  return Math.max(0, seaSurfaceAt(x, z) - floor);
 }

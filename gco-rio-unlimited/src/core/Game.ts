@@ -43,7 +43,8 @@ import type { BeachActivity } from "../npc/beach";
 import { seaSurfaceAt, waterDepthAt } from "../world/orla/sea";
 import { CityLife } from "../city/CityLife";
 import { Story } from "../story/Story";
-import { sandHeightAt } from "../world/orla/layout";
+import { ORLA_HALF_LENGTH, sandHeightAt } from "../world/orla/layout";
+import { pointAtLength } from "../world/regiao/spline";
 import { doorWorld, serviceWorld, toWorld } from "../world/places/places";
 import type { PlayerAvatar } from "../player/PlayerAvatar";
 import type { CharacterLibrary } from "../characters/CharacterLibrary";
@@ -377,6 +378,7 @@ export class Game {
 
   private fixedUpdate(dt: number): void {
     if (this.state !== "playing") return;
+    this.simSeconds += dt;
     const i = this.input;
     const car = this.vehicles.driven;
     if (car) {
@@ -600,10 +602,23 @@ export class Game {
   private groundAt(x: number, z: number): number {
     const fav = this.orla.favela;
     if (fav.inside(x, z)) return fav.surface(x, z);
-    return z < 0 ? sandHeightAt(z) : 0.15;
+    const L = ORLA_HALF_LENGTH;
+    if (Math.abs(x) <= L && z < this.layout.cityEnd) return z < 0 ? sandHeightAt(z) : 0.15;
+    if (Math.abs(x) <= 420 && z < 0) return sandHeightAt(z);
+    // região: em cima da estrada (ou da calçada), senão o relevo
+    const reg = this.orla.region;
+    const q = reg.net.roadAt(x, z, 20);
+    if (q) {
+      const road = reg.net.roads[q.r]!;
+      if (q.d <= road.hw + 0.9) return q.y;
+      if (q.d <= road.hw + road.sidewalk) return q.y + 0.15;
+    }
+    return reg.height(x, z);
   }
 
   private readonly registeredCars = new WeakSet<Vehicle>();
+  /** Relógio da simulação (passos fixos jogando), para os testes esperarem tempo de jogo. */
+  private simSeconds = 0;
 
   private registerVehicle(v: Vehicle): void {
     if (this.registeredCars.has(v)) return;
@@ -943,7 +958,7 @@ export class Game {
       teleport: (x: number, z: number, yaw: number) => {
         // nos morros o chão é alto: começa um pouco acima do piso
         const fav = this.orla.favela;
-        this.player.teleport(new Vector3(x, fav.inside(x, z) ? fav.surface(x, z) + 0.25 : 0.2, z), yaw);
+        this.player.teleport(new Vector3(x, fav.inside(x, z) ? fav.surface(x, z) + 0.25 : this.groundAt(x, z) + 0.2, z), yaw);
         this.rig.yaw = yaw;
       },
       /** Comunidades: caminhos, casas, postes e altura do piso num ponto. */
@@ -998,18 +1013,40 @@ export class Game {
         const up = new Vector3(0, 1, 0).applyRotationQuaternionInPlace(v.root.rotationQuaternion!);
         return { id: v.id, model: v.spec.name, x: v.position.x, y: v.position.y, z: v.position.z, yaw: v.yaw, speed: v.speed, kmh: v.kmh, gear: v.gear, upY: up.y, contacts: v.wheels.filter((w) => w.contact).length };
       },
+      simTime: () => this.simSeconds,
+      /** Região: estrada mais perto de um ponto, altura do relevo e números da malha. */
+      region: (x?: number, z?: number) => {
+        const reg = this.orla.region;
+        const at = x !== undefined && z !== undefined ? reg.net.roadAt(x, z, 40) : null;
+        return {
+          ...this.orla.regionStats,
+          roads: reg.net.roads.length,
+          junctions: reg.net.junctions.length,
+          at: at
+            ? (() => {
+                const road = reg.net.roads[at.r]!;
+                // ponto 14 m à frente no sentido da via (os testes guiam o carro por ele)
+                const [ax, az] = pointAtLength(road.pts, Math.min(road.s[road.s.length - 1]!, at.s + 14));
+                return { road: road.plan.id, name: road.plan.name, d: at.d, y: at.y, s: at.s, hw: road.hw, ahead: { x: ax, z: az } };
+              })()
+            : null,
+          ground: x !== undefined && z !== undefined ? this.groundAt(x, z) : null,
+        };
+      },
       /** Coloca um carro na frente do jogador e entra nele (testes). */
       spawnCar: (spec = 1, color = 4, enter = true) => {
         const f = this.player.feet;
         const yaw = this.rig.yaw;
-        const v = this.vehicles.spawn(spec, color, new Vector3(f.x + Math.sin(yaw) * 4, 0.05, f.z + Math.cos(yaw) * 4), yaw);
+        const px = f.x + Math.sin(yaw) * 4;
+        const pz = f.z + Math.cos(yaw) * 4;
+        const v = this.vehicles.spawn(spec, color, new Vector3(px, this.groundAt(px, pz) + 0.05, pz), yaw);
         this.registerVehicle(v);
         if (enter) this.enterVehicle(v);
         return v.id;
       },
       exitCar: () => this.exitVehicle(),
       /** Leva o carro dirigido (parado) para outro ponto. */
-      moveCar: (x: number, z: number, yaw: number) => this.vehicles.driven?.teleport(x, z, yaw),
+      moveCar: (x: number, z: number, yaw: number) => this.vehicles.driven?.teleport(x, z, yaw, this.groundAt(x, z)),
       story: () => this.story.debug(),
       storySkip: () => this.story.skipTalk(),
       storyStart: (id: string) => this.story.startById(id),

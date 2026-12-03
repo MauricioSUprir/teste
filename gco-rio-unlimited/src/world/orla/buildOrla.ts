@@ -5,13 +5,17 @@ import type { StaticCollision } from "../../physics/Physics";
 import type { QualityProfile } from "../../render/quality";
 import type { TextureLibrary } from "../../render/TextureLibrary";
 import type { LoadTimer } from "../../core/LoadTimer";
-import { ORLA_HALF_LENGTH, type OrlaLayout, createHillHeight } from "./layout";
-import { FAVELA, type FavelaLayout, createFavelaLayout } from "../favela/layout";
+import { ORLA_HALF_LENGTH, type OrlaLayout } from "./layout";
+import { type Region, createRegion } from "../regiao/regiao";
+import { MAP_LIMITS } from "../regiao/plano";
+import { SHOULDER_FLAT } from "../regiao/rede";
+import { type BuiltRoads, buildEstradas } from "../regiao/buildEstradas";
+import { type FavelaLayout, createFavelaLayout } from "../favela/layout";
 import { type BuiltFavela, buildFavela } from "../favela/buildFavela";
 import { OrlaKit } from "./kit";
 import { buildGround } from "./ground";
 import { buildWater } from "./water";
-import { SEA_LIMIT_Z } from "./sea";
+import { SEA_LIMIT_Z, setSeabed } from "./sea";
 import { buildNature } from "./nature";
 import { buildBuildings } from "./buildings";
 import { type KioskAnchor, buildProps } from "./props";
@@ -34,6 +38,9 @@ export interface BuiltOrla {
   favelaStats: BuiltFavela;
   /** Lojas, bancos, bares, garagens e oficinas onde se entra. */
   places: PlacesWorld;
+  /** Região em volta da cidade: relevo, estradas, via expressa e bairros novos. */
+  region: Region;
+  regionStats: BuiltRoads & { reliefTriangles: number; reliefMeshes: number };
 }
 
 /** Constrói toda a orla a partir do layout de dados, módulo por módulo. */
@@ -42,38 +49,39 @@ export function buildOrla(scene: Scene, layout: OrlaLayout, collision: StaticCol
   const t = <T>(name: string, fn: () => T): T => (timer ? timer.measure(name, fn) : fn());
   const mats = t("chão", () => buildGround(kit));
   t("mar", () => buildWater(kit));
-  const favela = t("comunidades (dados)", () => createFavelaLayout(layout, createHillHeight(layout.seed, layout.cityEnd)));
-  const terrainMat = t("natureza", () => buildNature(kit, favela));
+  // região em volta (relevo, estradas, bairros); as comunidades usam o mesmo relevo
+  const region = t("região (dados)", () => createRegion(layout));
+  const favela = t("comunidades (dados)", () => createFavelaLayout(layout, region.height));
+  setSeabed(region.height);
+  const terrainMat = t("natureza", () => buildNature(kit, favela, region));
   const placeSpecs = t("estabelecimentos (dados)", () => createPlaces(layout));
   t("prédios", () => buildBuildings(kit, placeSpecs));
   const places = t("estabelecimentos", () => buildPlaces(kit, placeSpecs));
   const kiosks = t("objetos", () => buildProps(kit, mats));
-  const favelaStats = t("comunidades", () => buildFavela(kit, favela, terrainMat));
+  // casinhas de cenário: fora das estradas (asfalto, acostamento e talude) e dos bairros novos
+  const avoid = (x: number, z: number, r: number) => {
+    if (region.terrain.districtAt(x, z, r + 10)) return true;
+    const q = region.net.roadAt(x, z, 60);
+    if (!q) return false;
+    const road = region.net.roads[q.r]!;
+    return q.d < road.hw + road.sidewalk + SHOULDER_FLAT + r + 6;
+  };
+  const favelaStats = t("comunidades", () => buildFavela(kit, favela, terrainMat, avoid));
+  const roads = t("estradas", () => buildEstradas(kit, region));
   t("luzes", () => kit.cityLights.build());
 
-  // limites invisíveis da área jogável
+  // limites invisíveis da área jogável: só em volta da região inteira. A
+  // cidade, as comunidades e o mar se emendam com o relevo e as estradas novas.
   const s = layout.strips;
   const L = ORLA_HALF_LENGTH;
-  const end = layout.cityEnd;
-  // o mar é aberto: dá para entrar nadando até a boia de limite, bem longe da praia
   const wall = (x0: number, x1: number, z0: number, z1: number) =>
-    collision.addBox(new Vector3((x0 + x1) / 2, 40, (z0 + z1) / 2), new Vector3(Math.max(1, x1 - x0), 120, Math.max(1, z1 - z0)));
-  // laterais da cidade: abertas onde começam as comunidades (as ruas continuam morro acima)
-  const F = FAVELA;
-  for (const sx of [-1, 1]) {
-    const x = sx * (L + 0.5);
-    wall(x - 0.5, x + 0.5, SEA_LIMIT_Z - 5, F.playZ0);
-    wall(x - 0.5, x + 0.5, end, F.playZ1);
-    // limites da comunidade: fundo do morro, frente (praia) e atrás
-    const xo = sx * (L + F.playU + 0.5);
-    wall(xo - 0.5, xo + 0.5, F.playZ0, F.playZ1);
-    const a = Math.min(sx * L, xo);
-    const b = Math.max(sx * L, xo);
-    wall(a, b, F.playZ0 - 1, F.playZ0);
-    wall(a, b, F.playZ1, F.playZ1 + 1);
-  }
-  wall(-L, L, SEA_LIMIT_Z - 1, SEA_LIMIT_Z);
-  wall(-L, L, end, end + 1);
+    collision.addBox(new Vector3((x0 + x1) / 2, 180, (z0 + z1) / 2), new Vector3(Math.max(1, x1 - x0), 440, Math.max(1, z1 - z0)));
+  const A = MAP_LIMITS;
+  wall(A.x0 - 1, A.x0, SEA_LIMIT_Z - 5, A.z1 + 1);
+  wall(A.x1, A.x1 + 1, SEA_LIMIT_Z - 5, A.z1 + 1);
+  wall(A.x0, A.x1, A.z1, A.z1 + 1);
+  // o mar é aberto: dá para nadar até a boia de limite, bem longe da praia
+  wall(A.x0, A.x1, SEA_LIMIT_Z - 1, SEA_LIMIT_Z);
   // carro não entra no mar (a pessoa entra): parede só para veículos na beira d'água
   collision.addVehicleBarrier(new Vector3(0, 2, s.waterEdge - 3), new Vector3(2 * L, 8, 1));
   // a colisão é criada depois, quando a física terminar de carregar
@@ -88,6 +96,8 @@ export function buildOrla(scene: Scene, layout: OrlaLayout, collision: StaticCol
     favela,
     favelaStats,
     places,
+    region,
+    regionStats: { ...roads, reliefTriangles: kit.reliefStats.triangles, reliefMeshes: kit.reliefStats.meshes },
     update(dt: number) {
       time += dt;
       for (const u of kit.updaters) u(dt, time);

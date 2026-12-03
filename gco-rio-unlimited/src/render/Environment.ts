@@ -54,7 +54,8 @@ export class Environment {
       // nuvens são suaves: 512 px bastam e geram 4× mais rápido que 1024
       this.sky = new Sky(this.scene, this.sun, wantPhysical, 512);
     }
-    this.camera.maxZ = Math.max(profile.viewDistance * 1.3, 1100);
+    // mapa grande: a serra do fundo e os bairros dos lados ficam a mais de 1 km
+    this.camera.maxZ = Math.max(profile.viewDistance * 1.8, 1500);
     // Com a atmosfera física, a névoa vem da perspectiva aérea; a névoa da
     // cena fica ligada (densidade zero no tempo bom) para a chuva poder
     // fechar o horizonte sem recompilar todos os materiais.

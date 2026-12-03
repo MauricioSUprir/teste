@@ -6,6 +6,7 @@ import { Color3 } from "@babylonjs/core/Maths/math.color";
 import { Vector3 } from "@babylonjs/core/Maths/math.vector";
 import { createRng } from "../../core/math";
 import { ORLA_HALF_LENGTH, type Rect, STREET_SIDEWALK, sandHeightAt } from "./layout";
+import { MIRANTE_GATE } from "../regiao/plano";
 import { OrlaKit, boxUVsInMeters, displace, scaleUVs } from "./kit";
 import { calcadaoTextures } from "./textures";
 import { addWet } from "../../render/weatherMaterials";
@@ -55,7 +56,10 @@ export function buildGround(kit: OrlaKit): GroundMaterials {
   kit.slab("calcadao", { x0: -L, x1: L, z0: s.calcadao[0], z1: s.calcadao[1] }, 0.15, calcadao, concrete);
   kit.slab("canteiro", { x0: -L, x1: L, z0: s.median[0], z1: s.median[1] }, 0.2, sidewalk, concrete);
   // calçada do fim da cidade, ao pé do morro
-  kit.slab("calcada-limite", { x0: -L, x1: L, z0: end - STREET_SIDEWALK, z1: end }, 0.15, sidewalk, concrete, 1, true, { n: false, s: true, e: false, w: false });
+  // com uma passagem para a Estrada do Mirante, que sobe o morro dali
+  const gate = MIRANTE_GATE;
+  kit.slab("calcada-limite", { x0: -L, x1: gate.x0, z0: end - STREET_SIDEWALK, z1: end }, 0.15, sidewalk, concrete, 1, true, { n: false, s: true, e: true, w: false });
+  kit.slab("calcada-limite", { x0: gate.x1, x1: L, z0: end - STREET_SIDEWALK, z1: end }, 0.15, sidewalk, concrete, 1, true, { n: false, s: true, e: false, w: true });
 
   // calçada da avenida (interrompida nas ruas transversais)
   let cursor = -L;

@@ -272,8 +272,9 @@ export class Vehicle {
   private poseSteps = 0;
 
   /** Leva o carro, parado, para outro ponto (testes). */
-  teleport(x: number, z: number, yaw: number): void {
-    this.root.position.set(x, 0.3, z);
+  /** Leva o carro parado para (x, z); `y` é a altura do chão ali (padrão: rua da cidade). */
+  teleport(x: number, z: number, yaw: number, y = 0): void {
+    this.root.position.set(x, y + 0.3, z);
     this.root.rotationQuaternion = Quaternion.RotationYawPitchRoll(yaw, 0, 0);
     this.speed = 0;
     this.body.disablePreStep = false;

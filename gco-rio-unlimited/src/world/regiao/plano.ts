@@ -107,6 +107,9 @@ export function arc(cx: number, cz: number, r: number, a0: number, a1: number, n
 
 const D = Math.PI / 180;
 
+/** Passagem na calçada do fim da cidade por onde sai a Estrada do Mirante (x = 71, 9,8 m de asfalto). */
+export const MIRANTE_GATE = { x0: 65.5, x1: 76.5 } as const;
+
 /** Centro e raio da rotatória do alto. */
 export const ROTATORIA = { x: 0, z: 842, r: 24 } as const;
 const R = ROTATORIA;

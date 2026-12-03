@@ -309,7 +309,9 @@ function shoreFragment(sandGlsl: string): Record<string, string> {
     CUSTOM_FRAGMENT_UPDATE_ALPHA: /* glsl */ `
 {
 float gcoTf=gcoWaveParams.y;
-float gcoDep=vPositionW.y-gcoSandH(vPositionW.z);
+// a areia só existe na praia (|x| até 420 m); fora dela (costões, cais) a água é funda
+float gBeach=1.0-smoothstep(405.0,425.0,abs(vPositionW.x));
+float gcoDep=mix(1.0,vPositionW.y-gcoSandH(vPositionW.z),gBeach);
 vec2 gq=vPositionW.xz;
 float gn=sin(gq.x*1.7+sin(gq.y*2.3+gcoTf*0.7)*1.3)*sin(gq.y*3.1-gcoTf*0.9+sin(gq.x*0.9)*1.7);
 gn=gn*0.5+0.5;

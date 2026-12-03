@@ -51,7 +51,11 @@ export interface BuiltFavela {
  * e calçadinha, postes com fiação e luz, e casinhas espalhadas pelos morros em
  * volta (só de enfeite, sem colisão). Tudo mesclado por material e por lado.
  */
-export function buildFavela(kit: OrlaKit, fav: FavelaLayout, terrainMat: Material): BuiltFavela {
+/**
+ * `avoid(x, z, r)`: onde as casinhas de cenário dos morros em volta não podem
+ * ficar (estradas e bairros da região).
+ */
+export function buildFavela(kit: OrlaKit, fav: FavelaLayout, terrainMat: Material, avoid?: (x: number, z: number, r: number) => boolean): BuiltFavela {
   const { scene, textures, collision } = kit;
   const size = kit.high ? 1024 : 512;
   const detail = kit.high ? new Texture(textures.url("reboco_detalhe.webp"), scene, { gammaSpace: false }) : null;
@@ -179,7 +183,7 @@ export function buildFavela(kit: OrlaKit, fav: FavelaLayout, terrainMat: Materia
     add(g.floor, `favela-piso-${tag}`, matConcrete, false, { collide: true, visible: false });
   });
 
-  out.farHouses = buildFarHouses(kit, fav, houseMats, matTank, matRoof);
+  out.farHouses = buildFarHouses(kit, fav, houseMats, matTank, matRoof, avoid);
   buildLightPools(kit, fav, pools);
   return out;
 }
@@ -967,7 +971,7 @@ function buildPoles(kit: OrlaKit, fav: FavelaLayout, side: FavelaSide, g: Record
 // ---------------------------------------------------------------------------
 // Casinhas nos morros em volta (cenário: sem colisão, sem porta)
 
-function buildFarHouses(kit: OrlaKit, fav: FavelaLayout, mats: Map<HouseFinish, PBRMaterial>, matTank: Material, matRoof: Material): number {
+function buildFarHouses(kit: OrlaKit, fav: FavelaLayout, mats: Map<HouseFinish, PBRMaterial>, matTank: Material, matRoof: Material, avoid?: (x: number, z: number, r: number) => boolean): number {
   const { scene, profile, layout } = kit;
   const total = { low: 320, medium: 750, high: 1500, ultra: 2100, cinematic: 2100 }[profile.level];
   const L = ORLA_HALF_LENGTH;
@@ -1017,8 +1021,8 @@ function buildFarHouses(kit: OrlaKit, fav: FavelaLayout, mats: Map<HouseFinish, 
     const w = rng.range(4, 7);
     const d = rng.range(4.5, 7.5);
     const r = Math.hypot(w, d) / 2;
-    // casas quase coladas, como um tapete morro acima
-    if (crowded(x, z, r)) continue;
+    // casas quase coladas, como um tapete morro acima (fora das estradas e dos bairros novos)
+    if (crowded(x, z, r) || avoid?.(x, z, r)) continue;
     const ck = `${Math.floor(x / C)},${Math.floor(z / C)}`;
     cells.set(ck, [...(cells.get(ck) ?? []), [x, z, r]]);
     // de frente para o morro abaixo (alinhadas em degraus, quase sem giro)

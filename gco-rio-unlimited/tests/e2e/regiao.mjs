@@ -1,0 +1,151 @@
+// Teste de ponta a ponta da região nova: anda na estrada, sobe a Estrada do
+// Mirante de carro, corre na via expressa, nada no mar do cais e bate no
+// limite do mapa. Os tempos são do relógio da simulação (o teste espera por
+// condições, não por segundos).
+// Uso: npm run build && node tests/e2e/regiao.mjs
+import { chromium } from "playwright";
+import http from "node:http";
+import fs from "node:fs";
+import path from "node:path";
+
+const ROOT = path.resolve("dist");
+const OUT = path.resolve("tests/e2e/output");
+const PORT = 4343;
+fs.mkdirSync(OUT, { recursive: true });
+const TYPES = { ".html": "text/html", ".js": "text/javascript", ".css": "text/css", ".wasm": "application/wasm", ".svg": "image/svg+xml", ".webp": "image/webp", ".glb": "model/gltf-binary", ".json": "application/json", ".mp4": "video/mp4" };
+const server = http.createServer((req, res) => {
+  const url = decodeURIComponent((req.url ?? "/").split("?")[0]);
+  const file = path.join(ROOT, url === "/" ? "index.html" : url);
+  if (!file.startsWith(ROOT)) return res.writeHead(403).end();
+  fs.readFile(file, (err, data) => (err ? res.writeHead(404).end() : (res.writeHead(200, { "Content-Type": TYPES[path.extname(file)] ?? "application/octet-stream" }), res.end(data))));
+});
+await new Promise((r) => server.listen(PORT, r));
+
+const results = [];
+const check = (name, ok, detail = "") => {
+  results.push({ name, ok, detail });
+  console.log(`${ok ? "PASSOU" : "FALHOU"}  ${name}${detail ? `  (${detail})` : ""}`);
+};
+const browser = await chromium.launch();
+const page = await browser.newPage({ viewport: { width: 640, height: 360 }, deviceScaleFactor: 1 });
+const errors = [];
+page.on("pageerror", (e) => errors.push(e.message));
+page.on("console", (m) => {
+  if (m.type() === "error" && !/getBoundingBoxRenderer|getOutlineRenderer/.test(m.text())) errors.push(m.text());
+});
+await page.goto(`http://localhost:${PORT}/?test=1&autostart=1&dynres=0&quality=low`);
+await page.waitForFunction(() => window.__gco?.state() === "playing" && window.__gco.player().grounded, null, { timeout: 300_000 });
+const until = (fn, arg, timeout = 120_000) => page.waitForFunction(fn, arg, { timeout, polling: 100 });
+const player = () => page.evaluate(() => window.__gco.player());
+const car = () => page.evaluate(() => window.__gco.car());
+const region = (x, z) => page.evaluate(([a, b]) => window.__gco.region(a, b), [x, z]);
+const sim = async (seconds) => {
+  // espera `seconds` do relógio da simulação (o passo fixo da física)
+  const t0 = await page.evaluate(() => window.__gco.simTime());
+  await until((t) => window.__gco.simTime() >= t, t0 + seconds, 180_000);
+};
+
+const info = await region();
+check("região montada: estradas, encontros e relevo", info.roads >= 26 && info.junctions >= 30 && info.reliefTriangles > 50_000, `${info.roads} vias, ${info.junctions} encontros, ${info.reliefTriangles} triângulos de relevo, ${Math.round(info.length)} m de asfalto`);
+
+// 1) a pé, na saída da Estrada do Mirante (fora da cidade)
+await page.evaluate(() => window.__gco.teleport(71, 360, 0));
+await until(() => window.__gco.player().grounded);
+await sim(1);
+let p = await player();
+let r = await region(p.x, p.z);
+check("a pé na Estrada do Mirante: fica em pé no asfalto", p.grounded && r.at?.road === "mirante" && Math.abs(p.y - r.at.y) < 0.35, `y=${p.y.toFixed(2)} asfalto=${r.at?.y.toFixed(2)}`);
+
+// 2) de carro, subindo o começo do Mirante
+await page.evaluate(() => window.__gco.spawnCar(1, 4, true));
+await until(() => window.__gco.car() !== null);
+await until(() => { const c = window.__gco.car(); return c && c.contacts === 4 && Math.abs(c.speed) < 0.3; });
+let c = await car();
+const y0 = c.y;
+check("carro assenta nas 4 rodas na estrada", c.contacts === 4 && c.upY > 0.95, `y=${c.y.toFixed(2)}`);
+// piloto simples: mira num ponto 14 m à frente na própria via e segura ~40 km/h
+const follow = async (road, stop, maxSteps = 900) => {
+  let held = null;
+  const hold = async (key) => {
+    if (held === key) return;
+    if (held) await page.keyboard.up(held);
+    if (key) await page.keyboard.down(key);
+    held = key;
+  };
+  let gas = false;
+  for (let i = 0; i < maxSteps; i++) {
+    const st = await page.evaluate((id) => {
+      const c = window.__gco.car();
+      const r = window.__gco.region(c.x, c.z);
+      return { c, r: r.at && r.at.road === id ? r.at : null };
+    }, road);
+    if (!st.r || stop(st.c, st.r)) break;
+    const want = Math.atan2(st.r.ahead.x - st.c.x, st.r.ahead.z - st.c.z);
+    let d = want - st.c.yaw;
+    d = Math.atan2(Math.sin(d), Math.cos(d));
+    await hold(d > 0.06 ? "KeyD" : d < -0.06 ? "KeyA" : null);
+    const wantGas = st.c.speed < 11;
+    if (wantGas !== gas) {
+      if (wantGas) await page.keyboard.down("KeyW");
+      else await page.keyboard.up("KeyW");
+      gas = wantGas;
+    }
+    await page.waitForTimeout(60);
+  }
+  await hold(null);
+  if (gas) await page.keyboard.up("KeyW");
+};
+let off = 0;
+const watchOff = setInterval(async () => {
+  try {
+    const st = await page.evaluate(() => { const c = window.__gco.car(); const r = c && window.__gco.region(c.x, c.z); return r?.at ? r.at.d - r.at.hw : 99; });
+    off = Math.max(off, st);
+  } catch {}
+}, 250);
+// até o primeiro cotovelo (curva fechada de 18 m de raio) e um pouco depois dele
+await follow("mirante", (car, at) => at.s > 330);
+clearInterval(watchOff);
+c = await car();
+r = await region(c.x, c.z);
+check("sobe o Mirante pelo asfalto, fazendo as curvas e o primeiro cotovelo", c.y > y0 + 4 && r.at?.road === "mirante" && r.at.s > 300 && c.upY > 0.9, `subiu ${(c.y - y0).toFixed(1)} m, s=${r.at?.s.toFixed(0)} m, maior saída da pista ${Math.max(0, off).toFixed(1)} m`);
+await page.keyboard.down("KeyS");
+await until(() => Math.abs(window.__gco.car().speed) < 1);
+await page.keyboard.up("KeyS");
+
+// 3) via expressa: reta longa, velocidade alta, sem sair da pista
+await page.evaluate(() => window.__gco.moveCar(-640, 772, Math.atan2(150, 32)));
+await until(() => { const c = window.__gco.car(); return c.contacts === 4 && Math.abs(c.speed) < 0.3; });
+await page.keyboard.down("KeyW");
+await until(() => window.__gco.car().speed > 22, undefined, 180_000);
+await page.keyboard.up("KeyW");
+c = await car();
+r = await region(c.x, c.z);
+check("via expressa: passa de 80 km/h na pista", c.kmh > 79 && r.at?.road === "via-oeste" && r.at.d < r.at.hw, `${Math.round(c.kmh)} km/h, ${r.at?.d.toFixed(1)} m do eixo`);
+await page.keyboard.down("KeyS");
+await until(() => Math.abs(window.__gco.car().speed) < 1);
+await page.keyboard.up("KeyS");
+await page.evaluate(() => window.__gco.exitCar());
+await until(() => window.__gco.car() === null);
+
+// 4) mar do Cais Velho: fundo, dá para nadar
+await page.evaluate(() => window.__gco.teleport(-1000, -75, Math.PI));
+await until(() => window.__gco.player().swimming, undefined, 60_000);
+p = await player();
+check("nada no mar do cais (fundo do relevo, não da praia)", p.swimming && p.waterDepth > 1.5, `fundura ${p.waterDepth.toFixed(1)} m`);
+
+// 5) limite do mapa: parede invisível em x = 1350
+await page.evaluate(() => window.__gco.teleport(1330, 300, Math.PI / 2));
+await until(() => window.__gco.player().grounded);
+await page.keyboard.down("KeyW");
+await sim(4);
+await page.keyboard.up("KeyW");
+p = await player();
+check("limite do mapa segura o jogador", p.x < 1350 && p.x > 1320, `x=${p.x.toFixed(1)}`);
+
+check("sem erros no console", errors.length === 0, errors.slice(0, 3).join(" | "));
+await page.screenshot({ path: path.join(OUT, "regiao.png") });
+await browser.close();
+server.close();
+const failed = results.filter((r) => !r.ok);
+console.log(`\n${results.length - failed.length}/${results.length} passaram`);
+process.exit(failed.length ? 1 : 0);
