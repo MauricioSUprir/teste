@@ -58,11 +58,15 @@ try {
 
     await page.evaluate(() => window.__gco.failUpdate(true));
     const f0 = await page.evaluate(() => window.__gco.scene().getFrameId());
+    // o aviso fica 9 s na tela; sem placa de vídeo (CI) 5 quadros podem levar mais que isso,
+    // então o aviso é lido assim que aparece (pelo relógio, não por quadro)
+    const toast = await page
+      .waitForFunction(() => document.querySelector(".toast:not(.hidden)")?.textContent?.includes("Aviso técnico") && document.querySelector(".toast").textContent, null, { timeout: 60_000, polling: 100 })
+      .then((h) => h.jsonValue(), () => "");
+    await page.screenshot({ path: `${OUT}/imagem-erro-na-tela.png` });
     await page.waitForFunction((f) => window.__gco.scene().getFrameId() > f + 5, f0, { timeout: T });
     const stillDrawing = !(await page.evaluate(() => window.__gco.frameBlank()));
     const errs = await page.evaluate(() => window.__gco.errors());
-    const toast = await page.evaluate(() => document.querySelector(".toast:not(.hidden)")?.textContent ?? "");
-    await page.screenshot({ path: `${OUT}/imagem-erro-na-tela.png` });
     await page.evaluate(() => window.__gco.failUpdate(false));
     const counted = /falha de teste.*\(×\d+\)/.test(errs.join("\n"));
     check(
