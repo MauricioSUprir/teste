@@ -56,6 +56,11 @@ export const copy = {
             ? "Cuidado no ritmo certo."
             : "Cosméticos profissionais, curadoria de verdade.",
   },
+  /** faixa fixa das páginas de marca da Be2Beauty (anúncios de Reels, 02/12/2026) */
+  faixaCnpjMarca: {
+    destaque: "Loja exclusiva para CNPJ",
+    convite: "Cadastre-se e veja o preço de distribuidor",
+  },
   header: {
     busca: "Buscar produto, marca ou necessidade",
     buscar: "Buscar",

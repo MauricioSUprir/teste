@@ -14,6 +14,7 @@ import { NEGOCIO, linkWhatsapp } from "@/lib/negocio";
 import { Logo } from "./Logo";
 import { BuscaHeader } from "./BuscaHeader";
 import { FaixaVantagens } from "./FaixaVantagens";
+import { FaixaCnpjMarca } from "@/components/b2b/FaixaCnpjMarca";
 
 const atalhos = copy.header.atalhos;
 /** motoboy em 1 dia útil é só no Rio — a Bradeco atende SP */
@@ -103,6 +104,7 @@ export function Header() {
     </div>
 
     <header className="sticky top-0 z-40 border-b border-linha bg-white">
+      <FaixaCnpjMarca />
       <div className="container-bn flex h-16 items-center gap-4 md:h-[4.5rem] md:gap-6">
         {/* menu mobile */}
         <button
