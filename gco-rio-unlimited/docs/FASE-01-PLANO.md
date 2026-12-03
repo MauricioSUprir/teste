@@ -420,7 +420,7 @@ Testes depois desta rodada (Chromium headless sem placa de vídeo, 03/12/2026):
 |-------|-----------|
 | Unidade (novos: `missions`, 8 testes; prioridade da interação) | 143/143 |
 | Ponta a ponta, aqui | `story.mjs` (novo) 37/37 |
-| Ponta a ponta, CI (commit d551726) | 9 de 11 tarefas passaram. Falharam `sea` (praia sem ninguém na canga, sorteio) e `story` (faixa da missão sumindo antes de ser conferida no servidor lento). As duas causas foram corrigidas na v0.8.1 (ver abaixo) |
+| Ponta a ponta, CI (commit d551726) | 9 de 11 tarefas passaram. Falharam `sea` (praia sem ninguém na canga, sorteio) e `story` (faixa da missão sumindo antes de ser conferida no servidor lento). As duas causas foram corrigidas na v0.8.1, que passou nas 11 (ver abaixo) |
 
 **Limitações e pendências:**
 - O equilíbrio da briga (3 socos por Tubarão) foi conferido com dano de soco
@@ -481,8 +481,9 @@ Testes depois desta rodada (Chromium headless sem placa de vídeo, 03/12/2026):
 | Suíte | Resultado |
 |-------|-----------|
 | Unidade (novos: casas coladas e balanço em `favela`; praia vazia em `beach`) | 145/145 |
-| Ponta a ponta, aqui | `sea` 12/12; `city` 18/18; `story` 36/37 na primeira rodada: a verificação "nova tentativa sem carro repetido" contava todos os carros da cidade, que mudam sozinhos. O teste foi corrigido e está rodando de novo |
-| Ponta a ponta, CI | Roda a cada envio (11 tarefas) |
+| Ponta a ponta, aqui | `sea` 12/12; `city` 18/18; `story` 37/37 (na primeira rodada, 36/37: a verificação "nova tentativa sem carro repetido" contava todos os carros da cidade, que mudam sozinhos; o teste foi corrigido) |
+| CI (commit e1328b6) | 11 de 11 tarefas passaram: tipos, unidade (145) e build; `smoke` 10/10, `ui` 17/17, `drive` 11/11, `city` 18/18, `sea` 12/12, `weather` 18/18, `interiors` 21/21, `story` 37/37, `boot` 8/8, `render` 7/7 |
+| Site publicado | Aberto no Chromium de testes no perfil Médio: pronto em 34 s, sem erros, com as comunidades novas |
 
 **Limitações (honestas):**
 - As casas continuam sem interior, e as dos morros em volta sem colisão.
