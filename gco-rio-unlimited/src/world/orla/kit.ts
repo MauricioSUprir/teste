@@ -15,6 +15,7 @@ import type { StaticCollision } from "../../physics/Physics";
 import type { QualityProfile } from "../../render/quality";
 import type { TextureLibrary } from "../../render/TextureLibrary";
 import type { OrlaLayout, Rect } from "./layout";
+import { CityLights } from "./cityLights";
 
 export interface SlabCurbs {
   n: boolean;
@@ -36,6 +37,8 @@ export class OrlaKit {
   readonly updaters: Array<(dt: number, time: number) => void> = [];
   /** Reações à mudança de luz do dia (0 = noite, 1 = dia). */
   readonly lightingHooks: Array<(day: number) => void> = [];
+  /** Luzes de verdade da cidade à noite (postes, vitrines). */
+  readonly cityLights: CityLights;
 
   constructor(
     readonly scene: Scene,
@@ -43,7 +46,9 @@ export class OrlaKit {
     readonly collision: StaticCollision,
     readonly profile: QualityProfile,
     readonly textures: TextureLibrary,
-  ) {}
+  ) {
+    this.cityLights = new CityLights(scene, profile.level);
+  }
 
   get high(): boolean {
     return this.profile.level !== "low" && this.profile.level !== "medium";

@@ -11,6 +11,7 @@ import { sandHeightAt } from "./layout";
 import { OrlaKit, placed, template } from "./kit";
 import type { GroundMaterials } from "./ground";
 import { glowTexture } from "./textures";
+import { LIGHT_COLORS } from "./cityLights";
 
 export interface KioskAnchor {
   id: string;
@@ -60,24 +61,58 @@ function buildStreetLights(kit: OrlaKit): void {
 
   const m: number[] = [];
   const pools: number[] = [];
+  const lights: number[] = [];
   for (const p of layout.streetLights) {
     OrlaKit.addMatrix(m, new Vector3(p.x, 0.15, p.z), Vector3.One(), p.rotY);
     // a luz do braço cai 2 m à frente do poste, na direção em que ele aponta
-    OrlaKit.addMatrix(pools, new Vector3(p.x + Math.sin(p.rotY) * 2, 0.06, p.z + Math.cos(p.rotY) * 2), new Vector3(16, 1, 16));
+    const fx = Math.sin(p.rotY);
+    const fz = Math.cos(p.rotY);
+    OrlaKit.addMatrix(pools, new Vector3(p.x + fx * 2, 0.06, p.z + fz * 2), new Vector3(16, 1, 16));
     collision.addCylinder(new Vector3(p.x, 0.15, p.z), 8, 0.15);
+    // luz de verdade: facho largo, um pouco inclinado para a rua (como as luminárias de LED)
+    lights.push(kit.cityLights.add({
+      position: new Vector3(p.x + fx * 2, 7.72, p.z + fz * 2),
+      direction: new Vector3(fx * 0.22, -1, fz * 0.22),
+      color: LIGHT_COLORS.street,
+      intensity: STREET_LIGHT_INTENSITY,
+      range: 26,
+      angle: 2.5,
+      inner: 1.35,
+    }));
   }
   kit.register(kit.setThin(pole, m), { cast: true });
   kit.register(kit.setThin(lamp, m), { cast: true });
   kit.register(kit.setThin(pool, pools), { receive: false });
   pool.isVisible = false;
+  // brilho pintado por poste (alfa por instância): some onde já há luz de verdade
+  const poolAlpha = new Float32Array(lights.length * 4).fill(1);
+  pool.thinInstanceSetBuffer("color", poolAlpha, 4, false);
 
+  let night = 0;
   kit.lightingHooks.push((day) => {
-    const night = Math.max(0, 1 - day * 1.8);
+    night = Math.max(0, 1 - day * 1.8);
     lampMat.emissiveIntensity = 0.05 + night * 6;
     poolMat.alpha = night * 0.8;
     pool.isVisible = night > 0.02;
+    kit.cityLights.setNight(night);
+  });
+  kit.updaters.push((dt) => {
+    kit.cityLights.update(dt);
+    if (!kit.cityLights.real || night <= 0.02) return;
+    let changed = false;
+    for (let i = 0; i < lights.length; i++) {
+      const a = 1 - kit.cityLights.weight(lights[i]!);
+      if (Math.abs(poolAlpha[i * 4 + 3]! - a) > 0.01 || (a === 0) !== (poolAlpha[i * 4 + 3] === 0)) {
+        poolAlpha[i * 4 + 3] = a;
+        changed = true;
+      }
+    }
+    if (changed) pool.thinInstanceBufferUpdated("color");
   });
 }
+
+/** Intensidade de cada poste à noite (unidades de luz do Babylon, queda física com a distância). */
+export const STREET_LIGHT_INTENSITY = 1100;
 
 function buildBenches(kit: OrlaKit, mats: GroundMaterials): void {
   const { scene, layout, collision } = kit;

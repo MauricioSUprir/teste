@@ -1,5 +1,6 @@
 // Teste do realismo (Etapa 3): relógio andando, clima (chuva, chão molhado,
-// aderência dos pneus, tempestade com raio), faróis à noite e reflexos em tela.
+// aderência dos pneus, tempestade com raio), faróis à noite, reflexos em tela
+// e luzes da cidade (postes e vitrines com luz de verdade à noite).
 // Uso: npm run build && node tests/e2e/weather.mjs
 import { chromium } from "playwright";
 import http from "node:http";
@@ -85,6 +86,8 @@ try {
   await page.waitForTimeout(1500);
   const nightLight = await page.evaluate(() => window.__gco.headlight());
   check("farol apagado de dia, aceso à noite", dayLight === 0 && (nightLight?.intensity ?? 0) > 0, `dia ${dayLight}, noite ${nightLight?.intensity}`);
+  const midLights = await page.evaluate(() => window.__gco.cityLights());
+  check("luzes da cidade no médio: de verdade, dentro do orçamento", midLights.real && midLights.active > 0 && midLights.active <= 32, JSON.stringify(midLights));
   await page.screenshot({ path: path.join(OUT, "71-farol-noite.png") });
   await page.evaluate(() => window.__gco.exitCar());
   await page.waitForTimeout(500);
@@ -104,6 +107,32 @@ try {
   await hi.page.evaluate(() => window.__gco.setWeather("limpo", true));
   const r2 = await hi.page.evaluate(() => window.__gco.weather().reflections);
   check("reflexos ligam com chão molhado e desligam no seco", r1 === true && r2 === false);
+
+  // ---------- luzes da cidade (alto) ----------
+  const effects = () => hi.page.evaluate(() => Object.keys(window.__gco.scene().getEngine()._compiledEffects).length);
+  // o render por software leva segundos por quadro: espera a seleção de luzes rodar
+  const lightsAt = async (h) => {
+    await hi.page.evaluate((hh) => window.__gco.setHour(hh), h);
+    let l;
+    for (let t = 0; t < 40; t++) {
+      await hi.page.waitForTimeout(1500);
+      l = await hi.page.evaluate(() => window.__gco.cityLights());
+      if ((h > 19 || h < 5) === l.active > 0) break;
+    }
+    return l;
+  };
+  await hi.page.evaluate(() => window.__gco.photo([-60, 1.7, 30], [-30, 0.5, 34]));
+  const day = await lightsAt(13);
+  const night = await lightsAt(21);
+  check("postes e vitrines viram luzes de verdade (alto)", night.real && night.count >= 300, `${night.count} pontos de luz`);
+  check("luzes apagadas de dia, acesas à noite (até 72 perto da câmera)", day.active === 0 && night.active > 10 && night.active <= 72, `dia ${day.active}, noite ${night.active}`);
+  await hi.page.screenshot({ path: path.join(OUT, "73-rua-noite.png"), timeout: 180_000 });
+  // a 1ª noite compila os materiais do céu noturno; depois, alternar não pode compilar nada
+  const e0 = await effects();
+  await lightsAt(13);
+  await lightsAt(21);
+  const e1 = await effects();
+  check("alternar dia e noite não recompila materiais", e1 === e0, `${e0} → ${e1} efeitos`);
   check("sem erros de página nem de shader (alto)", hi.errors.length === 0, hi.errors.slice(0, 2).join(" | "));
   await hi.page.close();
 } catch (e) {

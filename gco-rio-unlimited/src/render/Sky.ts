@@ -45,6 +45,14 @@ export class Sky {
   private bolt: Mesh | null = null;
   private readonly boltMat: StandardMaterial;
   private boltLife = 0;
+  /** Brilho da cidade no céu à noite (luz dos postes rebatida na umidade e nas nuvens). */
+  readonly cityGlow: Mesh;
+  private readonly glowMat: StandardMaterial;
+  /** Lua cheia: nasce quando o sol se põe, do lado oposto. */
+  readonly moon: Mesh;
+  private readonly moonMat: StandardMaterial;
+  private readonly moonHalo: Mesh;
+  private readonly haloMat: StandardMaterial;
   private cloudCover = 0;
   private flash = 0;
   private dayFactor = 1;
@@ -134,6 +142,75 @@ export class Sky {
     this.overcast.renderingGroupId = 1;
     this.overcast.setEnabled(false);
 
+    // brilho da cidade: cúpula somada ao céu, âmbar no horizonte e azul-marinho
+    // no alto; mais forte sobre a cidade (Z+) que sobre o mar (Z-)
+    this.cityGlow = CreateSphere("brilho-cidade", { diameter: 850, segments: 32, sideOrientation: Mesh.BACKSIDE }, scene);
+    this.cityGlow.infiniteDistance = true;
+    this.cityGlow.isPickable = false;
+    const gp = this.cityGlow.getVerticesData(VertexBuffer.PositionKind)!;
+    const gc: number[] = [];
+    for (let i = 0; i < gp.length; i += 3) {
+      const h = gp[i + 1]! / 425;
+      const side = lerp(0.42, 1, smoothstep(-0.75, 0.55, gp[i + 2]! / 425));
+      const horizon = Math.exp(-Math.max(0, h) * 7.5) * side;
+      const top = smoothstep(0.02, 0.7, h);
+      // valores altos de propósito: o ACES comprime muito os tons escuros
+      gc.push(
+        0.62 * horizon + 0.07 * top,
+        0.4 * horizon + 0.09 * top,
+        0.21 * horizon + 0.17 * top,
+        smoothstep(-0.1, 0.01, h),
+      );
+    }
+    this.cityGlow.setVerticesData(VertexBuffer.ColorKind, gc);
+    this.cityGlow.hasVertexAlpha = true;
+    this.glowMat = new StandardMaterial("brilho-cidade", scene);
+    this.glowMat.disableLighting = true;
+    this.glowMat.fogEnabled = false;
+    this.glowMat.disableDepthWrite = true;
+    this.glowMat.backFaceCulling = false;
+    this.glowMat.alphaMode = Constants.ALPHA_ADD;
+    this.glowMat.emissiveColor = new Color3(1, 1, 1);
+    this.glowMat.alpha = 0;
+    this.cityGlow.material = this.glowMat;
+    this.cityGlow.alphaIndex = -12;
+    this.cityGlow.renderingGroupId = 1;
+    this.cityGlow.setEnabled(false);
+
+    // lua: disco com mares (manchas escuras) e um halo fraco em volta
+    this.moon = CreatePlane("lua", { size: 16 }, scene);
+    this.moon.billboardMode = Mesh.BILLBOARDMODE_ALL;
+    this.moon.isPickable = false;
+    this.moonMat = new StandardMaterial("lua", scene);
+    const mt = moonTexture(scene);
+    // sem iluminação: cor final = cor emissiva × textura difusa (a emissiva seria somada)
+    this.moonMat.diffuseTexture = mt;
+    this.moonMat.opacityTexture = mt;
+    this.moonMat.emissiveColor = new Color3(1, 0.98, 0.94);
+    this.moonMat.disableLighting = true;
+    this.moonMat.fogEnabled = false;
+    this.moonMat.disableDepthWrite = true;
+    this.moon.material = this.moonMat;
+    this.moon.alphaIndex = -11;
+    this.moon.renderingGroupId = 1;
+    this.moon.setEnabled(false);
+    this.moonHalo = CreatePlane("lua-halo", { size: 120 }, scene);
+    this.moonHalo.billboardMode = Mesh.BILLBOARDMODE_ALL;
+    this.moonHalo.isPickable = false;
+    this.haloMat = new StandardMaterial("lua-halo", scene);
+    const ht = glowTexture(scene);
+    this.haloMat.diffuseTexture = ht;
+    this.haloMat.opacityTexture = ht;
+    this.haloMat.emissiveColor = new Color3(0.55, 0.62, 0.8);
+    this.haloMat.disableLighting = true;
+    this.haloMat.fogEnabled = false;
+    this.haloMat.disableDepthWrite = true;
+    this.haloMat.alphaMode = Constants.ALPHA_ADD;
+    this.moonHalo.material = this.haloMat;
+    this.moonHalo.alphaIndex = -11;
+    this.moonHalo.renderingGroupId = 1;
+    this.moonHalo.setEnabled(false);
+
     this.boltMat = new StandardMaterial("raio", scene);
     this.boltMat.disableLighting = true;
     this.boltMat.emissiveColor = new Color3(0.85, 0.9, 1);
@@ -194,18 +271,37 @@ export class Sky {
     c = Color3.Lerp(c, Color3.Lerp(orange, pink, 0.35), sunset * 0.85 * (1 - cover * 0.8));
     // nuvens de chuva: cinza-chumbo
     c = Color3.Lerp(c, new Color3(0.42, 0.45, 0.5).scale(lerp(0.25, 1, day)), smoothstep(0.3, 1, cover));
-    this.cloudMat.diffuseColor = c.scale(lerp(0.18, 1, day));
+    // à noite as nuvens são iluminadas por baixo pela cidade (cinza-alaranjado),
+    // mais ainda quando o céu está fechado
+    const cityLit = 1 - smoothstep(0, 0.4, day);
+    const glowOnClouds = Color3.Lerp(new Color3(0.07, 0.056, 0.05), new Color3(0.15, 0.112, 0.085), smoothstep(0.3, 1, cover));
+    this.cloudMat.diffuseColor = c.scale(lerp(0.18, 1, day)).add(glowOnClouds.scale(cityLit));
     this.cloudMat.emissiveColor = Color3.Black();
     this.cloudMat.alpha = Math.min(1, lerp(0.5, 0.95, day) + cover * 0.5);
     this.applyOvercast();
 
-    this.starMat.alpha = Math.max(0, 1 - day * 2.5) * (1 - smoothstep(0.3, 0.8, cover));
+    // na cidade, o brilho das luzes apaga as estrelas mais fracas
+    this.starMat.alpha = Math.max(0, 1 - day * 2.5) * (1 - smoothstep(0.3, 0.8, cover)) * 0.75;
     if (this.starMat.alpha > 0.01 && !this.starMat.emissiveTexture) {
       const st = starTexture(this.stars.getScene());
       this.starMat.emissiveTexture = st;
       this.starMat.opacityTexture = st;
     }
     this.stars.setEnabled(this.starMat.alpha > 0.01);
+
+    // brilho da cidade e lua
+    // com céu fechado as nuvens rebatem mais luz da cidade
+    const glow = cityLit * lerp(0.72, 1, smoothstep(0.2, 1, cover));
+    this.glowMat.alpha = glow;
+    this.cityGlow.setEnabled(glow > 0.01);
+    const toMoon = new Vector3(s.direction.x, s.direction.y, s.direction.z);
+    this.moonDir.copyFrom(toMoon);
+    const moonUp = smoothstep(-2 * DEG, 4 * DEG, Math.asin(Math.max(-1, Math.min(1, toMoon.y))));
+    const moonA = moonUp * cityLit * (1 - smoothstep(0.3, 0.8, cover));
+    this.moonMat.alpha = moonA;
+    this.haloMat.alpha = moonA * 0.16;
+    this.moon.setEnabled(moonA > 0.01);
+    this.moonHalo.setEnabled(moonA > 0.01);
 
     this.sunMat.diffuseColor = Color3.Lerp(new Color3(1, 0.92, 0.75), new Color3(1, 0.5, 0.2), sunset).scale(smoothstep(-3 * DEG, 2 * DEG, s.elevation));
     this.sunMat.emissiveColor = Color3.Black();
@@ -231,6 +327,8 @@ export class Sky {
     const a = smoothstep(0.25, 0.95, cover) * 0.96;
     // de dia cinza claro; ao entardecer, cinza quente; à noite quase preto
     let col = Color3.Lerp(new Color3(0.035, 0.04, 0.05), new Color3(0.6, 0.63, 0.67), day);
+    // à noite, a camada de nuvens reflete a luz alaranjada da cidade
+    col = col.add(new Color3(0.1, 0.072, 0.052).scale(1 - smoothstep(0, 0.4, day)));
     col = Color3.Lerp(col, new Color3(0.62, 0.5, 0.45), this.sunsetAmount * 0.5);
     col = Color3.Lerp(col, new Color3(0.82, 0.86, 1), this.flash * 0.85);
     this.overcastMat.emissiveColor = col;
@@ -291,6 +389,10 @@ export class Sky {
   update(dt: number, camera: Camera, s: SunState): void {
     const toSun = new Vector3(-s.direction.x, -s.direction.y, -s.direction.z);
     this.sunDisc.position.copyFrom(camera.globalPosition.add(toSun.scale(420)));
+    if (this.moon.isEnabled(false)) {
+      this.moon.position.copyFrom(camera.globalPosition.add(this.moonDir.scale(415)));
+      this.moonHalo.position.copyFrom(camera.globalPosition.add(this.moonDir.scale(418)));
+    }
     this.cloudDrift += dt * this.cloudSpeed;
     const ct = this.cloudMat.diffuseTexture as DynamicTexture;
     ct.uOffset = this.cloudDrift;
@@ -311,6 +413,7 @@ export class Sky {
     this.cloudSpeed = 0.0009 * (0.6 + w * 1.6);
   }
   private cloudSpeed = 0.0009;
+  private readonly moonDir = new Vector3(0, 1, 0);
 
   /** Durante a captura do reflexo do céu, mostra o céu analítico (a atmosfera não é uma malha). */
   enableForProbe(on: boolean): void {
@@ -322,6 +425,9 @@ export class Sky {
     this.skybox.dispose();
     this.clouds.dispose();
     this.overcast.dispose();
+    this.cityGlow.dispose();
+    this.moon.dispose();
+    this.moonHalo.dispose();
     this.bolt?.dispose();
     this.stars.dispose();
     this.sunDisc.dispose();
@@ -346,6 +452,52 @@ function starTexture(scene: Scene): DynamicTexture {
     ctx.arc(x, y, r, 0, Math.PI * 2);
     ctx.fill();
   }
+  tex.update(false);
+  tex.hasAlpha = true;
+  return tex;
+}
+
+/** Lua cheia desenhada: disco com escurecimento na borda e mares (manchas escuras). */
+function moonTexture(scene: Scene): DynamicTexture {
+  const S = 256;
+  const tex = new DynamicTexture("lua", { width: S, height: S }, scene, true);
+  const ctx = tex.getContext() as CanvasRenderingContext2D;
+  ctx.clearRect(0, 0, S, S);
+  const R = S * 0.36;
+  const c = S / 2;
+  const disc = ctx.createRadialGradient(c - R * 0.12, c - R * 0.1, R * 0.1, c, c, R);
+  disc.addColorStop(0, "rgb(255,253,244)");
+  disc.addColorStop(0.75, "rgb(236,232,220)");
+  disc.addColorStop(1, "rgb(196,192,182)");
+  ctx.fillStyle = disc;
+  ctx.beginPath();
+  ctx.arc(c, c, R, 0, Math.PI * 2);
+  ctx.fill();
+  // mares: manchas acinzentadas sobrepostas, só dentro do disco
+  ctx.save();
+  ctx.beginPath();
+  ctx.arc(c, c, R - 1, 0, Math.PI * 2);
+  ctx.clip();
+  const rng = createRng(31);
+  const maria: Array<[number, number, number]> = [
+    [-0.28, -0.3, 0.3], [0.12, -0.38, 0.22], [0.3, -0.05, 0.2], [-0.05, 0.05, 0.26],
+    [-0.38, 0.12, 0.18], [0.2, 0.32, 0.14], [-0.15, 0.42, 0.1],
+  ];
+  for (const [mx, my, mr] of maria) {
+    for (let k = 0; k < 5; k++) {
+      const x = c + (mx + rng.range(-0.06, 0.06)) * R;
+      const y = c + (my + rng.range(-0.06, 0.06)) * R;
+      const r = mr * R * rng.range(0.55, 1);
+      const g = ctx.createRadialGradient(x, y, 0, x, y, r);
+      g.addColorStop(0, "rgba(120,122,128,0.32)");
+      g.addColorStop(1, "rgba(120,122,128,0)");
+      ctx.fillStyle = g;
+      ctx.beginPath();
+      ctx.arc(x, y, r, 0, Math.PI * 2);
+      ctx.fill();
+    }
+  }
+  ctx.restore();
   tex.update(false);
   tex.hasAlpha = true;
   return tex;

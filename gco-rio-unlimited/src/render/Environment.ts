@@ -86,7 +86,7 @@ export class Environment {
     // reflexo do céu para os materiais PBR (renderizado de novo a cada mudança de horário)
     this.probe?.dispose();
     this.probe = new ReflectionProbe("reflexo-ceu", profile.envProbeSize, this.scene, true, profile.level !== "low");
-    this.probe.renderList!.push(this.sky.skybox, this.sky.overcast, this.sky.clouds);
+    this.probe.renderList!.push(this.sky.skybox, this.sky.overcast, this.sky.cityGlow, this.sky.clouds);
     this.probe.refreshRate = RenderTargetTexture.REFRESHRATE_RENDER_ONCE;
     this.probe.cubeTexture.onBeforeRenderObservable.add(() => this.sky.enableForProbe(true));
     this.probe.cubeTexture.onAfterRenderObservable.add(() => this.sky.enableForProbe(false));
@@ -159,30 +159,40 @@ export class Environment {
       // escuras demais. A luz hemisférica faz esse rebatimento, morno de baixo e
       // neutro de cima. À noite vira um luar azulado.
       // céu encoberto: a luz vem de todo lado (mais luz difusa, cinza)
-      this.hemi.intensity = lerp(0.22, 0.34, s.dayFactor) + cloud * 0.26 * s.dayFactor;
-      this.hemi.diffuse = Color3.Lerp(new Color3(0.42, 0.52, 0.78), new Color3(0.78, 0.8, 0.84), s.dayFactor);
-      this.hemi.groundColor = Color3.Lerp(new Color3(0.08, 0.08, 0.1), new Color3(0.62, 0.55, 0.46), s.dayFactor);
-      this.scene.environmentIntensity = lerp(0.06, 0.75, s.dayFactor) * (1 - cloud * 0.25);
+      // À noite: luar azulado de cima e, de baixo, a luz alaranjada que a
+      // cidade rebate (ruas iluminadas, nuvens baixas); com céu fechado as
+      // nuvens devolvem ainda mais luz da cidade.
+      this.hemi.intensity = lerp(0.3, 0.34, s.dayFactor) + cloud * lerp(0.08, 0.26, s.dayFactor);
+      const moonSky = Color3.Lerp(new Color3(0.4, 0.5, 0.8), new Color3(0.56, 0.5, 0.5), smoothstep(0.3, 1, cloud));
+      this.hemi.diffuse = Color3.Lerp(moonSky, new Color3(0.78, 0.8, 0.84), s.dayFactor);
+      this.hemi.groundColor = Color3.Lerp(new Color3(0.2, 0.15, 0.1), new Color3(0.62, 0.55, 0.46), s.dayFactor);
+      this.scene.environmentIntensity = lerp(0.12, 0.75, s.dayFactor) * (1 - cloud * 0.25);
       const atm = this.sky.atmosphere;
       if (atm) {
         atm.diffuseSkyIrradianceDesaturationFactor = cloud * 0.85;
         atm.aerialPerspectiveSaturation = lerp(1.05, 0.45, cloud);
         atm.diffuseSkyIrradianceIntensity = lerp(1, 0.75, cloud);
       }
+      // à noite a névoa ganha o tom da luz da cidade (bruma alaranjada ao longe)
       const grey = lerp(0.03, 0.6, s.dayFactor);
-      this.scene.fogColor = new Color3(grey * 0.97, grey, grey * 1.04);
+      const haze = (1 - smoothstep(0, 0.4, s.dayFactor)) * (1 + cloud * 0.6);
+      this.scene.fogColor = new Color3(grey * 0.97 + 0.034 * haze, grey + 0.024 * haze, grey * 1.04 + 0.016 * haze);
     } else {
       this.sun.intensity = 3.2 * up * sunPass;
       this.sun.diffuse = new Color3(1, lerp(0.6, 0.95, low), lerp(0.36, 0.88, low));
       this.sun.specular = this.sun.diffuse;
-      this.hemi.intensity = lerp(0.06, 0.32, s.dayFactor) + cloud * 0.22 * s.dayFactor;
-      this.hemi.diffuse = new Color3(lerp(0.25, 0.62, s.dayFactor), lerp(0.3, 0.74, s.dayFactor), lerp(0.5, 0.95, s.dayFactor));
-      this.hemi.groundColor = new Color3(0.32, 0.29, 0.24).scale(s.dayFactor * 0.8 + 0.1);
+      // à noite: luar azulado e luz alaranjada da cidade rebatida de baixo
+      // (neste perfil não há luz por poste, então o ambiente compensa um pouco)
+      this.hemi.intensity = lerp(0.24, 0.32, s.dayFactor) + cloud * lerp(0.06, 0.22, s.dayFactor);
+      this.hemi.diffuse = new Color3(lerp(0.34, 0.62, s.dayFactor), lerp(0.42, 0.74, s.dayFactor), lerp(0.7, 0.95, s.dayFactor));
+      this.hemi.groundColor = Color3.Lerp(new Color3(0.22, 0.16, 0.1), new Color3(0.32, 0.29, 0.24).scale(0.9), s.dayFactor);
       this.scene.environmentIntensity = lerp(0.08, 0.85, s.dayFactor);
       const fog = new Color3(lerp(0.05, 0.74, s.dayFactor), lerp(0.07, 0.83, s.dayFactor), lerp(0.12, 0.92, s.dayFactor));
       const clear = Color3.Lerp(fog, new Color3(0.95, 0.66, 0.48), (1 - low) * s.dayFactor * 0.6 * (1 - cloud));
       const grey = lerp(0.03, 0.62, s.dayFactor);
       this.scene.fogColor = Color3.Lerp(clear, new Color3(grey * 0.97, grey, grey * 1.04), smoothstep(0.2, 0.9, cloud));
+      const haze = (1 - smoothstep(0, 0.4, s.dayFactor)) * (1 + cloud * 0.6);
+      this.scene.fogColor.addInPlace(new Color3(0.03, 0.02, 0.008).scale(haze));
     }
     // chuva fecha o horizonte (cortina cinza a algumas centenas de metros)
     this.scene.fogDensity = this.baseFog + this.rain * 0.0045 + smoothstep(0.5, 1, cloud) * 0.0006;

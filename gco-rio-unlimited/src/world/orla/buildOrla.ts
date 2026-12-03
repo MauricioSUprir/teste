@@ -22,6 +22,8 @@ export interface BuiltOrla {
   /** 0 = noite, 1 = dia: acende janelas, vitrines, letreiros e postes. */
   setDaylight(day: number): void;
   stats: { meshes: number; buildings: number; colliders: number };
+  /** Luzes da cidade: quantas existem, se são de verdade e quantas estão acesas agora. */
+  lights: { readonly count: number; readonly real: boolean; readonly active: number };
 }
 
 /** Constrói toda a orla a partir do layout de dados, módulo por módulo. */
@@ -33,6 +35,7 @@ export function buildOrla(scene: Scene, layout: OrlaLayout, collision: StaticCol
   t("natureza", () => buildNature(kit));
   t("prédios", () => buildBuildings(kit));
   const kiosks = t("objetos", () => buildProps(kit, mats));
+  t("luzes", () => kit.cityLights.build());
 
   // limites invisíveis da área jogável
   const s = layout.strips;
@@ -52,6 +55,7 @@ export function buildOrla(scene: Scene, layout: OrlaLayout, collision: StaticCol
     kiosks,
     shadowCasters: kit.casters,
     stats: { meshes: kit.statics.length, buildings: layout.buildings.length, colliders: collision.count },
+    lights: kit.cityLights,
     update(dt: number) {
       time += dt;
       for (const u of kit.updaters) u(dt, time);

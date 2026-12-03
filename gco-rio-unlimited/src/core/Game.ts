@@ -635,7 +635,7 @@ export class Game {
 
   private applyPost(): void {
     const sky = this.env.sky;
-    this.post.apply(this.profile, sky.sunDisc, [sky.clouds, sky.stars, sky.skybox, sky.overcast]);
+    this.post.apply(this.profile, sky.sunDisc, [sky.clouds, sky.stars, sky.skybox, sky.overcast, sky.cityGlow, sky.moon]);
     if (this.climate) this.post.setWet(this.climate.params.wet);
   }
 
@@ -705,6 +705,8 @@ export class Game {
       },
       /** Depuração: pinta a máscara de poças (vermelho) e de molhado (verde). */
       weatherDebug: (on: boolean) => (WEATHER_UNIFORMS.debug = on ? 1 : 0),
+      /** Luzes da cidade (postes e vitrines): total, se são de verdade e quantas estão acesas. */
+      cityLights: () => ({ count: this.orla.lights.count, real: this.orla.lights.real, active: this.orla.lights.active }),
       headlight: () => (this.headlight ? { intensity: this.headlight.intensity, x: this.headlight.position.x, z: this.headlight.position.z } : null),
       scene: () => this.scene,
       env: () => this.env,

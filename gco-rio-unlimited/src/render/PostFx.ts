@@ -14,7 +14,7 @@ import { Texture } from "@babylonjs/core/Materials/Textures/texture";
 import type { Camera } from "@babylonjs/core/Cameras/camera";
 import type { Mesh } from "@babylonjs/core/Meshes/mesh";
 import type { Scene } from "@babylonjs/core/scene";
-import { smoothstep } from "../core/math";
+import { lerp, smoothstep } from "../core/math";
 import type { QualityProfile } from "./quality";
 import type { SunState } from "./sun";
 import { patchSsrFloorOnly } from "./ssrPatch";
@@ -132,8 +132,12 @@ export class PostFx {
 
   /** Raios de sol mais fortes com o sol baixo; somem à noite. */
   setSun(s: SunState, cloud = 0): void {
+    // o olho se adapta ao escuro: à noite a exposição sobe (sem estourar as luzes,
+    // que o ACES comprime)
+    const ip = this.pipeline?.imageProcessing;
+    if (ip) ip.exposure = lerp(1.32, 1, smoothstep(0, 0.45, s.dayFactor));
     // céu encoberto: cores mais frias e menos saturadas, sem raios de sol
-    const curves = this.pipeline?.imageProcessing.colorCurves;
+    const curves = ip?.colorCurves;
     if (curves) {
       curves.globalSaturation = 14 - 26 * smoothstep(0.3, 1, cloud);
       curves.highlightsDensity = 18 * (1 - cloud);

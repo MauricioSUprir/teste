@@ -12,6 +12,10 @@ import { BUILDING_STYLES, type BuildingSpec, type BuildingStyle, SHOP_SIGN_COUNT
 import { OrlaKit } from "./kit";
 import * as T from "./textures";
 import { addWet } from "../../render/weatherMaterials";
+import { LIGHT_COLORS } from "./cityLights";
+
+/** Intensidade da luz que cada vitrine joga na calçada à noite. */
+export const SHOP_LIGHT_INTENSITY = 360;
 
 const BUILDING_COLORS = [
   new Color3(0.95, 0.94, 0.91), // branco gelo
@@ -171,6 +175,16 @@ export function buildBuildings(kit: OrlaKit): void {
       awningColors.push(c.r, c.g, c.b, 1);
       // letreiro acima do toldo (atlas 4 × 4)
       if (b.shopSign >= 0) signs.push(signPlane(b.shopSign % SHOP_SIGN_COUNT, ax, gH - 0.35, facadeZ + front * 0.04, Math.min(aw, 5), front));
+      // à noite a vitrine joga luz na calçada (sob o toldo, apontada para fora)
+      kit.cityLights.add({
+        position: new Vector3(ax, gH - 1.2, facadeZ + front * 0.9),
+        direction: new Vector3(0, -0.85, front * 0.55),
+        color: (b.colorIndex + b.awningColor) % 3 === 0 ? LIGHT_COLORS.shopCool : LIGHT_COLORS.shopWarm,
+        intensity: SHOP_LIGHT_INTENSITY,
+        range: 12,
+        angle: 2.4,
+        inner: 1.2,
+      });
     }
 
     // ---- corpo ----
