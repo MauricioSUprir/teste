@@ -34,3 +34,20 @@ por `tools/pipeline/textures.sh`, em `public/textures/`.
 Calçadão em pedra portuguesa, fachadas (5 estilos), vitrines, letreiros de
 lojas fictícias, água, espuma, nuvens, estrelas, folhas de palmeira e todo o
 som ambiente são gerados por código.
+
+## Personagens e animações (Quaternius, licença CC0)
+
+Baixados dos canais oficiais do autor (versões gratuitas "Standard") e
+preparados por `tools/pipeline/characters.mjs` (texturas WebP, malha
+compactada, cabelos convertidos para o espaço do osso da cabeça, só as
+animações usadas). Os pacotes originais ficam fora do repositório
+(`assets/source/personagens/` está no `.gitignore`).
+
+| Arquivo no jogo | Asset original | Autor | Licença | Data |
+|-----------------|----------------|-------|---------|------|
+| `public/personagens/homem.glb`, `mulher.glb` | [Universal Base Characters](https://quaternius.com/packs/universalbasecharacters.html) (Superhero Male/Female, via [itch.io](https://quaternius.itch.io/universal-base-characters)) | Quaternius | CC0 | 03/12/2026 |
+| `public/personagens/cabelos.glb` | Mesmo pacote: penteados, barba e sobrancelhas ("Rigged to Head Bone") | Quaternius | CC0 | 03/12/2026 |
+| `public/personagens/animacoes.glb` | [Universal Animation Library](https://quaternius.com/packs/universalanimationlibrary.html) (Standard, via [OpenGameArt](https://opengameart.org/content/universal-animation-library)): 30 das 45 animações | Quaternius | CC0 | 03/12/2026 |
+
+As roupas dos personagens são geradas pelo jogo a partir do corpo
+(`src/characters/garments.ts`); não vêm de pacote de terceiros.

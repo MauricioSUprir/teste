@@ -55,6 +55,14 @@ export class VehicleSystem {
   }
 
   /** Coloca um carro novo (ex.: perto do jogador para testes). */
+  /** Tira um carro da cidade (trânsito que saiu de cena). */
+  remove(v: Vehicle): void {
+    const i = this.vehicles.indexOf(v);
+    if (i >= 0) this.vehicles.splice(i, 1);
+    if (this.driven === v) this.driven = null;
+    v.dispose();
+  }
+
   spawn(specIndex: number, colorIndex: number, position: Vector3, yaw: number): Vehicle {
     const v = new Vehicle(`v${this.vehicles.length}`, this.scene, this.masters[specIndex % this.masters.length]!, CAR_COLORS[colorIndex % CAR_COLORS.length]!, position, yaw);
     this.vehicles.push(v);
@@ -112,6 +120,7 @@ export class VehicleSystem {
         v.fixedStep(dt, this.physics);
         continue;
       }
+      if (v.ai && !v.dynamic) continue; // trânsito/polícia: a IA move o carro
       const near = Vector3.Distance(focus, v.position) < WAKE_RADIUS && !!this.driven;
       // estaciona de novo só quando estiver parado (não congela no meio de uma batida)
       if (near) v.setDynamic(true);

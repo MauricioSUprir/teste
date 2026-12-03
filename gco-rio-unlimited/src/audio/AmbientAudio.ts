@@ -171,4 +171,96 @@ export class AmbientAudio {
     e.intakeFilter.frequency.setTargetAtTime(f0 * 3.5, t, 0.08);
     e.intake.gain.setTargetAtTime(on ? thr * 0.09 : 0, t, 0.12);
   }
+
+  // ---- efeitos curtos (sintetizados) ----
+  private shotNoise: AudioBuffer | null = null;
+
+  private burst(gainPeak: number, decay: number, filterHz: number, type: BiquadFilterType, pitch = 1): void {
+    const ctx = this.ctx;
+    if (!ctx || !this.master) return;
+    if (!this.shotNoise) {
+      const len = Math.floor(ctx.sampleRate * 0.6);
+      const b = ctx.createBuffer(1, len, ctx.sampleRate);
+      const d = b.getChannelData(0);
+      for (let i = 0; i < len; i++) d[i] = (Math.random() * 2 - 1) * Math.pow(1 - i / len, 2);
+      this.shotNoise = b;
+    }
+    const t = ctx.currentTime;
+    const src = ctx.createBufferSource();
+    src.buffer = this.shotNoise;
+    src.playbackRate.value = pitch;
+    const f = ctx.createBiquadFilter();
+    f.type = type;
+    f.frequency.value = filterHz;
+    const g = ctx.createGain();
+    g.gain.setValueAtTime(gainPeak, t);
+    g.gain.exponentialRampToValueAtTime(0.0008, t + decay);
+    src.connect(f).connect(g).connect(this.master);
+    src.start(t);
+    src.stop(t + decay + 0.05);
+  }
+
+  /** Tiro de pistola: estalo seco + estrondo grave, mais abafado de longe. */
+  gunshot(distance: number): void {
+    const k = 1 / (1 + distance / 18);
+    this.burst(0.9 * k, 0.35 + (1 - k) * 0.5, 2600 * k + 500, "lowpass", 1);
+    this.burst(0.6 * k, 0.18, 140, "lowpass", 0.6);
+  }
+
+  /** Soco acertando. */
+  punch(): void {
+    this.burst(0.5, 0.12, 380, "lowpass", 0.8);
+  }
+
+  /** Buzina de carro (dois tons). */
+  horn(distance: number): void {
+    const ctx = this.ctx;
+    if (!ctx || !this.master) return;
+    const t = ctx.currentTime;
+    const g = ctx.createGain();
+    const k = 0.12 / (1 + distance / 15);
+    g.gain.setValueAtTime(0, t);
+    g.gain.linearRampToValueAtTime(k, t + 0.02);
+    g.gain.setValueAtTime(k, t + 0.42);
+    g.gain.linearRampToValueAtTime(0, t + 0.5);
+    for (const hz of [392, 494]) {
+      const o = ctx.createOscillator();
+      o.type = "square";
+      o.frequency.value = hz;
+      const f = ctx.createBiquadFilter();
+      f.type = "lowpass";
+      f.frequency.value = 1800;
+      o.connect(f).connect(g);
+      o.start(t);
+      o.stop(t + 0.52);
+    }
+    g.connect(this.master);
+  }
+
+  private siren: { osc: OscillatorNode; lfo: OscillatorNode; gain: GainNode } | null = null;
+
+  /** Sirene da polícia (sobe e desce), volume pela distância da viatura mais próxima. */
+  setSiren(on: boolean, distance: number): void {
+    const ctx = this.ctx;
+    if (!ctx || !this.master) return;
+    if (!this.siren) {
+      if (!on) return;
+      const osc = ctx.createOscillator();
+      osc.type = "triangle";
+      osc.frequency.value = 900;
+      const lfo = ctx.createOscillator();
+      lfo.frequency.value = 0.55;
+      const lfoGain = ctx.createGain();
+      lfoGain.gain.value = 320;
+      lfo.connect(lfoGain).connect(osc.frequency);
+      const gain = ctx.createGain();
+      gain.gain.value = 0;
+      osc.connect(gain).connect(this.master);
+      osc.start();
+      lfo.start();
+      this.siren = { osc, lfo, gain };
+    }
+    const target = on ? 0.09 / (1 + distance / 25) : 0;
+    this.siren.gain.gain.setTargetAtTime(target, ctx.currentTime, 0.2);
+  }
 }

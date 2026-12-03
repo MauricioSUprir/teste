@@ -71,6 +71,8 @@ export class Vehicle {
   reversing = false;
   dynamic = false;
   driven = false;
+  /** Dirigido pela IA (trânsito ou polícia): a física não acorda o carro. */
+  ai = false;
   gear = 1;
   rpm = 850;
   /** Só para testes: desliga as forças dos pneus / registra as forças de cada roda. */
@@ -370,6 +372,23 @@ export class Vehicle {
     }
     // ar
     body.applyForce(this.fwd.scale(dragForce(this.speed)), this.com);
+  }
+
+  /**
+   * Pose controlada pela IA (corpo cinemático segue o nó): posição no chão,
+   * direção, e rodas girando/esterçando conforme a velocidade.
+   */
+  setKinematicPose(x: number, z: number, yaw: number, speed: number, steer: number, dt: number): void {
+    this.root.position.set(x, 0, z);
+    this.root.rotationQuaternion = Quaternion.RotationYawPitchRoll(yaw, 0, 0);
+    this.speed = speed;
+    this.steerAngle = steer;
+    for (const w of this.wheels) {
+      w.spinSpeed = speed / this.spec.wheelRadius;
+      w.drop = this.susp.travel;
+      w.compression = this.susp.rest;
+    }
+    this.updateWheelVisuals(dt);
   }
 
   /** Atualiza rodas (esterço, giro, suspensão) e luzes. Chamado a cada quadro. */

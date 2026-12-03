@@ -37,6 +37,8 @@ export class TouchControls {
         <button class="tbtn" data-a="crouch">Agachar</button>
         <button class="tbtn" data-a="sprint" data-hold="1">Correr</button>
         <button class="tbtn t-big" data-a="jump">Pular</button>
+        <button class="tbtn t-fire" data-a="fire" data-hold="2">Atirar</button>
+        <button class="tbtn" data-a="weapon">Arma</button>
       </div>`;
     parent.appendChild(this.el);
     this.base = this.el.querySelector(".joy-base")!;
@@ -96,12 +98,14 @@ export class TouchControls {
 
     for (const btn of this.el.querySelectorAll<HTMLButtonElement>("[data-a]")) {
       const action = btn.dataset.a as Action;
-      const hold = btn.dataset.hold === "1";
+      // data-hold: "1" = segurar; "2" = toque e segurar (atirar: toca = dispara, segura = mira)
+      const hold = btn.dataset.hold === "1" || btn.dataset.hold === "2";
+      const both = btn.dataset.hold === "2";
       btn.addEventListener("pointerdown", (e) => {
         e.preventDefault();
         btn.classList.add("down");
         if (hold) this.input.setTouchHeld(action, true);
-        else this.input.pressAction(action);
+        if (!hold || both) this.input.pressAction(action);
       });
       const up = () => {
         btn.classList.remove("down");

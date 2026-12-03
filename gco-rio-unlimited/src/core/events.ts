@@ -6,12 +6,24 @@ export type CameraMode = "third" | "first";
 export interface GameEvents {
   "game:state": { state: GameState };
   "game:ready": Record<string, never>;
+  /** Pessoas (corpos, roupas e animações) carregadas. */
+  "characters:ready": Record<string, never>;
   "camera:mode": { mode: CameraMode };
   "interaction:focus": { prompt: string | null };
   "interaction:performed": { id: string; message: string };
   "settings:changed": { settings: Settings };
   "time:changed": { hour: number };
   "ui:toast": { message: string };
+  /** Disparo de arma de fogo (pedestres fogem; a polícia ouve). */
+  "combat:shot": { x: number; y: number; z: number; byPlayer: boolean };
+  "combat:melee": { x: number; y: number; z: number; byPlayer: boolean };
+  /** Alguém foi ferido ou morreu. */
+  "combat:hurt": { id: string; kind: "pessoa" | "policial" | "jogador"; byPlayer: boolean; dead: boolean; weapon: string; x: number; z: number };
+  /** Nível de alerta da polícia (0 a 5). */
+  "wanted:changed": { level: number; seen: boolean };
+  "player:status": { health: number; armor: number; money: number; weapon: string; ammo: number; reserve: number; aiming: boolean };
+  /** Jogador hospitalizado ou preso. */
+  "player:down": { reason: "hospital" | "preso"; cost: number };
   /** Dirigindo: nome do carro, velocidade e marcha (null = a pé). */
   "vehicle:state": { driving: false } | { driving: true; name: string; kmh: number; gear: number; rpm: number };
 }

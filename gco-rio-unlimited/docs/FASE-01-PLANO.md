@@ -59,7 +59,21 @@ conferidas, medição de carregamento e quadros, e publicação no link.
 |--------|-----------------------|-------------|
 | 2.1 Mapa: bairro em grade | **Pronto**: 3 fileiras novas (comercial, residencial, encosta), 281 prédios, ruas com nomes fictícios, faixas, postes e amendoeiras, morros em volta, rede viária e de calçadas como grafo | 41 testes de unidade do mapa e do grafo; capturas 18 a 23 |
 | 2.2 Carros | **Pronto (primeira versão)**: 3 modelos próprios (Brisa, Sereno, Trilha) gerados por código, pintura com verniz, rodas de liga; física de suspensão por raios, pneus com aderência e derrapagem, motor por potência, câmbio automático, freio, ré, freio de mão, freio motor; carros estacionados (14 a 40 conforme o perfil); entrar/sair, câmera de perseguição, painel, som do motor sintetizado, desvirar depois de capotar | 7 testes de unidade da física; `tests/e2e/drive.mjs` 11/11 (assentar, 0→52 km/h em linha reta, frear, ré, curva, sair); capturas 30 a 34 |
-| 2.3 a 2.7 | Pendentes | |
+| 2.3 Pedestres | **Pronto (primeira versão)**: corpos CC0 (homem e mulher) com 30 animações redirecionadas no jogo, roupas geradas a partir do corpo (camiseta, regata, manga longa, bermuda, calça, short, tênis), 6 tons de pele, 8 penteados, barba, alturas; pedestres andando pela direita das calçadas, atravessando só com a faixa livre, parando para conversar, fugindo de tiros, atropeláveis; banhistas na areia | `tests/e2e/city.mjs` (andam pela calçada); capturas 40, 41, 50 |
+| 2.4 Trânsito | **Pronto (primeira versão)**: carros da IA nas faixas (mão à direita), curvas suaves nos cruzamentos, um carro por vez no cruzamento, distância do carro da frente, param para pedestres e para o jogador, buzinam; o jogador pode tirar o motorista do carro (E); batida do jogador solta o carro para a física | testes de unidade das faixas e curvas; `city.mjs` (carros andando) |
+| 2.5 Combate | **Pronto (primeira versão)**: soco (direto/cruzado) e pistola (12 + 48 balas, recarga, mira por cima do ombro com zoom, coice, erro de mira, tiro na cabeça, perda de força à distância), clarão, rastro, impactos, som sintetizado; ajuda de mira no toque e no controle; vida, colete, dano com efeito vermelho; morte → hospital | testes de unidade da balística; `city.mjs` (tiro derruba pedestre, munição) |
+| 2.6 Polícia | **Pronto (primeira versão)**: nível de alerta 0–5 (crime precisa de testemunha; matar policial sobe mais; esfria quando a polícia perde o jogador de vista), viaturas próprias (branca, faixa turquesa, "POLÍCIA", giroflex) perseguindo pelas ruas, policiais descem, mandam parar e atiram; sirene; prisão → delegacia | testes de unidade do alerta; `city.mjs` (viatura e policiais chegam) |
+| 2.7 Laço de jogo | **Pronto (primeira versão)**: dinheiro (salvo no aparelho), dinheiro que cai de quem morre, HUD próprio (dinheiro, vida, colete, arma e munição, 5 "giroflex" de alerta), mira, minimapa com ruas/trânsito/polícia, hospital (R$ 100) e delegacia (fiança R$ 150 e munição apreendida) | `city.mjs` (hospital) |
+
+**Personagens chegam depois da tela de título:** os corpos, cabelos e
+animações (~2,6 MB) baixam em segundo plano quando o jogo já está pronto;
+enquanto isso o jogador usa o boneco provisório de cápsulas.
+
+**Ainda não feito nesta etapa (próximos passos):** carros não explodem nem
+mostram amassados; policiais não usam cobertura; não há armas além de soco e
+pistola nem lojas para comprar munição/colete; pedestres não entram em
+carros; interiores; FPS real com muita gente no Dell e no celular ainda sem
+medição.
 
 Carregamento depois de 2.1 e 2.2 (celular 4G simulado, CPU 4× mais lenta):
 título 7,9 s, pronto 8,3 s, 2,4 MB (antes 7,4 s / 7,8 s / 2,4 MB).

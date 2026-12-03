@@ -28,7 +28,10 @@ import { buildReport } from "../debug/report";
 import { LoadTimer } from "./LoadTimer";
 import { VehicleSystem } from "../vehicles/VehicleSystem";
 import type { Vehicle } from "../vehicles/Vehicle";
-import { parkingSpots } from "../world/roads";
+import { buildRoadGraph, parkingSpots, type RoadGraph } from "../world/roads";
+import { CityLife } from "../city/CityLife";
+import type { PlayerAvatar } from "../player/PlayerAvatar";
+import type { CharacterLibrary } from "../characters/CharacterLibrary";
 
 export interface GameOptions {
   canvas: HTMLCanvasElement;
@@ -59,12 +62,17 @@ export class Game {
   post!: PostFx;
   rig!: CameraRig;
   player!: PlayerController;
-  avatar!: Avatar;
+  avatar!: Avatar | PlayerAvatar;
+  graph!: RoadGraph;
+  city!: CityLife;
   input!: Input;
   layout!: OrlaLayout;
   orla!: BuiltOrla;
   textures!: TextureLibrary;
   vehicles!: VehicleSystem;
+  /** Personagens (carregados em segundo plano depois da tela de título). */
+  characters: CharacterLibrary | null = null;
+  private charactersPromise: Promise<CharacterLibrary | null> = Promise.resolve(null);
   private vehicleHudAt = 0;
   readonly interaction = new InteractionSystem();
   readonly audio = new AmbientAudio();
@@ -152,6 +160,7 @@ export class Game {
     this.vehicles = new VehicleSystem(scene, this.physics, this.profile, parkingSpots(this.layout), this.layout.seed);
     for (const m of this.vehicles.shadowCasters) this.env.addShadowCaster(m);
     for (const v of this.vehicles.vehicles) this.registerVehicle(v);
+    this.graph = buildRoadGraph(this.layout);
 
     for (const k of this.orla.kiosks) {
       this.interaction.register({
@@ -164,6 +173,27 @@ export class Game {
     }
 
     this.input = new Input(canvas);
+    this.input.allowUnlockedMouse = this.testMode;
+    this.city = new CityLife({
+      scene,
+      physics: this.physics,
+      layout: this.layout,
+      graph: this.graph,
+      vehicles: this.vehicles,
+      input: this.input,
+      rig: this.rig,
+      player: this.player,
+      audio: this.audio,
+      bus: this.bus,
+      interaction: this.interaction,
+      profileLevel: this.profile.level,
+      isTouch: this.device.isTouch,
+      addShadow: (m) => this.env.addShadowCaster(m),
+      isPlaying: () => this.state === "playing",
+      enterVehicle: (v) => this.enterVehicle(v),
+      exitVehicle: (force) => this.exitVehicle(force),
+      setAvatar: (a) => this.swapAvatar(a),
+    });
     this.input.sensitivity = this.settings.mouseSensitivity;
     this.input.invertY = this.settings.invertY;
 
@@ -182,6 +212,20 @@ export class Game {
       this.ready = true;
       this.loadTimer.mark("texturas e shaders");
       this.bus.emit("game:ready", {});
+      // pessoas chegam depois: não atrasam a entrada no jogo
+      this.charactersPromise = import("../characters/CharacterLibrary")
+        .then(({ CharacterLibrary }) => CharacterLibrary.load(scene))
+        .then((lib) => {
+          this.characters = lib;
+          if (this.opts.params.get("cidade") !== "0") this.city.start(lib);
+          this.loadTimer.mark("pessoas");
+          this.bus.emit("characters:ready", {});
+          return lib;
+        })
+        .catch((e: unknown) => {
+          console.warn("Personagens não carregaram:", e);
+          return null;
+        });
     });
 
     scene.onBeforeStepObservable.add(() => this.fixedUpdate(FIXED_STEP));
@@ -218,9 +262,11 @@ export class Game {
       return;
     }
     this.vehicles.fixedStep(dt, this.player.feet);
+    const aiming = this.city.aiming;
+    const mv = i.getMove();
     this.player.fixedStep(dt, {
-      move: i.getMove(),
-      sprint: i.isHeld("sprint"),
+      move: aiming ? { x: mv.x * 0.45, y: mv.y * 0.45 } : mv,
+      sprint: i.isHeld("sprint") && !aiming,
       jump: i.consumePressed("jump"),
       crouchToggle: i.consumePressed("crouch"),
       walkToggle: i.consumePressed("walk"),
@@ -251,6 +297,7 @@ export class Game {
     const playing = this.state === "playing";
     const look = playing ? this.input.takeLook() : { x: 0, y: 0 };
     this.vehicles.update(dt);
+    if (playing) this.city.update(dt);
     if (this.vehicles.driven) {
       this.driveUpdate(dt, look, playing);
       if (this.settings.dynamicResolution && this.dynRes.update(frameMs, dt)) this.applyRenderScale();
@@ -269,7 +316,7 @@ export class Game {
     this.avatar.update(
       dt,
       { speed: this.player.horizontalSpeed, grounded: this.player.grounded, crouched: this.player.crouched, verticalSpeed: this.player.verticalSpeed },
-      fp > 0.5 || !moving ? (fp > 0.5 ? this.rig.yaw : this.avatar.yaw) : this.player.heading,
+      fp > 0.5 || this.city.aiming ? this.rig.yaw : !moving ? this.avatar.yaw : this.player.heading,
     );
 
     if (playing) {
@@ -292,6 +339,17 @@ export class Game {
     this.audio.update(dt, distWater, nearRoad);
 
     if (this.settings.dynamicResolution && this.dynRes.update(frameMs, dt)) this.applyRenderScale();
+  }
+
+  /** Troca o boneco de cápsulas pelo corpo com esqueleto (quando os personagens carregam). */
+  private swapAvatar(a: PlayerAvatar): void {
+    const old = this.avatar;
+    a.yaw = old.yaw;
+    a.root.position.copyFrom(old.root.position);
+    for (const m of old.meshes) m.dispose();
+    old.root.dispose();
+    this.avatar = a;
+    a.setVisible(!this.vehicles.driven);
   }
 
   /** Quadro dirigindo: câmera de perseguição, painel e sair do carro. */
@@ -334,9 +392,9 @@ export class Game {
   }
 
   /** Sai pelo lado do motorista (esquerdo); se estiver bloqueado, pelo outro lado. */
-  exitVehicle(): void {
+  exitVehicle(force = false): void {
     const v = this.vehicles.driven;
-    if (!v || Math.abs(v.speed) > 6) {
+    if (!v || (Math.abs(v.speed) > 6 && !force)) {
       if (v) this.bus.emit("ui:toast", { message: "Diminua a velocidade para sair do carro" });
       return;
     }
@@ -562,6 +620,78 @@ export class Game {
         return v.id;
       },
       exitCar: () => this.exitVehicle(),
+      charactersReady: () => !!this.characters,
+      cityReady: () => this.city.started,
+      city: () => ({
+        people: this.city.people?.people.filter((p) => p.role !== "policial").length ?? 0,
+        alive: this.city.people?.people.filter((p) => p.alive).length ?? 0,
+        dead: this.city.people?.people.filter((p) => !p.alive).length ?? 0,
+        police: this.city.people?.people.filter((p) => p.role === "policial").length ?? 0,
+        policeCars: this.city.police?.cars.length ?? 0,
+        traffic: this.city.traffic?.cars.length ?? 0,
+        wanted: this.city.wanted.level,
+        health: this.city.playerCombat.health,
+        money: this.city.playerCombat.money,
+        ammo: this.city.playerCombat.ammo,
+        reserve: this.city.playerCombat.reserve,
+        weapon: this.city.playerCombat.weapon.id,
+        trafficMoving: this.city.traffic?.cars.filter((c) => c.speed > 1).length ?? 0,
+      }),
+      /** Pessoa viva mais perto do jogador (testes de combate). */
+      nearestPerson: () => {
+        const f = this.player.feet;
+        let best: { id: string; x: number; z: number; d: number; role: string } | null = null;
+        for (const p of this.city.people?.people ?? []) {
+          if (!p.alive) continue;
+          const d = Vector3.Distance(p.feet, f);
+          if (!best || d < best.d) best = { id: p.id, x: p.feet.x, z: p.feet.z, d, role: p.role };
+        }
+        return best;
+      },
+      setWanted: (n: number) => {
+        this.city.wanted.level = Math.max(0, Math.min(5, n));
+        this.city.wanted.unseen = 0;
+      },
+      clearWanted: () => this.city.wanted.clear(),
+      hurtPlayer: (n: number) => this.city.playerCombat.damage(n),
+      avatarAnim: () => {
+        const a = this.city.avatar;
+        if (!a) return null;
+        const groups = [...a.char.animatorGroups.values()];
+        return { base: a.anim.current, upper: a.anim.currentUpper, playing: this.scene.animationGroups.filter((g) => g.isPlaying && g.name.startsWith("jogador:")).map((g) => `${g.name}@${g.weight.toFixed(2)}${g.mask && !g.mask.disabled ? "M" : ""}`), total: groups.length };
+      },
+      setArmed: (on: boolean) => {
+        const pc = this.city.playerCombat;
+        if (pc.armed !== on) pc.nextWeapon();
+      },
+      /** Mira (botão direito) e dispara (esquerdo) na direção de um ponto. */
+      aimAt: (x: number, y: number, z: number) => {
+        const cam = this.rig.camera.position;
+        const dx = x - cam.x;
+        const dz = z - cam.z;
+        this.rig.yaw = Math.atan2(dx, dz);
+        this.rig.pitch = -Math.atan2(y - cam.y, Math.hypot(dx, dz));
+      },
+      personPos: (id: string) => {
+        const p = this.city.people?.people.find((q) => q.id === id);
+        return p ? { x: p.feet.x, y: p.feet.y, z: p.feet.z, alive: p.alive } : null;
+      },
+      /** Monta pessoas na frente da câmera (testes e capturas). */
+      showcase: async (looks: Array<{ ctx: "rua" | "praia" | "policia" | "jogador"; seed: number; clip: string; x: number; z: number; yaw: number }>) => {
+        const lib = await this.charactersPromise;
+        if (!lib) return 0;
+        const { randomLook } = await import("../characters/looks");
+        const { createRng } = await import("./math");
+        for (const [i, l] of looks.entries()) {
+          const c = lib.create(`vitrine${i}`, randomLook(createRng(l.seed), l.ctx), [l.clip]);
+          c.root.position.set(l.x, 0.15, l.z);
+          c.root.rotation.y = l.yaw;
+          for (const m of c.meshes) this.env.addShadowCaster(m);
+          c.animator.play(l.clip, { fade: 0 });
+          this.scene.onBeforeRenderObservable.add(() => c.animator.update(this.engine.getDeltaTime() / 1000));
+        }
+        return looks.length;
+      },
       carDebug: () => {
         const v = this.vehicles.driven;
         if (v) v.debugEnabled = true;

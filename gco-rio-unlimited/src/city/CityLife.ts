@@ -1,0 +1,430 @@
+import { Vector3 } from "@babylonjs/core/Maths/math.vector";
+import { Color3 } from "@babylonjs/core/Maths/math.color";
+import { CreateBox } from "@babylonjs/core/Meshes/Builders/boxBuilder";
+import type { Mesh } from "@babylonjs/core/Meshes/mesh";
+import type { AbstractMesh } from "@babylonjs/core/Meshes/abstractMesh";
+import { StandardMaterial } from "@babylonjs/core/Materials/standardMaterial";
+import type { PhysicsEngine } from "@babylonjs/core/Physics/v2/physicsEngine";
+import type { Scene } from "@babylonjs/core/scene";
+import type { EventBus } from "../core/EventBus";
+import type { GameEvents } from "../core/events";
+import { storage } from "../platform/storage";
+import type { Input } from "../platform/input/Input";
+import type { CameraRig } from "../character/CameraRig";
+import type { PlayerController } from "../character/PlayerController";
+import type { AmbientAudio } from "../audio/AmbientAudio";
+import type { InteractionSystem } from "../interaction/Interaction";
+import type { OrlaLayout } from "../world/orla/layout";
+import type { RoadGraph } from "../world/roads";
+import type { VehicleSystem } from "../vehicles/VehicleSystem";
+import type { Vehicle } from "../vehicles/Vehicle";
+import type { CharacterLibrary } from "../characters/CharacterLibrary";
+import { CombatEffects } from "../combat/effects";
+import { CombatSystem } from "../combat/CombatSystem";
+import { PeopleSystem, type MovingCar } from "../npc/People";
+import { TrafficSystem, type Obstacle } from "../traffic/Traffic";
+import { Wanted } from "../police/Wanted";
+import { PoliceSystem } from "../police/Police";
+import { PlayerCombat } from "../player/PlayerCombat";
+import { PlayerAvatar } from "../player/PlayerAvatar";
+
+export interface CityHost {
+  scene: Scene;
+  physics: PhysicsEngine;
+  layout: OrlaLayout;
+  graph: RoadGraph;
+  vehicles: VehicleSystem;
+  input: Input;
+  rig: CameraRig;
+  player: PlayerController;
+  audio: AmbientAudio;
+  bus: EventBus<GameEvents>;
+  interaction: InteractionSystem;
+  profileLevel: string;
+  isTouch: boolean;
+  addShadow(m: AbstractMesh): void;
+  isPlaying(): boolean;
+  enterVehicle(v: Vehicle): void;
+  exitVehicle(force?: boolean): void;
+  setAvatar(a: PlayerAvatar): void;
+}
+
+interface Pickup {
+  mesh: Mesh;
+  amount: number;
+  life: number;
+}
+
+/** Onde o jogador volta depois de hospitalizado ou preso. */
+const HOSPITAL = { x: -40, z: 131, name: "Hospital da Orla", cost: 100 };
+const DELEGACIA = { x: 150, z: 206, name: "Delegacia do Bairro", cost: 150 };
+
+/**
+ * A cidade viva: liga pessoas, trânsito, polícia e o combate do jogador, e
+ * transforma o que acontece em crimes (nível de alerta), dinheiro, hospital e
+ * prisão. Começa a funcionar quando os personagens terminam de carregar.
+ */
+export class CityLife {
+  readonly effects: CombatEffects;
+  readonly combat: CombatSystem;
+  readonly wanted = new Wanted();
+  readonly playerCombat: PlayerCombat;
+  people: PeopleSystem | null = null;
+  traffic: TrafficSystem | null = null;
+  police: PoliceSystem | null = null;
+  avatar: PlayerAvatar | null = null;
+  private readonly pickups: Pickup[] = [];
+  private pickupMat: StandardMaterial | null = null;
+  private arrest = 0;
+  private down = 0;
+  private downReason: "hospital" | "preso" | null = null;
+  private statusTimer = 0;
+  private lastWanted = -1;
+  private lastSeen = false;
+  private moneySaved = 0;
+
+  constructor(private readonly host: CityHost) {
+    this.effects = new CombatEffects(host.scene);
+    this.combat = new CombatSystem(host.physics, this.effects, host.audio, host.bus, () => host.rig.camera.position);
+    const saved = storage.load("progresso") as { money?: number } | null;
+    this.playerCombat = new PlayerCombat(typeof saved?.money === "number" ? saved.money : 500);
+    this.moneySaved = this.playerCombat.money;
+    this.playerCombat.onDown = (r) => this.goDown(r);
+    this.combat.add(this.playerCombat);
+    this.wireCrimes();
+  }
+
+  get started(): boolean {
+    return !!this.people;
+  }
+
+  /** Personagens carregados: corpo do jogador, pedestres, trânsito e polícia. */
+  start(lib: CharacterLibrary): void {
+    const h = this.host;
+    this.avatar = new PlayerAvatar(h.scene, lib);
+    for (const m of this.avatar.meshes) h.addShadow(m);
+    h.setAvatar(this.avatar);
+    this.people = new PeopleSystem(
+      {
+        graph: h.graph,
+        layout: h.layout,
+        physics: h.physics,
+        combat: this.combat,
+        bus: h.bus,
+        lib,
+        addShadow: (m) => h.addShadow(m),
+        playerFeet: () => h.player.feet,
+        playerDriving: () => !!h.vehicles.driven,
+        playerArmed: () => this.playerCombat.armed && !h.vehicles.driven,
+        movingCars: () => this.movingCars(),
+        wantedLevel: () => this.wanted.level,
+        dropMoney: (at, amount) => this.dropMoney(at, amount),
+        arrestProgress: (a) => (this.arrest = Math.min(1, this.arrest + a)),
+      },
+      h.profileLevel,
+    );
+    this.traffic = new TrafficSystem(h.graph, h.vehicles, h.profileLevel, {
+      playerPos: () => (h.vehicles.driven ? h.vehicles.driven.position : h.player.feet),
+      obstacles: () => this.obstacles(),
+      horn: (d) => h.audio.horn(d),
+    });
+    this.police = new PoliceSystem(h.scene, h.graph, h.vehicles, this.traffic, this.people, this.wanted, h.profileLevel, {
+      playerPos: () => (h.vehicles.driven ? h.vehicles.driven.position : h.player.feet),
+      siren: (on, d) => h.audio.setSiren(on, d),
+    });
+    // tomar o carro de um motorista do trânsito
+    const nearestTraffic = (): Vehicle | null => {
+      if (!this.traffic || h.vehicles.driven) return null;
+      let best: Vehicle | null = null;
+      let bd = 3.4;
+      for (const v of this.traffic.all) {
+        if (Math.abs(v.speed) > 2.5) continue;
+        const d = Vector3.Distance(v.position, h.player.feet);
+        if (d < bd) {
+          bd = d;
+          best = v;
+        }
+      }
+      return best;
+    };
+    const anchor = { x: 0, y: -999, z: 0 };
+    h.interaction.register({
+      id: "carro-transito",
+      position: anchor,
+      radius: 3.4,
+      getPrompt: () => {
+        const v = nearestTraffic();
+        if (!v) {
+          anchor.y = -999;
+          return null;
+        }
+        anchor.x = v.position.x;
+        anchor.y = v.position.y;
+        anchor.z = v.position.z;
+        return `Tirar o motorista do ${v.spec.name}`;
+      },
+      interact: () => {
+        const v = nearestTraffic();
+        if (!v || !this.traffic || !this.people) return "";
+        this.traffic.release(v);
+        // o motorista desce e foge
+        const yaw = v.yaw;
+        const at = v.position.add(new Vector3(Math.cos(yaw) * (v.spec.width / 2 + 0.8), 0.1, -Math.sin(yaw) * (v.spec.width / 2 + 0.8)));
+        this.people.spawn("pedestre", at, yaw).scare(h.player.feet);
+        this.crime("roubo", this.witnessed(h.player.feet, 40));
+        h.enterVehicle(v);
+        return `Você tomou o ${v.spec.name}`;
+      },
+    });
+  }
+
+  // ---- crimes e alerta ----
+
+  private witnessed(at: Vector3, radius: number): boolean {
+    for (const p of this.people?.people ?? []) {
+      if (!p.alive) continue;
+      const d = Vector3.Distance(p.feet, at);
+      if (d < (p.role === "policial" ? radius * 1.8 : radius)) return true;
+    }
+    for (const c of this.police?.cars ?? []) if (Vector3.Distance(c.v.position, at) < radius * 1.5) return true;
+    return false;
+  }
+
+  private crime(kind: Parameters<Wanted["crime"]>[0], witnessed: boolean): void {
+    this.wanted.crime(kind, witnessed);
+  }
+
+  private wireCrimes(): void {
+    const b = this.host.bus;
+    b.on("combat:shot", ({ x, y, z, byPlayer }) => byPlayer && this.crime("tiro", this.witnessed(new Vector3(x, y, z), 40)));
+    b.on("combat:melee", ({ x, y, z, byPlayer }) => byPlayer && this.crime("agressao", this.witnessed(new Vector3(x, y, z), 18)));
+    b.on("combat:hurt", ({ kind, byPlayer, dead, weapon, x, z }) => {
+      if (!byPlayer || kind === "jogador") return;
+      const w = this.witnessed(new Vector3(x, 0, z), 45);
+      if (kind === "policial") this.crime(dead ? "matar_policial" : "ferir_policial", true);
+      else if (dead) this.crime(weapon === "carro" ? "atropelar" : "matar", w);
+      else this.crime("ferir", w);
+    });
+  }
+
+  // ---- mundo para as IAs ----
+
+  private movingCars(): MovingCar[] {
+    const out: MovingCar[] = [];
+    for (const v of this.host.vehicles.vehicles) {
+      if (Math.abs(v.speed) < 0.5 && !v.ai) continue;
+      out.push({ pos: v.position, yaw: v.yaw, speed: v.speed, halfLength: v.spec.length / 2, halfWidth: v.spec.width / 2, byPlayer: v.driven });
+    }
+    return out;
+  }
+
+  private obstacles(): Obstacle[] {
+    const h = this.host;
+    const out: Obstacle[] = [];
+    for (const v of h.vehicles.vehicles) {
+      if (v.ai) continue;
+      out.push({ x: v.position.x, z: v.position.z, gap: v.spec.length / 2 + 4.5, isPlayer: v.driven });
+    }
+    if (!h.vehicles.driven) out.push({ x: h.player.feet.x, z: h.player.feet.z, gap: 3.2, isPlayer: true });
+    for (const p of this.people?.people ?? []) {
+      if (p.alive && p.feet.y < 0.1) out.push({ x: p.feet.x, z: p.feet.z, gap: 3.2, isPlayer: false });
+    }
+    return out;
+  }
+
+  // ---- dinheiro no chão ----
+
+  private dropMoney(at: Vector3, amount: number): void {
+    if (!this.pickupMat) {
+      const m = new StandardMaterial("dinheiro", this.host.scene);
+      m.diffuseColor = new Color3(0.2, 0.7, 0.35);
+      m.emissiveColor = new Color3(0.05, 0.25, 0.1);
+      this.pickupMat = m;
+    }
+    const mesh = CreateBox("dinheiro", { width: 0.22, height: 0.06, depth: 0.12 }, this.host.scene);
+    mesh.material = this.pickupMat;
+    mesh.position.set(at.x + (Math.random() - 0.5) * 0.6, at.y + 0.25, at.z + (Math.random() - 0.5) * 0.6);
+    mesh.isPickable = false;
+    this.pickups.push({ mesh, amount, life: 60 });
+  }
+
+  private updatePickups(dt: number): void {
+    const feet = this.host.player.feet;
+    for (let i = this.pickups.length - 1; i >= 0; i--) {
+      const p = this.pickups[i]!;
+      p.life -= dt;
+      p.mesh.rotation.y += dt * 2.5;
+      p.mesh.position.y += Math.sin(performance.now() / 250) * 0.002;
+      const near = !this.host.vehicles.driven && Vector3.Distance(p.mesh.position, feet.add(new Vector3(0, 0.25, 0))) < 1.2;
+      if (near || p.life <= 0) {
+        if (near) {
+          this.playerCombat.money += p.amount;
+          this.host.bus.emit("ui:toast", { message: `+ R$ ${p.amount}` });
+        }
+        p.mesh.dispose();
+        this.pickups.splice(i, 1);
+      }
+    }
+  }
+
+  // ---- hospital e prisão ----
+
+  private goDown(reason: "hospital" | "preso"): void {
+    if (this.downReason) return;
+    this.downReason = reason;
+    this.down = 3.2;
+    const cost = reason === "hospital" ? HOSPITAL.cost : DELEGACIA.cost;
+    if (reason === "hospital") this.avatar?.die();
+    this.host.bus.emit("player:down", { reason, cost: Math.min(cost, this.playerCombat.money) });
+  }
+
+  private finishDown(): void {
+    const h = this.host;
+    const reason = this.downReason!;
+    const spot = reason === "hospital" ? HOSPITAL : DELEGACIA;
+    if (h.vehicles.driven) h.exitVehicle(true);
+    const pc = this.playerCombat;
+    pc.money = Math.max(0, pc.money - spot.cost);
+    if (reason === "preso") {
+      // preso: perde a munição de reserva
+      pc.reserve = 0;
+      pc.ammo = Math.min(pc.ammo, 6);
+    }
+    pc.respawn();
+    this.wanted.clear();
+    this.arrest = 0;
+    h.player.teleport(new Vector3(spot.x, 0.2, spot.z), 0);
+    h.rig.yaw = 0;
+    this.avatar?.revive();
+    this.downReason = null;
+    h.bus.emit("ui:toast", { message: reason === "hospital" ? `${HOSPITAL.name}: conta de R$ ${spot.cost}` : `${DELEGACIA.name}: fiança de R$ ${spot.cost} e munição apreendida` });
+  }
+
+  // ---- combate do jogador ----
+
+  /** O jogador está mirando com a pistola (o jogo deixa o passo mais lento e vira o corpo para a mira). */
+  get aiming(): boolean {
+    return this.playerCombat.aiming;
+  }
+
+  private playerActions(): void {
+    const h = this.host;
+    const pc = this.playerCombat;
+    const av = this.avatar;
+    const i = h.input;
+    if (!av || this.downReason) {
+      pc.aiming = false;
+      h.rig.setAiming(false);
+      return;
+    }
+    if (i.consumePressed("weapon")) {
+      pc.nextWeapon();
+      h.bus.emit("ui:toast", { message: pc.weapon.name });
+    }
+    if (i.consumePressed("reload") && pc.reload()) av.reload();
+    pc.aiming = pc.armed && (i.isHeld("aim") || (h.isTouch && i.isHeld("fire")));
+    h.rig.setAiming(pc.aiming);
+    av.armed = pc.armed;
+    av.aiming = pc.aiming;
+    av.aimPitch = h.rig.pitch;
+    const fire = i.consumePressed("fire");
+    if (!fire) return;
+    if (pc.weapon.id === "punhos") {
+      av.punch(pc.punchSide);
+      pc.punch(this.combat, av.yaw);
+      return;
+    }
+    if (!pc.canFire()) {
+      if (pc.ammo === 0 && pc.reload()) av.reload();
+      return;
+    }
+    const cam = h.rig.camera;
+    const fwd = cam.getDirection(new Vector3(0, 0, 1)).normalize();
+    // começa à frente do jogador (não acerta o que está entre a câmera e ele)
+    const chest = h.player.feet.add(new Vector3(0, 1.45, 0));
+    const ahead = Math.max(0.3, Vector3.Dot(chest.subtract(cam.position), fwd));
+    const origin = cam.position.add(fwd.scale(ahead));
+    let dir = fwd;
+    // ajuda de mira (toque e controle): o alvo mais perto do centro da tela
+    if (h.isTouch || i.lastDevice === "gamepad") {
+      let best = h.isTouch ? 0.24 : 0.14;
+      for (const t of this.combat.targets.values()) {
+        if (!t.alive || t.id === pc.id) continue;
+        const to = t.feet.add(new Vector3(0, t.height * 0.7, 0)).subtract(origin);
+        const d = to.length();
+        if (d > 45) continue;
+        const ang = Math.acos(Math.min(1, Vector3.Dot(to.scale(1 / d), fwd)));
+        if (ang < best) {
+          best = ang;
+          dir = to.scale(1 / d);
+        }
+      }
+    }
+    const muzzle = av.pistol.getAbsolutePosition().add(av.pistol.getDirection(new Vector3(0, 0, 1)).scale(0.18));
+    if (pc.shoot(this.combat, origin, dir, muzzle, h.player.horizontalSpeed > 0.5)) {
+      av.shoot();
+      h.rig.kick(pc.aiming ? 0.012 : 0.02);
+    }
+  }
+
+  /** Um quadro da cidade (só com o jogo rodando). */
+  update(dt: number): void {
+    const h = this.host;
+    const pc = this.playerCombat;
+    pc.update(dt);
+    // alvo do jogador: no carro, as balas acertam o carro
+    if (h.vehicles.driven) pc.feet.set(0, -500, 0);
+    else pc.feet.copyFrom(h.player.feet);
+    if (this.downReason) {
+      this.down -= dt;
+      if (this.down <= 0) this.finishDown();
+    } else if (!h.vehicles.driven && h.isPlaying()) {
+      this.playerActions();
+    } else {
+      pc.aiming = false;
+      h.rig.setAiming(false);
+    }
+    // prisão: o policial precisa ficar encostado; se o jogador escapa, o progresso cai
+    this.arrest = Math.max(0, this.arrest - dt * 0.25);
+    if (this.arrest >= 1 && !this.downReason) this.goDown("preso");
+    this.people?.update(dt);
+    this.traffic?.update(dt);
+    this.police?.update(dt);
+    this.effects.update(dt);
+    this.updatePickups(dt);
+    // carro do jogador bateu num carro do trânsito: a IA larga e a física assume
+    const mine = h.vehicles.driven;
+    if (mine && this.traffic) {
+      for (const v of this.traffic.all) {
+        if (Vector3.Distance(v.position, mine.position) < (v.spec.length + mine.spec.length) / 2 + 0.3 && Math.abs(mine.speed - v.speed) > 3) {
+          this.traffic.release(v);
+          v.setDynamic(true);
+        }
+      }
+    }
+    // painel
+    this.statusTimer -= dt;
+    if (this.statusTimer <= 0) {
+      this.statusTimer = 0.1;
+      h.bus.emit("player:status", { health: pc.health, armor: pc.armor, money: pc.money, weapon: pc.weapon.name, ammo: pc.ammo, reserve: pc.reserve, aiming: pc.aiming });
+    }
+    const seen = this.police?.seen ?? false;
+    if (this.wanted.level !== this.lastWanted || seen !== this.lastSeen) {
+      this.lastWanted = this.wanted.level;
+      this.lastSeen = seen;
+      h.bus.emit("wanted:changed", { level: this.wanted.level, seen });
+    }
+    if (pc.money !== this.moneySaved) {
+      this.moneySaved = pc.money;
+      storage.save("progresso", { money: pc.money });
+    }
+  }
+
+  /** Dados do minimapa. */
+  minimap(): { police: Array<{ x: number; z: number }>; cars: Array<{ x: number; z: number }> } {
+    return {
+      police: [...(this.police?.cars.map((c) => ({ x: c.v.position.x, z: c.v.position.z })) ?? []), ...(this.people?.people.filter((p) => p.role === "policial" && p.alive).map((p) => ({ x: p.feet.x, z: p.feet.z })) ?? [])],
+      cars: this.traffic?.all.map((v) => ({ x: v.position.x, z: v.position.z })) ?? [],
+    };
+  }
+}

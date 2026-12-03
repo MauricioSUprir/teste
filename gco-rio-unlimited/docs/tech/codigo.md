@@ -74,7 +74,16 @@ src/
     Sky.ts                céu físico (atmosfera) ou analítico, nuvens, estrelas, disco do sol
     TextureLibrary.ts     texturas fotográficas por perfil e materiais PBR completos
     PostFx.ts             ACES, gradação de cor, bloom, MSAA/FXAA, SSAO, raios de sol
-  physics/Physics.ts      Havok, colisão estática composta, raios, camadas
+  physics/Physics.ts      Havok, colisão estática composta, raios, camadas (cenário, personagem, carros)
+  vehicles/               carros: modelos gerados (carModel), física (dynamics, Vehicle), frota (VehicleSystem)
+  characters/             pessoas: carregamento (CharacterLibrary), roupas geradas (garments),
+                          redirecionamento de animações (retarget), camadas de animação (layers), aparências (looks)
+  npc/People.ts           pedestres, banhistas e policiais: navegação, travessia, fuga, atropelamento, morte
+  traffic/Traffic.ts      trânsito da IA: faixas, curvas, cruzamentos, distância, buzina
+  combat/                 balística (pura), efeitos de tiro, CombatSystem (alvos, tiro, soco)
+  police/                 nível de alerta (Wanted, puro) e viaturas/policiais (Police)
+  player/                 combate e vida do jogador (PlayerCombat), corpo com animações (PlayerAvatar)
+  city/CityLife.ts        liga tudo: crimes → alerta, dinheiro, hospital, prisão, minimapa
   world/orla/
     layout.ts             layout de dados da orla, relevo da areia e do morro (puro, testado)
     kit.ts                utilidades compartilhadas (registro, instâncias, UV em metros, mescla)
@@ -95,7 +104,7 @@ src/
   debug/                  estatísticas de quadro, teste de desempenho, relatório
 tests/
   unit/                   Vitest (Node, sem GPU)
-  e2e/                    Playwright (Chromium headless): smoke, ui, screens (capturas)
+  e2e/                    Playwright (Chromium headless): smoke, ui, drive (carro), city (cidade viva) e capturas
 tools/pipeline/           texturas CC0 (textures.sh, pack_detail.py) e marca: vídeo, logo, ícones (brand.sh)
 assets/source/marca/      originais do vídeo de abertura e da folha de marca
 public/textures/          texturas prontas (1k = PC, 512 = celular)

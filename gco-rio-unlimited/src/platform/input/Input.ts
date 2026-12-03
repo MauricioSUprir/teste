@@ -3,6 +3,7 @@ import {
   type Vec2,
   KEY_ACTIONS,
   MOVE_KEYS,
+  MOUSE_ACTIONS,
   PAD_ACTIONS,
   applyDeadzone,
   combineMove,
@@ -26,6 +27,9 @@ export class Input {
   private readonly pressed = new Set<Action>();
   private readonly touchHeld = new Set<Action>();
   private readonly padHeld = new Set<Action>();
+  private readonly mouseHeld = new Set<Action>();
+  /** Testes: aceita cliques sem o mouse capturado. */
+  allowUnlockedMouse = false;
   private padMove: Vec2 = { x: 0, y: 0 };
   private padTriggers = 0;
   private touchMove: Vec2 = { x: 0, y: 0 };
@@ -46,11 +50,52 @@ export class Input {
       if (action) this.pressed.add(action);
     };
     const onKeyUp = (e: KeyboardEvent) => this.keys.delete(e.code);
-    const onBlur = () => this.keys.clear();
+    const onBlur = () => {
+      this.keys.clear();
+      this.mouseHeld.clear();
+    };
     const onMouseMove = (e: MouseEvent) => {
       if (!this.enabled || document.pointerLockElement !== this.canvas) return;
       this.addLook(e.movementX * MOUSE_RAD_PER_PX, e.movementY * MOUSE_RAD_PER_PX);
     };
+    // botões do mouse (só com o mouse capturado ou nos testes). Usa eventos de
+    // ponteiro: o Babylon cancela o pointerdown no canvas e, com isso, o
+    // navegador deixa de gerar o mousedown correspondente.
+    // Lê o estado de todos os botões (e.buttons) em qualquer evento do mouse:
+    // com um botão já segurado (ex.: mirando com o direito), apertar outro não
+    // gera um novo pointerdown, só um pointermove (botões combinados).
+    let prevButtons = 0;
+    const onPointer = (e: PointerEvent) => {
+      if (e.pointerType !== "mouse") return;
+      const buttons = e.buttons;
+      if (buttons === prevButtons) return;
+      const usable = this.enabled && (document.pointerLockElement === this.canvas || this.allowUnlockedMouse);
+      for (const [bit, action] of [[1, MOUSE_ACTIONS[0]], [2, MOUSE_ACTIONS[2]]] as const) {
+        if (!action) continue;
+        const down = (buttons & bit) !== 0;
+        const was = (prevButtons & bit) !== 0;
+        if (down && !was && usable) {
+          this.mouseHeld.add(action);
+          this.pressed.add(action);
+          this.lastDevice = "keyboard";
+        }
+        if (!down) this.mouseHeld.delete(action);
+      }
+      prevButtons = buttons;
+    };
+    const onPointerDown = onPointer;
+    const onPointerUp = onPointer;
+    window.addEventListener("pointermove", onPointer, true);
+    this.disposers.push(() => window.removeEventListener("pointermove", onPointer, true));
+    const onContext = (e: Event) => e.preventDefault();
+    window.addEventListener("pointerdown", onPointerDown, true);
+    window.addEventListener("pointerup", onPointerUp, true);
+    canvas.addEventListener("contextmenu", onContext);
+    this.disposers.push(
+      () => window.removeEventListener("pointerdown", onPointerDown, true),
+      () => window.removeEventListener("pointerup", onPointerUp, true),
+      () => canvas.removeEventListener("contextmenu", onContext),
+    );
     window.addEventListener("keydown", onKeyDown);
     window.addEventListener("keyup", onKeyUp);
     window.addEventListener("blur", onBlur);
@@ -142,7 +187,7 @@ export class Input {
 
   isHeld(action: Action): boolean {
     if (!this.enabled) return false;
-    if (this.touchHeld.has(action) || this.padHeld.has(action)) return true;
+    if (this.touchHeld.has(action) || this.padHeld.has(action) || this.mouseHeld.has(action)) return true;
     for (const code of this.keys) if (KEY_ACTIONS[code] === action) return true;
     return false;
   }

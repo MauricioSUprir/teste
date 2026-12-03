@@ -43,6 +43,16 @@ export class Ui {
         <div class="toast hidden"></div>
         <div class="crosshair hidden"></div>
         <div class="prompt hidden"><kbd>E</kbd><span></span></div>
+        <div class="status hidden">
+          <div class="money">R$ 0</div>
+          <div class="bars"><i class="hp"><b></b></i><i class="ap"><b></b></i></div>
+          <div class="gun"><span class="gun-name">Pistola</span> <span class="gun-ammo"></span></div>
+          <div class="wanted" aria-label="Alerta da polícia">${'<i></i>'.repeat(5)}</div>
+        </div>
+        <div class="mira hidden"><i></i><i></i><i></i><i></i></div>
+        <div class="ferido"></div>
+        <div class="down hidden"><h2></h2><p></p></div>
+        <canvas class="minimap hidden" width="180" height="180"></canvas>
         <div class="speedo hidden"><div class="spd"><b>0</b><span>km/h</span></div><div class="meta"><em class="gear">1</em><small class="car-name"></small></div><div class="rpm"><i></i></div></div>
         <div class="hint hidden"></div>
       </div>
@@ -127,6 +137,14 @@ export class Ui {
     game.bus.on("interaction:focus", ({ prompt }) => this.setPrompt(prompt));
     game.bus.on("ui:toast", ({ message }) => this.toast(message));
     game.bus.on("vehicle:state", (v) => this.setVehicle(v));
+    game.bus.on("player:status", (st) => this.setStatus(st));
+    game.bus.on("wanted:changed", ({ level, seen }) => this.setWanted(level, seen));
+    game.bus.on("player:down", ({ reason, cost }) => this.showDown(reason, cost));
+    game.bus.on("characters:ready", () => {
+      this.$(".status").classList.remove("hidden");
+      this.$(".minimap").classList.remove("hidden");
+    });
+    window.setInterval(() => this.drawMinimap(game), 100);
     game.bus.on("camera:mode", ({ mode }) => this.$(".crosshair").classList.toggle("hidden", mode !== "first"));
     game.bus.on("settings:changed", ({ settings }) => this.$(".fps").classList.toggle("hidden", !settings.showFps));
     this.$(".fps").classList.toggle("hidden", !game.settings.showFps);
@@ -285,6 +303,114 @@ export class Ui {
       if (k === "renderer") form.querySelector(".renderer-note")?.classList.remove("hidden");
     };
     form.querySelector("[data-act-reload]")?.addEventListener("click", () => location.reload());
+  }
+
+
+  private lastHealth = 100;
+  private roads: Array<[number, number, number, number]> | null = null;
+
+  /** Vida, colete, dinheiro, arma e munição. */
+  private setStatus(st: GameEvents["player:status"]): void {
+    const el = this.$(".status");
+    el.querySelector(".money")!.textContent = `R$ ${st.money.toLocaleString("pt-BR")}`;
+    (el.querySelector(".hp b") as HTMLElement).style.width = `${Math.max(0, st.health)}%`;
+    (el.querySelector(".ap b") as HTMLElement).style.width = `${Math.max(0, st.armor)}%`;
+    (el.querySelector(".ap") as HTMLElement).style.display = st.armor > 0 ? "" : "none";
+    el.querySelector(".gun-name")!.textContent = st.weapon;
+    el.querySelector(".gun-ammo")!.textContent = st.weapon === "Pistola" ? `${st.ammo} / ${st.reserve}` : "";
+    this.$(".mira").classList.toggle("hidden", !st.aiming);
+    if (st.health < this.lastHealth) {
+      const f = this.$(".ferido");
+      f.classList.remove("on");
+      void f.offsetWidth;
+      f.classList.add("on");
+    }
+    this.lastHealth = st.health;
+  }
+
+  /** Alerta da polícia: luzes acesas pelo nível; piscam quando a polícia está vendo. */
+  private setWanted(level: number, seen: boolean): void {
+    const w = this.$(".wanted");
+    w.querySelectorAll("i").forEach((i, k) => i.classList.toggle("on", k < level));
+    w.classList.toggle("seen", seen && level > 0);
+    w.classList.toggle("active", level > 0);
+  }
+
+  private showDown(reason: "hospital" | "preso", cost: number): void {
+    const d = this.$(".down");
+    d.querySelector("h2")!.textContent = reason === "hospital" ? "HOSPITALIZADO" : "PRESO";
+    d.querySelector("p")!.textContent = reason === "hospital" ? `Conta do hospital: R$ ${cost}` : `Fiança: R$ ${cost} · munição apreendida`;
+    d.classList.remove("hidden");
+    d.classList.toggle("preso", reason === "preso");
+    window.setTimeout(() => d.classList.add("hidden"), 3300);
+  }
+
+  /** Minimapa: ruas em volta, gira com a câmera; viaturas piscando e trânsito. */
+  private drawMinimap(game: Game): void {
+    const c = this.$(".minimap") as HTMLCanvasElement;
+    if (c.classList.contains("hidden") || game.state !== "playing" || !game.graph) return;
+    const g = c.getContext("2d")!;
+    const W = c.width;
+    const R = W / 2;
+    const scale = 1.25; // px por metro
+    if (!this.roads) {
+      this.roads = game.graph.edges.map((e) => {
+        const a = game.graph.nodes[e.from]!;
+        const b = game.graph.nodes[e.to]!;
+        return [a.x, a.z, b.x, b.z];
+      });
+    }
+    const car = game.vehicles.driven;
+    const me = car ? car.position : game.player.feet;
+    const yaw = game.rig.yaw;
+    g.clearRect(0, 0, W, W);
+    g.save();
+    g.beginPath();
+    g.arc(R, R, R - 2, 0, Math.PI * 2);
+    g.clip();
+    g.fillStyle = "rgba(16,21,18,0.78)";
+    g.fillRect(0, 0, W, W);
+    // mar
+    g.translate(R, R);
+    g.rotate(-yaw);
+    const tx = (x: number) => (x - me.x) * scale;
+    const tz = (z: number) => -(z - me.z) * scale;
+    g.fillStyle = "rgba(0,184,200,0.35)";
+    g.fillRect(-W * 2, tz(0), W * 4, W * 2);
+    g.strokeStyle = "rgba(232,213,174,0.85)";
+    g.lineWidth = 5;
+    g.lineCap = "round";
+    g.beginPath();
+    for (const [ax, az, bx, bz] of this.roads) {
+      g.moveTo(tx(ax), tz(az));
+      g.lineTo(tx(bx), tz(bz));
+    }
+    g.stroke();
+    const data = game.city.minimap();
+    g.fillStyle = "rgba(255,255,255,0.65)";
+    for (const p of data.cars) g.fillRect(tx(p.x) - 2, tz(p.z) - 2, 4, 4);
+    const blink = Math.floor(performance.now() / 250) % 2 === 0;
+    g.fillStyle = blink ? "#e5533d" : "#2f6bff";
+    for (const p of data.police) {
+      g.beginPath();
+      g.arc(tx(p.x), tz(p.z), 4, 0, Math.PI * 2);
+      g.fill();
+    }
+    g.restore();
+    // jogador: seta no centro (para onde a câmera olha)
+    g.fillStyle = "#39b879";
+    g.beginPath();
+    g.moveTo(R, R - 8);
+    g.lineTo(R + 6, R + 6);
+    g.lineTo(R, R + 3);
+    g.lineTo(R - 6, R + 6);
+    g.closePath();
+    g.fill();
+    g.strokeStyle = "rgba(255,255,255,0.5)";
+    g.lineWidth = 2;
+    g.beginPath();
+    g.arc(R, R, R - 2, 0, Math.PI * 2);
+    g.stroke();
   }
 
   /** Painel do carro: velocidade, marcha e conta-giros. */

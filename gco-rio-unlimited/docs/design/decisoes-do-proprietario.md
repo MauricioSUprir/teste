@@ -24,6 +24,11 @@ Registro das respostas às perguntas da Fase 00 (seção 11 de
 | 18 | Mais itens na lista | Qualidade dos personagens (realistas, personalizáveis, adaptáveis) e movimento de tudo (pessoas, carros, vida, mar). "Tudo tem que ter um trabalho intensivo." (etapas 8 e 9) | 02/12/2026 |
 | 19 | Publicação | Link público fora do artifact: https://gco-rio-unlimited.onrender.com (site estático gratuito no Render do proprietário, serviço `gco-rio-unlimited`, atualiza a cada envio da branch `claude/tender-cerf-30guoq`). Qualquer pessoa com o link pode jogar. | 02/12/2026 |
 | 15 | Rede do ambiente | Aprovada a liberação de `api.polyhaven.com`, `dl.polyhaven.org` e `ambientcg.com` para baixar texturas CC0. | 02/12/2026 |
+| 20 | Escopo da etapa 2 | "Junto com os NPCs vêm os carros, polícia, armas, e deixar o jogo funcionável igual ao GTA"; "expandir o mapa, não só a orla"; "tudo com extrema qualidade". Adotado: mesma *jogabilidade* de mundo aberto, identidade 100% própria (sem nomes, mapa, HUD ou personagens de outras franquias). | 02/12/2026 |
+| 21 | Carros | "A questão dos carros tá muito boa, a dinâmica também." | 03/12/2026 |
+| 22 | NPCs juntos e PR | "Faz toda a parte dos NPCs junta (…), pra não ficar separado, e faz o PR junto." Pessoas, trânsito, combate, polícia e HUD entraram num único pacote, com pull request. | 03/12/2026 |
+| 23 | Download e histórico | "Faz então": autorizado baixar o pacote de corpos CC0 pelo fluxo gratuito do itch.io e limpar do histórico do Git os arquivos brutos enviados por engano (feito com força só na branch de desenvolvimento). | 03/12/2026 |
+| 24 | Repositório próprio | Ainda não existe: a integração do GitHub não tem permissão para criar repositórios. O proprietário cria `gco-rio-unlimited` (privado) e avisa (ver ADR-0002). | 03/12/2026 |
 
 ## Identidade visual
 

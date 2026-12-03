@@ -36,6 +36,17 @@ export class CameraRig {
   private readonly ray = new PhysicsRaycastResult();
   private fov = 0.9;
 
+  /** Mirando (0 a 1): câmera mais perto, por cima do ombro e com zoom. */
+  aim = 0;
+  private aimTarget = 0;
+  setAiming(on: boolean): void {
+    this.aimTarget = on ? 1 : 0;
+  }
+  /** Coice da arma (sobe a mira um pouco). */
+  kick(amount: number): void {
+    this.pitch = clamp(this.pitch - amount, TP_PITCH.min, TP_PITCH.max);
+  }
+
   /** Motor de física para o raio anticolisão (definido quando a física termina de carregar). */
   physics: PhysicsEngine | null = null;
 
@@ -146,8 +157,9 @@ export class CameraRig {
     // celular em pé (retrato): campo de visão fixo na horizontal e câmera mais afastada
     const portrait = this.camera.getEngine().getAspectRatio(this.camera) < 1;
     this.camera.fovMode = portrait ? Camera.FOVMODE_HORIZONTAL_FIXED : Camera.FOVMODE_VERTICAL_FIXED;
-    const baseDistance = portrait ? TP_DISTANCE * 1.25 : TP_DISTANCE;
-    const shoulder = this.pivot.add(right.scale(portrait ? 0 : TP_SHOULDER));
+    this.aim += (this.aimTarget - this.aim) * Math.min(1, dt * 10);
+    const baseDistance = lerp(portrait ? TP_DISTANCE * 1.25 : TP_DISTANCE, 1.75, this.aim);
+    const shoulder = this.pivot.add(right.scale(lerp(portrait ? 0 : TP_SHOULDER, 0.62, this.aim))).add(new Vector3(0, this.aim * 0.12, 0));
     const wanted = shoulder.subtract(fwd.scale(baseDistance));
     let allowed = baseDistance;
     if (e < 0.99 && this.physics && raycast(this.physics, shoulder, wanted, this.ray)) {
@@ -159,7 +171,7 @@ export class CameraRig {
 
     this.camera.position.copyFrom(Vector3.Lerp(tpPos, fpPos, e));
     this.camera.rotation.set(this.pitch, this.yaw, 0);
-    const targetFov = (portrait ? lerp(1.2, 1.3, e) : lerp(0.88, 1.02, e)) + (t.sprinting ? 0.07 : 0);
+    const targetFov = (portrait ? lerp(1.2, 1.3, e) : lerp(0.88, 1.02, e)) + (t.sprinting ? 0.07 : 0) - this.aim * 0.24;
     this.fov = damp(this.fov, targetFov, 6, dt);
     this.camera.fov = this.fov;
     // plano próximo o mais distante possível: melhora a precisão de profundidade

@@ -16,16 +16,16 @@ Android e iOS com o mesmo código.
 
 ## Estado atual
 
-**Etapa 1 (gráfico) concluída:** céu físico com pôr do sol, texturas
-fotográficas, sombras suaves, noite com janelas e postes acesos, mar turquesa
-com espuma, mata nos morros, praia com guarda-sóis e prédios em 5 estilos.
-O jogo abre com o vídeo de abertura oficial e o logo novo.
-Próxima etapa: NPCs. Detalhes em [`docs/FASE-01-PLANO.md`](docs/FASE-01-PLANO.md).
+**Etapa 2 (cidade viva e jogável) em andamento, primeira versão de tudo no ar:**
+bairro em grade atrás da orla, carros dirigíveis com física, pedestres com
+corpo, roupas e animações, trânsito com IA, soco e pistola, polícia com
+nível de alerta, dinheiro, HUD próprio, minimapa, hospital e delegacia.
+Etapa 1 (gráfico) concluída. Detalhes em [`docs/FASE-01-PLANO.md`](docs/FASE-01-PLANO.md).
 
 | Fase | Nome | Status |
 |------|------|--------|
 | 00 | Foundation | Aprovada |
-| 01 | First Playable | Em andamento (M1 + Etapa 1 gráfico concluídos) |
+| 01 | First Playable | Em andamento (M1 e Etapa 1 concluídos; Etapa 2 em primeira versão) |
 | 02 | Living District | — |
 | 03 | Rio Unlimited Alpha | — |
 | 04 | Rio Unlimited Beta | — |
@@ -54,7 +54,13 @@ de rede (ex.: `http://192.168.0.10:5173`) com o celular no mesmo Wi-Fi.
 | Agachar | C | B / ○ | Agachar |
 | Andar devagar | Z | analógico leve | analógico leve |
 | 1ª / 3ª pessoa | V | Y / △ | Câmera |
-| Interagir | E | X / □ | Usar |
+| Interagir / entrar e sair do carro | E | X / □ | Usar / Sair |
+| Mirar | botão direito do mouse | LT / L2 | segurar Atirar |
+| Atirar / socar | botão esquerdo do mouse | RT / R2 | Atirar |
+| Recarregar | R | (automático) | (automático) |
+| Trocar arma | Q | LB / L1 | Arma |
+| Carro: acelerar / frear e ré | W / S | RT / LT | analógico |
+| Carro: direção / freio de mão | A D / Espaço | analógico / A ✕ | analógico / Freio de mão |
 | Pausar | Esc | Start | botão II |
 
 ## Documentação

@@ -1,5 +1,5 @@
 /** Ações abstratas do jogo. Teclado, controle e toque mapeiam para elas. */
-export type Action = "jump" | "sprint" | "crouch" | "walk" | "camera" | "interact" | "pause";
+export type Action = "jump" | "sprint" | "crouch" | "walk" | "camera" | "interact" | "pause" | "fire" | "aim" | "reload" | "weapon";
 
 export interface Vec2 {
   x: number;
@@ -19,7 +19,12 @@ export const KEY_ACTIONS: Readonly<Record<string, Action>> = {
   KeyF: "interact",
   KeyP: "pause",
   Escape: "pause",
+  KeyR: "reload",
+  KeyQ: "weapon",
 };
+
+/** Botões do mouse: esquerdo atira/soca, direito mira. */
+export const MOUSE_ACTIONS: Readonly<Record<number, Action>> = { 0: "fire", 2: "aim" };
 
 export const MOVE_KEYS: Readonly<Record<string, Vec2>> = {
   KeyW: { x: 0, y: 1 },
@@ -40,6 +45,9 @@ export const PAD_ACTIONS: Readonly<Record<number, Action>> = {
   3: "camera", // Y / Triângulo
   5: "sprint", // RB / R1
   10: "sprint", // L3
+  4: "weapon", // LB / L1
+  6: "aim", // LT / L2 (a pé)
+  7: "fire", // RT / R2 (a pé)
   9: "pause", // Start / Options
 };
 
