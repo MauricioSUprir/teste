@@ -66,7 +66,9 @@ const y0 = c.y;
 check("carro assenta nas 4 rodas na estrada", c.contacts === 4 && c.upY > 0.95, `y=${c.y.toFixed(2)}`);
 // piloto simples: mira num ponto à frente na própria via (no eixo ou deslocado
 // `lane` m para a direita, na faixa) e segura a velocidade `speed` (m/s)
-const follow = async (road, stop, maxSteps = 900, { speed = 11, lane = 0 } = {}) => {
+// segue a via até `stop` ou até acabar o tempo (no CI lento o jogo anda a ~1
+// quadro por segundo: um número fixo de passos acabava antes do cotovelo)
+const follow = async (road, stop, maxMs = 480_000, { speed = 11, lane = 0 } = {}) => {
   let held = null;
   const hold = async (key) => {
     if (held === key) return;
@@ -75,7 +77,8 @@ const follow = async (road, stop, maxSteps = 900, { speed = 11, lane = 0 } = {})
     held = key;
   };
   let gas = false;
-  for (let i = 0; i < maxSteps; i++) {
+  const deadline = Date.now() + maxMs;
+  while (Date.now() < deadline) {
     const st = await page.evaluate((id) => {
       const c = window.__gco.car();
       // olha mais longe quanto mais rápido (a 80 km/h, ~27 m)
@@ -139,7 +142,7 @@ let laneWorst = 0;
 await follow("via-oeste", (car, at) => {
   laneWorst = Math.max(laneWorst, Math.abs(at.d - LANE));
   return car.speed > 22;
-}, 2000, { speed: 30, lane: LANE });
+}, 480_000, { speed: 30, lane: LANE });
 c = await car();
 r = await region(c.x, c.z);
 check("via expressa: passa de 80 km/h na faixa", c.kmh > 79 && r.at?.road === "via-oeste" && r.at.d > 1.3 && r.at.d < r.at.hw, `${Math.round(c.kmh)} km/h, ${r.at?.d.toFixed(1)} m do eixo, maior desvio da faixa ${laneWorst.toFixed(1)} m`);
