@@ -5,6 +5,7 @@ aberto 3D, ambientado numa cidade fictícia inspirada no Rio de Janeiro.
 Feito para a web (TypeScript + Babylon.js + Havok) e preparado para Windows,
 Android e iOS com o mesmo código.
 
+![Cidade viva: trânsito, pedestres e o jogador](docs/imagens/etapa2-51-avenida-com-transito.jpg)
 ![Orla fictícia vista do alto](docs/imagens/etapa1-10-orla-aerea.jpg)
 ![Pôr do sol](docs/imagens/etapa1-15-por-do-sol.jpg)
 
