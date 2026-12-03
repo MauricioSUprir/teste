@@ -74,7 +74,8 @@ export class CombatSystem {
     const head = !!target && isHeadshot(point.y, target.feet.y, target.height);
     if (target) target.damage(damageAt(w, best, head), origin, { head, byPlayer: opts.byPlayer, weapon: w.id });
     this.effects.shot(opts.muzzle ?? origin, point);
-    if (target || this.ray.hasHit) this.effects.impact(point, !!target);
+    if (target) this.effects.blood.wound(point, aim, target.feet.y, head ? 1.25 : 1);
+    else if (this.ray.hasHit) this.effects.impact(point);
     this.audio.gunshot(Vector3.Distance(this.listener(), origin));
     this.bus.emit("combat:shot", { x: origin.x, y: origin.y, z: origin.z, byPlayer: opts.byPlayer });
     return { target, point, distance: best, head };
@@ -98,7 +99,9 @@ export class CombatSystem {
     }
     if (best) {
       best.damage(w.damage, feet, { head: false, byPlayer: opts.byPlayer, weapon: w.id });
-      this.effects.impact(best.feet.add(new Vector3(0, best.height * 0.75, 0)), true);
+      // um pouco de sangue (nariz, boca) na direção do golpe
+      const at = best.feet.add(new Vector3(0, best.height * 0.88, 0));
+      this.effects.blood.punch(at, new Vector3(fx, 0, fz), best.feet.y);
       this.audio.punch();
       this.bus.emit("combat:melee", { x: feet.x, y: feet.y, z: feet.z, byPlayer: opts.byPlayer });
     }

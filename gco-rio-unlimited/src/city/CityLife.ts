@@ -84,7 +84,7 @@ export class CityLife {
   private moneySaved = 0;
 
   constructor(private readonly host: CityHost) {
-    this.effects = new CombatEffects(host.scene);
+    this.effects = new CombatEffects(host.scene, host.profileLevel);
     this.combat = new CombatSystem(host.physics, this.effects, host.audio, host.bus, () => host.rig.camera.position);
     const saved = storage.load("progresso") as { money?: number } | null;
     this.playerCombat = new PlayerCombat(typeof saved?.money === "number" ? saved.money : 500);
@@ -110,12 +110,14 @@ export class CityLife {
         layout: h.layout,
         physics: h.physics,
         combat: this.combat,
+        blood: this.effects.blood,
         bus: h.bus,
         lib,
         addShadow: (m) => h.addShadow(m),
         playerFeet: () => h.player.feet,
         playerDriving: () => !!h.vehicles.driven,
         playerArmed: () => this.playerCombat.armed && !h.vehicles.driven,
+        playerAlive: () => this.playerCombat.alive,
         movingCars: () => this.movingCars(),
         wantedLevel: () => this.wanted.level,
         dropMoney: (at, amount) => this.dropMoney(at, amount),

@@ -13,12 +13,13 @@ import { LayeredAnimator, upperGroupsFor } from "../characters/layers";
 import { type LookContext, randomLook } from "../characters/looks";
 import { WEAPONS } from "../combat/ballistics";
 import type { CombatSystem, Target } from "../combat/CombatSystem";
+import type { BloodFx } from "../combat/blood";
 import type { InstancedMesh } from "@babylonjs/core/Meshes/instancedMesh";
 import type { Mesh } from "@babylonjs/core/Meshes/mesh";
 import { buildPistol, dropPistol, placePistol } from "../player/PlayerCombat";
 
 export type PersonRole = "pedestre" | "banhista" | "policial";
-type State = "andar" | "esperar" | "parado" | "fugir" | "atingido" | "morto" | "policia";
+type State = "andar" | "esperar" | "parado" | "fugir" | "atingido" | "morto" | "policia" | "brigar";
 
 export interface MovingCar {
   pos: Vector3;
@@ -35,6 +36,8 @@ export interface PeopleContext {
   layout: OrlaLayout;
   physics: PhysicsEngine;
   combat: CombatSystem;
+  /** Sangue: rastro de quem anda ferido e poça debaixo de quem morreu. */
+  blood: BloodFx;
   bus: EventBus<GameEvents>;
   lib: CharacterLibrary;
   addShadow(m: AbstractMesh): void;
@@ -44,15 +47,23 @@ export interface PeopleContext {
   playerArmed(): boolean;
   movingCars(): MovingCar[];
   wantedLevel(): number;
+  /** Jogador vivo (quem briga com ele para quando ele cai). */
+  playerAlive(): boolean;
   /** Dinheiro que cai de quem morreu pela mão do jogador. */
   dropMoney(at: Vector3, amount: number): void;
   /** Um policial encostou no jogador desarmado: progresso da prisão (0 a 1). */
   arrestProgress(amount: number): void;
 }
 
-const CLIPS_BASE = ["Idle_Loop", "Idle_Talking_Loop", "Walk_Loop", "Walk_Formal_Loop", "Jog_Fwd_Loop", "Sprint_Loop", "Hit_Chest", "Hit_Head", "Death01", "Crouch_Idle_Loop", "Dance_Loop"];
-const CLIPS_POLICE = [...CLIPS_BASE, "Pistol_Idle_Loop", "Pistol_Aim_Neutral", "Pistol_Shoot"];
+const CLIPS_COMMON = ["Idle_Loop", "Idle_Talking_Loop", "Walk_Loop", "Walk_Formal_Loop", "Jog_Fwd_Loop", "Sprint_Loop", "Hit_Chest", "Hit_Head", "Death01", "Crouch_Idle_Loop", "Dance_Loop"];
+/** Golpes de quem revida (só a parte de cima do corpo: dá para socar andando). */
+const UPPER_CIVIL = ["Punch_Jab", "Punch_Cross"];
+const CLIPS_BASE = [...CLIPS_COMMON, ...UPPER_CIVIL];
+const CLIPS_POLICE = [...CLIPS_COMMON, "Pistol_Idle_Loop", "Pistol_Aim_Neutral", "Pistol_Shoot"];
 const UPPER_POLICE = ["Pistol_Aim_Neutral", "Pistol_Shoot"];
+const UPPER_ALL = [...UPPER_POLICE, ...UPPER_CIVIL];
+/** Dano do soco de quem revida (o do jogador é 14). */
+const NPC_PUNCH = { ...WEAPONS.punhos, damage: 7, range: 1.25 };
 
 const HEIGHT = 1.78;
 const RADIUS = 0.3;
@@ -86,6 +97,16 @@ export class Person implements Target {
   /** Policial: andando atrás do jogador (com folga, para não ficar alternando parado/andando). */
   private chasing = false;
   private sprinting = false;
+  /** Quanto tempo ainda sangra (s) e quando cai o próximo pingo. */
+  private bleeding = 0;
+  private dripTimer = 0;
+  /** Briga: tempo até desistir, espera até o próximo soco e o golpe em andamento. */
+  private fightLeft = 0;
+  private punchWait = 0;
+  private punchHit = -1;
+  private punchSide = 0;
+  /** Temperamento: chance de revidar um soco em vez de fugir. */
+  readonly temper: number;
 
   constructor(
     readonly id: string,
@@ -98,8 +119,9 @@ export class Person implements Target {
     this.health = role === "policial" ? 120 : 100;
     this.walkSpeed = 1.15 + rnd() * 0.4;
     this.offset = (rnd() - 0.5) * 1.2;
-    const upper = role === "policial" ? upperGroupsFor(char, UPPER_POLICE) : new Map();
-    const base = new Map([...char.animatorGroups].filter(([n]) => !UPPER_POLICE.includes(n) || n === "Pistol_Idle_Loop"));
+    this.temper = rnd();
+    const upper = upperGroupsFor(char, role === "policial" ? UPPER_POLICE : UPPER_CIVIL);
+    const base = new Map([...char.animatorGroups].filter(([n]) => !UPPER_ALL.includes(n)));
     this.anim = new LayeredAnimator(base, upper);
   }
 
@@ -107,6 +129,8 @@ export class Person implements Target {
     if (!this.alive) return;
     this.health -= amount;
     const people = PeopleSystem.current;
+    // ferido sangra por um tempo (mais tempo quanto pior o ferimento)
+    if (info.weapon !== "carro" || amount > 20) this.bleeding = Math.min(40, this.bleeding + amount * (info.weapon === "punhos" ? 0.15 : 0.6));
     if (this.health <= 0) {
       this.alive = false;
       this.state = "morto";
@@ -124,8 +148,16 @@ export class Person implements Target {
     }
     people?.onHurt(this, info.byPlayer, info.weapon, from);
     if (this.role !== "policial") {
+      // socado pelo jogador desarmado: quem tem sangue quente revida
+      const fight = info.byPlayer && info.weapon === "punhos" && !!people && !people.ctx.playerArmed() && this.health > 30 && (this.state === "brigar" || this.temper < 0.62);
+      if (fight) {
+        this.fightLeft = Math.max(this.fightLeft, 22);
+        this.punchWait = Math.max(this.punchWait, 0.45);
+      }
       this.state = "atingido";
-      this.timer = 0.6;
+      this.timer = fight ? 0.42 : 0.6;
+      this.anim.playUpper(null);
+      this.punchHit = -1;
       this.anim.play(info.head ? "Hit_Head" : "Hit_Chest", false, 1.3);
       this.fleeFrom = from.clone();
     }
@@ -135,6 +167,9 @@ export class Person implements Target {
   scare(p: Vector3): void {
     if (!this.alive || this.role === "policial") return;
     if (this.state === "atingido") return;
+    // brigando não foge do barulho da própria briga (só de tiro: ver alarm)
+    if (this.state === "brigar" && !PeopleSystem.current?.gunfire) return;
+    this.fightLeft = 0;
     this.fleeFrom = p.clone();
     this.state = "fugir";
     this.timer = 8 + Math.random() * 6;
@@ -176,6 +211,7 @@ export class Person implements Target {
   }
 
   dispose(): void {
+    PeopleSystem.current?.ctx.blood.endPool(this.id);
     this.gun?.dispose();
     this.anim.dispose();
     this.char.dispose();
@@ -187,12 +223,104 @@ export class Person implements Target {
     if (this.state === "morto") {
       this.deadFor += dt;
       this.applyTransform(dt);
+      // terminou de cair: a poça começa debaixo do tronco
+      if (this.deadFor > 0.9 && !this.pooled) {
+        this.pooled = true;
+        const hips = this.char.nodes.get("pelvis");
+        const head = this.char.nodes.get("Head");
+        let x = this.feet.x - Math.sin(this.yaw) * 0.8;
+        let z = this.feet.z - Math.cos(this.yaw) * 0.8;
+        if (hips && head) {
+          hips.computeWorldMatrix(true);
+          head.computeWorldMatrix(true);
+          const a = hips.getAbsolutePosition();
+          const b = head.getAbsolutePosition();
+          x = a.x + (b.x - a.x) * 0.55;
+          z = a.z + (b.z - a.z) * 0.55;
+        }
+        if (this.bleeding > 0 || this.health < -10) sys.ctx.blood.pool(this.id, x, this.groundY, z);
+      }
       return;
     }
     this.shotCooldown -= dt;
+    // ferido: pinga sangue no chão enquanto anda
+    if (this.bleeding > 0) {
+      this.bleeding -= dt;
+      this.dripTimer -= dt;
+      if (this.dripTimer <= 0) {
+        this.dripTimer = 0.25 + Math.random() * 0.45;
+        sys.ctx.blood.drip(this.feet.x, this.groundY, this.feet.z);
+      }
+    }
+    if (this.role !== "policial" && this.fightLeft > 0) {
+      // levou o soco: cambaleia um instante e volta para a briga
+      if (this.state === "atingido") {
+        this.timer -= dt;
+        if (this.timer <= 0) this.state = "brigar";
+        this.applyTransform(dt);
+        return;
+      }
+      if (this.updateFight(dt, sys)) return;
+    }
     if (this.role === "policial") return this.updatePolice(dt, sys);
     if (this.role === "banhista") return this.updateBather(dt, sys);
     this.updatePedestrian(dt, sys);
+  }
+
+  /** Já começou a poça de sangue (depois de cair morto). */
+  private pooled = false;
+
+  /**
+   * Briga com o jogador: corre até ele, soca de perto e apanha de volta.
+   * Desiste (e foge) se o jogador sacar a arma, se estiver muito ferido, se o
+   * jogador se afastar ou entrar num carro. Devolve false quando a briga acaba.
+   */
+  private updateFight(dt: number, sys: PeopleSystem): boolean {
+    const ctx = sys.ctx;
+    const p = ctx.playerFeet();
+    const dx = p.x - this.feet.x;
+    const dz = p.z - this.feet.z;
+    const dist = Math.hypot(dx, dz);
+    this.fightLeft -= dt;
+    if (ctx.playerArmed() || this.health < 30) {
+      this.fightLeft = 0;
+      this.anim.playUpper(null);
+      this.scare(p);
+      return false;
+    }
+    if (this.fightLeft <= 0 || dist > 24 || ctx.playerDriving() || !ctx.playerAlive()) {
+      this.fightLeft = 0;
+      this.anim.playUpper(null);
+      this.state = "parado";
+      this.timer = 2 + Math.random() * 2;
+      this.anim.play("Idle_Loop");
+      return false;
+    }
+    this.state = "brigar";
+    const face = Math.atan2(dx, dz);
+    const reach = 0.95;
+    if (dist > reach + 0.15) {
+      // vai para cima (correndo se estiver longe)
+      const run = dist > 4;
+      this.stepToward(p.x - (dx / dist) * reach, p.z - (dz / dist) * reach, run ? 4.4 : 2.2, dt);
+      this.anim.play(run ? "Sprint_Loop" : "Jog_Fwd_Loop", true, run ? 0.95 : 0.8);
+    } else {
+      this.yaw = dampAngle(this.yaw, face, 12, dt);
+      this.anim.play("Idle_Loop", true, 1.4);
+    }
+    // soco: a animação começa e o golpe acerta no meio dela
+    this.punchWait -= dt;
+    if (this.punchHit >= 0) {
+      this.punchHit -= dt;
+      if (this.punchHit < 0) ctx.combat.punch(this.feet, this.yaw, NPC_PUNCH, { byPlayer: false, shooterId: this.id });
+    } else if (this.punchWait <= 0 && dist < reach + 0.45) {
+      this.punchSide = 1 - this.punchSide;
+      this.anim.playUpper(this.punchSide ? "Punch_Cross" : "Punch_Jab", false, 1.25, () => this.anim.playUpper(null), true);
+      this.punchHit = 0.22;
+      this.punchWait = 0.75 + Math.random() * 0.7;
+    }
+    this.applyTransform(dt);
+    return true;
   }
 
   private updateBather(dt: number, sys: PeopleSystem): void {
@@ -414,6 +542,8 @@ export class PeopleSystem {
   private readonly rng = createRng(777);
   private readonly crossingSet = new Set<string>();
   enabled = true;
+  /** O alarme em andamento é de tiro (aí até quem está brigando foge). */
+  gunfire = false;
 
   constructor(
     readonly ctx: PeopleContext,
@@ -421,7 +551,11 @@ export class PeopleSystem {
   ) {
     PeopleSystem.current = this;
     for (const e of ctx.graph.walkEdges) if (e.crossing) this.crossingSet.add(`${Math.min(e.a, e.b)}-${Math.max(e.a, e.b)}`);
-    ctx.bus.on("combat:shot", ({ x, y, z }) => this.alarm(new Vector3(x, y, z), 42));
+    ctx.bus.on("combat:shot", ({ x, y, z }) => {
+      this.gunfire = true;
+      this.alarm(new Vector3(x, y, z), 42);
+      this.gunfire = false;
+    });
     ctx.bus.on("combat:melee", ({ x, y, z }) => this.alarm(new Vector3(x, y, z), 10));
   }
 

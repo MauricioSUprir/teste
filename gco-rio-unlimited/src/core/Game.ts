@@ -35,6 +35,7 @@ import { LoadTimer } from "./LoadTimer";
 import { VehicleSystem } from "../vehicles/VehicleSystem";
 import { Vehicle } from "../vehicles/Vehicle";
 import { buildRoadGraph, parkingSpots, type RoadGraph } from "../world/roads";
+import { WEAPONS } from "../combat/ballistics";
 import { CityLife } from "../city/CityLife";
 import type { PlayerAvatar } from "../player/PlayerAvatar";
 import type { CharacterLibrary } from "../characters/CharacterLibrary";
@@ -629,6 +630,7 @@ export class Game {
     const cloud = this.climate?.params.cloud ?? 0;
     const day = s.dayFactor * (1 - 0.55 * smoothstep(0.55, 1, cloud));
     this.orla?.setDaylight(day);
+    this.city?.effects.blood.setLight(day);
     this.vehicles?.setHeadlights(day < 0.4);
     this.post?.setSun(s, cloud);
   }
@@ -779,7 +781,25 @@ export class Game {
         };
         return { root: [p.feet.x, p.feet.y, p.feet.z], yaw: p.yaw, state: p.state, base: p.anim.current, upper: p.anim.currentUpper, head: at("Head"), hips: at("pelvis"), hand: at("hand_r") };
       },
-      people: () => (this.city.people?.people ?? []).map((p) => ({ id: p.id, role: p.role, state: p.state, alive: p.alive, x: p.feet.x, z: p.feet.z })),
+      people: () => (this.city.people?.people ?? []).map((p) => ({ id: p.id, role: p.role, state: p.state, alive: p.alive, x: p.feet.x, z: p.feet.z, health: p.health, temper: p.temper })),
+      /** Gotas no ar, manchas e poças de sangue agora. */
+      blood: () => this.city.effects.blood.stats,
+      /** Soco do jogador numa pessoa (como se tivesse acertado). */
+      punchPerson: (id: string) => {
+        const p = this.city.people?.people.find((q) => q.id === id);
+        p?.damage(14, this.player.feet.clone(), { head: false, byPlayer: true, weapon: "punhos" });
+        return p ? { alive: p.alive, health: p.health, state: p.state } : null;
+      },
+      playerHealth: () => this.city.playerCombat.health,
+      /** Tiro do jogador numa pessoa, sem precisar mirar (testes do sangue). */
+      shootPerson: (id: string, head = false) => {
+        const p = this.city.people?.people.find((q) => q.id === id);
+        if (!p) return null;
+        const from = this.player.feet.add(new Vector3(0, 1.45, 0));
+        const to = p.feet.add(new Vector3(0, head ? p.height * 0.93 : p.height * 0.7, 0));
+        const r = this.city.combat.fire(from, to.subtract(from).normalize(), { ...WEAPONS.pistola, damage: 20 }, { byPlayer: true, shooterId: "jogador", spread: 0, rnd: () => 0.5 });
+        return { hit: r.target?.id ?? null, alive: p.alive, health: p.health, dist: r.distance, want: Vector3.Distance(from, to), from: from.asArray(), to: to.asArray() };
+      },
       setWanted: (n: number) => {
         this.city.wanted.level = Math.max(0, Math.min(5, n));
         this.city.wanted.unseen = 0;

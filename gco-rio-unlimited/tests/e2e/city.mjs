@@ -78,6 +78,31 @@ check("munição gasta", c.ammo + c.reserve < ammoBefore.ammo + ammoBefore.reser
 check("crime aumenta o alerta da polícia", c.wanted >= 1, `alerta ${c.wanted}`);
 await page.screenshot({ path: path.join(OUT, "cidade-tiro.png"), timeout: 120_000 });
 
+// sangue: gotas e manchas no chão (o quadrado vermelho antigo não existe mais) e poça debaixo do corpo
+const blood = await page.evaluate(() => ({ ...window.__gco.blood(), oldSquare: !!window.__gco.scene().getMeshByName("fx-sangue") }));
+check("tiro faz sangrar: gotas e manchas no chão, sem o quadrado vermelho", blood.splats >= 1 && !blood.oldSquare, `${blood.drops} gotas no ar, ${blood.splats} manchas`);
+await until(() => window.__gco.blood().pools >= 1, null, 120_000).catch(() => null);
+check("poça de sangue debaixo de quem morreu", (await page.evaluate(() => window.__gco.blood())).pools >= 1);
+
+// briga: soco num pedestre de sangue quente → ele vem e bate de volta
+await page.evaluate(() => window.__gco.setArmed(false));
+const fighter = await page.evaluate(() => {
+  const pl = window.__gco.player();
+  return window.__gco.people().filter((p) => p.alive && p.role !== "policial" && p.temper < 0.6).map((p) => ({ ...p, d: Math.hypot(p.x - pl.x, p.z - pl.z) })).sort((a, b) => a.d - b.d)[0] ?? null;
+});
+if (fighter) {
+  await page.evaluate((f) => window.__gco.teleport(f.x - 1.2, f.z, Math.PI / 2), fighter);
+  const hp0 = await page.evaluate(() => window.__gco.playerHealth());
+  await page.evaluate((id) => window.__gco.punchPerson(id), fighter.id);
+  const hit = await until((h) => window.__gco.playerHealth() < h, hp0, 150_000).then(() => true, () => false);
+  const st = await page.evaluate((id) => window.__gco.people().find((p) => p.id === id)?.state, fighter.id);
+  check("pessoa socada revida e machuca o jogador", hit, `estado ${st}, vida ${hp0} → ${await page.evaluate(() => window.__gco.playerHealth())}`);
+  // jogador saca a arma: quem estava brigando foge
+  await page.evaluate(() => window.__gco.setArmed(true));
+  const fled = await until((id) => window.__gco.people().find((p) => p.id === id)?.state === "fugir", fighter.id, 120_000).then(() => true, () => false);
+  check("com a arma na mão, quem brigava foge", fled);
+} else check("pessoa socada revida e machuca o jogador", false, "nenhum pedestre por perto");
+
 // polícia: alerta 2 → viaturas chegam e policiais descem
 await page.evaluate(() => window.__gco.setWanted(2));
 await until(() => window.__gco.city().policeCars >= 1);

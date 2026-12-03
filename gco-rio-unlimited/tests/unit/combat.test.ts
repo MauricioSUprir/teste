@@ -1,3 +1,4 @@
+import { Vector3 } from "@babylonjs/core/Maths/math.vector";
 import { describe, expect, it } from "vitest";
 import { WEAPONS, damageAt, isHeadshot, rayCapsule, spreadDir } from "../../src/combat/ballistics";
 
@@ -31,5 +32,10 @@ describe("balística (tiro contra pessoas)", () => {
       expect(Math.acos(o.z)).toBeLessThanOrEqual(0.0501);
       expect(Math.hypot(o.x, o.y, o.z)).toBeCloseTo(1, 6);
     }
+  });
+  it("sem erro de mira devolve a mesma direção (inclusive de um Vector3 do Babylon)", () => {
+    const d = new Vector3(0.6, 0, 0.8);
+    const o = spreadDir(d, 0, 0.5, 0.5);
+    expect([o.x, o.y, o.z]).toEqual([0.6, 0, 0.8]);
   });
 });

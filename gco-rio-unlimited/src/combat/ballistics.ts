@@ -61,7 +61,8 @@ export const isHeadshot = (hitY: number, feetY: number, height: number): boolean
 
 /** Desvia a direção do tiro dentro de um cone (erro de mira). `u`, `v` em [0, 1). */
 export function spreadDir(dir: V3, spread: number, u: number, v: number): V3 {
-  if (spread <= 0) return { ...dir };
+  // (sem espalhar o objeto: num Vector3 do Babylon x/y/z são acessores, não campos)
+  if (spread <= 0) return { x: dir.x, y: dir.y, z: dir.z };
   // base ortonormal em volta da direção
   const up = Math.abs(dir.y) < 0.95 ? { x: 0, y: 1, z: 0 } : { x: 1, y: 0, z: 0 };
   const rx = up.y * dir.z - up.z * dir.y;

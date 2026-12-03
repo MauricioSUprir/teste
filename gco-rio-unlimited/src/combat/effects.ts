@@ -5,6 +5,7 @@ import { StandardMaterial } from "@babylonjs/core/Materials/standardMaterial";
 import { Color3 } from "@babylonjs/core/Maths/math.color";
 import { Vector3 } from "@babylonjs/core/Maths/math.vector";
 import type { Scene } from "@babylonjs/core/scene";
+import { BloodFx } from "./blood";
 
 interface Fx {
   mesh: Mesh;
@@ -16,14 +17,17 @@ interface Fx {
 
 /**
  * Efeitos de tiro com peças reaproveitadas (sem criar malhas durante o jogo):
- * clarão do cano, rastro da bala, poeira/faísca no cenário e marca na pessoa.
+ * clarão do cano, rastro da bala, poeira/faísca no cenário e o sangue de
+ * quem é atingido (ver BloodFx).
  */
 export class CombatEffects {
   private readonly active: Fx[] = [];
   private readonly pools = new Map<string, Mesh[]>();
   private readonly templates = new Map<string, Mesh>();
+  readonly blood: BloodFx;
 
-  constructor(scene: Scene) {
+  constructor(scene: Scene, level = "medium") {
+    this.blood = new BloodFx(scene, level);
     const unlit = (name: string, color: Color3, alpha: number) => {
       const m = new StandardMaterial(name, scene);
       m.disableLighting = true;
@@ -43,10 +47,7 @@ export class CombatEffects {
     const spark = CreatePlane("fx-faisca", { size: 1 }, scene);
     spark.material = unlit("fx-faisca", new Color3(1, 0.85, 0.4), 0.9);
     spark.billboardMode = Mesh.BILLBOARDMODE_ALL;
-    const blood = CreatePlane("fx-sangue", { size: 1 }, scene);
-    blood.material = unlit("fx-sangue", new Color3(0.45, 0.02, 0.02), 0.85);
-    blood.billboardMode = Mesh.BILLBOARDMODE_ALL;
-    for (const t of [flash, tracer, dust, spark, blood]) {
+    for (const t of [flash, tracer, dust, spark]) {
       t.isPickable = false;
       t.setEnabled(false);
       this.templates.set(t.name, t);
@@ -84,17 +85,14 @@ export class CombatEffects {
     }
   }
 
-  /** Impacto no cenário (poeira + faísca) ou numa pessoa (sangue). */
-  impact(at: Vector3, flesh: boolean): void {
-    if (flesh) {
-      this.spawn("fx-sangue", at, 0.14, 0.35, 0.5);
-      return;
-    }
+  /** Impacto no cenário: poeira e faísca. */
+  impact(at: Vector3): void {
     this.spawn("fx-faisca", at, 0.09, 0.06);
     this.spawn("fx-poeira", at, 0.12, 0.45, 0.6);
   }
 
   update(dt: number): void {
+    this.blood.update(dt);
     for (let i = this.active.length - 1; i >= 0; i--) {
       const fx = this.active[i]!;
       fx.life -= dt;
