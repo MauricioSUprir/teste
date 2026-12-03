@@ -49,6 +49,39 @@ export interface RegionJunction {
   kind: "cruzamento" | "passagem";
 }
 
+/** Posição, altura e direção (unitária) da via num ponto. */
+export interface Frame {
+  x: number;
+  z: number;
+  y: number;
+  tx: number;
+  tz: number;
+}
+
+/** Posição, altura e direção da via a uma distância `s` do começo. */
+export function roadFramer(road: RegionRoad): (s: number) => Frame {
+  const { pts, s: S, y: Y } = road;
+  const n = pts.length;
+  const L = S[n - 1]!;
+  return (s: number): Frame => {
+    s = road.closed ? ((s % L) + L) % L : Math.max(0, Math.min(L, s));
+    let lo = 0;
+    let hi = n - 1;
+    while (hi - lo > 1) {
+      const m = (lo + hi) >> 1;
+      if (S[m]! <= s) lo = m;
+      else hi = m;
+    }
+    const t = (s - S[lo]!) / (S[hi]! - S[lo]! || 1);
+    const a = pts[lo]!;
+    const b = pts[hi]!;
+    const dx = b[0] - a[0];
+    const dz = b[1] - a[1];
+    const l = Math.hypot(dx, dz) || 1;
+    return { x: a[0] + dx * t, z: a[1] + dz * t, y: Y[lo]! + (Y[hi]! - Y[lo]!) * t, tx: dx / l, tz: dz / l };
+  };
+}
+
 export interface RegionNetwork {
   roads: RegionRoad[];
   junctions: RegionJunction[];
@@ -56,6 +89,8 @@ export interface RegionNetwork {
   height(x: number, z: number): number;
   /** Via mais perto (eixo), até `reach` m. */
   roadAt(x: number, z: number, reach: number): { r: number; d: number; s: number; y: number; side: number } | null;
+  /** Folga até a beira (asfalto + calçada) da via mais perto, até 60 m (60 se não houver nenhuma). */
+  clearance(x: number, z: number): number;
 }
 
 /**
@@ -372,5 +407,11 @@ export function buildRegionNetwork(terrain: RegionTerrain): RegionNetwork {
     return best;
   };
 
-  return { roads, junctions, height, roadAt };
+  const clearance = (x: number, z: number): number => {
+    let c = 60;
+    for (const [r, q] of near(x, z, 60)) c = Math.min(c, q.d - roads[r]!.hw - roads[r]!.sidewalk);
+    return c;
+  };
+
+  return { roads, junctions, height, roadAt, clearance };
 }

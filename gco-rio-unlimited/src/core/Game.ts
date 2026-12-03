@@ -45,6 +45,7 @@ import { CityLife } from "../city/CityLife";
 import { Story } from "../story/Story";
 import { ORLA_HALF_LENGTH, sandHeightAt } from "../world/orla/layout";
 import { pointAtLength } from "../world/regiao/spline";
+import { addRegionRoads, addRegionWalkways } from "../world/regiao/rotas";
 import { doorWorld, serviceWorld, toWorld } from "../world/places/places";
 import type { PlayerAvatar } from "../player/PlayerAvatar";
 import type { CharacterLibrary } from "../characters/CharacterLibrary";
@@ -221,6 +222,9 @@ export class Game {
     for (const v of this.vehicles.vehicles) this.registerVehicle(v);
     this.graph = buildRoadGraph(this.layout);
     addFavelaWalkways(this.graph, this.orla.favela);
+    // estradas, via expressa e ruas dos bairros: trânsito, polícia, pedestres e minimapa
+    addRegionRoads(this.graph, this.orla.region.net);
+    addRegionWalkways(this.graph, this.orla.region.net);
     if (this.profile.level !== "low") {
       // criado já aceso (intensidade zero de dia): ligar e desligar a luz
       // recompilaria os materiais da cena inteira
@@ -1080,6 +1084,23 @@ export class Game {
         }
         return best;
       },
+      /** Carros do trânsito: posição, altura do chão embaixo, via e velocidade (testes da região). */
+      trafficCars: () =>
+        (this.city.traffic?.cars ?? []).map((c) => ({
+          x: c.v.position.x,
+          y: c.v.position.y,
+          z: c.v.position.z,
+          ground: this.groundAt(c.v.position.x, c.v.position.z),
+          speed: c.speed,
+          road: c.edge.road === undefined ? null : this.orla.region.net.roads[c.edge.road]!.plan.id,
+          turning: c.turning,
+          police: !!c.chase,
+        })),
+      /** Pedestres andando (não atendentes): posição e altura do chão embaixo. */
+      pedestrians: () =>
+        (this.city.people?.people ?? [])
+          .filter((p) => p.alive && p.role === "pedestre")
+          .map((p) => ({ x: p.feet.x, y: p.feet.y, z: p.feet.z, ground: this.groundAt(p.feet.x, p.feet.z) })),
       /** Pessoa viva mais perto do jogador, fora das lojas (testes de combate). */
       nearestPerson: () => {
         const f = this.player.feet;

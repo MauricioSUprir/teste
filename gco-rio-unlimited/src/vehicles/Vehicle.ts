@@ -420,9 +420,9 @@ export class Vehicle {
    * Pose controlada pela IA (corpo cinemático segue o nó): posição no chão,
    * direção, e rodas girando/esterçando conforme a velocidade.
    */
-  setKinematicPose(x: number, z: number, yaw: number, speed: number, steer: number, dt: number): void {
-    this.root.position.set(x, 0, z);
-    this.root.rotationQuaternion = Quaternion.RotationYawPitchRoll(yaw, 0, 0);
+  setKinematicPose(x: number, z: number, yaw: number, speed: number, steer: number, dt: number, y = 0, pitch = 0): void {
+    this.root.position.set(x, y, z);
+    this.root.rotationQuaternion = Quaternion.RotationYawPitchRoll(yaw, pitch, 0);
     this.speed = speed;
     this.steerAngle = steer;
     for (const w of this.wheels) {

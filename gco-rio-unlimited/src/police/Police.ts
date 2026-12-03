@@ -7,12 +7,10 @@ import { PBRMaterial } from "@babylonjs/core/Materials/PBR/pbrMaterial";
 import { StandardMaterial } from "@babylonjs/core/Materials/standardMaterial";
 import { DynamicTexture } from "@babylonjs/core/Materials/Textures/dynamicTexture";
 import type { Scene } from "@babylonjs/core/scene";
-import { createRng } from "../core/math";
-import type { RoadGraph } from "../world/roads";
 import { profileAt } from "../vehicles/specs";
 import type { Vehicle } from "../vehicles/Vehicle";
 import type { VehicleSystem } from "../vehicles/VehicleSystem";
-import { type TrafficSystem, laneSegment } from "../traffic/Traffic";
+import type { TrafficSystem } from "../traffic/Traffic";
 import type { PeopleSystem, Person } from "../npc/People";
 import type { Wanted } from "./Wanted";
 
@@ -34,14 +32,12 @@ const MAX_CARS: Record<string, number> = { low: 2, medium: 3, high: 4, ultra: 5,
 export class PoliceSystem {
   readonly cars: PoliceCar[] = [];
   seen = false;
-  private readonly rng = createRng(1999);
   private spawnTimer = 0;
   private flash = 0;
   private readonly mats: { bar: PBRMaterial; red: StandardMaterial; blue: StandardMaterial; stripe: PBRMaterial; word: StandardMaterial };
 
   constructor(
     private readonly scene: Scene,
-    private readonly graph: RoadGraph,
     private readonly vehicles: VehicleSystem,
     private readonly traffic: TrafficSystem,
     private readonly people: PeopleSystem,
@@ -109,22 +105,13 @@ export class PoliceSystem {
   }
 
   private spawnChaser(): void {
-    const p = this.ctx.playerPos();
-    for (let tries = 0; tries < 16; tries++) {
-      const e = this.graph.edges[this.rng.int(0, this.graph.edges.length - 1)]!;
-      const seg = laneSegment(this.graph, e, 0);
-      const s = this.rng.range(0, seg.len);
-      const x = seg.a.x + seg.dir.x * s;
-      const z = seg.a.z + seg.dir.z * s;
-      const d = Math.hypot(x - p.x, z - p.z);
-      if (d < 70 || d > 160) continue;
-      const tc = this.traffic.add(e, s, 1, 1, () => {
-        const q = this.ctx.playerPos();
-        return { x: q.x, z: q.z };
-      }, 1.75);
-      this.cars.push({ v: tc.v, deployed: false, officers: [], lights: this.livery(tc.v) });
-      return;
-    }
+    const q = this.traffic.spawnPoint(70, 160);
+    if (!q) return;
+    const tc = this.traffic.add(q.edge, q.s, 1, 1, () => {
+      const t = this.ctx.playerPos();
+      return { x: t.x, z: t.z };
+    }, 1.75);
+    this.cars.push({ v: tc.v, deployed: false, officers: [], lights: this.livery(tc.v) });
   }
 
   /** Para a viatura perto do jogador e desce os policiais. */
@@ -137,7 +124,7 @@ export class PoliceSystem {
     for (let i = 0; i < n; i++) {
       const side = i === 0 ? -1 : 1;
       const at = c.v.position.add(right.scale(side * (c.v.spec.width / 2 + 0.7)));
-      c.officers.push(this.people.spawn("policial", new Vector3(at.x, 0.05, at.z), yaw));
+      c.officers.push(this.people.spawn("policial", new Vector3(at.x, at.y + 0.05, at.z), yaw));
     }
   }
 

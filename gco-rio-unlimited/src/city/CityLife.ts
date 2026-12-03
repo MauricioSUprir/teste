@@ -195,8 +195,9 @@ export class CityLife {
       playerPos: () => (h.vehicles.driven ? h.vehicles.driven.position : h.player.feet),
       obstacles: () => this.obstacles(),
       horn: (p) => h.audio.hornAt(p.x, p.z),
+      viewYaw: () => h.rig.yaw,
     });
-    this.police = new PoliceSystem(h.scene, h.graph, h.vehicles, this.traffic, this.people, this.wanted, h.profileLevel, {
+    this.police = new PoliceSystem(h.scene, h.vehicles, this.traffic, this.people, this.wanted, h.profileLevel, {
       playerPos: () => (h.vehicles.driven ? h.vehicles.driven.position : h.player.feet),
       siren: (at) => h.audio.setSiren(at),
     });
@@ -266,9 +267,9 @@ export class CityLife {
     const b = this.host.bus;
     b.on("combat:shot", ({ x, y, z, byPlayer }) => byPlayer && this.crime("tiro", this.witnessed(new Vector3(x, y, z), 40)));
     b.on("combat:melee", ({ x, y, z, byPlayer }) => byPlayer && this.crime("agressao", this.witnessed(new Vector3(x, y, z), 18)));
-    b.on("combat:hurt", ({ kind, byPlayer, dead, weapon, x, z }) => {
+    b.on("combat:hurt", ({ kind, byPlayer, dead, weapon, x, y, z }) => {
       if (!byPlayer || kind === "jogador") return;
-      const w = this.witnessed(new Vector3(x, 0, z), 45);
+      const w = this.witnessed(new Vector3(x, y, z), 45);
       if (kind === "policial") this.crime(dead ? "matar_policial" : "ferir_policial", true);
       else if (dead) this.crime(weapon === "carro" ? "atropelar" : "matar", w);
       else this.crime("ferir", w);
@@ -320,11 +321,12 @@ export class CityLife {
     const out: Obstacle[] = [];
     for (const v of h.vehicles.vehicles) {
       if (v.ai) continue;
-      out.push({ x: v.position.x, z: v.position.z, gap: v.spec.length / 2 + 4.5, isPlayer: v.driven });
+      out.push({ x: v.position.x, z: v.position.z, y: v.position.y, gap: v.spec.length / 2 + 4.5, isPlayer: v.driven });
     }
-    if (!h.vehicles.driven) out.push({ x: h.player.feet.x, z: h.player.feet.z, gap: 3.2, isPlayer: true });
+    if (!h.vehicles.driven) out.push({ x: h.player.feet.x, z: h.player.feet.z, y: h.player.feet.y, gap: 3.2, isPlayer: true });
+    // pedestres só contam no asfalto (na calçada, 15 cm acima, não): o trânsito compara a altura
     for (const p of this.people?.people ?? []) {
-      if (p.alive && p.feet.y < 0.1) out.push({ x: p.feet.x, z: p.feet.z, gap: 3.2, isPlayer: false });
+      if (p.alive) out.push({ x: p.feet.x, z: p.feet.z, y: p.feet.y, gap: 3.2, isPlayer: false, onRoad: true });
     }
     return out;
   }

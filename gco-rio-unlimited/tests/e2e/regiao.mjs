@@ -8,7 +8,7 @@ import http from "node:http";
 import fs from "node:fs";
 import path from "node:path";
 
-const ROOT = path.resolve("dist");
+const ROOT = path.resolve(process.env.GCO_DIST ?? "dist");
 const OUT = path.resolve("tests/e2e/output");
 const PORT = 4343;
 fs.mkdirSync(OUT, { recursive: true });
@@ -127,13 +127,46 @@ await page.keyboard.up("KeyS");
 await page.evaluate(() => window.__gco.exitCar());
 await until(() => window.__gco.car() === null);
 
-// 4) mar do Cais Velho: fundo, dá para nadar
+// 4) trânsito nas vias novas: carros da IA seguindo a curva e a rampa do asfalto
+await page.evaluate(() => window.__gco.teleport(30, 760, 0));
+await until(() => window.__gco.player().grounded);
+await until(() => window.__gco.trafficCars().filter((c) => c.road).length >= 3, undefined, 240_000);
+let worst = 0;
+let moving = 0;
+const roadsSeen = new Set();
+for (let i = 0; i < 8; i++) {
+  await sim(1.5);
+  const cars = (await page.evaluate(() => window.__gco.trafficCars())).filter((c) => c.road);
+  for (const tc of cars) {
+    worst = Math.max(worst, Math.abs(tc.y - tc.ground));
+    if (tc.speed > 2) moving++;
+    roadsSeen.add(tc.road);
+  }
+}
+check("trânsito nas estradas novas, na altura do asfalto", roadsSeen.size >= 1 && moving > 0 && worst < 0.6, `vias: ${[...roadsSeen].join(", ")}; maior diferença de altura ${worst.toFixed(2)} m`);
+
+// 5) pedestres nas calçadas do Cais Velho
+await page.evaluate(() => window.__gco.teleport(-1060, 255, 0));
+await until(() => window.__gco.player().grounded);
+await until(() => {
+  const f = window.__gco.player();
+  return window.__gco.pedestrians().filter((q) => Math.hypot(q.x - f.x, q.z - f.z) < 120).length >= 2;
+}, undefined, 240_000);
+await sim(3);
+const peds = await page.evaluate(() => {
+  const f = window.__gco.player();
+  return window.__gco.pedestrians().filter((q) => Math.hypot(q.x - f.x, q.z - f.z) < 120);
+});
+const pedWorst = Math.max(...peds.map((q) => Math.abs(q.y - q.ground)));
+check("pedestres andando nas calçadas do bairro novo", peds.length >= 2 && pedWorst < 0.5, `${peds.length} pessoas, maior diferença do piso ${pedWorst.toFixed(2)} m`);
+
+// 6) mar do Cais Velho: fundo, dá para nadar
 await page.evaluate(() => window.__gco.teleport(-1000, -75, Math.PI));
 await until(() => window.__gco.player().swimming, undefined, 60_000);
 p = await player();
 check("nada no mar do cais (fundo do relevo, não da praia)", p.swimming && p.waterDepth > 1.5, `fundura ${p.waterDepth.toFixed(1)} m`);
 
-// 5) limite do mapa: parede invisível em x = 1350
+// 7) limite do mapa: parede invisível em x = 1350
 await page.evaluate(() => window.__gco.teleport(1330, 300, Math.PI / 2));
 await until(() => window.__gco.player().grounded);
 await page.keyboard.down("KeyW");

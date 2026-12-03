@@ -7,9 +7,10 @@ import { ORLA_HALF_LENGTH } from "../orla/layout";
 import { addWet } from "../../render/weatherMaterials";
 import { Geo, type RGBA, type V3 } from "../favela/geo";
 import { ROAD_CLASS } from "./plano";
-import type { RegionRoad } from "./rede";
+import { type Frame, roadFramer } from "./rede";
 import type { Region } from "./regiao";
 import { curveRadii } from "./spline";
+
 
 /**
  * Estradas da região em 3D: asfalto seguindo a curva e a rampa de cada via,
@@ -19,45 +20,12 @@ import { curveRadii } from "./spline";
  * e o piso dos cruzamentos e da rotatória. Tudo com colisão.
  */
 
-interface Frame {
-  x: number;
-  z: number;
-  y: number;
-  /** Direção (unitária) da via. */
-  tx: number;
-  tz: number;
-}
-
 const YELLOW: RGBA = [0.95, 0.72, 0.12, 1];
 const WHITE: RGBA = [0.93, 0.93, 0.9, 1];
 const UP: V3 = [0, 1, 0];
 const CURB = 0.15;
 /** Cidade da orla: as vias novas começam na borda dela (lá dentro o asfalto já existe). */
 const insideCity = (x: number, z: number, cityEnd: number) => Math.abs(x) < ORLA_HALF_LENGTH && z < cityEnd;
-
-/** Posição, altura e direção da via a uma distância `s` do começo. */
-function framer(road: RegionRoad): (s: number) => Frame {
-  const { pts, s: S, y: Y } = road;
-  const n = pts.length;
-  const L = S[n - 1]!;
-  return (s: number): Frame => {
-    s = road.closed ? ((s % L) + L) % L : Math.max(0, Math.min(L, s));
-    let lo = 0;
-    let hi = n - 1;
-    while (hi - lo > 1) {
-      const m = (lo + hi) >> 1;
-      if (S[m]! <= s) lo = m;
-      else hi = m;
-    }
-    const t = (s - S[lo]!) / (S[hi]! - S[lo]! || 1);
-    const a = pts[lo]!;
-    const b = pts[hi]!;
-    const dx = b[0] - a[0];
-    const dz = b[1] - a[1];
-    const l = Math.hypot(dx, dz) || 1;
-    return { x: a[0] + dx * t, z: a[1] + dz * t, y: Y[lo]! + (Y[hi]! - Y[lo]!) * t, tx: dx / l, tz: dz / l };
-  };
-}
 
 /** Ponto deslocado para a direita (+) ou esquerda (-) da via. */
 const side = (f: Frame, off: number, dy = 0): V3 => [f.x + f.tz * off, f.y + dy, f.z - f.tx * off];
@@ -146,7 +114,7 @@ export function buildEstradas(kit: OrlaKit, region: Region): BuiltRoads {
   const island = new Geo();
   let length = 0;
 
-  const frames = roads.map(framer);
+  const frames = roads.map(roadFramer);
   // largura do asfalto em s: alargamento na saída da avenida e afunilamento
   // onde a via passa direto para uma rua mais estreita
   const widthFns = roads.map((road, r) => {

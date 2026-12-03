@@ -1,5 +1,6 @@
 import { AVENUE_NAME, ORLA_HALF_LENGTH, type OrlaLayout, PARALLEL_AXIS_SHIFT, PARKING_OFFSET, STREET_SIDEWALK } from "./orla/layout";
 import type { FavelaLayout } from "./favela/layout";
+import { MIRANTE_GATE } from "./regiao/plano";
 
 /**
  * Rede viária da cidade como grafo, derivada do layout (função pura).
@@ -19,13 +20,29 @@ export interface RoadNode {
   id: number;
   x: number;
   z: number;
-  /** "borda": ponta de rua no limite do mapa (o trânsito entra e sai por ali). */
-  kind: "cruzamento" | "borda";
+  /** Altura do asfalto (vias da região; na cidade é 0). */
+  y?: number;
+  /**
+   * "borda": ponta de rua no limite do mapa (o trânsito entra e sai por ali);
+   * "passagem": uma via da região continua na outra (sem curva nem espera).
+   */
+  kind: "cruzamento" | "borda" | "passagem";
+}
+
+/** Ponto de uma faixa curva, com a altura do asfalto. */
+export interface LanePoint {
+  x: number;
+  z: number;
+  y: number;
 }
 
 export interface Lane {
   a: XZ;
   b: XZ;
+  /** Faixa curva (vias da região): pontos a cada ~3 m, já recuados nos encontros. */
+  pts?: LanePoint[];
+  /** Velocidade máxima em cada ponto de `pts` (m/s): curva fechada e freada antes dela. */
+  vmax?: number[];
 }
 
 export interface RoadEdge {
@@ -37,6 +54,8 @@ export interface RoadEdge {
   speed: number;
   /** Faixas no sentido from → to, da direita (mais lenta) para a esquerda. */
   lanes: Lane[];
+  /** Via da região (índice em `region.net.roads`); ausente nas ruas da cidade. */
+  road?: number;
 }
 
 export interface WalkNode {
@@ -296,6 +315,8 @@ export function parkingSpots(layout: OrlaLayout): ParkingSpot[] {
     const z = (row.street[0] + row.street[1]) / 2 + PARKING_OFFSET;
     for (let x = -L + 8; x < L - 8; x += 6.4) {
       if (layout.crossStreets.some((c) => x > c.x0 - 7 && x < c.x1 + 7)) continue;
+      // saída da Estrada do Mirante (na última rua)
+      if (row.index === layout.rows.length - 1 && x > MIRANTE_GATE.x0 - 9 && x < MIRANTE_GATE.x1 + 9) continue;
       out.push({ x, z, yaw: -Math.PI / 2 });
     }
   }

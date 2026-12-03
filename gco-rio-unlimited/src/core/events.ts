@@ -22,7 +22,7 @@ export interface GameEvents {
   "combat:shot": { x: number; y: number; z: number; byPlayer: boolean };
   "combat:melee": { x: number; y: number; z: number; byPlayer: boolean };
   /** Alguém foi ferido ou morreu. */
-  "combat:hurt": { id: string; kind: "pessoa" | "policial" | "jogador"; byPlayer: boolean; dead: boolean; weapon: string; x: number; z: number };
+  "combat:hurt": { id: string; kind: "pessoa" | "policial" | "jogador"; byPlayer: boolean; dead: boolean; weapon: string; x: number; y: number; z: number };
   /** Nível de alerta da polícia (0 a 5). */
   "wanted:changed": { level: number; seen: boolean };
   "player:status": { health: number; armor: number; money: number; weapon: string; ammo: number; reserve: number; aiming: boolean };

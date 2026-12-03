@@ -9,6 +9,7 @@ import type { GameEvents } from "../core/events";
 import { Intro } from "./Intro";
 import { assetUrl } from "../core/assets";
 import { formatClock } from "../world/sky-time";
+import { COAST_EAST, COAST_WEST } from "../world/regiao/plano";
 import { formatTimer } from "../story/missions";
 import { controlsHtml, startHint, type HelpDevice } from "./controlsHelp";
 
@@ -401,7 +402,12 @@ export class Ui {
 
 
   private lastHealth = 100;
-  private roads: Array<[number, number, number, number]> | null = null;
+  /** Ruas e estradas: largura do traço (px), pontos x, z e caixa (para pular as que estão longe). */
+  private roads: Array<{ w: number; pts: Array<readonly [number, number]>; box: [number, number, number, number] }> | null = null;
+  /** Mar: contorno do litoral (fora da praia) e linha d'água da praia. */
+  private sea: Array<readonly [number, number]> | null = null;
+  /** Escala do minimapa (px por metro): abre quando o carro corre. */
+  private mapScale = 1.25;
   /** Caminhos das comunidades (largura do traço e pontos x, z). */
   private paths: Array<{ w: number; pts: Array<readonly [number, number]> }> | null = null;
 
@@ -455,19 +461,44 @@ export class Ui {
     const g = c.getContext("2d")!;
     const W = c.width;
     const R = W / 2;
-    const scale = 1.25; // px por metro
     if (!this.roads) {
-      this.roads = game.graph.edges.map((e) => {
-        const a = game.graph.nodes[e.from]!;
-        const b = game.graph.nodes[e.to]!;
-        return [a.x, a.z, b.x, b.z];
+      const box = (pts: Array<readonly [number, number]>): [number, number, number, number] => [
+        Math.min(...pts.map((p) => p[0])),
+        Math.min(...pts.map((p) => p[1])),
+        Math.max(...pts.map((p) => p[0])),
+        Math.max(...pts.map((p) => p[1])),
+      ];
+      // ruas da cidade (as arestas da região são desenhadas pela linha de cada via)
+      const city = game.graph.edges
+        .filter((e) => e.road === undefined)
+        .map((e) => {
+          const a = game.graph.nodes[e.from]!;
+          const b = game.graph.nodes[e.to]!;
+          const pts: Array<readonly [number, number]> = [
+            [a.x, a.z],
+            [b.x, b.z],
+          ];
+          return { w: 5, pts, box: box(pts) };
+        });
+      const width = { estrada: 6, expressa: 9, rua: 5, anel: 6 } as const;
+      const region = game.orla.region.net.roads.map((r) => {
+        const pts = r.pts.filter((_, i) => i % 2 === 0 || i === r.pts.length - 1);
+        return { w: width[r.plan.cls], pts, box: box(pts) };
       });
+      this.roads = [...city, ...region];
+      const L = 412;
+      const w = game.layout.strips.waterEdge;
+      this.sea = [...[...COAST_WEST].reverse(), [-L, w], [L, w], ...COAST_EAST, [1800, -4000], [-1800, -4000]];
     }
+    const car = game.vehicles.driven;
+    // correndo, o mapa abre (vê a curva e o cruzamento antes de chegar)
+    const fast = car ? Math.min(1, Math.max(0, (Math.abs(car.speed) - 8) / 22)) : 0;
+    this.mapScale += (1.25 - 0.7 * fast - this.mapScale) * 0.04;
+    const scale = this.mapScale;
     if (!this.paths) {
       const width = { entrada: 4.5, rua: 4, ladeira: 3.5, beco: 1.8 } as const;
       this.paths = game.orla.favela.sides.flatMap((sd) => sd.paths.map((p) => ({ w: width[p.kind], pts: p.pts })));
     }
-    const car = game.vehicles.driven;
     const me = car ? car.position : game.player.feet;
     const yaw = game.rig.yaw;
     g.clearRect(0, 0, W, W);
@@ -482,17 +513,29 @@ export class Ui {
     g.rotate(-yaw);
     const tx = (x: number) => (x - me.x) * scale;
     const tz = (z: number) => -(z - me.z) * scale;
+    // areia da praia e mar (contorno do litoral)
+    g.fillStyle = "rgba(232,213,174,0.18)";
+    g.fillRect(tx(-412), tz(0), 824 * scale, (0 - game.layout.strips.waterEdge) * scale);
     g.fillStyle = "rgba(0,184,200,0.35)";
-    g.fillRect(-W * 2, tz(0), W * 4, W * 2);
-    g.strokeStyle = "rgba(232,213,174,0.85)";
-    g.lineWidth = 5;
-    g.lineCap = "round";
     g.beginPath();
-    for (const [ax, az, bx, bz] of this.roads) {
-      g.moveTo(tx(ax), tz(az));
-      g.lineTo(tx(bx), tz(bz));
+    this.sea!.forEach(([x, z], i) => (i ? g.lineTo(tx(x), tz(z)) : g.moveTo(tx(x), tz(z))));
+    g.closePath();
+    g.fill();
+    g.strokeStyle = "rgba(232,213,174,0.85)";
+    g.lineCap = "round";
+    g.lineJoin = "round";
+    const view = R / scale + 20;
+    for (const w of [9, 6, 5]) {
+      g.lineWidth = w;
+      g.beginPath();
+      for (const r of this.roads) {
+        if (r.w !== w) continue;
+        const [x0, z0, x1, z1] = r.box;
+        if (x1 < me.x - view || x0 > me.x + view || z1 < me.z - view || z0 > me.z + view) continue;
+        r.pts.forEach(([x, z], i) => (i ? g.lineTo(tx(x), tz(z)) : g.moveTo(tx(x), tz(z))));
+      }
+      g.stroke();
     }
-    g.stroke();
     // comunidades: ruas, ladeiras e becos (traço mais fino)
     for (const p of this.paths) {
       g.lineWidth = p.w;

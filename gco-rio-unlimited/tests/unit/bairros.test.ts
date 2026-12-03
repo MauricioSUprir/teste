@@ -1,0 +1,68 @@
+import { describe, expect, it } from "vitest";
+import { createOrlaLayout } from "../../src/world/orla/layout";
+import { createRegion } from "../../src/world/regiao/regiao";
+import { DISTRICTS } from "../../src/world/regiao/plano";
+import { createDistrictLots, lotCorners, lotsOverlap } from "../../src/world/regiao/bairros";
+
+describe("lotes dos bairros novos", () => {
+  const layout = createOrlaLayout(2026);
+  const region = createRegion(layout);
+  const lots = createDistrictLots(region.net, layout.seed);
+  const count = (d: string, k?: string) => lots.filter((l) => l.district === d && (!k || l.kind === k)).length;
+
+  it("cada bairro tem o seu tipo de prédio", () => {
+    expect(count("centro", "sobrado")).toBeGreaterThan(200);
+    expect(count("centro", "igreja")).toBe(1);
+    expect(count("jardim", "casa")).toBeGreaterThan(70);
+    expect(count("porto", "armazem")).toBeGreaterThan(30);
+    expect(count("porto", "escritorio")).toBeGreaterThan(5);
+    // sem mistura: casa só no Jardim, armazém só no porto
+    expect(lots.every((l) => (l.kind === "casa") === (l.district === "jardim"))).toBe(true);
+    expect(lots.every((l) => (l.kind === "armazem" || l.kind === "escritorio") === (l.district === "porto"))).toBe(true);
+  });
+
+  it("nenhum prédio em cima de rua, calçada ou de outro prédio, nem fora do bairro", () => {
+    for (const l of lots) {
+      const d = DISTRICTS.find((q) => q.id === l.district)!;
+      // planta 0,5 m para dentro: a fachada dos sobrados encosta na calçada
+      for (const [x, z] of lotCorners({ ...l, w: l.w - 1, d: l.d - 1 })) {
+        expect(region.net.clearance(x, z), `${l.kind} ${l.id}`).toBeGreaterThan(0.25);
+        expect(x > d.x0 && x < d.x1 && z > d.z0 && z < d.z1).toBe(true);
+      }
+    }
+    for (let i = 0; i < lots.length; i++) {
+      for (let j = i + 1; j < lots.length; j++) {
+        const a = lots[i]!;
+        const b = lots[j]!;
+        const tol = a.kind === "sobrado" && b.kind === "sobrado" ? 0.8 : 0.05;
+        expect(lotsOverlap(a, b, tol), `${a.kind} ${a.id} × ${b.kind} ${b.id}`).toBe(false);
+      }
+    }
+  });
+
+  it("fachada de frente para a rua e piso na altura da calçada", () => {
+    for (const l of lots) {
+      if (l.kind === "igreja") continue;
+      // 2 m à frente da fachada fica a calçada ou o jardim; um pouco mais, a rua
+      const fx = Math.sin(l.yaw);
+      const fz = Math.cos(l.yaw);
+      const q = region.net.roadAt(l.x + fx * (l.d / 2 + 2), l.z + fz * (l.d / 2 + 2), 20);
+      expect(q, `${l.kind} ${l.id}`).not.toBeNull();
+      expect(Math.abs(l.y - (q!.y + 0.15))).toBeLessThan(0.6);
+    }
+  });
+
+  it("igreja no meio da praça do largo, de frente para o mar", () => {
+    const igreja = lots.find((l) => l.kind === "igreja")!;
+    const largo = region.net.roads.find((r) => r.plan.id === "largo")!;
+    const xs = largo.pts.map((p) => p[0]);
+    expect(igreja.x).toBeGreaterThan(Math.min(...xs));
+    expect(igreja.x).toBeLessThan(Math.max(...xs));
+    expect(Math.cos(igreja.yaw)).toBeLessThan(-0.99); // olha para -z (o mar)
+  });
+
+  it("é determinístico", () => {
+    const again = createDistrictLots(region.net, layout.seed);
+    expect(again.map((l) => [l.x, l.z, l.kind])).toEqual(lots.map((l) => [l.x, l.z, l.kind]));
+  });
+});

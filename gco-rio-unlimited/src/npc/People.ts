@@ -1061,12 +1061,12 @@ export class PeopleSystem {
   }
 
   onHurt(p: Person, byPlayer: boolean, weapon: string, from: Vector3): void {
-    this.ctx.bus.emit("combat:hurt", { id: p.id, kind: p.kind, byPlayer, dead: false, weapon, x: p.feet.x, z: p.feet.z });
+    this.ctx.bus.emit("combat:hurt", { id: p.id, kind: p.kind, byPlayer, dead: false, weapon, x: p.feet.x, y: p.feet.y, z: p.feet.z });
     this.alarm(from, 14);
   }
 
   onDeath(p: Person, byPlayer: boolean, weapon: string): void {
-    this.ctx.bus.emit("combat:hurt", { id: p.id, kind: p.kind, byPlayer, dead: true, weapon, x: p.feet.x, z: p.feet.z });
+    this.ctx.bus.emit("combat:hurt", { id: p.id, kind: p.kind, byPlayer, dead: true, weapon, x: p.feet.x, y: p.feet.y, z: p.feet.z });
     this.ctx.combat.remove(p.id);
     this.alarm(p.feet, 25);
     if (byPlayer) this.ctx.dropMoney(p.feet.clone(), p.role === "policial" ? 60 : 8 + Math.floor(Math.random() * 35));
