@@ -44,6 +44,10 @@ async function open(query) {
   return { ctx, page, errors };
 }
 const wd = (page) => page.evaluate(() => window.__gco.watchdog());
+// As capturas são só para conferir a olho: sem placa de vídeo (CI) e com a
+// cena pesada, um quadro pode passar de 30 s; a captura não derruba o teste.
+const shot = (page, name) =>
+  page.screenshot({ path: `${OUT}/${name}`, timeout: 120_000 }).catch((e) => console.log(`(captura ${name} não saiu: ${e.message.split("\n")[0]})`));
 
 try {
   // ---------- 1 e 2. jogo normal; depois um erro a cada quadro
@@ -63,7 +67,7 @@ try {
     const toast = await page
       .waitForFunction(() => document.querySelector(".toast:not(.hidden)")?.textContent?.includes("Aviso técnico") && document.querySelector(".toast").textContent, null, { timeout: 60_000, polling: 100 })
       .then((h) => h.jsonValue(), () => "");
-    await page.screenshot({ path: `${OUT}/imagem-erro-na-tela.png` });
+    await shot(page, "imagem-erro-na-tela.png");
     await page.waitForFunction((f) => window.__gco.scene().getFrameId() > f + 5, f0, { timeout: T });
     const stillDrawing = !(await page.evaluate(() => window.__gco.frameBlank()));
     const errs = await page.evaluate(() => window.__gco.errors());
@@ -90,7 +94,7 @@ try {
     const saved = await page.evaluate(() => JSON.parse(localStorage.getItem("gco.settings") ?? "{}").postFx);
     const errs = await page.evaluate(() => window.__gco.errors());
     const toast = await page.evaluate(() => document.querySelector(".toast:not(.hidden)")?.textContent ?? "");
-    await page.screenshot({ path: `${OUT}/imagem-plano-b.png` });
+    await shot(page, "imagem-plano-b.png");
     check("efeito que não compila: o erro do motor gráfico fica registrado", errs.some((e) => /^motor gráfico:/.test(e)), errs.find((e) => /motor/.test(e))?.slice(0, 100) ?? "nenhum");
     check(
       "plano B: passa para os efeitos simples, a imagem volta e a escolha fica guardada",
@@ -102,7 +106,7 @@ try {
     const shown = await page.waitForFunction(() => !document.querySelector("#render-fail").classList.contains("hidden"), null, { timeout: T }).then(() => true, () => false);
     const w2 = await wd(page);
     const rep = await page.evaluate(() => document.querySelector("#render-fail .report")?.textContent ?? "");
-    await page.screenshot({ path: `${OUT}/imagem-nada-aparece.png` });
+    await shot(page, "imagem-nada-aparece.png");
     check(
       "nada desenha: tenta o resto do plano B e mostra o aviso com o relatório",
       shown && w2.gaveUp && /Vigia da imagem: a imagem não apareceu/.test(rep) && /Erro: motor gráfico/.test(rep),
