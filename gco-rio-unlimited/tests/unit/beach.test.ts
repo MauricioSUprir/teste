@@ -42,6 +42,21 @@ describe("praia: quem faz o quê e onde", () => {
     }
   });
 
+  it("a praia vazia começa pela canga e ninguém repete antes de todos aparecerem", () => {
+    for (let seed = 1; seed <= 20; seed++) {
+      const rng = createRng(seed);
+      expect(pickActivityBalanced(rng, {})).toBe("deitado");
+      const counts: Partial<Record<BeachActivity, number>> = {};
+      for (let i = 0; i < 6; i++) {
+        const a = pickActivityBalanced(rng, counts);
+        counts[a] = (counts[a] ?? 0) + 1;
+      }
+      // 6 pessoas: 6 atividades diferentes, a canga entre elas
+      expect(Object.keys(counts)).toHaveLength(6);
+      expect(counts.deitado).toBe(1);
+    }
+  });
+
   it("o que já sobra quase não sai mais", () => {
     const rng = createRng(9);
     let walk = 0;

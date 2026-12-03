@@ -123,11 +123,11 @@ src/
     placeTextures.ts      cardápios, letreiros, atlas de produtos, pisos
     buildPlaces.ts        monta as cascas no carregamento e os móveis por perto; portas; exposição ao entrar
   world/favela/
-    layout.ts             comunidades nas laterais: ruas, ladeiras, becos e casas sobre o morro (puro, testado)
+    layout.ts             comunidades nas laterais: ruas, ladeiras, becos e casas coladas em lotes (puro, testado)
     terrain.ts            grade do relevo compartilhada com os morros (sem frestas na emenda)
     geo.ts                acumulador de geometria (caixas, prismas, barras) mesclada por material
-    textures.ts           fachadas geradas: reboco ou tijolo, janelas variadas, relógio de luz, janelas acesas
-    buildFavela.ts        terreno, ruas, escadarias, casas, lajes, caixas d'água, postes e fios, casas distantes
+    textures.ts           fachadas geradas (atlas de 6 colunas: janelas, porta, parede cega), telha de fibrocimento
+    buildFavela.ts        terreno, ruas, escadarias, casas (balanço, mureta, telha, puxadinho), postes e fios, casas distantes
   character/
     PlayerController.ts   movimento sobre o controlador de personagem do Havok
     Avatar.ts             corpo provisório com animação procedural
@@ -215,6 +215,22 @@ public/textures/          texturas prontas (1k = PC, 512 = celular)
 - **Comunidades sem frestas:** o terreno fino das favelas compartilha a
   grade dos morros; os vértices da borda usam a altura e a normal
   interpoladas da grade grossa, senão aparecem rachaduras e degraus de luz.
+- **Casas da comunidade em lotes (v0.8.1):** `layout.ts` põe as casas em
+  três passadas. Primeiro os lotes de frente, ao longo de cada caminho (ruas
+  antes, becos por último), com a fachada na beira. Depois as fileiras do
+  miolo atrás de cada lote. Por fim as casas menores nos buracos que
+  sobraram. Cada lote é um retângulo girado. Ele só entra se não cruza
+  caminho (perímetro amostrado a cada 1,6 m) nem outra casa (teste de eixos
+  separadores com 4 cm de folga) e se o morro não o enterra mais de dois
+  andares. Balanço só onde o caminho é quase plano na frente, para a laje
+  ficar a mais de 2,4 m do chão.
+- **Fachada em vãos:** a imagem da fachada tem 6 colunas de 2,5 m (4 de
+  janelas, a da porta e a parede cega) e repete a cada dois andares.
+  `blockFaces` escolhe uma coluna por vão. No vão da porta a parede é cortada
+  na altura: parede cega abaixo do piso, porta no térreo e janela acima.
+  Sem isso a porta apareceria de novo dois andares acima. Nos perfis Baixo e
+  Médio, as laterais e o fundo usam um quadrilátero só com colunas seguidas
+  (sem passar pela da porta), para pesar menos.
 
 - **Missões separadas do mundo:** `missions.ts` só enxerga um retrato do
   mundo (`WorldView`: posição, carro, velocidade, alerta, quem morreu, quantos

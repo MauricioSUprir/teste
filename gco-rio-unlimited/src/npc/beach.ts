@@ -66,19 +66,20 @@ export function pickActivityBalanced(rng: Rng, counts: Readonly<Partial<Record<B
   const totalW = BEACH_WEIGHTS.reduce((s, [, w]) => s + w, 0);
   let n = 1;
   for (const [a] of BEACH_WEIGHTS) n += counts[a] ?? 0;
-  let sum = 0;
-  const score = BEACH_WEIGHTS.map(([a, w]) => {
-    // quanto falta para a proporção certa com mais uma pessoa (mínimo pequeno: nada fica impossível)
-    const s = Math.max(0, (w / totalW) * n - (counts[a] ?? 0)) + 0.02;
-    sum += s;
-    return [a, s] as const;
-  });
-  let r = rng.next() * sum;
-  for (const [a, s] of score) {
-    r -= s;
-    if (r <= 0) return a;
+  // o que mais falta para a proporção certa com mais uma pessoa; empate, sorteio.
+  // Assim a praia vazia começa pela canga (o mais comum) e as primeiras
+  // pessoas fazem coisas diferentes (no sorteio por peso, às vezes ninguém
+  // deitava na canga com 6 pessoas na areia)
+  let best = -Infinity;
+  let ties: BeachActivity[] = [];
+  for (const [a, w] of BEACH_WEIGHTS) {
+    const s = (w / totalW) * n - (counts[a] ?? 0);
+    if (s > best + 1e-9) {
+      best = s;
+      ties = [a];
+    } else if (s > best - 1e-9) ties.push(a);
   }
-  return "conversa";
+  return ties.length ? rng.pick(ties) : "conversa";
 }
 
 const SEA_YAW = Math.PI; // virado para o mar (−z)

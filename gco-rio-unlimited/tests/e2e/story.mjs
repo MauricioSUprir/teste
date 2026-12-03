@@ -183,7 +183,6 @@ try {
   check("Entrega no morro: o Trilha da Dona Zélia aparece estacionado", !!car1 && Math.hypot(car1.x - 19.5, car1.z - 120) < 40, car1 ? `${car1.car} em (${car1.x.toFixed(1)}, ${car1.z.toFixed(1)})` : "sem carro");
   await gco(() => window.__gco.storySkip());
   await step("entrega-no-morro", 1).catch(() => null);
-  const carsBefore = (await gco(() => window.__gco.cars())).length;
   await gco(() => window.__gco.hurtPlayer(999));
   await until(() => !window.__gco.story().active, null, 30_000).catch(() => null);
   const fail = await gco(() => document.querySelector(".faixa:not(.hidden)")?.textContent ?? "");
@@ -196,8 +195,11 @@ try {
   await until(() => window.__gco.story().active === "entrega-no-morro", null, 20_000).catch(() => null);
   s = await st();
   const car2 = s.cars.find((c) => c.id === "trilha");
-  const carsAfter = (await gco(() => window.__gco.cars())).length;
-  check("nova tentativa: o Trilha volta para a vaga (sem carro repetido)", !!car2 && carsAfter === carsBefore, `${carsBefore} → ${carsAfter} carros, ${car2?.car}`);
+  // o total de carros da cidade muda sozinho (trânsito, polícia, oficinas):
+  // confere que o Trilha da tentativa anterior saiu (ou é o mesmo carro)
+  const allCars = await gco(() => window.__gco.cars());
+  const oldStill = !!car1 && car2?.car !== car1.car && allCars.some((c) => c.id === car1.car);
+  check("nova tentativa: o Trilha volta para a vaga (sem carro repetido)", !!car2 && !oldStill, `antes ${car1?.car}, agora ${car2?.car}; o antigo ${oldStill ? "continua na cidade" : "saiu"}`);
   await gco(() => window.__gco.storySkip());
   await step("entrega-no-morro", 1).catch(() => null);
   s = await st();
@@ -347,7 +349,8 @@ try {
   check("celular: legenda e faixa não cobrem botões nem o painel", mo1.length === 0 && !!mr1[".legenda"] && !!mr1[".faixa"], mo1.join(", ") || `legenda em x ${mr1[".legenda"]?.x.toFixed(0)}–${(mr1[".legenda"]?.x + mr1[".legenda"]?.w).toFixed(0)}`);
   await mp.evaluate(() => window.__gco.storySkip());
   await mp.waitForFunction(() => window.__gco.story().step === 1 && !!document.querySelector(".objetivo:not(.hidden) span:not(.hidden)"), null, { timeout: 30_000, polling: 200 }).catch(() => null);
-  await mp.waitForTimeout(4200); // a faixa some
+  // a faixa some (conta o tempo do jogo: num aparelho lento demora mais)
+  await mp.waitForFunction(() => !document.querySelector(".faixa:not(.hidden)"), null, { timeout: 60_000, polling: 250 }).catch(() => null);
   await mp.screenshot({ path: path.join(OUT, "historia-celular-objetivo.png") });
   const mr2 = await rects(mp, sels);
   const mo2 = overlapList(mr2, [".status", ".minimap", ".t-use", ".t-jump", ".t-sprint", ".t-camera", ".t-pause", ".toast", ".prompt"].map((b) => [".objetivo", b]));

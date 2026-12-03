@@ -5,9 +5,11 @@ aberto 3D, ambientado numa cidade fictícia inspirada no Rio de Janeiro.
 Feito para a web (TypeScript + Babylon.js + Havok) e preparado para Windows,
 Android e iOS com o mesmo código.
 
+![Comunidade vista de cima (v0.8.1)](docs/imagens/v081-90-comunidade-vista-de-cima.jpg)
+![Beco com escadaria (v0.8.1)](docs/imagens/v081-91-beco-com-escadaria.jpg)
+![Missão Taxa de proteção: a turma chegando na orla (v0.8.0)](docs/imagens/v080-81-briga-na-orla.jpg)
 ![Bar com clientes e atendente (v0.7.0)](docs/imagens/v070-91-bar-com-clientes.jpg)
 ![Lanchonete à noite vista do calçadão](docs/imagens/v070-90-lanchonete-noite.jpg)
-![Comunidade nas laterais da cidade](docs/imagens/v060-80-comunidade-vista.jpg)
 ![Chuva à noite: chão molhado refletindo as vitrines](docs/imagens/etapa3-64-rua-chuva-noite.jpg)
 ![Cidade viva: trânsito, pedestres e o jogador](docs/imagens/etapa2-51-avenida-com-transito.jpg)
 ![Orla fictícia vista do alto](docs/imagens/etapa1-10-orla-aerea.jpg)
@@ -20,6 +22,18 @@ Android e iOS com o mesmo código.
 `claude/tender-cerf-30guoq`).
 
 ## Estado atual
+
+**v0.8.1 (03/12/2026), comunidades mais reais:** pedido do proprietário
+("que favela estranha"). As casas agora ficam coladas umas nas outras ao
+longo das ruas, ladeiras e becos, com a porta dando direto no caminho. Antes
+eram caixas soltas e recuadas, com barro em volta. O miolo dos quarteirões
+também foi preenchido: são 1815 casas jogáveis (antes 850). Andares de cima
+avançam sobre a rua, e há lajes abertas, lajes com mureta, telhados de
+fibrocimento e puxadinhos. Quase metade das casas tem o tijolo aparente com a
+estrutura de concreto à mostra. Também há varais, antenas, ar-condicionado e
+relógio de luz. As cores ficaram mais sóbrias, e os morros em volta ganharam
+casas juntas como um tapete. Detalhes e medições em
+[`docs/FASE-01-PLANO.md`](docs/FASE-01-PLANO.md).
 
 **v0.8.0 (03/12/2026), história: capítulo 1 "Maré Alta":** três missões
 no jogo, em sequência. Em **Primeiro dia** o jogador deposita o dinheiro da
@@ -79,7 +93,7 @@ polícia, dinheiro, HUD e minimapa) entregues antes. Detalhes em
 | Fase | Nome | Status |
 |------|------|--------|
 | 00 | Foundation | Aprovada |
-| 01 | First Playable | Em andamento (M1 e Etapa 1 concluídos; Etapas 2 e 3 em primeira versão; lojas e interiores na v0.7.0; capítulo 1 da história na v0.8.0) |
+| 01 | First Playable | Em andamento (M1 e Etapa 1 concluídos; Etapas 2 e 3 em primeira versão; lojas e interiores na v0.7.0; capítulo 1 da história na v0.8.0; comunidades refeitas na v0.8.1) |
 | 02 | Living District | — |
 | 03 | Rio Unlimited Alpha | — |
 | 04 | Rio Unlimited Beta | — |

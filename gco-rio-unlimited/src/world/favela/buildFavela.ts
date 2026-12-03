@@ -15,11 +15,14 @@ import { STREET_LIGHT_INTENSITY } from "../orla/props";
 import { glowTexture } from "../orla/textures";
 import { FAVELA, type FavelaLayout, type FavelaPath, type FavelaPathKind, type FavelaSide } from "./layout";
 import { Geo, type RGBA, type V3 } from "./geo";
-import { DOOR_BAY, HOUSE_MODULE, type HouseFinish, PLAIN_UV, houseTextures } from "./textures";
+import { BLANK_COLUMN, DOOR_COLUMN, HOUSE_MODULE, type HouseFinish, PLAIN_UV, ROOF_TILE_M, WINDOW_COLUMNS, houseTextures, roofTextures } from "./textures";
 import { TERRAIN_GRID, terrainNormal } from "./terrain";
 
-/** Cores de tinta das casas (sRGB): tons claros e gastos de sol. */
-const PAINT = ["#F2D7A6", "#E8B4A0", "#A8D5C2", "#F4E285", "#B9D3EA", "#E7A1A1", "#D9E8B0", "#F0C38E", "#C9B8E0", "#EDEAE2"].map((h) => {
+/**
+ * Cores de tinta das casas (sRGB): muito branco, creme e cinza de reboco
+ * velho, e poucas cores fortes já desbotadas de sol (nada de tom pastel de bala).
+ */
+const PAINT = ["#EDE6D6", "#E7DCC2", "#D8C9AC", "#BDB6A8", "#A9A397", "#E3C78F", "#C5D8C4", "#B9CFDB", "#E2B6A2", "#D59B86", "#E6CD6E", "#9CC2A6"].map((h) => {
   const c = Color3.FromHexString(h).toLinearSpace();
   return [c.r, c.g, c.b, 1] as RGBA;
 });
@@ -30,7 +33,7 @@ const RUST: RGBA = [0.22, 0.1, 0.05, 1];
 const WIRE: RGBA = [0.03, 0.03, 0.03, 1];
 /** Verde do morro (igual ao da malha grossa, para a emenda não aparecer). */
 export const HILL_TINT: RGBA = [0.55, 0.95, 0.5, 1];
-const DIRT: RGBA = [0.74, 0.58, 0.42, 1];
+const DIRT: RGBA = [0.6, 0.53, 0.45, 1];
 /** Quanto o piso de cada tipo de caminho fica acima do eixo calculado. */
 const PATH_LIFT: Record<FavelaPathKind, number> = { rua: 0.06, entrada: 0.07, ladeira: 0.075, beco: 0.08 };
 const PRIORITY: Record<FavelaPathKind, number> = { rua: 3, entrada: 2, ladeira: 1, beco: 0 };
@@ -84,6 +87,17 @@ export function buildFavela(kit: OrlaKit, fav: FavelaLayout, terrainMat: Materia
     addWet(m, { darken: 0.78, vertical: 0.6 });
     houseMats.set(finish, m);
   }
+  // telhado de fibrocimento ondulado (UV em metros / ROOF_TILE_M; a cor por vértice dá o desgaste)
+  const roofTex = roofTextures(scene, kit.high ? 512 : 256, 97);
+  const matRoof = new PBRMaterial("casas-telha", scene);
+  matRoof.albedoTexture = roofTex.albedo;
+  matRoof.bumpTexture = roofTex.normal;
+  roofTex.normal.level = 1;
+  matRoof.invertNormalMapX = true;
+  matRoof.metallic = 0;
+  matRoof.roughness = 0.88;
+  matRoof.environmentIntensity = 0.7;
+  addWet(matRoof, { darken: 0.7, vertical: 0.2 });
   const matSlab = textures.surface("concreto", { tile: 3, env: 0.35, tint: new Color3(0.78, 0.77, 0.74) });
   addWet(matSlab, { puddles: 0.6, darken: 0.65 });
   const matAsphalt = textures.surface("asfalto", { tile: 7, env: 0.3, tint: new Color3(0.86, 0.85, 0.83) });
@@ -98,6 +112,8 @@ export function buildFavela(kit: OrlaKit, fav: FavelaLayout, terrainMat: Materia
   const matTank = plain("caixas-dagua", 0.42);
   const matDoor = plain("portas", 0.45, 0.6);
   const matIron = plain("ferro-fios", 0.65, 0.3);
+  // relógio de luz, ar-condicionado, roupa no varal (cor por vértice)
+  const matMisc = plain("favela-miudezas", 0.7);
   const matPole = kit.pbr("postes-favela", new Color3(0.52, 0.52, 0.5), 0.85);
   const matLamp = kit.pbr("lampadas-favela", new Color3(1, 0.95, 0.85), 0.35);
   matLamp.emissiveColor = new Color3(1, 0.7, 0.4);
@@ -131,6 +147,8 @@ export function buildFavela(kit: OrlaKit, fav: FavelaLayout, terrainMat: Materia
       tank: new Geo(),
       door: new Geo(),
       iron: new Geo(),
+      roof: new Geo(),
+      misc: new Geo(),
       pole: new Geo(),
       lamp: new Geo(),
       asphalt: new Geo(),
@@ -140,7 +158,8 @@ export function buildFavela(kit: OrlaKit, fav: FavelaLayout, terrainMat: Materia
     };
     buildTerrain(g.terrain, fav, si);
     buildPaths(side, g, rng);
-    out.houses += buildHouses(kit, side, g, rng);
+    const level = kit.profile.level;
+    out.houses += buildHouses(kit, side, g, rng, level === "low" || level === "medium", level === "low");
     out.poles += buildPoles(kit, fav, side, g, rng, pools);
 
     add(g.terrain, `favela-terreno-${tag}`, terrainMat, true, { collide: true });
@@ -150,6 +169,8 @@ export function buildFavela(kit: OrlaKit, fav: FavelaLayout, terrainMat: Materia
     add(g.tank, `favela-caixas-${tag}`, matTank, true, { cast: true });
     add(g.door, `favela-portas-${tag}`, matDoor, true);
     add(g.iron, `favela-ferro-${tag}`, matIron, true);
+    add(g.roof, `favela-telhas-${tag}`, matRoof, true, { cast: true });
+    add(g.misc, `favela-miudezas-${tag}`, matMisc, true);
     add(g.pole, `favela-postes-${tag}`, matPole, false, { cast: true });
     add(g.lamp, `favela-lampadas-${tag}`, matLamp, false);
     add(g.asphalt, `favela-ruas-${tag}`, matAsphalt, false);
@@ -158,7 +179,7 @@ export function buildFavela(kit: OrlaKit, fav: FavelaLayout, terrainMat: Materia
     add(g.floor, `favela-piso-${tag}`, matConcrete, false, { collide: true, visible: false });
   });
 
-  out.farHouses = buildFarHouses(kit, fav, houseMats, matTank);
+  out.farHouses = buildFarHouses(kit, fav, houseMats, matTank, matRoof);
   buildLightPools(kit, fav, pools);
   return out;
 }
@@ -484,115 +505,359 @@ function stairs(geo: Geo, pts: Pt[], hw: number, rng: Rng): void {
 // ---------------------------------------------------------------------------
 // Casas
 
-/**
- * Paredes de uma caixa de casa com a fachada em módulos: cada face tem um
- * número inteiro de vãos (as quinas caem entre janelas) e os andares batem
- * com o piso `ref` em todas as faces. Devolve o centro da porta (na frente).
- */
-function houseWalls(geo: Geo, x: number, z: number, w: number, d: number, yaw: number, y0: number, y1: number, ref: number, color: RGBA, rng: Rng): { x: number; z: number } {
-  const c = Math.cos(yaw);
-  const s = Math.sin(yaw);
-  const X = [c, -s] as const;
-  const Z = [s, c] as const;
-  let door = { x, z };
-  const faces: Array<[number, number, number, number]> = [
-    [0, 1, w, d],
-    [0, -1, w, d],
-    [1, 0, d, w],
-    [-1, 0, d, w],
-  ];
-  faces.forEach(([lx, lz, width, depth], fi) => {
-    const nx = X[0] * lx + Z[0] * lz;
-    const nz = X[1] * lx + Z[1] * lz;
-    const cx = x + nx * (depth / 2);
-    const cz = z + nz * (depth / 2);
-    // "direita" de quem olha a face de fora
-    const tx = -nz;
-    const tz = nx;
-    const bays = Math.max(1, Math.round(width / HOUSE_MODULE.bay));
-    let off: number;
-    if (fi === 0) {
-      const j = rng.int(0, bays - 1);
-      off = (((DOOR_BAY - j) % 4) + 4) % 4 / 4;
-      const sd = ((j + 0.5) * width) / bays - width / 2;
-      door = { x: cx + tx * sd, z: cz + tz * sd };
-    } else off = rng.int(0, 3) / 4;
-    const u0 = off;
-    const u1 = off + bays / 4;
-    const v0 = (y0 - ref) / HOUSE_MODULE.height;
-    const v1 = (y1 - ref) / HOUSE_MODULE.height;
-    const hw = width / 2;
-    geo.quad([cx - tx * hw, y0, cz - tz * hw], [cx + tx * hw, y0, cz + tz * hw], [cx + tx * hw, y1, cz + tz * hw], [cx - tx * hw, y1, cz - tz * hw], [nx, 0, nz], [u0, v0, u1, v0, u1, v1, u0, v1], color);
-  });
-  return door;
+/** Como cada face de um bloco é revestida: malha (reboco ou tijolo), cor e coluna de cada vão. */
+interface FaceSpec {
+  geo: Geo;
+  color: RGBA;
+  /** Coluna da imagem para o vão k de n. */
+  column: (k: number, n: number) => number;
+  /** Porta num vão sorteado: só no andar do piso `y` (abaixo, parede cega; acima, janela). */
+  door?: { y: number; pick: (n: number) => number };
+  /**
+   * Face inteira num quadrilátero só, com colunas seguidas da imagem (mais
+   * leve; para longe e para o perfil Baixo). Nunca inclui a coluna da porta.
+   */
+  run?: boolean;
 }
 
-function tank(geo: Geo, x: number, y: number, z: number, rng: Rng): void {
+interface FaceOut {
+  /** Canto esquerdo e direito de quem olha a face de fora. */
+  ax: number;
+  az: number;
+  bx: number;
+  bz: number;
+  n: number;
+  bay: number;
+  /** Vão da porta (−1 = sem porta). */
+  doorBay: number;
+}
+
+/**
+ * Paredes de um bloco (caixa girada) em vãos de ~2,5 m: cada vão escolhe uma
+ * coluna da imagem (janelas, porta ou parede cega), e os andares batem com o
+ * piso `ref` em todas as faces. Ordem das faces: frente (+z local), fundo,
+ * direita (+x local), esquerda; `null` pula a face. `inward` vira as faces
+ * para dentro (lado de dentro da mureta).
+ */
+function blockFaces(cx: number, cz: number, w: number, d: number, yaw: number, y0: number, y1: number, ref: number, specs: readonly (FaceSpec | null)[], inward = false): FaceOut[] {
+  const c = Math.cos(yaw);
+  const s = Math.sin(yaw);
+  const hw = w / 2;
+  const hd = d / 2;
+  const P = (lx: number, lz: number): [number, number] => [cx + lx * c + lz * s, cz - lx * s + lz * c];
+  const corners: Array<[[number, number], [number, number]]> = [
+    [P(hw, hd), P(-hw, hd)],
+    [P(-hw, -hd), P(hw, -hd)],
+    [P(hw, -hd), P(hw, hd)],
+    [P(-hw, hd), P(-hw, -hd)],
+  ];
+  const H = HOUSE_MODULE.height;
+  const out: FaceOut[] = [];
+  corners.forEach(([a, b], fi) => {
+    const spec = specs[fi];
+    if (!spec) return;
+    const [ax, az] = inward ? b : a;
+    const [bx, bz] = inward ? a : b;
+    const len = Math.hypot(bx - ax, bz - az);
+    const tx = (bx - ax) / len;
+    const tz = (bz - az) / len;
+    const nrm: V3 = [tz, 0, -tx];
+    const n = Math.max(1, Math.round(len / HOUSE_MODULE.bay));
+    const doorBay = spec.door ? spec.door.pick(n) : -1;
+    if (spec.run && !spec.door && n <= 5) {
+      // começos que não passam pela coluna da porta (a imagem repete na horizontal)
+      const starts = [BLANK_COLUMN, ...Array.from({ length: Math.max(0, DOOR_COLUMN - n + 1) }, (_, i) => i)];
+      const a = starts[spec.column(0, n) % starts.length]!;
+      const u0 = a / HOUSE_MODULE.bays;
+      const u1 = (a + n) / HOUSE_MODULE.bays;
+      const va = (y0 - ref) / H;
+      const vb = (y1 - ref) / H;
+      spec.geo.quad([ax, y0, az], [bx, y0, bz], [bx, y1, bz], [ax, y1, az], nrm, [u0, va, u1, va, u1, vb, u0, vb], spec.color);
+      out.push({ ax, az, bx, bz, n, bay: len / n, doorBay });
+      return;
+    }
+    for (let k = 0; k < n; k++) {
+      const p0x = ax + tx * ((len * k) / n);
+      const p0z = az + tz * ((len * k) / n);
+      const p1x = ax + tx * ((len * (k + 1)) / n);
+      const p1z = az + tz * ((len * (k + 1)) / n);
+      const piece = (ya: number, yb: number, col: number) => {
+        if (yb - ya < 0.01) return;
+        const u0 = col / HOUSE_MODULE.bays;
+        const u1 = (col + 1) / HOUSE_MODULE.bays;
+        const va = (ya - ref) / H;
+        const vb = (yb - ref) / H;
+        spec.geo.quad([p0x, ya, p0z], [p1x, ya, p1z], [p1x, yb, p1z], [p0x, yb, p0z], nrm, [u0, va, u1, va, u1, vb, u0, vb], spec.color);
+      };
+      if (k === doorBay && spec.door) {
+        // a imagem repete a cada dois andares: a porta só pode aparecer no andar dela
+        const dy = spec.door.y;
+        const up = dy + HOUSE_MODULE.floor;
+        piece(y0, Math.min(y1, dy), BLANK_COLUMN);
+        piece(Math.max(y0, dy), Math.min(y1, up), DOOR_COLUMN);
+        piece(Math.max(y0, up), y1, spec.column(k, n));
+      } else piece(y0, y1, spec.column(k, n));
+    }
+    out.push({ ax, az, bx, bz, n, bay: len / n, doorBay });
+  });
+  return out;
+}
+
+/** Janela ao acaso (ou parede cega com chance `blank`). */
+const windowOrBlank = (rng: Rng, blank: number) => () => (rng.chance(blank) ? BLANK_COLUMN : rng.int(0, WINDOW_COLUMNS - 1));
+const blankOnly = () => BLANK_COLUMN;
+
+function tank(geo: Geo, x: number, y: number, z: number, rng: Rng, sides = 8): void {
   const col = rng.chance(0.15) ? TANK_OLD : TANK_BLUE;
   const k = rng.range(0.85, 1.1);
   const c: RGBA = [col[0] * k, col[1] * k, col[2] * k, 1];
-  geo.prism(x, y, z, 0.5, 0.72, 10, c, false, 0.6);
-  geo.prism(x, y + 0.72, z, 0.63, 0.12, 10, [c[0] * 0.85, c[1] * 0.85, c[2] * 0.85, 1], true, 0.52);
+  geo.prism(x, y, z, 0.5, 0.72, sides, c, false, 0.6);
+  geo.prism(x, y + 0.72, z, 0.63, 0.12, sides, [c[0] * 0.85, c[1] * 0.85, c[2] * 0.85, 1], true, 0.52);
 }
 
-function buildHouses(kit: OrlaKit, side: FavelaSide, g: Record<"reboco" | "tijolo" | "slab" | "tank" | "door" | "iron", Geo>, rng: Rng): number {
+type HouseGeos = Record<"reboco" | "tijolo" | "slab" | "tank" | "door" | "iron" | "roof" | "misc", Geo>;
+
+/** Roupa no varal. */
+const CLOTHES: RGBA[] = [[0.62, 0.06, 0.05, 1], [0.85, 0.85, 0.82, 1], [0.05, 0.12, 0.38, 1], [0.8, 0.55, 0.05, 1], [0.06, 0.3, 0.12, 1], [0.75, 0.28, 0.4, 1], [0.06, 0.06, 0.07, 1], [0.32, 0.5, 0.7, 1]];
+/** Telhas de fibrocimento: novas, gastas, mofadas. */
+const ROOF_TINTS: RGBA[] = [[1, 1, 1, 1], [0.86, 0.86, 0.84, 1], [0.72, 0.72, 0.7, 1], [0.8, 0.84, 0.76, 1], [0.94, 0.92, 0.88, 1]];
+const AC_COLOR: RGBA = [0.8, 0.8, 0.78, 1];
+const METER_COLOR: RGBA = [0.5, 0.52, 0.53, 1];
+
+/** Peça fina dos dois lados (roupa no varal). */
+function card(geo: Geo, cx: number, y0: number, cz: number, w: number, h: number, yaw: number, color: RGBA): void {
+  const tx = Math.cos(yaw) * (w / 2);
+  const tz = -Math.sin(yaw) * (w / 2);
+  const n: V3 = [Math.sin(yaw), 0, Math.cos(yaw)];
+  const a: V3 = [cx - tx, y0, cz - tz];
+  const b: V3 = [cx + tx, y0, cz + tz];
+  const c: V3 = [cx + tx, y0 + h, cz + tz];
+  const d: V3 = [cx - tx, y0 + h, cz - tz];
+  const uv = [0, 0, w, 0, w, h, 0, h];
+  geo.quad(a, b, c, d, n, uv, color);
+  geo.quad(a, b, c, d, [-n[0], 0, -n[2]], uv, color);
+}
+
+/**
+ * Casas da comunidade. `lite` (perfis Baixo e Médio, os do celular) faz as
+ * laterais e o fundo de cada bloco numa peça só e as caixas d'água com menos
+ * lados; `bare` (perfil Baixo) ainda deixa de fora as miudezas que só se veem
+ * de perto (varal, antena, ar-condicionado, relógio de luz, ferros de espera
+ * e o lado de dentro da mureta).
+ */
+function buildHouses(kit: OrlaKit, side: FavelaSide, g: HouseGeos, rng: Rng, lite: boolean, bare: boolean): number {
   const { collision } = kit;
+  const F = FAVELA.floor;
+  const brickTint = (): RGBA => [rng.range(0.9, 1.04), rng.range(0.88, 1.0), rng.range(0.86, 1), 1];
   for (const h of side.houses) {
-    const color: RGBA = h.brick ? [rng.range(0.9, 1.04), rng.range(0.9, 1.02), rng.range(0.88, 1), 1] : PAINT[h.color % PAINT.length]!;
-    const walls = h.brick ? g.tijolo : g.reboco;
-    const door = houseWalls(walls, h.x, h.z, h.w, h.d, h.yaw, h.base, h.top, h.door, color, rng);
+    const paint: RGBA = h.brick ? brickTint() : PAINT[h.color % PAINT.length]!;
+    const frontGeo = h.brick ? g.tijolo : g.reboco;
+    // casa pintada só na frente: o resto no tijolo cru
+    const raw = h.brick || h.rawSides;
+    const sideGeo = raw ? g.tijolo : g.reboco;
+    const sideColor: RGBA = raw ? (h.brick ? paint : brickTint()) : paint;
+    // laterais encostam no vizinho: quase só parede cega; o fundo tem mais janela
+    const sideSpec: FaceSpec = { geo: sideGeo, color: sideColor, column: windowOrBlank(rng, raw ? 0.6 : 0.35), run: lite };
+    const backSpec: FaceSpec = { geo: sideGeo, color: sideColor, column: windowOrBlank(rng, h.front ? 0.5 : 0.25), run: lite };
     const fx = Math.sin(h.yaw);
     const fz = Math.cos(h.yaw);
-    collision.addBox(new Vector3(h.x, (h.base + h.top) / 2, h.z), new Vector3(h.w, h.top - h.base, h.d), h.yaw);
-    // laje (passa um pouco das paredes)
-    g.slab.box(h.x, h.top - 0.07, h.z, h.w + 0.3, 0.22, h.d + 0.3, h.yaw, undefined, { bottom: true });
-    // porta e calçadinha até o caminho
-    g.door.box(door.x + fx * 0.03, h.door + 0.06, door.z + fz * 0.03, 0.95, 2.1, 0.1, h.yaw, rng.pick(DOORS));
-    if (h.step > 0) {
-      // topo junto do piso do caminho (que fica uns centímetros acima do eixo)
-      const cx = door.x + fx * (h.step / 2);
-      const cz = door.z + fz * (h.step / 2);
-      g.slab.box(cx, h.door - 0.75, cz, 1.4, 0.83, h.step, h.yaw);
-      collision.addBox(new Vector3(cx, h.door - 0.335, cz), new Vector3(1.4, 0.83, h.step), h.yaw);
+    // +x local (direita de quem está dentro olhando pela porta)
+    const rx = Math.cos(h.yaw);
+    const rz = -Math.sin(h.yaw);
+    const at = (cx: number, cz: number, lx: number, lz: number): [number, number] => [cx + rx * lx + fx * lz, cz + rz * lx + fz * lz];
+
+    // térreo (com a porta) e, se a casa tem mais andares, o bloco de cima; com
+    // balanço, o de cima avança `over` sobre o caminho
+    const split = h.top - (h.door + F) > 0.5;
+    const lowTop = split ? h.door + F : h.top;
+    const frontSpec: FaceSpec = {
+      geo: frontGeo,
+      color: paint,
+      column: windowOrBlank(rng, 0.1),
+      door: { y: h.door, pick: (n) => rng.int(0, n - 1) },
+    };
+    const faces = blockFaces(h.x, h.z, h.w, h.d, h.yaw, h.base, lowTop, h.door, [frontSpec, backSpec, sideSpec, sideSpec]);
+    const D = h.d + h.over;
+    const [ux, uz] = at(h.x, h.z, 0, h.over / 2);
+    if (split) {
+      const upFront: FaceSpec = { geo: frontGeo, color: paint, column: windowOrBlank(rng, 0.08), run: lite };
+      blockFaces(ux, uz, h.w, D, h.yaw, lowTop, h.top, h.door, [upFront, backSpec, sideSpec, sideSpec]);
     }
-    let roof = h.top + 0.15;
-    let roofX = h.x;
-    let roofZ = h.z;
+    if (h.over > 0) {
+      collision.addBox(new Vector3(h.x, (h.base + lowTop) / 2, h.z), new Vector3(h.w, lowTop - h.base, h.d), h.yaw);
+      collision.addBox(new Vector3(ux, (lowTop + h.top) / 2, uz), new Vector3(h.w, h.top - lowTop, D), h.yaw);
+      // fundo da laje em balanço (o que se vê de baixo, da rua)
+      const [ox, oz] = at(h.x, h.z, 0, h.d / 2 + h.over / 2);
+      g.slab.box(ox, lowTop - 0.16, oz, h.w, 0.16, h.over, h.yaw, undefined, { bottom: true, top: false });
+    } else collision.addBox(new Vector3(h.x, (h.base + h.top) / 2, h.z), new Vector3(h.w, h.top - h.base, h.d), h.yaw);
+
+    // porta no vão sorteado, relógio de luz ao lado e a soleira até o caminho
+    const fr = faces[0]!;
+    const tx = (fr.bx - fr.ax) / (fr.n * fr.bay);
+    const tz = (fr.bz - fr.az) / (fr.n * fr.bay);
+    const doorX = fr.ax + tx * fr.bay * (fr.doorBay + 0.5);
+    const doorZ = fr.az + tz * fr.bay * (fr.doorBay + 0.5);
+    g.door.box(doorX + fx * 0.03, h.door + 0.06, doorZ + fz * 0.03, 0.95, 2.1, 0.1, h.yaw, rng.pick(DOORS), { top: false });
+    if (h.front && !bare) {
+      const sd = fr.doorBay === 0 ? 0.85 : -0.85;
+      g.misc.box(doorX + tx * sd + fx * 0.07, h.door + 1.35, doorZ + tz * sd + fz * 0.07, 0.3, 0.4, 0.14, h.yaw, METER_COLOR);
+    }
+    if (h.step > 0) {
+      const cx = doorX + fx * (h.step / 2);
+      const cz = doorZ + fz * (h.step / 2);
+      g.slab.box(cx, h.door - 0.2, cz, 1.3, 0.25, h.step, h.yaw);
+    }
+
+    // cobertura
+    const slabY = h.top + 0.15;
+    if (h.roof === "telha") {
+      roofOfTiles(g, ux, uz, h.w, D, h.yaw, h.top, rng);
+      continue;
+    }
+    if (h.roof === "laje") g.slab.box(ux, h.top - 0.07, uz, h.w + 0.3, 0.22, D + 0.3, h.yaw, undefined, { bottom: true });
+    else {
+      // mureta em volta da laje: a parede da casa continua até o parapeito
+      // (por fora, o acabamento da casa; por dentro, reboco cru)
+      g.slab.box(ux, slabY - 0.01, uz, h.w - 0.26, 0.01, D - 0.26, h.yaw, undefined, { sides: false });
+      const y1 = slabY + rng.range(0.75, 1.05);
+      const outer = (geo: Geo, color: RGBA): FaceSpec => ({ geo, color, column: blankOnly });
+      blockFaces(ux, uz, h.w, D, h.yaw, h.top, y1, h.door, [outer(frontGeo, paint), outer(sideGeo, sideColor), outer(sideGeo, sideColor), outer(sideGeo, sideColor)]);
+      if (!bare) {
+        const inner: FaceSpec = { geo: g.reboco, color: PAINT[3]!, column: blankOnly };
+        blockFaces(ux, uz, h.w - 0.26, D - 0.26, h.yaw, slabY, y1, h.door, [inner, inner, inner, inner], true);
+      }
+      // capa de concreto em cima
+      for (const [lx, lz, cw, cd] of [[0, D / 2 - 0.065, h.w, 0.13], [0, -D / 2 + 0.065, h.w, 0.13], [h.w / 2 - 0.065, 0, 0.13, D - 0.26], [-h.w / 2 + 0.065, 0, 0.13, D - 0.26]] as const) {
+        const [px, pz] = at(ux, uz, lx, lz);
+        g.slab.box(px, y1, pz, cw + 0.04, 0.0, cd + 0.04, h.yaw, undefined, { sides: false });
+      }
+    }
+    let roofY = slabY;
+    let roofX = ux;
+    let roofZ = uz;
     let roofW = h.w;
-    let roofD = h.d;
+    let roofD = D;
     if (h.extra) {
-      // puxadinho de tijolo em cima da laje
+      // puxadinho de tijolo em cima da laje (quase sempre sem reboco)
       const e = h.extra;
-      const cx = h.x + Math.cos(h.yaw) * e.dx + fx * e.dz;
-      const cz = h.z - Math.sin(h.yaw) * e.dx + fz * e.dz;
-      const y0 = h.top + 0.15;
-      const y1 = y0 + 2.7;
-      houseWalls(g.tijolo, cx, cz, e.w, e.d, h.yaw, y0, y1, y0, [1, 1, 1, 1], rng);
+      const [cx, cz] = at(ux, uz, e.dx, e.dz);
+      const y1 = slabY + 2.7;
+      const ex: FaceSpec = { geo: g.tijolo, color: brickTint(), column: windowOrBlank(rng, 0.55), run: lite };
+      blockFaces(cx, cz, e.w, e.d, h.yaw, slabY, y1, slabY, [ex, ex, ex, ex]);
       g.slab.box(cx, y1 - 0.07, cz, e.w + 0.24, 0.2, e.d + 0.24, h.yaw, undefined, { bottom: true });
-      collision.addBox(new Vector3(cx, (y0 + y1) / 2, cz), new Vector3(e.w, y1 - y0, e.d), h.yaw);
-      roof = y1 + 0.13;
-      roofX = cx;
-      roofZ = cz;
-      roofW = e.w;
-      roofD = e.d;
-    } else if (rng.chance(0.45)) {
+      collision.addBox(new Vector3(cx, (slabY + y1) / 2, cz), new Vector3(e.w, y1 - slabY, e.d), h.yaw);
+      if (rng.chance(0.5)) {
+        roofY = y1 + 0.13;
+        roofX = cx;
+        roofZ = cz;
+        roofW = e.w;
+        roofD = e.d;
+      }
+    } else if (h.roof === "laje" && !bare && rng.chance(0.45)) {
       // ferros de espera nos cantos (a casa ainda vai crescer)
       for (const [a, b] of [[-1, -1], [1, -1], [1, 1], [-1, 1]] as const) {
-        const lx = a * (h.w / 2 - 0.12);
-        const lz = b * (h.d / 2 - 0.12);
-        const px = h.x + Math.cos(h.yaw) * lx + fx * lz;
-        const pz = h.z - Math.sin(h.yaw) * lx + fz * lz;
+        const [px, pz] = at(ux, uz, a * (h.w / 2 - 0.12), b * (D / 2 - 0.12));
         const len = rng.range(0.4, 0.95);
-        g.iron.beam([px, roof, pz], [px + rng.range(-0.05, 0.05), roof + len, pz + rng.range(-0.05, 0.05)], 0.045, RUST);
+        g.iron.beam([px, slabY, pz], [px + rng.range(-0.05, 0.05), slabY + len, pz + rng.range(-0.05, 0.05)], 0.045, RUST);
       }
     }
     if (h.tank) {
-      const lx = rng.range(-1, 1) * Math.max(0, roofW / 2 - 0.8);
-      const lz = rng.range(-1, 1) * Math.max(0, roofD / 2 - 0.8);
-      tank(g.tank, roofX + Math.cos(h.yaw) * lx + fx * lz, roof, roofZ - Math.sin(h.yaw) * lx + fz * lz, rng);
+      const [px, pz] = at(roofX, roofZ, rng.range(-1, 1) * Math.max(0, roofW / 2 - 0.8), rng.range(-1, 1) * Math.max(0, roofD / 2 - 0.8));
+      tank(g.tank, px, roofY, pz, rng, lite ? 6 : 8);
+    }
+    // varal com roupa na laje
+    if (!bare && !h.extra && h.w > 3.8 && rng.chance(0.3)) {
+      const lz = rng.range(-0.3, 0.3) * D;
+      const [axx, azz] = at(ux, uz, -h.w / 2 + 0.5, lz);
+      const [bxx, bzz] = at(ux, uz, h.w / 2 - 0.5, lz);
+      const top = slabY + 1.65;
+      g.iron.beam([axx, slabY, azz], [axx, top, azz], 0.04, RUST);
+      g.iron.beam([bxx, slabY, bzz], [bxx, top, bzz], 0.04, RUST);
+      g.iron.beam([axx, top - 0.04, azz], [bxx, top - 0.04, bzz], 0.012, WIRE);
+      const span = h.w - 1;
+      let pos = rng.range(0.15, 0.5);
+      while (pos < span - 0.45) {
+        const cw = rng.range(0.35, 0.75);
+        const ch = rng.range(0.4, 0.9);
+        const t = (pos + cw / 2) / span;
+        card(g.misc, axx + (bxx - axx) * t, top - 0.05 - ch, azz + (bzz - azz) * t, cw, ch, h.yaw, rng.pick(CLOTHES));
+        pos += cw + rng.range(0.08, 0.45);
+      }
+    }
+    // antena de TV
+    if (!bare && rng.chance(0.18)) {
+      const [px, pz] = at(ux, uz, (rng.chance(0.5) ? 1 : -1) * (h.w / 2 - 0.3), rng.range(-0.4, 0.4) * D);
+      const hgt = rng.range(1.6, 2.6);
+      g.iron.beam([px, slabY, pz], [px, slabY + hgt, pz], 0.035, WIRE);
+      for (let k = 0; k < 3; k++) {
+        const y = slabY + hgt - 0.12 - k * 0.28;
+        const half = 0.55 - k * 0.12;
+        g.iron.beam([px - fx * half, y, pz - fz * half], [px + fx * half, y, pz + fz * half], 0.02, WIRE);
+      }
+    }
+    // ar-condicionado pendurado num andar de cima
+    if (!bare && h.top - h.door > 2 * F && rng.chance(0.2)) {
+      const y = h.door + F + rng.range(1.3, 1.8);
+      if (rng.chance(0.6)) {
+        const [px, pz] = at(ux, uz, rng.range(-0.3, 0.3) * h.w, D / 2 + 0.25);
+        g.misc.box(px, y, pz, 0.8, 0.5, 0.5, h.yaw, AC_COLOR);
+      } else {
+        const sg = rng.chance(0.5) ? 1 : -1;
+        const [px, pz] = at(ux, uz, sg * (h.w / 2 + 0.25), rng.range(-0.3, 0.3) * D);
+        g.misc.box(px, y, pz, 0.5, 0.5, 0.8, h.yaw, AC_COLOR);
+      }
     }
   }
   return side.houses.length;
+}
+
+/**
+ * Telhado de fibrocimento de uma água sobre o último andar: a placa ondulada
+ * (com beiral), a parte de baixo, e o oitão de concreto fechando os lados e o
+ * lado alto.
+ */
+function roofOfTiles(g: HouseGeos, cx: number, cz: number, w: number, d: number, yaw: number, top: number, rng: Rng): void {
+  const c = Math.cos(yaw);
+  const s = Math.sin(yaw);
+  const P = (lx: number, y: number, lz: number): V3 => [cx + lx * c + lz * s, y, cz - lx * s + lz * c];
+  const eave = 0.3;
+  const rise = 0.35 + 0.06 * d;
+  // lado alto: frente (+1) ou fundo (−1)
+  const sign = rng.chance(0.5) ? 1 : -1;
+  const hw = w / 2 + eave;
+  const hd = d / 2 + eave;
+  const base = top + 0.05;
+  const yAt = (lz: number) => base + rise * (0.5 + (sign * lz) / d);
+  const T = ROOF_TILE_M;
+  const tint = rng.pick(ROOF_TINTS);
+  const q: V3[] = [P(-hw, yAt(-hd), -hd), P(hw, yAt(-hd), -hd), P(hw, yAt(hd), hd), P(-hw, yAt(hd), hd)];
+  const ex = q[1]![0] - q[0]![0];
+  const ey = q[1]![1] - q[0]![1];
+  const ez = q[1]![2] - q[0]![2];
+  const fx = q[3]![0] - q[0]![0];
+  const fy = q[3]![1] - q[0]![1];
+  const fz = q[3]![2] - q[0]![2];
+  let n: V3 = [ey * fz - ez * fy, ez * fx - ex * fz, ex * fy - ey * fx];
+  if (n[1] < 0) n = [-n[0], -n[1], -n[2]];
+  const nl = Math.hypot(n[0], n[1], n[2]);
+  n = [n[0] / nl, n[1] / nl, n[2] / nl];
+  const slope = Math.hypot(2 * hd, (rise * 2 * hd) / d);
+  const off = rng.range(0, 1);
+  const uv = [off - hw / T, 0, off + hw / T, 0, off + hw / T, slope / T, off - hw / T, slope / T];
+  g.roof.quad(q[0]!, q[1]!, q[2]!, q[3]!, n, uv, tint);
+  const under = q.map((p) => [p[0], p[1] - 0.025, p[2]] as V3);
+  g.roof.quad(under[0]!, under[1]!, under[2]!, under[3]!, [-n[0], -n[1], -n[2]], uv, [tint[0] * 0.5, tint[1] * 0.5, tint[2] * 0.5, 1]);
+  // oitões: dos lados, do topo da parede até a placa; e a faixa do lado alto
+  const lo = top - 0.05;
+  const yl = (lz: number) => yAt(lz) - 0.04;
+  const d2 = d / 2;
+  for (const sx of [-1, 1]) {
+    const a = P((sx * w) / 2, lo, -d2);
+    const b = P((sx * w) / 2, lo, d2);
+    g.slab.quad(a, b, P((sx * w) / 2, yl(d2), d2), P((sx * w) / 2, yl(-d2), -d2), [sx * c, 0, -sx * s], [-d2, lo, d2, lo, d2, yl(d2), -d2, yl(-d2)]);
+  }
+  const zH = sign * d2;
+  g.slab.quad(P(-w / 2, lo, zH), P(w / 2, lo, zH), P(w / 2, yl(zH), zH), P(-w / 2, yl(zH), zH), [sign * s, 0, sign * c], [-w / 2, lo, w / 2, lo, w / 2, yl(zH), -w / 2, yl(zH)]);
 }
 
 // ---------------------------------------------------------------------------
@@ -638,18 +903,19 @@ function buildPoles(kit: OrlaKit, fav: FavelaLayout, side: FavelaSide, g: Record
         const cz = az + (bz - az) * t;
         const fx = (bx - ax) / len;
         const fz = (bz - az) / len;
-        // tenta um lado da rua; se tem casa ali, o outro
+        // na beira da rua, encostado nas casas (que agora vão até o caminho);
+        // tenta um lado e, se ali tem balanço de casa por cima, o outro
         let placed: { x: number; z: number; s: number } | null = null;
         for (const s of [flip, -flip]) {
-          const x = cx + fz * s * (p.width / 2 + 0.55);
-          const z = cz - fx * s * (p.width / 2 + 0.55);
-          if (!fav.inside(x, z) || fav.occupied(x, z, 0.1)) continue;
+          const x = cx + fz * s * (p.width / 2 - 0.3);
+          const z = cz - fx * s * (p.width / 2 - 0.3);
+          if (!fav.inside(x, z) || fav.houseAt(x, z, 0.3)) continue;
           placed = { x, z, s };
           break;
         }
         flip = -flip;
         if (!placed) continue;
-        const y = fav.height(placed.x, placed.z) - 0.3;
+        const y = (fav.pathAt(placed.x, placed.z)?.h ?? fav.height(placed.x, placed.z)) - 0.3;
         g.pole.prism(placed.x, y, placed.z, 0.15, H + 0.3, 6, undefined, true, 0.1);
         collision.addCylinder(new Vector3(placed.x, y, placed.z), H + 0.3, 0.16);
         const top: V3 = [placed.x, y + H + 0.3, placed.z];
@@ -701,9 +967,9 @@ function buildPoles(kit: OrlaKit, fav: FavelaLayout, side: FavelaSide, g: Record
 // ---------------------------------------------------------------------------
 // Casinhas nos morros em volta (cenário: sem colisão, sem porta)
 
-function buildFarHouses(kit: OrlaKit, fav: FavelaLayout, mats: Map<HouseFinish, PBRMaterial>, matTank: Material): number {
+function buildFarHouses(kit: OrlaKit, fav: FavelaLayout, mats: Map<HouseFinish, PBRMaterial>, matTank: Material, matRoof: Material): number {
   const { scene, profile, layout } = kit;
-  const total = { low: 220, medium: 500, high: 1000, ultra: 1400, cinematic: 1400 }[profile.level];
+  const total = { low: 320, medium: 750, high: 1500, ultra: 2100, cinematic: 2100 }[profile.level];
   const L = ORLA_HALF_LENGTH;
   const rng = createRng(layout.seed + 5100);
   // aglomerados: nas encostas além das comunidades e no morro atrás do bairro
@@ -715,14 +981,24 @@ function buildFarHouses(kit: OrlaKit, fav: FavelaLayout, mats: Map<HouseFinish, 
     clusters.push({ x: s * (L - 150), z: 445, r: 65, w: 0.7 });
   }
   clusters.push({ x: 0, z: 480, r: 70, w: 0.6 });
-  const groups = new Map<string, { reboco: Geo; tijolo: Geo; tank: Geo }>();
+  const groups = new Map<string, { reboco: Geo; tijolo: Geo; tank: Geo; roof: Geo }>();
   const groupOf = (x: number) => {
     const k = x < -L ? "oeste" : x > L ? "leste" : "fundo";
     let gr = groups.get(k);
-    if (!gr) groups.set(k, (gr = { reboco: new Geo(), tijolo: new Geo(), tank: new Geo() }));
+    if (!gr) groups.set(k, (gr = { reboco: new Geo(), tijolo: new Geo(), tank: new Geo(), roof: new Geo() }));
     return gr;
   };
-  const placedPts: Array<[number, number, number]> = [];
+  // vizinhos por célula (o teste de distância era O(n²))
+  const cells = new Map<string, Array<[number, number, number]>>();
+  const C = 8;
+  const crowded = (x: number, z: number, r: number) => {
+    const cx = Math.floor(x / C);
+    const cz = Math.floor(z / C);
+    for (let i = cx - 1; i <= cx + 1; i++)
+      for (let k = cz - 1; k <= cz + 1; k++) for (const [px, pz, pr] of cells.get(`${i},${k}`) ?? []) if (Math.hypot(px - x, pz - z) < (pr + r) * 0.62) return true;
+    return false;
+  };
+  const plain = (geo: Geo, color: RGBA) => ({ geo, color, column: () => BLANK_COLUMN });
   let n = 0;
   for (let tries = 0; tries < total * 12 && n < total; tries++) {
     const c = clusters[rng.int(0, clusters.length - 1)]!;
@@ -739,28 +1015,51 @@ function buildFarHouses(kit: OrlaKit, fav: FavelaLayout, mats: Map<HouseFinish, 
     const gz = (fav.height(x, z + 3) - fav.height(x, z - 3)) / 6;
     if (Math.hypot(gx, gz) > 0.75) continue;
     const w = rng.range(4, 7);
-    const d = rng.range(4, 6.5);
+    const d = rng.range(4.5, 7.5);
     const r = Math.hypot(w, d) / 2;
-    if (placedPts.some(([px, pz, pr]) => Math.hypot(px - x, pz - z) < (pr + r) * 0.8)) continue;
-    placedPts.push([x, z, r]);
-    // de frente para o morro abaixo
-    const yaw = Math.atan2(-gx, -gz) + rng.range(-0.25, 0.25);
+    // casas quase coladas, como um tapete morro acima
+    if (crowded(x, z, r)) continue;
+    const ck = `${Math.floor(x / C)},${Math.floor(z / C)}`;
+    cells.set(ck, [...(cells.get(ck) ?? []), [x, z, r]]);
+    // de frente para o morro abaixo (alinhadas em degraus, quase sem giro)
+    const yaw = Math.atan2(-gx, -gz) + rng.range(-0.12, 0.12);
     const drop = Math.hypot(gx, gz) * r;
     const base = y - drop - 0.8;
-    const floors = rng.pick([1, 2, 2, 3, 3, 4]);
-    const top = y + drop * 0.3 + floors * FAVELA.floor;
-    const brick = rng.chance(0.4);
+    const floors = rng.pick([1, 2, 2, 2, 3, 3, 4]);
+    const ref = y + drop * 0.3;
+    const top = ref + floors * FAVELA.floor;
+    const brick = rng.chance(0.55);
     const gr = groupOf(x);
     const geo = brick ? gr.tijolo : gr.reboco;
-    const color: RGBA = brick ? [1, 1, 1, 1] : PAINT[rng.int(0, PAINT.length - 1)]!;
-    houseWalls(geo, x, z, w, d, yaw, base, top, top - floors * FAVELA.floor, color, rng);
-    // laje: a mesma textura num ponto liso, em cinza
+    const color: RGBA = brick ? [rng.range(0.9, 1.04), rng.range(0.88, 1), rng.range(0.86, 1), 1] : PAINT[rng.int(0, PAINT.length - 1)]!;
+    const front: FaceSpec = { geo, color, column: windowOrBlank(rng, 0.15), run: true };
+    const sides: FaceSpec = { geo, color, column: windowOrBlank(rng, 0.55), run: true };
+    blockFaces(x, z, w, d, yaw, base, top, ref, [front, sides, sides, sides]);
     const cs = Math.cos(yaw);
     const sn = Math.sin(yaw);
-    const corner = (a: number, b: number): V3 => [x + cs * a * (w / 2) + sn * b * (d / 2), top, z - sn * a * (w / 2) + cs * b * (d / 2)];
-    const roofCol: RGBA = brick ? [0.55, 0.55, 0.53, 1] : [0.6, 0.6, 0.58, 1];
-    geo.quad(corner(-1, -1), corner(1, -1), corner(1, 1), corner(-1, 1), [0, 1, 0], [PLAIN_UV[0], PLAIN_UV[1], PLAIN_UV[0], PLAIN_UV[1], PLAIN_UV[0], PLAIN_UV[1], PLAIN_UV[0], PLAIN_UV[1]], roofCol);
-    if (rng.chance(0.5)) tank(gr.tank, x + rng.range(-1, 1) * (w / 2 - 0.8), top, z + rng.range(-1, 1) * (d / 2 - 0.8), rng);
+    const corner = (a: number, b: number, yy: number, ex = 0): V3 => [x + cs * a * (w / 2 + ex) + sn * b * (d / 2 + ex), yy, z - sn * a * (w / 2 + ex) + cs * b * (d / 2 + ex)];
+    if (rng.chance(0.3)) {
+      // telhado de fibrocimento de uma água
+      const rise = 0.35 + 0.06 * d;
+      const q = [corner(-1, -1, top + 0.05, 0.3), corner(1, -1, top + 0.05, 0.3), corner(1, 1, top + 0.05 + rise, 0.3), corner(-1, 1, top + 0.05 + rise, 0.3)];
+      const t = ROOF_TILE_M;
+      const tint = rng.pick(ROOF_TINTS);
+      gr.roof.quad(q[0]!, q[1]!, q[2]!, q[3]!, [0, 1, 0], [-w / 2 / t, 0, w / 2 / t, 0, w / 2 / t, (d + 0.6) / t, -w / 2 / t, (d + 0.6) / t], tint);
+      // oitões na cor da parede (parede cega)
+      for (const sx of [-1, 1]) {
+        const a = corner(sx, -1, top);
+        const b = corner(sx, 1, top);
+        const bt = corner(sx, 1, top + rise);
+        geo.tri(a, b, bt, [sx * cs, 0, -sx * sn], [PLAIN_UV[0], PLAIN_UV[1], PLAIN_UV[0], PLAIN_UV[1], PLAIN_UV[0], PLAIN_UV[1]], color);
+      }
+      blockFaces(x, z, w, d, yaw, top, top + rise, ref, [plain(geo, color), null, null, null]);
+    } else {
+      // laje: a mesma textura num ponto liso, em cinza; às vezes com mureta
+      const roofCol: RGBA = [0.62, 0.61, 0.58, 1];
+      geo.quad(corner(-1, -1, top), corner(1, -1, top), corner(1, 1, top), corner(-1, 1, top), [0, 1, 0], [PLAIN_UV[0], PLAIN_UV[1], PLAIN_UV[0], PLAIN_UV[1], PLAIN_UV[0], PLAIN_UV[1], PLAIN_UV[0], PLAIN_UV[1]], roofCol);
+      if (rng.chance(0.35)) blockFaces(x, z, w, d, yaw, top, top + 0.9, ref, [plain(geo, color), plain(geo, color), plain(geo, color), plain(geo, color)]);
+      if (rng.chance(0.55)) tank(gr.tank, x + rng.range(-1, 1) * (w / 2 - 0.8), top, z + rng.range(-1, 1) * (d / 2 - 0.8), rng, 6);
+    }
     n++;
   }
   for (const [k, gr] of groups) {
@@ -774,6 +1073,11 @@ function buildFarHouses(kit: OrlaKit, fav: FavelaLayout, mats: Map<HouseFinish, 
     if (t) {
       t.material = matTank;
       kit.register(t);
+    }
+    const r = gr.roof.toMesh(`morro-telhas-${k}`, scene, true);
+    if (r) {
+      r.material = matRoof;
+      kit.register(r);
     }
   }
   return n;

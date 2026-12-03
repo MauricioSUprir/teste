@@ -30,6 +30,7 @@ Registro das respostas às perguntas da Fase 00 (seção 11 de
 | 23 | Download e histórico | "Faz então": autorizado baixar o pacote de corpos CC0 pelo fluxo gratuito do itch.io e limpar do histórico do Git os arquivos brutos enviados por engano (feito com força só na branch de desenvolvimento). | 03/12/2026 |
 | 24 | Repositório próprio | Ainda não existe: a integração do GitHub não tem permissão para criar repositórios. O proprietário cria `gco-rio-unlimited` (privado) e avisa (ver ADR-0002). | 03/12/2026 |
 | 25 | Próximo passo | "Faz o próximo passo": Etapa 4 (história). Entregue o capítulo 1 com 3 missões; protagonista, premissa e rumo dos próximos capítulos aguardam aprovação. | 03/12/2026 |
+| 26 | Comunidades | "Que favela estranha, pô, melhore." Refeitas na v0.8.1: casas coladas ao longo dos caminhos, miolo preenchido, balanço, muretas, telhados de fibrocimento e cores mais sóbrias. A opinião do proprietário sobre o resultado ainda não veio. | 03/12/2026 |
 
 ## Identidade visual
 

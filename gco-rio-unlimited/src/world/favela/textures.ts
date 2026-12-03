@@ -7,15 +7,20 @@ import { canvasTexture, hash2, normalFromHeight } from "../orla/textures";
  * Fachadas das casas da comunidade, geradas por código: reboco pintado (a cor
  * vem da malha) ou tijolo baiano aparente com pilares e vigas de concreto.
  *
- * Módulo de 4 vãos de 2,5 m × 2 andares de 2,8 m (10 m × 5,6 m). A linha de
- * cima da imagem é o andar de cima; v = 0 é o piso do térreo. O primeiro vão
- * do térreo não tem janela: é onde fica a porta (e o relógio de luz).
+ * A imagem tem 6 colunas (vãos de 2,5 m) × 2 andares de 2,8 m (15 m × 5,6 m).
+ * As colunas 0 a 3 têm janelas variadas nos dois andares; a 4 é a da porta
+ * (térreo sem janela, janela em cima); a 5 é parede cega (lateral colada no
+ * vizinho, empena). Cada vão de parede escolhe a coluna: a fachada não se
+ * repete. A linha de cima da imagem é o andar de cima; v = 0 é o piso do térreo.
  */
-export const HOUSE_MODULE = { width: 10, height: 5.6, bays: 4, bay: 2.5, floor: 2.8 } as const;
-/** Vão do térreo reservado para a porta. */
-export const DOOR_BAY = 0;
+export const HOUSE_MODULE = { width: 15, height: 5.6, bays: 6, bay: 2.5, floor: 2.8 } as const;
+/** Coluna da porta (térreo sem janela) e coluna de parede cega. */
+export const DOOR_COLUMN = 4;
+export const BLANK_COLUMN = 5;
+/** Colunas com janela nos dois andares. */
+export const WINDOW_COLUMNS = 4;
 /** UV de um pedaço liso de parede (faces sem desenho: topo das casas distantes). */
-export const PLAIN_UV: readonly [number, number] = [0.06, 0.2];
+export const PLAIN_UV: readonly [number, number] = [(BLANK_COLUMN + 0.5) / HOUSE_MODULE.bays, 0.3];
 
 export type HouseFinish = "reboco" | "tijolo";
 
@@ -39,7 +44,7 @@ const BAR = 6;
 const SHUTTER = 7;
 const HOLE = 8;
 const SILL = 9;
-const METER = 10;
+const EMBOCO = 10;
 
 interface Win {
   kind: WindowKind;
@@ -63,39 +68,39 @@ function windowRect(kind: WindowKind): [number, number, number, number] {
 }
 
 export function houseTextures(scene: Scene, finish: HouseFinish, size: number, seed: number): HouseTextures {
-  const W = size;
+  const COLS = HOUSE_MODULE.bays;
+  const W = Math.round(size * 1.5);
   const H = size / 2;
-  const bayPx = W / 4;
+  const bayPx = W / COLS;
   const floorPx = H / 2;
   const pxPerM = W / HOUSE_MODULE.width;
   const rng = createRng(seed);
   const brick = finish === "tijolo";
 
-  // sorteio das janelas: [andar][vão]; andar 0 = térreo
-  const kinds: WindowKind[] = brick ? ["aluminio", "aluminio", "buraco", "buraco", "grade", "basculante", "nenhuma"] : ["aluminio", "aluminio", "grade", "grade", "basculante", "veneziana", "nenhuma"];
+  // sorteio das janelas: [andar][coluna]; andar 0 = térreo
+  const kinds: WindowKind[] = brick ? ["aluminio", "aluminio", "buraco", "grade", "grade", "basculante"] : ["aluminio", "aluminio", "grade", "grade", "basculante", "veneziana"];
   const shutterColors: Array<[number, number, number]> = [[236, 234, 226], [120, 78, 50], [52, 104, 82], [60, 92, 140], [196, 66, 52]];
   const curtainColors: Array<[number, number, number]> = [[226, 214, 190], [240, 236, 228], [190, 150, 110], [170, 196, 205], [200, 120, 130]];
-  const wins: Win[][] = [0, 1].map((floor) => {
-    for (;;) {
-      const row = [0, 1, 2, 3].map((bay): Win => ({
-        kind: floor === 0 && bay === DOOR_BAY ? "nenhuma" : rng.pick(kinds),
-        lit: rng.chance(0.38),
-        warm: rng.chance(0.78),
-        glow: rng.range(0.45, 1),
-        curtain: rng.chance(0.5) ? rng.int(0, curtainColors.length - 1) : -1,
-        shutter: rng.pick(shutterColors),
-      }));
-      // ao menos duas janelas por andar
-      if (row.filter((w) => w.kind !== "nenhuma").length >= 2) return row;
-    }
-  });
+  const wins: Win[][] = [0, 1].map((floor) =>
+    Array.from({ length: COLS }, (_, col): Win => ({
+      kind: col === BLANK_COLUMN || (floor === 0 && col === DOOR_COLUMN) ? "nenhuma" : rng.pick(kinds),
+      lit: rng.chance(0.38),
+      warm: rng.chance(0.78),
+      glow: rng.range(0.45, 1),
+      curtain: rng.chance(0.5) ? rng.int(0, curtainColors.length - 1) : -1,
+      shutter: rng.pick(shutterColors),
+    })),
+  );
 
   // campos de ruído calculados uma vez (sem função por pixel nos laços)
   const mottle = noiseField(seed + 1, 10, 6, W, H);
   const fine = noiseField(seed + 2, 64, 32, W, H);
   const streak = noiseField(seed + 3, 160, 4, W, H);
-  // reboco caído (tijolo aparecendo): manchas irregulares onde o ruído passa do limite
-  const flake = noiseField(seed + 4, 14, 8, W, H);
+  // reboco caído (tijolo aparecendo): poucas manchas pequenas, mais perto do
+  // chão (umidade), com a massa cinza do emboço em volta
+  const flake = noiseField(seed + 4, 36, 12, W, H);
+  // as falhas se juntam em poucas áreas da parede (não bolinhas espalhadas)
+  const blotch = noiseField(seed + 5, 8, 3, W, H);
 
   const region = new Uint8Array(W * H);
   const height = new Float32Array(W * H);
@@ -121,16 +126,16 @@ export function houseTextures(scene: Scene, finish: HouseFinish, size: number, s
     bEdge = e - j;
     return col * 131 + row * 71;
   };
-  // janelas em arrays numéricos (índice = andar × 4 + vão): o laço roda meio milhão de vezes
+  // janelas em arrays numéricos (índice = andar × colunas + coluna): o laço roda meio milhão de vezes
   const KIND: Record<WindowKind, number> = { nenhuma: 0, aluminio: 1, grade: 2, basculante: 3, veneziana: 4, buraco: 5 };
-  const kc = new Uint8Array(8);
-  const R0 = new Float32Array(8);
-  const R1 = new Float32Array(8);
-  const H0 = new Float32Array(8);
-  const H1 = new Float32Array(8);
+  const kc = new Uint8Array(2 * COLS);
+  const R0 = new Float32Array(2 * COLS);
+  const R1 = new Float32Array(2 * COLS);
+  const H0 = new Float32Array(2 * COLS);
+  const H1 = new Float32Array(2 * COLS);
   for (let f = 0; f < 2; f++) {
-    for (let b = 0; b < 4; b++) {
-      const k = f * 4 + b;
+    for (let b = 0; b < COLS; b++) {
+      const k = f * COLS + b;
       const w = wins[f]![b]!;
       kc[k] = KIND[w.kind];
       [R0[k], R1[k], H0[k], H1[k]] = windowRect(w.kind);
@@ -144,7 +149,7 @@ export function houseTextures(scene: Scene, finish: HouseFinish, size: number, s
       const i = y * W + x;
       const bay = (x / bayPx) | 0;
       const u = (x % bayPx) / bayPx;
-      const wk = floor * 4 + bay;
+      const wk = floor * COLS + bay;
       const kind = kc[wk]!;
       let r = WALL;
       let ht = 0.5;
@@ -167,16 +172,15 @@ export function houseTextures(scene: Scene, finish: HouseFinish, size: number, s
         const f = fine[i]!;
         ht = 0.5 + (f - 0.5) * 0.05;
         if (h < 0.07) ht = 0.56; // borda da laje
-        if (flake[i]! + (f - 0.5) * 0.25 > 0.86) {
+        const peel = flake[i]! * 0.5 + blotch[i]! * 0.5 + (f - 0.5) * 0.12 + (0.3 - Math.min(0.3, h)) * 0.4;
+        if (peel > 0.86) {
           brickId[i] = brickAt(x, y);
           r = bMortar ? MORTAR : BRICK;
           ht = bMortar ? 0.4 : 0.45;
+        } else if (peel > 0.79) {
+          r = EMBOCO;
+          ht = 0.47;
         }
-      }
-      // relógio de luz ao lado da porta
-      if (floor === 0 && bay === DOOR_BAY && u > 0.74 && u < 0.92 && h > 0.46 && h < 0.62) {
-        r = METER;
-        ht = 0.78;
       }
       // janela
       if (kind !== 0) {
@@ -186,7 +190,7 @@ export function houseTextures(scene: Scene, finish: HouseFinish, size: number, s
         const h1 = H1[wk]!;
         const fw = 0.022;
         if (u > u0 && u < u1 && h > h0 && h < h1) {
-          winIndex[i] = floor * 4 + bay;
+          winIndex[i] = wk;
           const edge = Math.min(u - u0, u1 - u, (h - h0) * 1.12, (h1 - h) * 1.12);
           switch (kind) {
             case 5:
@@ -258,7 +262,7 @@ export function houseTextures(scene: Scene, finish: HouseFinish, size: number, s
           let dirt = 0;
           const bay = (x / bayPx) | 0;
           const u = (x % bayPx) / bayPx;
-          const wk = floor * 4 + bay;
+          const wk = floor * COLS + bay;
           if (kc[wk] !== 0) {
             const u0 = R0[wk]!;
             const h0 = H0[wk]!;
@@ -354,13 +358,15 @@ export function houseTextures(scene: Scene, finish: HouseFinish, size: number, s
           c2 = 206 + n;
           rough = 200;
           break;
-        case METER:
-          c0 = 120 + n;
-          c1 = 126 + n;
-          c2 = 128 + n;
-          rough = 160;
-          metal = 80;
+        case EMBOCO: {
+          // massa grossa cinza por baixo da tinta
+          const v = 168 + (fine[i]! - 0.5) * 30 + n;
+          c0 = v;
+          c1 = v - 2;
+          c2 = v - 6;
+          rough = 250;
           break;
+        }
       }
       A[o] = c0;
       A[o + 1] = c1;
@@ -376,7 +382,7 @@ export function houseTextures(scene: Scene, finish: HouseFinish, size: number, s
       let e1 = 0;
       let e2 = 0;
       if (wi >= 0 && (r === GLASS || r === HOLE || r === SHUTTER)) {
-        const w = wins[wi >> 2]![wi & 3]!;
+        const w = wins[(wi / COLS) | 0]![wi % COLS]!;
         if (w.lit) {
           const g = w.glow * (r === HOLE ? 0.45 : r === SHUTTER ? ((y % 3) === 0 ? 0.5 : 0) : w.curtain >= 0 ? 1 : 0.8);
           e0 = (w.warm ? 255 : 190) * g;
@@ -437,4 +443,53 @@ function noiseField(seed: number, px: number, py: number, W: number, H: number):
     }
   }
   return out;
+}
+
+/** Telha ondulada de fibrocimento: a imagem cobre 2,1 m × 2,1 m (12 ondas). */
+export const ROOF_TILE_M = 2.124;
+
+/**
+ * Telhado de fibrocimento ondulado: ondas de 17,7 cm, emendas das placas,
+ * limo e sujeira escorrendo no sentido da caída (eixo v), musgo nas emendas.
+ * A cor da placa (nova, velha, pintada) vem da malha.
+ */
+export function roofTextures(scene: Scene, size: number, seed: number): { albedo: DynamicTexture; normal: DynamicTexture } {
+  const S = size;
+  const rng = createRng(seed);
+  const pxPerM = S / ROOF_TILE_M;
+  const waves = 12;
+  const mottle = noiseField(seed + 1, 8, 8, S, S);
+  const streak = noiseField(seed + 2, 48, 3, S, S);
+  const fine = noiseField(seed + 3, 64, 64, S, S);
+  // emendas: uma placa tem 1,1 m de comprimento (eixo v)
+  const lap = Math.round(1.062 * pxPerM);
+  const lapOff = rng.int(0, lap - 1);
+  const a = canvasTexture(scene, "telha-fibrocimento", S, S);
+  const img = a.ctx.createImageData(S, S);
+  const D = img.data;
+  const height = new Float32Array(S * S);
+  for (let y = 0; y < S; y++) {
+    const ly = (y + lapOff) % lap;
+    const edge = ly < 3 ? 1 : 0; // sombra da sobreposição das placas
+    for (let x = 0; x < S; x++) {
+      const i = y * S + x;
+      const ph = (x / S) * waves * Math.PI * 2;
+      const wave = Math.sin(ph);
+      height[i] = 0.5 + wave * 0.42 - edge * 0.25;
+      const n = (hash2(x, y) - 0.5) * 8;
+      // vales da onda guardam sujeira; escorridos no sentido da caída
+      const valley = Math.max(0, -wave) * 14;
+      const dirt = Math.max(0, streak[i]! - 0.45) * 90 + (mottle[i]! - 0.5) * 30 + valley + edge * 30;
+      const moss = Math.max(0, fine[i]! + mottle[i]! * 0.6 - 1.05) * 140 * (ly < lap * 0.25 ? 1 : 0.3);
+      const v = 196 - dirt + n;
+      D[i * 4] = v - moss * 0.5;
+      D[i * 4 + 1] = v - 2 - moss * 0.15;
+      D[i * 4 + 2] = v - 6 - moss * 0.6;
+      D[i * 4 + 3] = 255;
+    }
+  }
+  a.ctx.putImageData(img, 0, 0);
+  a.tex.update(false);
+  const normal = normalFromHeight(scene, "telha-fibrocimento-nor", S, S, height, S / 40);
+  return { albedo: a.tex, normal };
 }

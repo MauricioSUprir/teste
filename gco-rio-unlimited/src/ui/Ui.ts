@@ -36,7 +36,6 @@ export class Ui {
   private game: Game | null = null;
   private touch: TouchControls | null = null;
   private toastTimer = 0;
-  private bannerTimer = 0;
   /** Há um aviso de interação na tela / uma fala que dá para passar. */
   private promptOn = false;
   private talkSkip = false;
@@ -728,12 +727,15 @@ export class Ui {
   /** Faixa grande: missão começou, terminou, falhou ou capítulo concluído. */
   private showBanner(b: GameEvents["story:banner"]): void {
     const el = this.$(".faixa");
+    // a história conta o tempo da faixa no relógio do jogo e manda null para sumir
+    if (!b) {
+      el.classList.add("hidden");
+      return;
+    }
     el.className = `faixa ${b.kind}`;
     el.querySelector("small")!.textContent = b.kind === "inicio" ? "Missão" : b.kind === "capitulo" ? "História" : "";
     el.querySelector("h2")!.textContent = b.kind === "inicio" ? b.title : b.title.toUpperCase();
     el.querySelector("p")!.textContent = b.detail;
-    clearTimeout(this.bannerTimer);
-    this.bannerTimer = window.setTimeout(() => el.classList.add("hidden"), b.kind === "falhou" ? 5200 : b.kind === "capitulo" ? 6500 : 3600);
   }
 
   private toast(message: string, ms = 3800): void {

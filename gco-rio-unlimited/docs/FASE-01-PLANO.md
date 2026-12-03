@@ -419,7 +419,8 @@ Testes depois desta rodada (Chromium headless sem placa de vídeo, 03/12/2026):
 | Suíte | Resultado |
 |-------|-----------|
 | Unidade (novos: `missions`, 8 testes; prioridade da interação) | 143/143 |
-| Ponta a ponta (`story.mjs` novo e as outras 9) | rodando no CI e aqui; os números entram no próximo registro |
+| Ponta a ponta, aqui | `story.mjs` (novo) 37/37 |
+| Ponta a ponta, CI (commit d551726) | 9 de 11 tarefas passaram. Falharam `sea` (praia sem ninguém na canga, sorteio) e `story` (faixa da missão sumindo antes de ser conferida no servidor lento). As duas causas foram corrigidas na v0.8.1 (ver abaixo) |
 
 **Limitações e pendências:**
 - O equilíbrio da briga (3 socos por Tubarão) foi conferido com dano de soco
@@ -430,7 +431,77 @@ Testes depois desta rodada (Chromium headless sem placa de vídeo, 03/12/2026):
 - Não há vozes: as falas são só legendas.
 - O teste do iPhone da v0.7.2 ainda aguarda o proprietário.
 
-Capturas: `imagens/v080-*.jpg`.
+Capturas: `imagens/v080-*.jpg` (tiradas no teste de ponta a ponta da v0.8.1;
+a interface da história não mudou).
+
+## Comunidades mais reais (03/12/2026, v0.8.1)
+
+Pedido: "que favela estranha, pô, melhore". Capturas no chão e de longe
+mostraram o problema. As casas eram caixas soltas, recuadas do caminho, com
+barro alaranjado entre elas. Os aterros em volta pareciam caixas. Havia
+casas de até 13 andares e cores pastel de bala. O reboco caído aparecia em
+bolinhas vermelhas por toda a parede.
+
+| Parte | O que mudou | Verificação |
+|-------|-------------|-------------|
+| Lotes | As casas ficam coladas umas nas outras ao longo das ruas, ladeiras e becos, com a porta dando direto no caminho (soleira de concreto). De vez em quando sobra uma passagem estreita para o miolo do quarteirão. O miolo é preenchido por fileiras de casas, e os buracos que sobram, por casas menores. Lá no alto a comunidade rareia e vira mato. São 913 casas no Morro do Sabiá e 902 na Pedra Alta (antes 429 e 421). Contando da porta, 87% das casas têm de 2 a 4 andares. A casa só passa disso quando o morro sobe atrás dela, até 6 andares acima da porta (antes a Pedra Alta tinha casas de até 13) | `favela.test.ts` (novo: nenhuma casa entra na outra; mais de 70% encostam no vizinho e mais de 97% têm vizinho a menos de 1,8 m; mais de 300 casas de frente por lado, todas com a porta no caminho) |
+| Casas | Andares de cima avançando sobre a rua (balanço de 0,6 a 1,1 m; nos becos, 0,35 a 0,55 m), sempre a mais de 2,4 m do chão do caminho. Três coberturas: laje aberta, laje com mureta e telhado de fibrocimento ondulado de uma água com oitão. Mais: puxadinho de tijolo em cima, metade das casas no tijolo aparente com a estrutura de concreto à mostra, casas pintadas só na frente (laterais no tijolo), caixas d'água, varais com roupa, antenas, ar-condicionado, relógio de luz ao lado da porta e ferros de espera na laje | `favela.test.ts` (balanço só nas casas de frente e acima da cabeça); capturas de dia, de noite e no perfil Baixo |
+| Fachadas | A imagem da fachada tem 6 colunas (4 tipos de janela, a porta e a parede cega), e cada vão de 2,5 m escolhe a sua. A porta só aparece no térreo (antes a imagem repetia e podia pôr porta no 3º andar). Cores mais sóbrias: branco, creme e cinza de reboco velho, com poucas cores desbotadas. O reboco caído aparece em poucas áreas, com o cinza do emboço em volta e o tijolo só onde a falha é maior. | capturas |
+| Morros em volta | Casas mais juntas e alinhadas com a encosta, como um tapete: 1500 no Alto (antes 1000), 750 no Médio (antes 500), 320 no Baixo (antes 220). Mais tijolo, telhados de fibrocimento e muretas | capturas de longe |
+| Postes | Com as casas encostadas no caminho, os postes passaram para a beira da rua, do lado que não tem balanço por cima | capturas (postes e fios visíveis na rua) |
+
+Peso medido no Chromium sem placa de vídeo (carregar até a cidade pronta;
+vértices da cena inteira e só das comunidades):
+
+| Perfil | Carregamento antes → depois | Vértices da cena antes → depois | Vértices das comunidades antes → depois |
+|--------|-----------------------------|---------------------------------|------------------------------------------|
+| Baixo | 17,4 s → 19,3 s | 572 mil → 681 mil (+19%) | 260 mil → 369 mil |
+| Médio (iPhone) | 25,8 s → 28,2 s | 730 mil → 935 mil (+28%) | 279 mil → 483 mil |
+| Alto | 60,9 s → 61,8 s | 914 mil → 1,20 milhão (+32%) | 316 mil → 606 mil |
+
+Para pesar menos no celular, nos perfis Baixo e Médio as laterais e o fundo
+de cada casa são uma peça só e as caixas d'água têm menos lados. No Baixo
+também ficam de fora as miudezas que só se veem de perto (varal, antena,
+ar-condicionado, relógio de luz, ferros de espera, o lado de dentro da
+mureta).
+
+Também nesta versão:
+- **Teste do mar (CI):** com pouca gente, o sorteio podia deixar a praia sem
+  ninguém na canga. Agora o sorteio escolhe a atividade que mais falta; a
+  praia vazia começa pela canga (`beach.test.ts`, teste novo).
+- **Teste da história (CI):** a faixa de início e fim de missão sumia pelo
+  relógio do navegador (3,6 s). No servidor de testes, mais lento, ela sumia
+  antes de ser conferida. Agora o tempo da faixa conta no relógio do jogo:
+  para na pausa e, num aparelho muito lento, fica mais tempo na tela. O teste
+  da nova tentativa contava todos os carros da cidade, que mudam sozinhos
+  (trânsito, polícia); agora confere só que o carro da tentativa anterior saiu.
+
+Testes depois desta rodada (Chromium headless sem placa de vídeo, 03/12/2026):
+
+| Suíte | Resultado |
+|-------|-----------|
+| Unidade (novos: casas coladas e balanço em `favela`; praia vazia em `beach`) | 145/145 |
+| Ponta a ponta, aqui | `sea` 12/12; `city` 18/18; `story` 36/37 na primeira rodada: a verificação "nova tentativa sem carro repetido" contava todos os carros da cidade, que mudam sozinhos. O teste foi corrigido e está rodando de novo |
+| Ponta a ponta, CI | Roda a cada envio (11 tarefas) |
+
+**Limitações (honestas):**
+- As casas continuam sem interior, e as dos morros em volta sem colisão.
+- O reboco caído e as janelas vêm de uma imagem só por acabamento (reboco
+  ou tijolo). Olhando de perto, o mesmo trecho de parede pode se repetir em
+  casas vizinhas.
+- Nas comunidades não há carros andando sozinhos. Os pedestres andam pelo
+  meio dos caminhos.
+- Os números de peso são do navegador de testes sem placa de vídeo. No
+  celular do proprietário a conferência ainda precisa ser feita, junto com
+  o teste do iPhone da v0.7.2, que continua pendente.
+
+![Comunidade vista de cima](imagens/v081-90-comunidade-vista-de-cima.jpg)
+![Beco com escadaria](imagens/v081-91-beco-com-escadaria.jpg)
+![Rua da comunidade](imagens/v081-92-rua-da-comunidade.jpg)
+![Ladeira](imagens/v081-93-ladeira.jpg)
+![Rua da comunidade à noite](imagens/v081-94-rua-da-comunidade-noite.jpg)
+![Pedra Alta vista de longe](imagens/v081-95-pedra-alta-de-longe.jpg)
+![Antes (esquerda) e depois (direita)](imagens/v081-96-antes-e-depois.jpg)
 
 ## Etapa 1: gráfico, detalhes (02/12/2026)
 

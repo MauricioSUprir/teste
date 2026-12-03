@@ -82,6 +82,76 @@ describe("comunidades: layout", () => {
     }
   });
 
+  it("casas coladas mas sem uma entrar na outra; balanço só na frente e acima da cabeça", () => {
+    type Box = { x: number; z: number; hw: number; hd: number; c: number; s: number };
+    const corners = (b: Box) => [[-1, -1], [1, -1], [1, 1], [-1, 1]].map(([a, k]) => [b.x + a! * b.hw * b.c + k! * b.hd * b.s, b.z - a! * b.hw * b.s + k! * b.hd * b.c] as const);
+    const overlaps = (p: Box, q: Box, tol: number) => {
+      for (const b of [p, q]) {
+        for (const [ax, az] of [[b.c, -b.s], [b.s, b.c]] as const) {
+          const proj = (o: Box) => corners(o).map(([x, z]) => x * ax + z * az);
+          const pa = proj(p);
+          const qa = proj(q);
+          if (Math.max(...pa) - tol <= Math.min(...qa) || Math.max(...qa) - tol <= Math.min(...pa)) return false;
+        }
+      }
+      return true;
+    };
+    for (const side of fav.sides) {
+      const boxes: Box[] = side.houses.map((h) => ({ x: h.x, z: h.z, hw: h.w / 2, hd: h.d / 2, c: Math.cos(h.yaw), s: Math.sin(h.yaw) }));
+      const cell = new Map<string, number[]>();
+      boxes.forEach((b, i) => {
+        const k = `${Math.floor(b.x / 16)},${Math.floor(b.z / 16)}`;
+        cell.set(k, [...(cell.get(k) ?? []), i]);
+      });
+      let touching = 0;
+      let close = 0;
+      boxes.forEach((b, i) => {
+        const cx = Math.floor(b.x / 16);
+        const cz = Math.floor(b.z / 16);
+        let near = false;
+        let nearish = false;
+        for (let a = cx - 1; a <= cx + 1; a++)
+          for (let k = cz - 1; k <= cz + 1; k++)
+            for (const j of cell.get(`${a},${k}`) ?? []) {
+              if (j === i) continue;
+              // 5 cm de folga: encostar pode, invadir não
+              expect(overlaps(b, boxes[j]!, 0.05)).toBe(false);
+              if (overlaps({ ...b, hw: b.hw + 0.3, hd: b.hd + 0.3 }, boxes[j]!, 0)) near = true;
+              if (overlaps({ ...b, hw: b.hw + 1.8, hd: b.hd + 1.8 }, boxes[j]!, 0)) nearish = true;
+            }
+        if (near) touching++;
+        if (nearish) close++;
+      });
+      // a maioria encosta no vizinho; o resto tem no máximo uma passagem estreita
+      // do lado (nada de caixinha solta no barro)
+      expect(touching / boxes.length).toBeGreaterThan(0.7);
+      expect(close / boxes.length).toBeGreaterThan(0.97);
+      const fronts = side.houses.filter((h) => h.front);
+      expect(fronts.length).toBeGreaterThan(300);
+      for (const h of side.houses) {
+        if (h.over > 0) {
+          expect(h.front).toBe(true);
+          expect(h.over).toBeLessThanOrEqual(1.1);
+          // o balanço começa no primeiro andar: passa por cima de quem anda no
+          // caminho, com mais de 2,4 m livres em toda a frente da casa
+          expect(h.top - h.door).toBeGreaterThan(2 * FAVELA.floor - 0.01);
+          for (const a of [-1, -0.5, 0, 0.5, 1]) {
+            const lx = (a * h.w) / 2;
+            const lz = h.d / 2 + h.over * 0.8;
+            const p = fav.pathAt(h.x + lx * Math.cos(h.yaw) + lz * Math.sin(h.yaw), h.z - lx * Math.sin(h.yaw) + lz * Math.cos(h.yaw));
+            if (p) expect(h.door + FAVELA.floor - p.h).toBeGreaterThan(2.4);
+          }
+        }
+        if (h.front) {
+          // a porta dá no caminho
+          const dx = h.x + Math.sin(h.yaw) * (h.d / 2 + h.step + 0.2);
+          const dz = h.z + Math.cos(h.yaw) * (h.d / 2 + h.step + 0.2);
+          expect(fav.pathAt(dx, dz, 0.3)).not.toBeNull();
+        }
+      }
+    }
+  });
+
   it("relevo igual ao dos morros na borda de fora e na frente/fundo", () => {
     const xs = [-L - FAVELA.u1, L + FAVELA.u1];
     for (const x of xs) for (let z = FAVELA.z0; z <= FAVELA.z1; z += 13) expect(fav.height(x, z)).toBeCloseTo(hill(x, z), 6);

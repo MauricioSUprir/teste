@@ -47,6 +47,9 @@ const CONTACT_BACK = 40;
 /** Membro da turma que se afastou isto do lugar da missão conta como expulso. */
 const GROUP_GONE = 60;
 const YELLOW = new Color3(1, 0.82, 0.18);
+type BannerSpec = NonNullable<GameEvents["story:banner"]>;
+/** Quanto tempo cada faixa fica na tela (segundos de jogo). */
+const BANNER_SECONDS: Record<BannerSpec["kind"], number> = { inicio: 3.6, concluida: 3.6, falhou: 5.2, capitulo: 6.5 };
 
 export interface StoryHost {
   scene: Scene;
@@ -115,7 +118,9 @@ export class Story {
   private actionPrompt: string | null = null;
   private objectiveKey = "";
   private objectiveTimer = 0;
-  private bannerQueue: Array<GameEvents["story:banner"] & { delay: number }> = [];
+  private bannerQueue: Array<BannerSpec & { delay: number }> = [];
+  /** Quanto falta (tempo de jogo) para a faixa da tela sumir. */
+  private bannerLeft = 0;
   private hinted = false;
   private readonly beam: Mesh;
   private readonly ring: Mesh;
@@ -380,7 +385,7 @@ export class Story {
     if (this.run) return;
     this.run = new MissionRun(def, (t) => this.where(t), (id) => this.contacts.get(id)?.def.name ?? id);
     this.objectiveKey = "";
-    this.host.bus.emit("story:banner", { kind: "inicio", title: def.title, detail: def.chapter });
+    this.banner({ kind: "inicio", title: def.title, detail: def.chapter });
     this.enterStep(this.run.step);
   }
 
@@ -528,7 +533,7 @@ export class Story {
       this.queue = this.queue.filter((l) => !l.block);
       if (this.line?.block) this.nextLine();
       const giver = this.contacts.get(def.giver)?.def.name ?? "o contato";
-      this.host.bus.emit("story:banner", { kind: "falhou", title: "Missão falhou", detail: `${reason}. Fale com ${giver} para tentar de novo.` });
+      this.banner({ kind: "falhou", title: "Missão falhou", detail: `${reason}. Fale com ${giver} para tentar de novo.` });
       return;
     }
     // carro da missão fica na cidade como um carro qualquer
@@ -538,7 +543,7 @@ export class Story {
       this.host.wallet.money += def.reward;
       storage.save(SAVE_KEY, this.progress.toJSON());
     }
-    this.host.bus.emit("story:banner", { kind: "concluida", title: "Missão concluída", detail: first ? `${def.title}: + R$ ${def.reward}` : def.title });
+    this.banner({ kind: "concluida", title: "Missão concluída", detail: first ? `${def.title}: + R$ ${def.reward}` : def.title });
     if (first && def.chapter === CHAPTER_1 && this.progress.chapterDone(MISSIONS, CHAPTER_1)) {
       this.bannerQueue.push({ kind: "capitulo", title: `${CHAPTER_1} concluído`, detail: "A história continua no capítulo 2, que ainda está sendo escrito.", delay: 4.5 });
     }
@@ -612,6 +617,16 @@ export class Story {
     return { target: this.target()?.p ?? null, contacts, enemies };
   }
 
+  /**
+   * Mostra a faixa grande. Ela some depois de um tempo contado no relógio do
+   * jogo (parado na pausa; num aparelho lento, que roda em câmera lenta, ela
+   * fica o mesmo número de quadros na tela).
+   */
+  private banner(b: BannerSpec): void {
+    this.host.bus.emit("story:banner", b);
+    this.bannerLeft = BANNER_SECONDS[b.kind];
+  }
+
   // ------------------------------------------------------------ quadro
 
   update(dt: number): void {
@@ -630,7 +645,11 @@ export class Story {
     const ready = this.bannerQueue.filter((b) => b.delay <= 0);
     if (ready.length) {
       this.bannerQueue = this.bannerQueue.filter((b) => b.delay > 0);
-      for (const { kind, title, detail } of ready) this.host.bus.emit("story:banner", { kind, title, detail });
+      for (const { kind, title, detail } of ready) this.banner({ kind, title, detail });
+    }
+    if (this.bannerLeft > 0) {
+      this.bannerLeft -= dt;
+      if (this.bannerLeft <= 0) this.host.bus.emit("story:banner", null);
     }
     // quem sobrou de tentativas anteriores e já saiu de cena
     if (this.leftovers.length) this.leftovers = this.leftovers.filter((p) => this.present(p, people));

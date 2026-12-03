@@ -33,7 +33,7 @@ export interface GameEvents {
   /** Legenda de uma fala (null some). `skip`: fala de conversa, E/Usar passa para a próxima. */
   "story:line": { who: string; text: string; skip: boolean } | null;
   /** Faixa grande no meio da tela: missão começou, terminou, falhou ou capítulo concluído. */
-  "story:banner": { kind: "inicio" | "concluida" | "falhou" | "capitulo"; title: string; detail: string };
+  "story:banner": { kind: "inicio" | "concluida" | "falhou" | "capitulo"; title: string; detail: string } | null;
   /** Dirigindo: nome do carro, velocidade e marcha (null = a pé). */
   "vehicle:state": { driving: false } | { driving: true; name: string; kmh: number; gear: number; rpm: number };
 }
