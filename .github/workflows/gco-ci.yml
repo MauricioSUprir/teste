@@ -35,7 +35,7 @@ jobs:
         run: npm run build
 
   # Cada suíte de ponta a ponta num job próprio, em paralelo: sem placa de vídeo
-  # o jogo roda a ~1 quadro/s e, em sequência, as 9 suítes passariam de 1 hora.
+  # o jogo roda a ~1 quadro/s e, em sequência, as 11 suítes passariam de 1 hora.
   ponta-a-ponta:
     needs: verificar
     runs-on: ubuntu-latest
@@ -43,7 +43,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        suite: [smoke, ui, drive, city, sea, weather, interiors, story, boot, render]
+        suite: [smoke, ui, drive, city, sea, weather, interiors, story, boot, render, regiao]
     name: ponta a ponta (${{ matrix.suite }})
     defaults:
       run:

@@ -1024,6 +1024,7 @@ export class Game {
         const at = x !== undefined && z !== undefined ? reg.net.roadAt(x, z, 40) : null;
         return {
           ...this.orla.regionStats,
+          bairros: this.orla.bairros,
           roads: reg.net.roads.length,
           junctions: reg.net.junctions.length,
           at: at

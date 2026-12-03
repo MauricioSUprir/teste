@@ -10,6 +10,8 @@ import { type Region, createRegion } from "../regiao/regiao";
 import { MAP_LIMITS } from "../regiao/plano";
 import { SHOULDER_FLAT } from "../regiao/rede";
 import { type BuiltRoads, buildEstradas } from "../regiao/buildEstradas";
+import { createDistrictLots } from "../regiao/bairros";
+import { type BuiltBairros, buildBairros } from "../regiao/buildBairros";
 import { type FavelaLayout, createFavelaLayout } from "../favela/layout";
 import { type BuiltFavela, buildFavela } from "../favela/buildFavela";
 import { OrlaKit } from "./kit";
@@ -41,6 +43,8 @@ export interface BuiltOrla {
   /** Região em volta da cidade: relevo, estradas, via expressa e bairros novos. */
   region: Region;
   regionStats: BuiltRoads & { reliefTriangles: number; reliefMeshes: number };
+  /** Prédios, cais e árvores dos bairros novos. */
+  bairros: BuiltBairros;
 }
 
 /** Constrói toda a orla a partir do layout de dados, módulo por módulo. */
@@ -68,6 +72,8 @@ export function buildOrla(scene: Scene, layout: OrlaLayout, collision: StaticCol
   };
   const favelaStats = t("comunidades", () => buildFavela(kit, favela, terrainMat, avoid));
   const roads = t("estradas", () => buildEstradas(kit, region));
+  const lots = t("bairros (dados)", () => createDistrictLots(region.net, layout.seed));
+  const bairros = t("bairros", () => buildBairros(kit, region, lots));
   t("luzes", () => kit.cityLights.build());
 
   // limites invisíveis da área jogável: só em volta da região inteira. A
@@ -98,6 +104,7 @@ export function buildOrla(scene: Scene, layout: OrlaLayout, collision: StaticCol
     places,
     region,
     regionStats: { ...roads, reliefTriangles: kit.reliefStats.triangles, reliefMeshes: kit.reliefStats.meshes },
+    bairros,
     update(dt: number) {
       time += dt;
       for (const u of kit.updaters) u(dt, time);

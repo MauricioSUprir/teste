@@ -14,6 +14,7 @@ import { OrlaKit, scaleUVs, template } from "../orla/kit";
 import * as T from "../orla/textures";
 import type { Lot } from "./bairros";
 import type { Region } from "./regiao";
+import { DISTRICTS, districtY } from "./plano";
 import { TELHA_M, chapaTextures, gradilTexture, telhaTextures } from "./texturas";
 
 /**
@@ -240,7 +241,10 @@ export function buildBairros(kit: OrlaKit, region: Region, lots: readonly Lot[])
   matCimalha.environmentIntensity = 0.7;
   addWet(matCimalha, { darken: 0.8, vertical: 0.6 });
   const matMadeira = textures.surface("madeira", { tile: 1.4, env: 0.3, tint: new Color3(0.72, 0.6, 0.5) });
-  const matConcreto = textures.surface("concreto", { tile: 4, env: 0.35, tint: new Color3(0.78, 0.77, 0.74) });
+  const matCalcada = textures.surface("calcada", { tile: 2, env: 0.3 });
+  addWet(matCalcada, { puddles: 0.6, darken: 0.7 });
+  // pátio do porto e cais: asfalto gasto (o concreto da biblioteca puxa para o marrom)
+  const matConcreto = textures.surface("asfalto", { tile: 9, env: 0.3, tint: new Color3(0.86, 0.86, 0.86) });
   addWet(matConcreto, { puddles: 0.7, darken: 0.65 });
   const matMetal = kit.pbr("metal-porto", Color3.White(), 0.45);
   matMetal.metallic = 0.6;
@@ -363,7 +367,14 @@ export function buildBairros(kit: OrlaKit, region: Region, lots: readonly Lot[])
     const F = new Frame(l.x, l.z, l.yaw);
     const d = l.district;
     const fac = G(d, igrejaMat, false);
-    const pedra = G(d, matPedra, false);
+    const rustica = G(d, matPedra, false);
+    // cantaria: pedra lisa e clara (pilastras, cimalhas, molduras, cruz)
+    const canto = G(d, matCimalha);
+    const pedraCor = rgba(IGREJA.trim);
+    const pedra = {
+      beam: (a: V3, b: V3, t: number) => canto.beam(a, b, t, pedraCor),
+    };
+    const pbox = (lx: number, y0: number, lz: number, w: number, h: number, dd: number, faces?: { top?: boolean; bottom?: boolean; sides?: boolean }) => lbox(canto, F, lx, y0, lz, w, h, dd, pedraCor, faces);
     const pu = plain.colonial;
     const hw = l.w / 2;
     const hd = l.d / 2;
@@ -375,8 +386,8 @@ export function buildBairros(kit: OrlaKit, region: Region, lots: readonly Lot[])
     const tz = hd - tw / 2 + 0.6;
     const ttop = l.y + 20;
     // embasamento e escadaria do adro
-    lbox(pedra, F, 0, base, 0, l.w + 0.2, l.y + 0.5 - base, l.d + 0.2, WHITE, { top: true });
-    for (let i = 0; i < 3; i++) lbox(pedra, F, 0, base, hd + 0.8 + i * 0.45, 9 - i * 0.6, l.y + 0.5 - base - i * 0.16 - 0.16, 0.5, WHITE);
+    lbox(rustica, F, 0, base, 0, l.w + 0.2, l.y + 0.5 - base, l.d + 0.2, WHITE, { top: true });
+    for (let i = 0; i < 3; i++) lbox(rustica, F, 0, base, hd + 0.8 + i * 0.45, 9 - i * 0.6, l.y + 0.5 - base - i * 0.16 - 0.16, 0.5, WHITE);
     const y0 = l.y + 0.5;
     // nave: laterais com duas fileiras de janelas, fundo liso com oitão
     const nbS = Math.round((l.d - tw) / 4.4);
@@ -394,18 +405,18 @@ export function buildBairros(kit: OrlaKit, region: Region, lots: readonly Lot[])
     const apex = F.p(0, ridge + 0.5, hd + 0.2);
     pedra.beam(F.p(cw + 0.5, top + 0.1, hd + 0.2), apex, 0.45);
     pedra.beam(F.p(-cw - 0.5, top + 0.1, hd + 0.2), apex, 0.45);
-    lbox(pedra, F, 0, top - 0.4, hd + 0.12, 2 * cw + 0.8, 0.55, 0.5);
+    pbox(0, top - 0.4, hd + 0.12, 2 * cw + 0.8, 0.55, 0.5);
     // cruz no alto do frontão
     pedra.beam(F.p(0, ridge + 0.5, hd + 0.2), F.p(0, ridge + 2.6, hd + 0.2), 0.22);
     pedra.beam(F.p(-0.6, ridge + 1.9, hd + 0.2), F.p(0.6, ridge + 1.9, hd + 0.2), 0.2);
     // portada: moldura de cantaria, porta de madeira, janela do coro e óculo
-    lbox(pedra, F, 0, y0, hd + 0.03, 3.9, 6.1, 0.14);
+    pbox(0, y0, hd + 0.03, 3.9, 6.1, 0.14);
     lbox(G(d, matMadeira), F, 0, y0, hd + 0.08, 2.9, 5.2, 0.14, [0.62, 0.42, 0.3, 1]);
-    lbox(pedra, F, 0, y0 + 7, hd + 0.03, 2.5, 3.3, 0.14);
+    pbox(0, y0 + 7, hd + 0.03, 2.5, 3.3, 0.14);
     lbox(G(d, matEscuro, false), F, 0, y0 + 7.3, hd + 0.08, 1.8, 2.7, 0.14);
-    lbox(pedra, F, 0, ridge - 2.6, hd + 0.05, 1.5, 1.5, 0.16);
+    pbox(0, ridge - 2.6, hd + 0.05, 1.5, 1.5, 0.16);
     lbox(G(d, matEscuro, false), F, 0, ridge - 2.4, hd + 0.11, 1.05, 1.1, 0.14);
-    for (const s of [1, -1]) lbox(pedra, F, s * cw, y0, hd + 0.06, 0.6, H - 0.4, 0.22, WHITE, { top: false });
+    for (const s of [1, -1]) pbox(s * cw, y0, hd + 0.06, 0.6, H - 0.4, 0.22, { top: false });
     // torres: corpo liso, cunhais, sineira aberta, cimalhas e coruchéu
     for (const s of [1, -1]) {
       const cx = s * tx;
@@ -417,9 +428,9 @@ export function buildBairros(kit: OrlaKit, region: Region, lots: readonly Lot[])
       wall(fac, F, x0, z0, x1, z0, y0, ttop, pu);
       wall(fac, F, x1, z0, x1, z1, y0, ttop, pu);
       wall(fac, F, x0, z1, x0, z0, y0, ttop, pu);
-      for (const [qx, qz] of [[x0, z0], [x0, z1], [x1, z0], [x1, z1]] as const) lbox(pedra, F, qx, y0, qz, 0.5, ttop - y0, 0.5, WHITE, { top: false });
-      lbox(pedra, F, cx, top - 0.4, tz, tw + 0.5, 0.5, tw + 0.5);
-      lbox(pedra, F, cx, ttop - 0.5, tz, tw + 0.6, 0.6, tw + 0.6);
+      for (const [qx, qz] of [[x0, z0], [x0, z1], [x1, z0], [x1, z1]] as const) pbox(qx, y0, qz, 0.5, ttop - y0, 0.5, { top: false });
+      pbox(cx, top - 0.4, tz, tw + 0.5, 0.5, tw + 0.5);
+      pbox(cx, ttop - 0.5, tz, tw + 0.6, 0.6, tw + 0.6);
       // sineira: um vão escuro em arco em cada face (com o sino aparecendo no meio)
       const bell: Array<[number, number, number, number]> = [[cx, z1 + 0.03, 1.7, 0.08], [cx, z0 - 0.03, 1.7, 0.08]];
       for (const [bx, bz, bwid, bd] of bell) lbox(G(d, matEscuro, false), F, bx, top + 2.4, bz, bwid, 3.2, bd);
@@ -428,7 +439,7 @@ export function buildBairros(kit: OrlaKit, region: Region, lots: readonly Lot[])
         lbox(G(d, matEscuro, false), F, x0 - 0.03, top + 2.4, bz, 0.08, 3.2, 1.7);
       }
       // janelinhas da torre (relógio de um lado)
-      lbox(pedra, F, cx, top - 3.4, z1 + 0.02, 1.2, 1.9, 0.1);
+      pbox(cx, top - 3.4, z1 + 0.02, 1.2, 1.9, 0.1);
       lbox(G(d, matEscuro, false), F, cx, top - 3.2, z1 + 0.06, 0.8, 1.5, 0.1);
       // coruchéu: pirâmide de quatro faces com telha e pinha no alto
       const ry = ttop + 0.1;
@@ -474,7 +485,7 @@ export function buildBairros(kit: OrlaKit, region: Region, lots: readonly Lot[])
   };
 
   // ----------------------------------------------- casas do Jardim do Alto
-  const treeSpots: Array<{ x: number; y: number; z: number; s: number; district: string; kind: "copa" | "palmeira" }> = [];
+  const treeSpots: TreeSpot[] = [];
   const casa = (l: Lot) => {
     const F = new Frame(l.x, l.z, l.yaw);
     const r = createRng(l.seed);
@@ -589,7 +600,7 @@ export function buildBairros(kit: OrlaKit, region: Region, lots: readonly Lot[])
     // árvore no quintal da frente, do lado sem garagem
     if (r.chance(0.65)) {
       const p = F.p(-gate * (hw - 2.2), 0, hd + 2.6);
-      treeSpots.push({ x: p[0], y: l.y - 0.1, z: p[2], s: r.range(0.75, 1.05), district: d, kind: r.chance(0.2) ? "palmeira" : "copa" });
+      treeSpots.push({ x: p[0], y: l.y - 0.1, z: p[2], s: r.range(0.75, 1.05), district: d });
     }
   };
 
@@ -802,24 +813,83 @@ export function buildBairros(kit: OrlaKit, region: Region, lots: readonly Lot[])
         const q = net.roadAt(x, z, 20);
         if (!q || net.roads[q.r] !== road || net.clearance(x, z) < -road.sidewalk + 0.5) continue;
         if (lots.some((l) => l.kind === "casa" && Math.hypot(l.x - x, l.z - z) < l.d / 2 + 4.5)) continue;
-        treeSpots.push({ x, y: y + 0.15, z, s: tr.range(0.8, 1.1), district: "jardim", kind: "copa" });
+        treeSpots.push({ x, y: y + 0.15, z, s: tr.range(0.8, 1.1), district: "jardim" });
       }
     }
   });
   const largo = net.roads.find((q) => q.plan.id === "largo");
   const igrejaLot = lots.find((l) => l.kind === "igreja");
+  const centro = DISTRICTS.find((q) => q.id === "centro")!;
   if (largo) {
+    // piso da praça: calçada de pedra no miolo do largo, na altura do meio-fio
+    // (segue a ladeira do bairro: o centro sobe para o morro)
+    const n = largo.pts.length;
+    let cx = 0;
+    let cz = 0;
+    for (const [x, z] of largo.pts) {
+      cx += x / n;
+      cz += z / n;
+    }
+    const off = largo.hw + largo.sidewalk - 0.25;
+    const ring: V3[] = largo.pts.map(([x, z], i) => {
+      const [px, pz] = largo.pts[(i - 1 + n) % n]!;
+      const [qx, qz] = largo.pts[(i + 1) % n]!;
+      let nx = qz - pz;
+      let nz = -(qx - px);
+      const L = Math.hypot(nx, nz) || 1;
+      nx /= L;
+      nz /= L;
+      // normal para dentro (para o centro da praça)
+      if (nx * (cx - x) + nz * (cz - z) < 0) {
+        nx = -nx;
+        nz = -nz;
+      }
+      const ix = x + nx * off;
+      const iz = z + nz * off;
+      return [ix, districtY(centro, iz) + 0.13, iz];
+    });
+    const piso = new Geo();
+    const c: V3 = [cx, districtY(centro, cz) + 0.13, cz];
+    for (let i = 0; i < n; i++) {
+      const a = ring[i]!;
+      const b = ring[(i + 1) % n]!;
+      piso.tri(c, a, b, [0, 1, 0], [c[0], c[2], a[0], a[2], b[0], b[2]]);
+    }
+    // malha própria: também é o chão da física (o relevo fica 0,5 m abaixo)
+    const pm = piso.toMesh("praca-piso", scene, false);
+    if (pm) {
+      pm.material = matCalcada;
+      kit.register(pm);
+      collision.addMesh(pm);
+    }
     const xs = largo.pts.map((p) => p[0]);
     const zs = largo.pts.map((p) => p[1]);
-    const y = largo.y.reduce((a, b) => a + b, 0) / largo.y.length + 0.15;
     for (let x = Math.min(...xs) + 4; x < Math.max(...xs) - 4; x += 8) {
       for (let z = Math.min(...zs) + 4; z < Math.max(...zs) - 4; z += 8) {
-        const q = net.roadAt(x, z, 30);
-        if (!q || net.clearance(x, z) < 1.5) continue;
+        if (net.clearance(x, z) < 1.5) continue;
         // dentro do anel do largo e fora do adro da igreja
         if (igrejaLot && Math.abs(x - igrejaLot.x) < igrejaLot.w / 2 + 3 && z > igrejaLot.z - igrejaLot.d / 2 - 14 && z < igrejaLot.z + igrejaLot.d / 2 + 3) continue;
         if (!insidePoly(largo.pts, x, z)) continue;
-        treeSpots.push({ x: x + tr.range(-1, 1), y, z: z + tr.range(-1, 1), s: tr.range(0.9, 1.2), district: "centro", kind: tr.chance(0.3) ? "palmeira" : "copa" });
+        const tx = x + tr.range(-1, 1);
+        const tz = z + tr.range(-1, 1);
+        treeSpots.push({ x: tx, y: districtY(centro, tz) + 0.13, z: tz, s: tr.range(0.95, 1.2), district: "centro" });
+      }
+    }
+  }
+  // quintais: árvores no miolo das quadras, atrás dos sobrados e das casas
+  for (const d of DISTRICTS) {
+    if (d.id === "porto") continue;
+    const deep = d.id === "centro" ? 19 : 17;
+    for (let x = d.x0 + 8; x < d.x1 - 8; x += 9) {
+      for (let z = d.z0 + 8; z < d.z1 - 8; z += 9) {
+        if (!tr.chance(d.id === "centro" ? 0.3 : 0.4)) continue;
+        const tx = x + tr.range(-3, 3);
+        const tz = z + tr.range(-3, 3);
+        if (net.clearance(tx, tz) < deep) continue;
+        if (largo && insidePoly(largo.pts, tx, tz)) continue;
+        if (lots.some((l) => Math.abs(l.x - tx) < l.w / 2 + l.d / 2 + 2 && Math.abs(l.z - tz) < l.w / 2 + l.d / 2 + 2 && insideLot(l, tx, tz, 2))) continue;
+        // no miolo da quadra ninguém chega: sem colisão (deixa a física mais leve)
+        treeSpots.push({ x: tx, y: region.height(tx, tz), z: tz, s: tr.range(0.8, 1.15), district: d.id, collide: false });
       }
     }
   }
@@ -843,6 +913,25 @@ export function buildBairros(kit: OrlaKit, region: Region, lots: readonly Lot[])
   return { buildings: lots.length, triangles, meshes, containers, trees };
 }
 
+interface TreeSpot {
+  x: number;
+  y: number;
+  z: number;
+  s: number;
+  district: string;
+  /** Tronco com colisão (padrão: sim). */
+  collide?: boolean;
+}
+
+/** O ponto está dentro do lote (com folga em volta)? */
+function insideLot(l: Lot, x: number, z: number, pad: number): boolean {
+  const dx = x - l.x;
+  const dz = z - l.z;
+  const f = dx * Math.sin(l.yaw) + dz * Math.cos(l.yaw);
+  const r = dx * Math.cos(l.yaw) - dz * Math.sin(l.yaw);
+  return Math.abs(f) < l.d / 2 + pad && Math.abs(r) < l.w / 2 + pad;
+}
+
 function insidePoly(poly: ReadonlyArray<readonly [number, number]>, x: number, z: number): boolean {
   let c = false;
   for (let i = 0, j = poly.length - 1; i < poly.length; j = i++) {
@@ -853,49 +942,41 @@ function insidePoly(poly: ReadonlyArray<readonly [number, number]>, x: number, z
   return c;
 }
 
-/** Árvores dos bairros: copa redonda (ipê, oiti) ou palmeira, em instâncias finas por bairro. */
-function buildTrees(kit: OrlaKit, spots: ReadonlyArray<{ x: number; y: number; z: number; s: number; district: string; kind: "copa" | "palmeira" }>): number {
+/** Árvores dos bairros (oitis, ipês floridos, mangueiras): copa redonda em instâncias finas, um grupo por bairro. */
+function buildTrees(kit: OrlaKit, spots: readonly TreeSpot[]): number {
   if (!spots.length) return 0;
   const { scene, collision, textures } = kit;
   const bark = textures.surface("casca", { tile: 1, env: 0.3 });
-  const leaves = textures.surface("mata", { tile: 1.6, env: 0.3, tint: new Color3(0.5, 0.8, 0.42), bump: 1.4 });
+  // folhagem: o relevo das folhas vem da textura da mata; a cor é verde vivo (a da textura puxa para o oliva)
+  const leaves = textures.surface("mata", { tile: 1.6, env: 0.4, bump: 1.3 });
+  leaves.albedoTexture = null;
+  leaves.albedoColor = new Color3(0.34, 0.55, 0.22);
   addWind(leaves, { height: 6, amplitude: 0.1, flutter: 0.55 });
   addWet(leaves, { darken: 0.8, vertical: 1 });
-  const trunk = CreateCylinder("bairro-tronco", { height: 3.4, diameterTop: 0.2, diameterBottom: 0.34, tessellation: 7 }, scene);
-  trunk.position.y = 1.7;
+  const trunk = CreateCylinder("bairro-tronco", { height: 3.0, diameterTop: 0.22, diameterBottom: 0.36, tessellation: 7 }, scene);
+  trunk.position.y = 1.5;
   trunk.bakeCurrentTransformIntoVertices();
-  scaleUVs(trunk, 0.9, 3.4);
+  scaleUVs(trunk, 0.9, 3);
   trunk.material = bark;
-  const seg = kit.profile.level === "low" ? 4 : 7;
+  const seg = kit.profile.level === "low" ? 4 : 8;
   const sphere = (x: number, y: number, z: number, sx: number, sy: number, sz: number): Mesh => {
     const m = CreateSphere("c", { diameter: 1, segments: seg }, scene);
     m.position.set(x, y, z);
     m.scaling.set(sx, sy, sz);
     return m;
   };
-  const crown = template("bairro-copa", [sphere(0, 3.7, 0, 4.6, 2.2, 4.4), sphere(0.4, 4.8, -0.3, 3.4, 1.8, 3.2), sphere(-0.5, 4.3, 0.6, 3.0, 1.6, 3.0)], leaves);
-  const palmTrunk = CreateCylinder("bairro-palmeira", { height: 7, diameterTop: 0.26, diameterBottom: 0.4, tessellation: 7 }, scene);
-  palmTrunk.position.y = 3.5;
-  palmTrunk.bakeCurrentTransformIntoVertices();
-  scaleUVs(palmTrunk, 1, 7);
-  palmTrunk.material = bark;
-  const palmCrown = template("bairro-palmeira-copa", [sphere(0, 7.3, 0, 3.6, 1.1, 3.6), sphere(0, 6.8, 0, 4.6, 0.6, 4.6)], leaves);
-  const groups = new Map<string, { m: number[]; c: number[]; pm: number[]; pc: number[] }>();
+  // copa cheia e arredondada, um pouco irregular
+  const crown = template("bairro-copa", [sphere(0, 4.1, 0, 4.4, 3.4, 4.2), sphere(0.9, 4.9, -0.5, 3.2, 2.8, 3.0), sphere(-0.8, 4.6, 0.7, 3.0, 2.6, 3.0), sphere(0.1, 3.4, 0.9, 3.0, 2.0, 2.6)], leaves);
+  const groups = new Map<string, { m: number[]; c: number[] }>();
   const rng = createRng(kit.layout.seed + 917);
   for (const t of spots) {
     let g = groups.get(t.district);
-    if (!g) groups.set(t.district, (g = { m: [], c: [], pm: [], pc: [] }));
-    const yaw = rng.range(0, Math.PI * 2);
-    if (t.kind === "palmeira") {
-      OrlaKit.addMatrix(g.pm, new Vector3(t.x, t.y, t.z), new Vector3(t.s, t.s, t.s), yaw);
-      g.pc.push(rng.range(0.85, 1.05), rng.range(0.95, 1.1), 0.85, 1);
-    } else {
-      OrlaKit.addMatrix(g.m, new Vector3(t.x, t.y, t.z), new Vector3(t.s, t.s, t.s), yaw);
-      // alguns ipês amarelos e roxos floridos entre as copas verdes
-      const r = rng.next();
-      g.c.push(...(r < 0.12 ? [1.6, 1.3, 0.3, 1] : r < 0.2 ? [1.1, 0.7, 1.2, 1] : [rng.range(0.85, 1.05), rng.range(0.9, 1.08), 0.9, 1]));
-    }
-    collision.addCylinder(new Vector3(t.x, t.y, t.z), 3, 0.2 * t.s);
+    if (!g) groups.set(t.district, (g = { m: [], c: [] }));
+    OrlaKit.addMatrix(g.m, new Vector3(t.x, t.y, t.z), new Vector3(t.s, t.s * rng.range(0.9, 1.1), t.s), rng.range(0, Math.PI * 2));
+    // alguns ipês amarelos e roxos floridos entre as copas verdes
+    const r = rng.next();
+    g.c.push(...(r < 0.06 ? [2.3, 1.45, 0.45, 1] : r < 0.1 ? [1.6, 0.85, 2.3, 1] : [rng.range(0.8, 1.15), rng.range(0.85, 1.12), rng.range(0.75, 1.1), 1]));
+    if (t.collide !== false) collision.addCylinder(new Vector3(t.x, t.y, t.z), 3, 0.2 * t.s);
   }
   const own = (model: Mesh, name: string): Mesh => {
     const m = model.clone(name) as Mesh;
@@ -904,19 +985,11 @@ function buildTrees(kit: OrlaKit, spots: ReadonlyArray<{ x: number; y: number; z
   };
   let i = 0;
   for (const g of groups.values()) {
-    if (g.m.length) {
-      kit.register(kit.setThin(own(trunk, `bairro-tronco-${i}`), g.m), { cast: true });
-      kit.register(kit.setThin(own(crown, `bairro-copa-${i}`), g.m, g.c), { cast: true });
-    }
-    if (g.pm.length) {
-      kit.register(kit.setThin(own(palmTrunk, `bairro-palmeira-${i}`), g.pm), { cast: true });
-      kit.register(kit.setThin(own(palmCrown, `bairro-palmeira-copa-${i}`), g.pm, g.pc), { cast: true });
-    }
+    kit.register(kit.setThin(own(trunk, `bairro-tronco-${i}`), g.m), { cast: true });
+    kit.register(kit.setThin(own(crown, `bairro-copa-${i}`), g.m, g.c), { cast: true });
     i++;
   }
   trunk.dispose();
   crown.dispose();
-  palmTrunk.dispose();
-  palmCrown.dispose();
   return spots.length;
 }

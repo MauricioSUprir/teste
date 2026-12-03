@@ -545,6 +545,38 @@ verificações (dica com armas, tela de Controles no PC e no celular) e passou
 20/20 aqui. CI no commit 28b8e3b: 11 de 11 (verificar e os 10 de ponta a
 ponta). Publicado no Render às 17:04 (UTC).
 
+### Mapa novo, parte A (v0.9.0)
+
+A cidade de antes (orla, grade de ruas e as duas comunidades) continua igual.
+A região nova cresce em volta dela, e o mapa passou de uns 1 km × 0,35 km para
+2,7 km × 1,2 km (limites em x = ±1350 m, z = 1150 m e o mar).
+
+| Parte | O que entrou | Verificação |
+|-------|--------------|-------------|
+| A1: relevo e traçado (dados) | Relevo natural com ruído Perlin, vale da via expressa, costões e a Pedra do Farol. São 26 vias e 38 encontros: Estrada do Mirante (sobe o morro com três cotovelos), Via Expressa Serra-Mar (pista dupla com canteiro), Rotatória do Alto, Estrada do Costão, Estrada da Pedra do Farol e as ruas dos bairros. As rampas e os raios de curva são limitados por classe de via | `regiao.test.ts`: comunidades intactas, rampa máxima, raio mínimo, ligações com a cidade, vias que só se tocam nos encontros |
+| A2: relevo e estradas em 3D | Malha do relevo em pedaços (10 m na área jogável). A encosta íngreme vira pedra, o corte de estrada vira muro de arrimo. O asfalto acompanha curva e rampa, com calçada e meio-fio, pintura, mureta no canteiro, guard-rail nos barrancos e ilha da rotatória, tudo com colisão. As paredes ficam só em volta do mapa inteiro | `regiao.mjs`: andar e dirigir no asfalto, subir o Mirante sem sair da pista, passar de 80 km/h na via expressa, limite do mapa |
+| A3: vida nas vias novas | Trânsito da IA nas faixas curvas, com a velocidade de cada curva (cotovelos ~25 km/h, via expressa 80 km/h). Polícia nasce nas estradas novas. Pedestres nas calçadas dos bairros. O minimapa mostra o traçado curvo e o litoral, e o zoom abre com a velocidade | unitários do grafo, faixas e calçadas; `regiao.mjs`: trânsito na altura do asfalto e pedestres na calçada |
+| A4: bairros | **Centro Antigo:** 273 sobrados coloniais colados, de 1 a 3 andares, com sacadas de ferro, cunhais, cornijas, telha colonial ou platibanda. A igreja matriz tem duas torres, frontão e praça calçada com árvores. **Jardim do Alto:** 100 casas soltas, com muro, jardim, telhado de quatro águas e árvore no quintal. **Cais Velho:** 50 armazéns e 24 escritórios, pátio do cais com faixa amarela, cabeços, defensas, duas gruas e 409 contêineres empilhados. As ruas têm árvores, com ipês amarelos e roxos. As janelas acendem à noite | `bairros.test.ts`: tipos por bairro, nenhum prédio sobre via, calçada ou outro prédio, fachada para a rua, igreja na praça, pátio do cais fora das vias; `regiao.mjs`: prédios montados, andar na Rua Direita e na praça |
+
+**Colisão mais rápida.** O Havok fica mais lento a cada peça somada à mesma
+forma composta: 500 peças levam 23 ms, 4000 levam 852 ms. Com os bairros, a
+montagem da colisão chegou a 17 s no Chromium headless. Agora a colisão fixa
+é dividida em pedaços de 100 m × 100 m, cada um com a sua forma. A montagem
+caiu de 11,3 s (antes dos bairros) para 0,5 s (com os bairros), medida no
+Chromium headless. No aparelho de verdade os números são menores, mas a
+proporção vale.
+
+**Limitações conhecidas.**
+- O miolo dos quarteirões tem só árvores e quintais, sem prédios.
+- A beira-mar do Centro Antigo, entre a Avenida Beira-Mar e o mar, ainda está
+  vazia.
+- Nos escritórios e nas casas, a cor da parede também tinge os frisos.
+- Não há palmeiras nos bairros novos.
+- Os prédios dos bairros não têm interiores nem lojas. Lojas, postos e torres
+  ficam para a v0.9.1.
+- O mapa inteiro ainda é montado na abertura. O carregamento por pedaços para
+  o celular fica para a v0.9.1.
+
 ## Etapa 1: gráfico, detalhes (02/12/2026)
 
 ### Etapa 1: o que mudou

@@ -83,7 +83,7 @@ src/
     RainFx.ts             chuva: milhares de riscos numa chamada de desenho, posição calculada no shader
     weatherMaterials.ts   extensões dos materiais PBR: molhado e poças, vento nas árvores, ondas do mar (Gerstner)
     ssrPatch.ts           ajuste dos shaders de reflexo em tela do Babylon (só o chão reflete)
-  physics/Physics.ts      Havok, colisão estática composta, raios, camadas (cenário, personagem, carros)
+  physics/Physics.ts      Havok, colisão estática composta em pedaços de 100 m, raios, camadas (cenário, personagem, carros)
   vehicles/               carros: modelos gerados (carModel), física (dynamics, Vehicle), frota (VehicleSystem)
   characters/             pessoas: carregamento (CharacterLibrary), roupas geradas (garments),
                           redirecionamento de animações (retarget), camadas de animação (layers), aparências (looks)
@@ -128,6 +128,18 @@ src/
     geo.ts                acumulador de geometria (caixas, prismas, barras) mesclada por material
     textures.ts           fachadas geradas (atlas de 6 colunas: janelas, porta, parede cega), telha de fibrocimento
     buildFavela.ts        terreno, ruas, escadarias, casas (balanço, mureta, telha, puxadinho), postes e fios, casas distantes
+  world/regiao/           região em volta da cidade (v0.9.0): relevo, estradas e bairros novos
+    plano.ts              bairros (Cais Velho, Centro Antigo, Jardim do Alto), costa, limites do mapa e o traçado das vias
+    ruido.ts, spline.ts   ruído Perlin com semente; curvas Catmull-Rom, raio de curva e busca do ponto mais perto (puros)
+    terreno.ts            relevo natural da região (morro antigo intacto perto da cidade, vale da via expressa, costões)
+    rede.ts               vias suaves, encontros, alturas com rampa limitada, cortes e aterros (puro, testado)
+    regiao.ts             junta relevo e rede: altura final e "o que tem aqui" (via, calçada, bairro) (puro)
+    rotas.ts              vias da região no grafo do trânsito e calçadas na rede de pedestres (puro, testado)
+    bairros.ts            lotes dos prédios ao longo das ruas, sem invadir via nem outro lote (puro, testado)
+    buildRelevo.ts        malha do relevo em pedaços, pedra nas encostas, muro de arrimo nos cortes
+    buildEstradas.ts      asfalto, calçada com meio-fio, pintura, mureta, guard-rail, cruzamentos, rotatória
+    texturas.ts           telha colonial, chapa ondulada e gradil de ferro gerados por código
+    buildBairros.ts       sobrados, igreja e praça, casas com muro, armazéns, escritórios, cais com gruas e contêineres, árvores
   character/
     PlayerController.ts   movimento sobre o controlador de personagem do Havok
     Avatar.ts             corpo provisório com animação procedural

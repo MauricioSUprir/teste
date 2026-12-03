@@ -1,6 +1,7 @@
 // Teste de ponta a ponta da região nova: anda na estrada, sobe a Estrada do
-// Mirante de carro, corre na via expressa, nada no mar do cais e bate no
-// limite do mapa. Os tempos são do relógio da simulação (o teste espera por
+// Mirante de carro, corre na via expressa, nada no mar do cais, confere os
+// prédios dos bairros (parede do sobrado, piso da praça) e bate no limite do
+// mapa. Os tempos são do relógio da simulação (o teste espera por
 // condições, não por segundos).
 // Uso: npm run build && node tests/e2e/regiao.mjs
 import { chromium } from "playwright";
@@ -166,7 +167,25 @@ await until(() => window.__gco.player().swimming, undefined, 60_000);
 p = await player();
 check("nada no mar do cais (fundo do relevo, não da praia)", p.swimming && p.waterDepth > 1.5, `fundura ${p.waterDepth.toFixed(1)} m`);
 
-// 7) limite do mapa: parede invisível em x = 1350
+// 7) bairros: prédios montados, parede do sobrado segura e o piso da praça é chão firme
+const b = (await region()).bairros;
+check("prédios, cais e árvores dos bairros montados", b && b.buildings > 400 && b.containers > 300 && b.trees > 300, b ? `${b.buildings} prédios, ${b.containers} contêineres, ${b.trees} árvores, ${b.triangles} triângulos em ${b.meshes} malhas` : "sem dados");
+await page.evaluate(() => window.__gco.teleport(926, 120, Math.PI / 2));
+await until(() => window.__gco.player().grounded);
+await page.keyboard.down("KeyW");
+await sim(4);
+await page.keyboard.up("KeyW");
+p = await player();
+r = await region(p.x, p.z);
+check("Rua Direita: a fachada do sobrado segura quem anda contra ela", r.at?.road === "direita" && r.at.d < r.at.hw + 3.8, `${r.at?.d.toFixed(1)} m do eixo (asfalto ${r.at?.hw} m + calçada 3 m)`);
+await page.evaluate(() => window.__gco.teleport(1042, 204, 0));
+await until(() => window.__gco.player().grounded);
+await sim(1);
+p = await player();
+r = await region(p.x, p.z);
+check("praça do largo: anda no piso de pedra (não afunda até o chão de baixo)", p.grounded && p.y > r.at.y - 0.15, `pé ${p.y.toFixed(2)}, asfalto ao lado ${r.at.y.toFixed(2)}`);
+
+// 8) limite do mapa: parede invisível em x = 1350
 await page.evaluate(() => window.__gco.teleport(1330, 300, Math.PI / 2));
 await until(() => window.__gco.player().grounded);
 await page.keyboard.down("KeyW");

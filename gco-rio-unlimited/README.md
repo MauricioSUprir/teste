@@ -23,6 +23,20 @@ Android e iOS com o mesmo código.
 
 ## Estado atual
 
+**v0.9.0 (03/12/2026), mapa novo, parte A:** pedido do proprietário ("não
+tem vias longas, curvas intensas ou estradas, tudo padronizado"). A cidade de
+antes continua igual, e o mapa cresceu em volta dela: de uns 1 km × 0,35 km
+para 2,7 km × 1,2 km. São 26 vias novas e quase 10 km de asfalto. A Estrada do
+Mirante sobe o morro com três cotovelos fechados. A Via Expressa Serra-Mar tem
+pista dupla e canteiro, e passa de 80 km/h. Há também a Rotatória do Alto e
+estradas pelo litoral até a Pedra do Farol. Três bairros com cara própria: o
+**Centro Antigo**, com 273 sobrados coloniais, sacadas de ferro e a igreja
+matriz numa praça; o **Jardim do Alto**, com 100 casas com muro e jardim; e o
+**Cais Velho**, com armazéns, gruas e contêineres. Trânsito, polícia,
+pedestres e minimapa funcionam nas vias novas. A montagem da colisão ficou
+mais de 20 vezes mais rápida. Detalhes e limitações em
+[`docs/FASE-01-PLANO.md`](docs/FASE-01-PLANO.md).
+
 **v0.8.2 (03/12/2026), controles atualizados:** a tela de Controles agora
 explica armas (socar, atirar, mirar, recarregar, trocar), o controle, o
 celular, o carro, o balcão das lojas e as falas da missão. A seção do aparelho

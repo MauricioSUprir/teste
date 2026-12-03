@@ -3,6 +3,7 @@ import { createOrlaLayout } from "../../src/world/orla/layout";
 import { createRegion } from "../../src/world/regiao/regiao";
 import { DISTRICTS } from "../../src/world/regiao/plano";
 import { createDistrictLots, lotCorners, lotsOverlap } from "../../src/world/regiao/bairros";
+import { PATIO } from "../../src/world/regiao/buildBairros";
 
 describe("lotes dos bairros novos", () => {
   const layout = createOrlaLayout(2026);
@@ -59,6 +60,17 @@ describe("lotes dos bairros novos", () => {
     expect(igreja.x).toBeGreaterThan(Math.min(...xs));
     expect(igreja.x).toBeLessThan(Math.max(...xs));
     expect(Math.cos(igreja.yaw)).toBeLessThan(-0.99); // olha para -z (o mar)
+  });
+
+  it("pátio do porto: fora das vias e dos lotes, com o cais na beira da água", () => {
+    for (let x = PATIO.x0; x <= PATIO.x1; x += 4) {
+      for (let z = PATIO.z0; z <= PATIO.z1; z += 4) expect(region.net.clearance(x, z), `(${x}, ${z})`).toBeGreaterThan(0.2);
+    }
+    for (const l of lots) {
+      for (const [x, z] of lotCorners(l)) expect(x > PATIO.x0 && x < PATIO.x1 && z > PATIO.z0 && z < PATIO.z1, `${l.kind} ${l.id}`).toBe(false);
+    }
+    // na beira do cais já é mar fundo (dá para atracar)
+    for (let x = PATIO.x0 + 10; x < PATIO.x1; x += 40) expect(region.height(x, PATIO.z0 - 1)).toBeLessThan(-2);
   });
 
   it("é determinístico", () => {

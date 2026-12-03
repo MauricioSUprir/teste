@@ -57,6 +57,9 @@ export async function initPhysics(scene: Scene): Promise<PhysicsEngine> {
  * As formas são só registradas como dados; os objetos físicos nascem em
  * `build()`. Assim a cidade é montada enquanto a física ainda está baixando.
  */
+/** Lado do pedaço de mapa de cada forma composta da colisão estática (m). */
+const STATIC_CELL = 100;
+
 export class StaticCollision {
   private readonly boxes: Array<{ center: Vector3; size: Vector3; rotY: number }> = [];
   private readonly cylinders: Array<{ base: Vector3; height: number; radius: number }> = [];
@@ -64,6 +67,8 @@ export class StaticCollision {
   /** Paredes que só os carros enxergam (ex.: o carro não entra no mar, a pessoa entra). */
   private readonly vehicleBoxes: Array<{ center: Vector3; size: Vector3 }> = [];
   private built = false;
+  /** Quantos pedaços de colisão estática foram criados (diagnóstico). */
+  cellCount = 0;
 
   constructor(private readonly scene: Scene) {}
 
@@ -94,18 +99,29 @@ export class StaticCollision {
     if (this.built) return;
     this.built = true;
     const scene = this.scene;
-    const container = new PhysicsShapeContainer(scene);
+    // Uma forma composta por pedaço do mapa (100 × 100 m): no Havok, juntar
+    // filhos numa forma composta custa mais a cada filho (n²); milhares de
+    // caixas numa forma só levavam segundos no carregamento.
+    const cells = new Map<string, PhysicsShapeContainer>();
+    const cellAt = (x: number, z: number): PhysicsShapeContainer => {
+      const k = `${Math.floor(x / STATIC_CELL)}:${Math.floor(z / STATIC_CELL)}`;
+      let c = cells.get(k);
+      if (!c) cells.set(k, (c = new PhysicsShapeContainer(scene)));
+      return c;
+    };
     for (const b of this.boxes) {
       const shape = new PhysicsShapeBox(Vector3.Zero(), Quaternion.Identity(), b.size, scene);
-      container.addChild(shape, b.center, Quaternion.RotationYawPitchRoll(b.rotY, 0, 0));
+      cellAt(b.center.x, b.center.z).addChild(shape, b.center, Quaternion.RotationYawPitchRoll(b.rotY, 0, 0));
     }
     for (const c of this.cylinders) {
       const shape = new PhysicsShapeCylinder(Vector3.Zero(), new Vector3(0, c.height, 0), c.radius, scene);
-      container.addChild(shape, c.base, Quaternion.Identity());
+      cellAt(c.base.x, c.base.z).addChild(shape, c.base, Quaternion.Identity());
     }
-    const node = new TransformNode("static-collision", scene);
-    const body = new PhysicsBody(node, PhysicsMotionType.STATIC, false, scene);
-    body.shape = container;
+    for (const shape of cells.values()) {
+      const body = new PhysicsBody(new TransformNode("static-collision", scene), PhysicsMotionType.STATIC, false, scene);
+      body.shape = shape;
+    }
+    this.cellCount = cells.size;
     if (this.vehicleBoxes.length) {
       const only = new PhysicsShapeContainer(scene);
       for (const b of this.vehicleBoxes) {
