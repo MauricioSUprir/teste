@@ -20,6 +20,8 @@ Parâmetros de URL úteis:
 | `?quality=low\|medium\|high\|ultra\|cinematic` | força o perfil gráfico |
 | `?renderer=webgl2\|webgpu` | força o renderizador |
 | `?hora=17.5` | hora do dia inicial |
+| `?clima=limpo\|nublado\|chuva\|tempestade\|auto` | clima inicial (nos testes o padrão é céu limpo fixo) |
+| `?relogio=1` | nos testes, deixa o relógio do jogo andar (por padrão fica parado) |
 | `?benchmark=1` | roda o teste de desempenho ao abrir |
 | `?autostart=1` | pula a tela de título |
 | `?dynres=0` | desliga a resolução dinâmica |
@@ -73,7 +75,11 @@ src/
     Environment.ts        sol, luz ambiente, sombras (PCF/PCSS), reflexo do céu
     Sky.ts                céu físico (atmosfera) ou analítico, nuvens, estrelas, disco do sol
     TextureLibrary.ts     texturas fotográficas por perfil e materiais PBR completos
-    PostFx.ts             ACES, gradação de cor, bloom, MSAA/FXAA, SSAO, raios de sol
+    PostFx.ts             ACES, gradação de cor, bloom, MSAA/FXAA, SSAO, raios de sol, reflexos em tela (chão molhado)
+    Climate.ts            clima no jogo: estado, chuva, chão molhado, vento, relâmpagos, aderência dos pneus
+    RainFx.ts             chuva: milhares de riscos numa chamada de desenho, posição calculada no shader
+    weatherMaterials.ts   extensões dos materiais PBR: molhado e poças, vento nas árvores, ondas do mar (Gerstner)
+    ssrPatch.ts           ajuste dos shaders de reflexo em tela do Babylon (só o chão reflete)
   physics/Physics.ts      Havok, colisão estática composta, raios, camadas (cenário, personagem, carros)
   vehicles/               carros: modelos gerados (carModel), física (dynamics, Vehicle), frota (VehicleSystem)
   characters/             pessoas: carregamento (CharacterLibrary), roupas geradas (garments),
@@ -84,11 +90,12 @@ src/
   police/                 nível de alerta (Wanted, puro) e viaturas/policiais (Police)
   player/                 combate e vida do jogador (PlayerCombat), corpo com animações (PlayerAvatar)
   city/CityLife.ts        liga tudo: crimes → alerta, dinheiro, hospital, prisão, minimapa
+  world/sky-time.ts       relógio do jogo e máquina de clima (puros, testados)
   world/orla/
     layout.ts             layout de dados da orla, relevo da areia e do morro (puro, testado)
     kit.ts                utilidades compartilhadas (registro, instâncias, UV em metros, mescla)
     ground.ts             asfalto, ciclovia, calçadão, calçadas, areia, sinalização
-    water.ts              mar (degradê, duas camadas de ondas) e espuma
+    water.ts              mar (malha mais densa perto da praia, ondas de verdade) e espuma
     nature.ts             morros com mata, pedras, palmeiras, amendoeiras
     buildings.ts          prédios: 5 estilos, térreo/pilotis, recuos, varandas, toldos, letreiros
     props.ts              postes (luz à noite), bancos, quiosques, guarda-sóis, postos
@@ -99,7 +106,7 @@ src/
     Avatar.ts             corpo provisório com animação procedural
     CameraRig.ts          câmeras 1ª/3ª pessoa com transição e anticolisão
   interaction/            contrato Interactable + escolha do alvo (puro)
-  audio/AmbientAudio.ts   mar e cidade sintetizados (WebAudio)
+  audio/AmbientAudio.ts   mar, cidade, chuva, vento, trovão, grilos, pássaros e passos sintetizados (WebAudio)
   ui/                     HTML/CSS sobre o canvas: telas, HUD, toque, abertura em vídeo (Intro.ts)
   debug/                  estatísticas de quadro, teste de desempenho, relatório
 tests/
@@ -126,6 +133,21 @@ public/textures/          texturas prontas (1k = PC, 512 = celular)
 - Nenhum asset externo sem registro de origem e licença em `assets/licenses.md`.
 
 ## Lições registradas
+
+- **Clima sem travar o jogo:** ligar/desligar uma luz ou mudar o tipo de
+  neblina recompila todos os materiais. Por isso o farol do carro fica sempre
+  ligado (intensidade 0 de dia) e a neblina é sempre exponencial (densidade 0
+  com céu limpo). A luz do ambiente é aplicada a cada 0,5 s e o reflexo do céu
+  é refeito no máximo a cada 4 s.
+- **Reflexos em tela (SSR) do Babylon:** no buffer de geometria todo material
+  tem F0 = 0,04, então o efeito roda em toda superfície e o desfoque mistura
+  pixels sem reflexo (preto), deixando contornos escuros contra o céu. O
+  `ssrPatch.ts` limita o reflexo ao chão (normal para cima, até 160 m) e
+  corrige o desfoque e a composição. Se o Babylon mudar esses shaders, o
+  ajuste não encaixa e os reflexos ficam desligados (o teste de unidade avisa).
+- **Extensões de material (`MaterialPluginBase`):** o gerenciador lança erro se
+  o plugin não for compatível com a linguagem do shader; os plugins só entram
+  em materiais GLSL (no WebGPU experimental ficam de fora).
 
 - **Carregamento:** não desenhar a cena enquanto os shaders compilam (as duas
   tarefas disputam a CPU/GPU e o tempo total piora muito). Dependências

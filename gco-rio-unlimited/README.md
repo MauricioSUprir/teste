@@ -5,6 +5,7 @@ aberto 3D, ambientado numa cidade fictícia inspirada no Rio de Janeiro.
 Feito para a web (TypeScript + Babylon.js + Havok) e preparado para Windows,
 Android e iOS com o mesmo código.
 
+![Chuva à noite: chão molhado refletindo as vitrines](docs/imagens/etapa3-64-rua-chuva-noite.jpg)
 ![Cidade viva: trânsito, pedestres e o jogador](docs/imagens/etapa2-51-avenida-com-transito.jpg)
 ![Orla fictícia vista do alto](docs/imagens/etapa1-10-orla-aerea.jpg)
 ![Pôr do sol](docs/imagens/etapa1-15-por-do-sol.jpg)
@@ -17,16 +18,19 @@ Android e iOS com o mesmo código.
 
 ## Estado atual
 
-**Etapa 2 (cidade viva e jogável) em andamento, primeira versão de tudo no ar:**
-bairro em grade atrás da orla, carros dirigíveis com física, pedestres com
-corpo, roupas e animações, trânsito com IA, soco e pistola, polícia com
-nível de alerta, dinheiro, HUD próprio, minimapa, hospital e delegacia.
-Etapa 1 (gráfico) concluída. Detalhes em [`docs/FASE-01-PLANO.md`](docs/FASE-01-PLANO.md).
+**Etapa 3 (realismo), primeira versão no ar (v0.5.0):** relógio do jogo
+andando sozinho, clima que muda (céu limpo, nublado, chuva, tempestade com
+relâmpagos), chão molhado com poças e reflexos, ondas do mar e vento nas
+palmeiras, faróis que iluminam a rua à noite e sons de chuva, vento, trovão,
+grilos, pássaros e passos.
+Etapas 1 (gráfico) e 2 (cidade viva: carros, pedestres, trânsito, combate,
+polícia, dinheiro, HUD e minimapa) entregues antes. Detalhes em
+[`docs/FASE-01-PLANO.md`](docs/FASE-01-PLANO.md).
 
 | Fase | Nome | Status |
 |------|------|--------|
 | 00 | Foundation | Aprovada |
-| 01 | First Playable | Em andamento (M1 e Etapa 1 concluídos; Etapa 2 em primeira versão) |
+| 01 | First Playable | Em andamento (M1 e Etapa 1 concluídos; Etapas 2 e 3 em primeira versão) |
 | 02 | Living District | — |
 | 03 | Rio Unlimited Alpha | — |
 | 04 | Rio Unlimited Beta | — |

@@ -14,7 +14,7 @@ trabalho intensivo, não versões simplificadas):
 |-------|----------|--------|
 | **1. Gráfico** | Texturas fotográficas, sombras suaves, céu físico com pôr do sol, nuvens, noite com janelas e postes acesos, mar turquesa com espuma, mata nos morros, praia com guarda-sóis, ciclovia, prédios em 5 estilos | **Concluída em 02/12/2026** |
 | **2. Cidade viva e jogável** | Pedido ampliado em 02/12/2026: NPCs, carros, trânsito, armas, polícia, mapa além da orla e o laço de jogo de mundo aberto (ver plano abaixo) | **Em andamento** |
-| 3. Realismo | Ciclo dia/noite automático, clima, carro dirigível (antigo M2), trânsito, sons | Pendente |
+| **3. Realismo** | Ciclo dia/noite automático com relógio, clima que muda sozinho (nublado, chuva, tempestade), chão molhado com poças e reflexos, ondas do mar e vento nas árvores, faróis que iluminam a rua, sons de chuva, vento, trovão, bichos e passos (carro dirigível e trânsito já entraram na Etapa 2) | **Primeira versão pronta em 03/12/2026** (ver abaixo) |
 | 4. História | Protagonista (para aprovação), primeiro capítulo, primeira missão | Pendente |
 | 5. Extensão do mapa | Novos bairros fictícios além da orla (centro histórico, lagoa, morro com comunidade, túnel, porto, rodovia), carregamento por regiões (streaming) para o mapa crescer sem pesar | Pedido em 02/12/2026 |
 | 6. Fontes | Tipografia própria do jogo: fonte de títulos com a cara do logo e fonte de interface bem legível no celular, ambas com licença livre (OFL) ou criadas para o jogo, embutidas no pacote (sem depender de servidores externos) | Pedido em 02/12/2026 |
@@ -89,6 +89,41 @@ Lições técnicas registradas no código:
 **Pendente do proprietário:** baixar o pacote de corpos (*Universal Base
 Characters*, 122 MB) no itch.io, que não permite download automatizado
 daqui; as animações já foram baixadas.
+
+## Etapa 3: realismo (03/12/2026)
+
+Pedido do proprietário: "próximo passo", na ordem combinada (gráfico → NPCs →
+realismo → história). Tudo feito por código próprio, sem assets externos novos.
+
+| Parte | O que foi feito | Verificação |
+|-------|-----------------|-------------|
+| 3.1 Dia e noite | Relógio do jogo andando sozinho (dia de 24, 48 ou 96 minutos reais, ou hora parada, nas configurações); hora e clima no HUD; luz do sol, céu, estrelas, postes e janelas acompanham | testes de unidade do relógio; `weather.mjs` (relógio anda, HUD mostra) |
+| 3.2 Clima | Céu limpo, nublado, chuva e tempestade, trocando sozinho com transição de ~25 s (mais tempo bom que chuva) ou fixo nas configurações. Nuvens fecham o céu (abóbada cinza), o sol some, a sombra suaviza, a cor fica menos saturada, neblina na chuva. Chuva com milhares de riscos inclinados pelo vento (uma chamada de desenho). Tempestade com relâmpagos que clareiam a cena e raio desenhado no céu | testes de unidade da máquina de clima; `weather.mjs`; capturas 60 a 64 |
+| 3.3 Chão molhado | Extensão dos materiais PBR: tudo escurece e brilha com a chuva; poças com formato natural no asfalto, ciclovia, calçadas e calçadão, com anéis de gota quando chove; seca devagar (alguns minutos) depois da chuva; pneus perdem ~27% da aderência no molhado. No perfil Alto e acima, reflexos em tela: prédios, colunas, letreiros e luzes aparecem refletidos no chão | `weather.mjs` (aderência, reflexos ligam e desligam); capturas 62, 64, 67, 72 |
+| 3.4 Movimento | Mar com ondas de verdade (4 ondas de Gerstner somadas no shader, malha mais densa perto da câmera; mais altas com vento, calmas na arrebentação); palmeiras, folhas e copas balançam com o vento, com rajadas | testes de unidade das ondas; capturas 65 e 66 |
+| 3.5 Faróis | À noite o farol do carro que você dirige ilumina a rua (luz de verdade, com cone); lanternas e faróis dos carros da IA acendem | `weather.mjs` (apagado de dia, aceso à noite, apaga ao sair); captura 71 |
+| 3.6 Sons | Chuva (chiado + corpo grave), vento com rajadas, trovão que chega depois do relâmpago conforme a distância (som a 343 m/s), grilos à noite, pássaros de dia, passos no duro e na areia (mais molhados na chuva) | sem erro de áudio nos testes; conferência de ouvido pendente do proprietário |
+
+Testes depois da etapa: 66 de unidade; ponta a ponta `smoke` 10/10, `ui`
+12/12, `drive` 11/11, `city` 11/11 e o novo `weather` 14/14 (relógio, HUD,
+chuva, chão molhado, aderência, céu limpo, raio, faróis, reflexos, sem erro
+de shader no perfil Alto). Capturas em `docs/imagens/etapa3-*`.
+
+![Chuva à noite](imagens/etapa3-64-rua-chuva-noite.jpg)
+![Tempestade na orla](imagens/etapa3-63-orla-tempestade.jpg)
+![Farol à noite](imagens/etapa3-71-farol-noite.jpg)
+
+**Limitações desta versão (honestas):**
+- Reflexos em tela só aparecem no perfil Alto e acima e só refletem o que está
+  na tela (prédio fora do quadro não aparece refletido); no Médio e Baixo o
+  chão molhado reflete só o céu.
+- No WebGPU (experimental) chuva, chão molhado, ondas e vento ficam desligados.
+- Os sons são sintetizados (sem gravações); o volume e o timbre precisam ser
+  conferidos de ouvido nos aparelhos do proprietário.
+- O custo real em FPS do clima (chuva + reflexos) ainda não foi medido no Dell
+  e no celular; os testes daqui rodam em GPU por software.
+- Não há poças que espirram com o carro, para-brisa molhado, limpador nem
+  relâmpago iluminando nuvens por dentro.
 
 ### Etapa 1: o que mudou
 
