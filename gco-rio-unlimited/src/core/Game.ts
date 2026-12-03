@@ -860,12 +860,12 @@ export class Game {
         }
         return best;
       },
-      /** Pessoa viva mais perto do jogador (testes de combate). */
+      /** Pessoa viva mais perto do jogador, fora das lojas (testes de combate). */
       nearestPerson: () => {
         const f = this.player.feet;
         let best: { id: string; x: number; z: number; d: number; role: string } | null = null;
         for (const p of this.city.people?.people ?? []) {
-          if (!p.alive) continue;
+          if (!p.alive || p.role === "atendente" || p.role === "cliente") continue;
           const d = Vector3.Distance(p.feet, f);
           if (!best || d < best.d) best = { id: p.id, x: p.feet.x, z: p.feet.z, d, role: p.role };
         }

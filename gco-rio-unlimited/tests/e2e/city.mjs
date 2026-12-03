@@ -102,7 +102,7 @@ check("poça de sangue debaixo de quem morreu", (await page.evaluate(() => windo
 await page.evaluate(() => window.__gco.setArmed(false));
 const fighter = await page.evaluate(() => {
   const pl = window.__gco.player();
-  return window.__gco.people().filter((p) => p.alive && p.role !== "policial" && p.temper < 0.6).map((p) => ({ ...p, d: Math.hypot(p.x - pl.x, p.z - pl.z) })).sort((a, b) => a.d - b.d)[0] ?? null;
+  return window.__gco.people().filter((p) => p.alive && (p.role === "pedestre" || p.role === "banhista") && p.temper < 0.6).map((p) => ({ ...p, d: Math.hypot(p.x - pl.x, p.z - pl.z) })).sort((a, b) => a.d - b.d)[0] ?? null;
 });
 if (fighter) {
   await page.evaluate((f) => window.__gco.teleport(f.x - 1.2, f.z, Math.PI / 2), fighter);
