@@ -66,6 +66,7 @@ src/
   platform/
     capabilities.ts       detecção do aparelho e classificação da GPU
     storage.ts            armazenamento local tolerante a falhas
+    reload.ts             recarregar pedindo a versão nova ao servidor (uma vez só por minuto)
     input/                ações abstratas, teclado/mouse, controle e toque
   render/
     createEngine.ts       WebGL2 (padrão) ou WebGPU (experimental)

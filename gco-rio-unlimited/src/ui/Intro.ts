@@ -1,5 +1,8 @@
 import { assetUrl } from "../core/assets";
 
+/** Segundos com o vídeo parado até pular a abertura. */
+const STALL_SKIP_S = 8;
+
 /**
  * Abertura em vídeo. O jogo carrega em segundo plano enquanto o jogador vê o
  * "toque para entrar" e o vídeo, então a espera quase some.
@@ -64,6 +67,7 @@ export class Intro {
     this.el.classList.add("playing");
     this.gate.classList.add("hidden");
     setTimeout(() => this.skip.classList.remove("hidden"), 600);
+    this.watchStall();
     this.video.muted = false;
     try {
       await this.video.play();
@@ -75,6 +79,31 @@ export class Intro {
         this.close();
       }
     }
+  }
+
+  /**
+   * Vídeo parado (internet lenta, com o jogo baixando ao mesmo tempo): sem
+   * isso a tela fica preta com só o "Pular" no canto. Se o vídeo não anda por
+   * STALL_SKIP_S segundos, a abertura é pulada e volta a tela de carregamento,
+   * que mostra o progresso.
+   */
+  private watchStall(): void {
+    let last = -1;
+    let still = 0;
+    const id = window.setInterval(() => {
+      if (!this.finish) return window.clearInterval(id);
+      const t = this.video.currentTime;
+      if (t > last + 0.05) {
+        last = t;
+        still = 0;
+        return;
+      }
+      still++;
+      if (still >= STALL_SKIP_S) {
+        window.clearInterval(id);
+        this.close();
+      }
+    }, 1000);
   }
 
   /** Alguns ambientes recusam vídeo por endereço direto; tenta de novo pelo conteúdo baixado. */

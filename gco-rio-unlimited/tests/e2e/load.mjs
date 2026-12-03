@@ -24,7 +24,9 @@ const COMPRESS = new Set([".html", ".js", ".css", ".wasm", ".svg"]);
 const RULES = process.env.GCO_CACHE === "padrao" ? [] : JSON.parse(fs.readFileSync("deploy/cache-headers.json", "utf8")).rules;
 const RENDER_DEFAULT = "public, max-age=0";
 function cacheControl(urlPath) {
-  for (const r of RULES) if (r.name.toLowerCase() === "cache-control" && urlPath.startsWith(r.path.replace(/\*$/, ""))) return r.value;
+  // "/assets/*" vale para tudo que começa assim; "/" ou "/index.html" só para o próprio endereço (como no Render)
+  const hits = (p) => (p.endsWith("*") ? urlPath.startsWith(p.slice(0, -1)) : urlPath === p);
+  for (const r of RULES) if (r.name.toLowerCase() === "cache-control" && hits(r.path)) return r.value;
   return RENDER_DEFAULT;
 }
 // servidor com gzip, ETag e 304, como a CDN do Render

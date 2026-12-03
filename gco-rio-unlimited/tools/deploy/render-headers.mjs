@@ -1,6 +1,7 @@
 // Aplica as regras de cache de deploy/cache-headers.json no site do Render.
 // Uso: RENDER_API_KEY=... node tools/deploy/render-headers.mjs [--dry-run]
-// (Numa sessão em que a chave já é injetada pela rede, a variável pode faltar.)
+// (Numa sessão em que a chave já é injetada pela rede, a variável pode faltar;
+// atrás de um proxy, rode com NODE_USE_ENV_PROXY=1 para o fetch do Node usá-lo.)
 //
 // Só mexe em cabeçalhos que aparecem no arquivo: os de mesmo caminho e nome
 // com valor diferente são trocados; os que faltam são criados.

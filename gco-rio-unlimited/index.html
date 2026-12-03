@@ -7,10 +7,81 @@
     <title>GCO: Rio Unlimited</title>
     <link rel="icon" href="./marca/icone-192.png" type="image/png" />
     <link rel="apple-touch-icon" href="./marca/icone-192.png" />
+    <style>
+      /* Tela de partida: aparece antes de o jogo carregar, para nunca ficar só preto. */
+      #boot { position: fixed; inset: 0; z-index: 50; display: flex; flex-direction: column; align-items: center; justify-content: center;
+        gap: 14px; padding: 24px; background: #101512; color: #f3ead7; text-align: center;
+        font: 16px/1.45 "Segoe UI", system-ui, -apple-system, Roboto, Arial, sans-serif; }
+      #boot.hidden { display: none; }
+      #boot .t { font: 900 30px/1.05 "Arial Black", "Segoe UI Black", Arial, sans-serif; color: #39b879; letter-spacing: -0.01em; }
+      #boot .msg { margin: 0; max-width: 420px; color: #e8d5ae; }
+      #boot pre { margin: 0; max-width: 92vw; max-height: 30vh; overflow: auto; white-space: pre-wrap; font: 12px/1.4 ui-monospace, Menlo, monospace; opacity: 0.75; }
+      #boot button { min-height: 48px; padding: 12px 22px; border: 0; border-radius: 12px; background: #008f65; color: #fff; font: 700 17px/1 system-ui, sans-serif; }
+      #boot [hidden] { display: none; }
+    </style>
+    <script>
+    // Se o jogo não conseguir começar (arquivo que não chegou, versão antiga em
+    // cache depois de uma atualização, navegador sem suporte), mostra o motivo e
+    // um botão para tentar de novo, em vez de uma tela preta. Na primeira falha
+    // de arquivo tenta de novo sozinho, pedindo a página nova ao servidor.
+    (function () {
+      var started = false;
+      function $(sel) { return document.querySelector("#boot " + sel); }
+      function fresh() {
+        var u = new URL(location.href);
+        u.searchParams.set("r", Date.now().toString(36));
+        location.replace(u.toString());
+      }
+      function retriedRecently() {
+        try {
+          var t = Number(sessionStorage.getItem("gco.recarregou") || 0);
+          if (Date.now() - t < 60000) return true;
+          sessionStorage.setItem("gco.recarregou", String(Date.now()));
+        } catch (e) {}
+        return false;
+      }
+      function show(text, detail) {
+        var boot = document.getElementById("boot");
+        if (!boot) return;
+        boot.classList.remove("hidden");
+        $(".msg").textContent = text;
+        if (detail) { $("pre").textContent = detail + "\n\n" + navigator.userAgent; $("pre").hidden = false; }
+        $("button").hidden = false;
+      }
+      document.addEventListener("click", function (e) { if (e.target && e.target.closest && e.target.closest("#boot button")) fresh(); });
+      window.addEventListener("error", function (e) {
+        if (started) return;
+        var el = e.target;
+        if (el && el !== window && el.tagName) {
+          // só os arquivos do jogo (ícone ou imagem que falha não impede o jogo)
+          if (el.tagName !== "SCRIPT" && !(el.tagName === "LINK" && /modulepreload|stylesheet/.test(el.rel))) return;
+          if (!retriedRecently()) return fresh();
+          show("Não foi possível baixar o jogo. Confira a internet e tente de novo.", "Arquivo: " + (el.src || el.href));
+        } else {
+          show("O navegador não conseguiu rodar o jogo.", String(e.message || e.error || "erro desconhecido"));
+        }
+      }, true);
+      window.addEventListener("unhandledrejection", function (e) {
+        if (!started) show("O jogo não conseguiu começar.", String((e.reason && e.reason.message) || e.reason));
+      });
+      var slow = setTimeout(function () {
+        if (!started && $(".msg")) { $(".msg").textContent = "Ainda carregando… está demorando mais que o normal."; $("button").hidden = false; }
+      }, 30000);
+      window.__gcoBoot = {
+        started: function () {
+          started = true;
+          clearTimeout(slow);
+          var boot = document.getElementById("boot");
+          if (boot) boot.classList.add("hidden");
+        },
+      };
+    })();
+    </script>
   </head>
   <body>
     <canvas id="game" tabindex="0"></canvas>
     <div id="ui"></div>
+    <div id="boot"><div class="t">GCO: Rio Unlimited</div><p class="msg">Carregando…</p><pre hidden></pre><button type="button" hidden>Tentar de novo</button></div>
     <script type="module" src="./src/main.ts"></script>
   </body>
 </html>

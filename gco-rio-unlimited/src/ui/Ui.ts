@@ -1,6 +1,8 @@
 import { GAME } from "../config/game";
 import type { Game } from "../core/Game";
-import type { Settings } from "../core/settings";
+import { sanitizeSettings, type Settings } from "../core/settings";
+import { storage } from "../platform/storage";
+import { reloadFresh } from "../platform/reload";
 import { TouchControls } from "./TouchControls";
 import type { GameEvents } from "../core/events";
 import { Intro } from "./Intro";
@@ -117,7 +119,11 @@ export class Ui {
         <pre class="report"></pre>
         <div class="row"><button class="btn primary" data-act="copy">Copiar relatório</button><button class="btn" data-act="close-device">Fechar</button></div></div></div>
       <div id="bench" class="hidden"><p>Teste de desempenho em andamento… <b>0%</b></p><p class="note">Não mexa em nada por 25 segundos.</p></div>
-      <div id="fatal" class="screen hidden"><div class="card"><h2>Não foi possível iniciar</h2><pre class="report"></pre></div></div>
+      <div id="fatal" class="screen hidden"><div class="card"><h2>Não foi possível iniciar</h2><pre class="report"></pre>
+        <button class="btn primary" data-act="retry">Tentar de novo</button></div></div>
+      <div id="gpu-lost" class="screen dim hidden"><div class="card"><h2>O jogo parou de desenhar</h2>
+        <p class="note">O aparelho desligou a placa de vídeo do jogo, em geral por falta de memória. Feche outros apps e abas, ou recarregue na qualidade Baixa, que usa menos memória. Se a imagem voltar sozinha, este aviso some.</p>
+        <button class="btn primary" data-act="reload-low">Recarregar no Baixo</button></div></div>
     `;
     root.addEventListener("click", (e) => {
       const act = (e.target as HTMLElement).closest<HTMLElement>("[data-act]")?.dataset.act;
@@ -143,9 +149,21 @@ export class Ui {
     if (!this.game) this.$("#loading").classList.remove("hidden");
   }
 
+  /** Aviso de placa de vídeo desligada pelo aparelho (contexto WebGL perdido). */
+  showGpuLost(on: boolean): void {
+    this.$("#gpu-lost").classList.toggle("hidden", !on);
+  }
+
   showFatal(err: unknown): void {
     this.show("fatal");
-    this.$("#fatal .report").textContent = `${String(err instanceof Error ? err.message : err)}\n\n${navigator.userAgent}`;
+    const raw = String(err instanceof Error ? err.message : err);
+    // erros comuns em palavras simples (o texto original fica embaixo, para diagnóstico)
+    const plain = /webgl not supported|webgl2? (is )?not (supported|available)/i.test(raw)
+      ? "Este navegador ou aparelho não liberou o WebGL, que o jogo usa para desenhar em 3D. Atualize o navegador (Chrome ou Safari) e tente de novo.\n\n"
+      : /failed to fetch|networkerror|load failed|404/i.test(raw)
+        ? "Um arquivo do jogo não chegou. Confira a internet e tente de novo.\n\n"
+        : "";
+    this.$("#fatal .report").textContent = `${plain}${raw}\n\n${navigator.userAgent}`;
   }
 
   attach(game: Game): void {
@@ -212,6 +230,13 @@ export class Ui {
   }
 
   private onAction(act: string): void {
+    // estes funcionam mesmo se o jogo não chegou a carregar
+    if (act === "retry") return reloadFresh();
+    if (act === "reload-low") {
+      // a próxima vez abre no Baixo (o jogador pode trocar de novo nas configurações)
+      storage.save("settings", { ...sanitizeSettings(storage.load("settings")), quality: "low" });
+      return reloadFresh();
+    }
     const game = this.game;
     if (!game) return;
     switch (act) {

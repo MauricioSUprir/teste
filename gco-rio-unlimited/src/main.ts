@@ -4,6 +4,7 @@ import { Game } from "./core/Game";
 import { startHavokDownload } from "./physics/Physics";
 import { sanitizeSettings } from "./core/settings";
 import { storage } from "./platform/storage";
+import { reloadOnce } from "./platform/reload";
 
 // a física é o maior arquivo depois do motor: começa a baixar antes de tudo
 void startHavokDownload().catch(() => undefined);
@@ -12,6 +13,17 @@ import { Ui } from "./ui/Ui";
 async function main(): Promise<void> {
   const canvas = document.getElementById("game") as HTMLCanvasElement;
   const ui = new Ui(document.getElementById("ui")!);
+  // o código do jogo começou: a tela de partida do index.html dá lugar à do jogo
+  (window as unknown as { __gcoBoot?: { started(): void } }).__gcoBoot?.started();
+  // pedaço do jogo de uma versão que não existe mais (o site foi atualizado com
+  // a página aberta ou guardada em cache): recarrega uma vez com a versão nova
+  window.addEventListener("vite:preloadError", (e) => {
+    if (reloadOnce()) e.preventDefault();
+  });
+  // o celular pode desligar a placa de vídeo do jogo (falta de memória): avisa em
+  // vez de deixar a tela preta; se ela voltar sozinha, o aviso some
+  canvas.addEventListener("webglcontextlost", () => ui.showGpuLost(true));
+  canvas.addEventListener("webglcontextrestored", () => ui.showGpuLost(false));
   const params = new URLSearchParams(location.search);
   // Em desenvolvimento e testes, avisa quando falta importar um módulo do motor.
   if (import.meta.env.DEV || params.get("test") === "1") SetMissingSideEffectWarningsEnabled(true);

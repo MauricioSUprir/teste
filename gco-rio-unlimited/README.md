@@ -21,6 +21,12 @@ Android e iOS com o mesmo código.
 
 ## Estado atual
 
+**v0.7.1 (03/12/2026), sem tela preta no celular:** o jogo agora sempre
+mostra algo enquanto carrega e explica quando algo dá errado: arquivo que não
+chegou (tenta de novo sozinho), vídeo de abertura travado (é pulado), placa de
+vídeo desligada pelo celular (aviso com Recarregar no Baixo) e navegador sem
+WebGL. Detalhes em [`docs/FASE-01-PLANO.md`](docs/FASE-01-PLANO.md).
+
 **v0.7.0 (03/12/2026), lojas, bancos, garagens e interiores:** 23
 estabelecimentos fictícios onde se entra andando (padarias, lanchonetes,
 mercados, farmácias, lojas de roupas, bancos, clube de tiro, bares, garagens e

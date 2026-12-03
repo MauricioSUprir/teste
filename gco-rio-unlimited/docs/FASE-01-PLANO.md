@@ -262,6 +262,60 @@ Defeitos achados nesta rodada e corrigidos:
   Baixo). O custo em FPS de entrar nas lojas precisa ser conferido no Dell e
   no celular do proprietário.
 
+## Tela preta no celular (03/12/2026, v0.7.1)
+
+Pedido: "fui jogar no celular e o jogo não abriu ficou com tela preta".
+
+**O que foi investigado.** Num celular emulado (Pixel 7 e iPhone 13, fluxo
+real: Toque para entrar, abertura, título e Jogar) o jogo abriu normalmente,
+mas a emulação usa a placa de vídeo do computador, não a do celular. Foram
+descartados:
+- **Shaders acima do limite do celular:** todos cabem com folga nos mínimos
+  garantidos do WebGL2 em celular, no Baixo e no Médio. O máximo é 11 de 16
+  texturas, 8 de 16 atributos e 197 vetores num bloco de uniforms. Os
+  varyings só passam do mínimo nos filtros de desfoque, que o motor ajusta
+  sozinho ao limite do aparelho.
+- **Memória:** a v0.7.0 usa cerca de 290 MB de memória de vídeo no iPhone
+  emulado, quase igual à v0.6.0 (+4 MB de geometria e +8 MB de textura).
+- **Recurso de JavaScript novo demais** e mudanças de configuração da build:
+  nenhum.
+
+**Causas possíveis que sobraram:**
+- Página velha guardada: os arquivos do jogo mudam de nome a cada versão, e
+  houve 8 atualizações em 40 minutos no dia. Uma página antiga (aba deixada
+  aberta no celular e reaberta da memória do navegador, ou a cópia que a CDN
+  podia guardar por até 5 minutos: `s-maxage=300`) aponta para arquivos que
+  já não existem, e a tela ficava preta, sem aviso.
+- O celular desligar a placa de vídeo do jogo por falta de memória (perda do
+  contexto WebGL). O jogo não percebia: a imagem sumia e nada era mostrado.
+- O vídeo de abertura travar por internet lenta, com o jogo baixando ao mesmo
+  tempo: a tela fica preta com só o "Pular" pequeno no canto.
+
+**O que mudou: o jogo nunca mais fica só preto.**
+
+| Situação | Antes | Agora | Verificação |
+|----------|-------|-------|-------------|
+| Antes de o código do jogo chegar | Tela preta | Tela de partida no próprio HTML ("GCO: Rio Unlimited — Carregando…"); depois de 30 s avisa que está demorando, com o botão Tentar de novo | `boot.mjs` |
+| Arquivo do jogo não chegou (versão antiga em cache, rede) | Tela preta para sempre | Tenta de novo sozinho uma vez, pedindo a página nova; se falhar de novo, diz qual arquivo e mostra Tentar de novo (sem recarregar sem parar) | `boot.mjs` (falha uma vez; falha sempre) |
+| Pedaço do jogo de uma versão que não existe mais (site atualizado com o jogo aberto) | Erro escondido | Recarrega uma vez com a versão nova | — (mesmo mecanismo) |
+| Placa de vídeo desligada pelo aparelho | Tela preta | Aviso "O jogo parou de desenhar" com Recarregar no Baixo; se a imagem voltar sozinha, o aviso some e o jogo continua | `boot.mjs` (desliga e religa a placa de vídeo de verdade no navegador) |
+| Vídeo de abertura parado | Tela preta com "Pular" no canto | Depois de 8 s sem andar, a abertura é pulada e volta a tela de carregamento com a porcentagem | `boot.mjs` (servidor que nunca entrega o vídeo) |
+| Navegador sem WebGL ou erro ao iniciar | Mensagem em inglês, sem botão | Explicação em português, o erro original embaixo e Tentar de novo | `boot.mjs` |
+
+Todos os avisos ficam por cima dos controles de toque. O primeiro teste
+mostrou que, sem isso, o botão do aviso não recebia o toque no celular.
+
+A página agora vai com `Cache-Control: no-cache` (regra nova em
+`deploy/cache-headers.json`, aplicada no Render em 03/12/2026 com
+`tools/deploy/render-headers.mjs`). O navegador e a CDN conferem a página com
+o servidor a cada visita, em vez de usar uma cópia de até 5 minutos. Os
+arquivos do jogo continuam guardados por 1 ano (o nome muda a cada versão).
+Conferido no site: `/` e `/index.html` respondem `cache-control: no-cache`.
+
+**Ainda não confirmado:** qual dessas causas aconteceu no celular do
+proprietário. Se a tela ficar escura de novo, agora aparece uma mensagem. O
+texto dela (ou o relatório de Meu aparelho, na tela inicial) diz a causa.
+
 ### Etapa 1: o que mudou
 
 - **Céu físico** (atmosfera do Babylon.js: dispersão de Rayleigh/Mie) nos
