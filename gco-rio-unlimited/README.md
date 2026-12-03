@@ -21,6 +21,14 @@ Android e iOS com o mesmo código.
 
 ## Estado atual
 
+**v0.7.2 (03/12/2026), a cidade aparece no iPhone:** no iPhone do
+proprietário a interface funcionava, mas a cena 3D ficava vazia. Agora o jogo
+confere a imagem nos primeiros segundos e, se ela não aparecer, ajusta os
+gráficos sozinho (efeitos de imagem simples, sem efeitos, qualidade Baixa) e
+avisa. Um erro numa parte do jogo não para mais o desenho da cena: aparece na
+tela e vai para o relatório de Meu aparelho. Nova opção "Efeitos de imagem"
+nas Configurações.
+
 **v0.7.1 (03/12/2026), sem tela preta no celular:** o jogo agora sempre
 mostra algo enquanto carrega e explica quando algo dá errado: arquivo que não
 chegou (tenta de novo sozinho), vídeo de abertura travado (é pulado), placa de

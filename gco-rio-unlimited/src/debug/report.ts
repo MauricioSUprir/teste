@@ -9,6 +9,8 @@ export interface ReportInput {
   canvas: { width: number; height: number };
   perf?: { avgFps: number; p95Ms: number; low1Fps: number; frames: number; label: string };
   load?: string;
+  /** Linhas extras (efeitos, vigia da imagem, erros). */
+  notes?: string[];
 }
 
 const fmt = (n: number, d = 1) => (Number.isFinite(n) ? n.toFixed(d) : "-");
@@ -32,6 +34,7 @@ export function buildReport(r: ReportInput): string {
       `Desempenho (${r.perf.label}): média ${fmt(r.perf.avgFps)} FPS | 1% piores ${fmt(r.perf.low1Fps)} FPS | p95 ${fmt(r.perf.p95Ms)} ms | ${r.perf.frames} quadros`,
     );
   }
+  if (r.notes) lines.push(...r.notes);
   lines.push(`Navegador: ${d.userAgent}`);
   return lines.join("\n");
 }

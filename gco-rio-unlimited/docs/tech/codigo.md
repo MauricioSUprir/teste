@@ -67,6 +67,7 @@ src/
     capabilities.ts       detecção do aparelho e classificação da GPU
     storage.ts            armazenamento local tolerante a falhas
     reload.ts             recarregar pedindo a versão nova ao servidor (uma vez só por minuto)
+    errors.ts             registro dos erros depois de começar (página, motor gráfico, laço do jogo) para o relatório e o aviso na tela
     input/                ações abstratas, teclado/mouse, controle e toque
   render/
     createEngine.ts       WebGL2 (padrão) ou WebGPU (experimental)
@@ -76,7 +77,8 @@ src/
     Environment.ts        sol, luz ambiente, sombras (PCF/PCSS), reflexo do céu
     Sky.ts                céu físico (atmosfera) ou analítico, nuvens, estrelas, disco do sol
     TextureLibrary.ts     texturas fotográficas por perfil e materiais PBR completos
-    PostFx.ts             ACES, gradação de cor, bloom, MSAA/FXAA, SSAO, raios de sol, reflexos em tela (chão molhado)
+    PostFx.ts             ACES, gradação de cor, bloom, MSAA/FXAA, SSAO, raios de sol, reflexos em tela (chão molhado); modo simples (só cor)
+    RenderWatchdog.ts     vigia da imagem: lê pixels nos primeiros segundos; se a cena não aparece, plano B (efeitos simples, sem efeitos, Baixo)
     Climate.ts            clima no jogo: estado, chuva, chão molhado, vento, relâmpagos, aderência dos pneus
     RainFx.ts             chuva: milhares de riscos numa chamada de desenho, posição calculada no shader
     weatherMaterials.ts   extensões dos materiais PBR: molhado e poças, vento nas árvores, ondas do mar (Gerstner)
@@ -134,7 +136,8 @@ tests/
   unit/                   Vitest (Node, sem GPU)
   e2e/                    Playwright (Chromium headless): smoke, ui, drive (carro), city (cidade viva),
                           sea (mar e praia), weather (clima), interiors (lojas, banco, assalto,
-                          garagem, oficina) e capturas
+                          garagem, oficina), boot (partida: arquivo que não chega, vídeo travado,
+                          placa de vídeo desligada, sem WebGL), render (vigia da imagem e erros) e capturas
 tools/pipeline/           texturas CC0 (textures.sh, pack_detail.py) e marca: vídeo, logo, ícones (brand.sh)
 assets/source/marca/      originais do vídeo de abertura e da folha de marca
 public/textures/          texturas prontas (1k = PC, 512 = celular)

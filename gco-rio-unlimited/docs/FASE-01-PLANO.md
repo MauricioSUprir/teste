@@ -316,6 +316,57 @@ Conferido no site: `/` e `/index.html` respondem `cache-control: no-cache`.
 proprietário. Se a tela ficar escura de novo, agora aparece uma mensagem. O
 texto dela (ou o relatório de Meu aparelho, na tela inicial) diz a causa.
 
+## Cena 3D vazia no iPhone (03/12/2026, v0.7.2)
+
+Com a v0.7.1 o proprietário mandou um print do iPhone (tela 2532×1170) e
+escreveu "não vai". A interface funcionava: relógio em 09:02, minimapa,
+dinheiro, vida e botões. Só a cena 3D não aparecia.
+
+**O que o print mostra.** A área da cena tem uma cor só, (19, 21, 20), que é a
+cor do fundo da página (#101512, com a conversão de cor do iPhone). Ou seja, o
+canvas estava transparente: nada foi desenhado nele. O relógio andou de 09:00
+para 09:02, então o laço do jogo rodava e a cena era "desenhada" a cada quadro.
+
+**Por que isso acontece.** No Babylon.js, um efeito de pós-processamento que
+não compila (ou nunca fica pronto) simplesmente não desenha: `PostProcess.apply()`
+devolve `null` e o quadro segue. Se for o último passo, o canvas fica vazio,
+sem erro na tela. O print bate exatamente com isso.
+
+**Pista do histórico.** Até as 05:05 o iPhone começava no perfil Baixo (o
+iPhone não informa a memória), e o proprietário jogou nele (reclamou só da
+imagem borrada). A versão "celular nítido" passou o iPhone para o Médio (brilho
+com desfoque de 64 amostras, sombras em 2 camadas, reflexo do céu maior) e
+ligou a nitidez no celular. A causa exata no aparelho ainda não foi
+confirmada: não há iPhone nem Safari (WebKit) neste ambiente (o download do
+WebKit foi bloqueado pela rede).
+
+**O que mudou.**
+- **Vigia da imagem** (`src/render/RenderWatchdog.ts`): nos primeiros segundos
+  (e depois de cada mudança nos gráficos, e ao começar a jogar), o jogo lê a
+  linha e a coluna do meio da imagem logo depois de desenhar. Imagem vazia =
+  transparente ou preto absoluto em todos os pixels. Espera os efeitos
+  terminarem de compilar e mais 4 s; age depois de 3 s seguidos de imagem
+  vazia. Com a imagem firme, para de ler (cada leitura espera a placa de vídeo).
+- **Plano B**, um passo por vez, até a imagem aparecer: efeitos de imagem
+  simples (sem brilho e nitidez), sem efeitos, qualidade Baixa com efeitos
+  simples, Baixa sem efeitos. O que funcionou fica guardado e aparece um aviso
+  ("os gráficos foram ajustados…"). Se nada funcionar, aparece a tela "A imagem
+  3D não aparece neste aparelho" com o relatório para copiar.
+- **Opção nova "Efeitos de imagem"** nas Configurações: Completos, Simples ou
+  Desligados.
+- **Erro numa parte do jogo não para mais o desenho.** A atualização do jogo, a
+  física e o quadro rodam protegidos. O erro fica registrado
+  (`src/platform/errors.ts`, inclusive os do motor gráfico, como efeito que não
+  compila), o primeiro aparece na tela ("Aviso técnico…") e todos vão para o
+  relatório de Meu aparelho, junto com o que o vigia fez.
+
+**Verificação** (`tests/e2e/render.mjs`, iPhone 13 deitado emulado, sem
+guardar o quadro desenhado, como no celular): jogo normal sem nenhuma ação do
+vigia (8 leituras, 0 vazias, Médio completo) e sem erros; erro proposital a
+cada quadro na atualização do jogo, com a cena continuando a ser desenhada e o
+aviso na tela. Os cenários de efeito que não compila e de nada desenhar estão
+nesta mesma suíte.
+
 ### Etapa 1: o que mudou
 
 - **Céu físico** (atmosfera do Babylon.js: dispersão de Rayleigh/Mie) nos

@@ -2,6 +2,12 @@ import type { QualityLevel } from "../render/quality";
 import { clamp } from "./math";
 
 export type RendererPref = "auto" | "webgl2" | "webgpu";
+/**
+ * Efeitos de imagem (pós-processamento): completos (brilho, nitidez, cor,
+ * antisserrilhado...), simples (só cor e antisserrilhado) ou desligados.
+ */
+export type PostFxMode = "completo" | "simples" | "desligado";
+export const POSTFX_VALUES: readonly PostFxMode[] = ["completo", "simples", "desligado"];
 
 /** Preferências do jogador (separadas do progresso do jogo). */
 export interface Settings {
@@ -21,6 +27,8 @@ export interface Settings {
   dayMinutes: 0 | 24 | 48 | 96;
   /** Clima: automático ou fixo. */
   weather: "auto" | "limpo" | "nublado" | "chuva" | "tempestade";
+  /** Efeitos de imagem. O vigia da imagem baixa sozinho se o aparelho não desenhar a cena com eles. */
+  postFx: PostFxMode;
 }
 
 export const DEFAULT_SETTINGS: Settings = {
@@ -37,6 +45,7 @@ export const DEFAULT_SETTINGS: Settings = {
   showIntro: true,
   dayMinutes: 24,
   weather: "auto",
+  postFx: "completo",
 };
 
 const QUALITY_VALUES = ["auto", "low", "medium", "high", "ultra", "cinematic"] as const;
@@ -60,5 +69,6 @@ export function sanitizeSettings(raw: unknown): Settings {
   if (typeof r.showIntro === "boolean") s.showIntro = r.showIntro;
   if (r.dayMinutes === 0 || r.dayMinutes === 24 || r.dayMinutes === 48 || r.dayMinutes === 96) s.dayMinutes = r.dayMinutes;
   if (["auto", "limpo", "nublado", "chuva", "tempestade"].includes(r.weather as string)) s.weather = r.weather as Settings["weather"];
+  if (POSTFX_VALUES.includes(r.postFx as PostFxMode)) s.postFx = r.postFx as PostFxMode;
   return s;
 }

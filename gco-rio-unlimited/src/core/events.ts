@@ -14,6 +14,8 @@ export interface GameEvents {
   "settings:changed": { settings: Settings };
   "time:changed": { hour: number; weather?: string };
   "ui:toast": { message: string };
+  /** A cena 3D não aparece com nenhuma configuração (o vigia da imagem desistiu). */
+  "render:failed": { report: string };
   /** Painel de balcão (loja, banco): título, linha de saldo, opções e a escolhida. */
   "ui:panel": { open: false } | { open: true; title: string; subtitle: string; options: Array<{ label: string; detail: string; dim: boolean }>; selected: number };
   /** Disparo de arma de fogo (pedestres fogem; a polícia ouve). */

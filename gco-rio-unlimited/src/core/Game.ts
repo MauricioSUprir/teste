@@ -32,6 +32,8 @@ import { AmbientAudio } from "../audio/AmbientAudio";
 import { FrameStats } from "../debug/FrameStats";
 import { Benchmark } from "../debug/Benchmark";
 import { buildReport } from "../debug/report";
+import { errorLines, logError } from "../platform/errors";
+import { RenderWatchdog, describeSetup, frameLooksBlank, type RenderSetup } from "../render/RenderWatchdog";
 import { LoadTimer } from "./LoadTimer";
 import { VehicleSystem } from "../vehicles/VehicleSystem";
 import { Vehicle } from "../vehicles/Vehicle";
@@ -103,6 +105,20 @@ export class Game {
   readonly loadTimer = new LoadTimer();
   /** Texturas e efeitos gráficos prontos (o botão Jogar libera). */
   ready = false;
+  /**
+   * Vigia da imagem: percebe quando a cena 3D não aparece (ex.: um efeito que
+   * a placa de vídeo do aparelho não desenha) e tenta um plano B sozinho.
+   */
+  readonly watchdog = new RenderWatchdog({
+    apply: (s, n) => this.applyRenderFallback(s, n),
+    recovered: (s) => this.renderRecovered(s),
+    gaveUp: (tried) => this.renderGaveUp(tried),
+  });
+  /** O que o vigia da imagem fez nesta sessão (vai para o relatório). */
+  private renderNotes: string[] = [];
+  /** Só nos testes: erro proposital na atualização do jogo. */
+  private testFailUpdate = false;
+  private watchClock = 0;
   private readyPromise: Promise<void> = Promise.resolve();
   /** Clima (chuva, nuvens, vento, relâmpagos). */
   climate!: Climate;
@@ -139,7 +155,7 @@ export class Game {
     const { canvas, onProgress } = this.opts;
     onProgress(0.05, "Preparando o motor gráfico");
     this.loadTimer.mark("início");
-    const { engine, kind } = await createEngine(canvas, this.settings.renderer, this.testMode);
+    const { engine, kind } = await createEngine(canvas, this.settings.renderer, this.testMode && this.opts.params.get("pdb") !== "0");
     this.engine = engine;
     this.rendererKind = kind;
     this.loadTimer.mark("motor");
@@ -273,6 +289,7 @@ export class Game {
     // a tela de título já aberta: o jogador vê a orla se formando ao fundo.
     this.readyPromise = scene.whenReadyAsync().then(() => {
       this.ready = true;
+      this.watchdog.start(this.renderSetup);
       this.loadTimer.mark("texturas e shaders");
       this.bus.emit("game:ready", {});
       // pessoas chegam depois: não atrasam a entrada no jogo
@@ -291,15 +308,35 @@ export class Game {
         });
     });
 
-    scene.onBeforeStepObservable.add(() => this.fixedUpdate(FIXED_STEP));
-    scene.onBeforeRenderObservable.add(() => this.lateUpdate(Math.min(engine.getDeltaTime() / 1000, 0.1)));
+    // Um erro numa parte do jogo não para o desenho da cena: fica registrado
+    // (relatório e aviso na tela) e o resto continua. Antes, um erro aqui
+    // parava o quadro inteiro sem aviso.
+    scene.onBeforeStepObservable.add(() => {
+      try {
+        this.fixedUpdate(FIXED_STEP);
+      } catch (e) {
+        logError("física do jogo", e, true);
+      }
+    });
+    scene.onBeforeRenderObservable.add(() => {
+      try {
+        this.lateUpdate(Math.min(engine.getDeltaTime() / 1000, 0.1));
+      } catch (e) {
+        logError("atualização do jogo", e, true);
+      }
+    });
+    scene.onAfterRenderObservable.add(() => this.watchFrame());
     engine.runRenderLoop(() => {
       // até os gráficos ficarem prontos não desenhamos a cena: desenhar ao
       // mesmo tempo que compila os efeitos atrasa as duas coisas
       if (!this.ready) return;
-      this.input.poll(Math.min(engine.getDeltaTime() / 1000, 0.1));
-      this.handleGlobalInput();
-      scene.render();
+      try {
+        this.input.poll(Math.min(engine.getDeltaTime() / 1000, 0.1));
+        this.handleGlobalInput();
+        scene.render();
+      } catch (e) {
+        logError("desenho do quadro", e, true);
+      }
     });
     window.addEventListener("resize", () => engine.resize());
     document.addEventListener("pointerlockchange", () => {
@@ -366,6 +403,7 @@ export class Game {
     }
 
     const playing = this.state === "playing";
+    if (this.testFailUpdate) throw new Error("falha de teste na atualização");
     const look = playing ? this.input.takeLook() : { x: 0, y: 0 };
     this.vehicles.update(dt);
     if (playing) this.city.update(dt);
@@ -601,6 +639,8 @@ export class Game {
   // ------------------------------------------------------------------ estado
 
   private setState(state: GameState): void {
+    // ao começar a jogar a câmera muda de lugar: confere de novo se a imagem aparece
+    if (state === "playing" && this.state !== "paused" && this.ready) this.watchdog.recheck();
     this.state = state;
     this.input.enabled = state === "playing";
     this.bus.emit("game:state", { state });
@@ -665,6 +705,7 @@ export class Game {
 
   updateSettings(patch: Partial<Settings>): void {
     const prevQuality = this.profile?.level;
+    const prevPostFx = this.settings.postFx;
     this.settings = sanitizeSettings({ ...this.settings, ...patch });
     storage.save("settings", this.settings);
     this.input.sensitivity = this.settings.mouseSensitivity;
@@ -678,7 +719,11 @@ export class Game {
       this.applyPost();
       this.syncDaylight();
       this.dynRes = new DynamicResolution(profile.targetFps, minRenderScaleFor(profile, this.device.isMobile), 1);
+    } else if (patch.postFx !== undefined && patch.postFx !== prevPostFx) {
+      this.applyPost();
+      this.syncDaylight();
     }
+    if (this.ready) this.watchdog.changed(this.renderSetup);
     if (!this.settings.dynamicResolution) this.dynRes.scale = 1;
     this.applyRenderScale();
     this.bus.emit("settings:changed", { settings: this.settings });
@@ -688,6 +733,57 @@ export class Game {
     const dpr = Math.min(window.devicePixelRatio || 1, pixelRatioCap(this.profile, this.device.isMobile));
     this.renderScale = this.settings.renderScale * (this.settings.dynamicResolution ? this.dynRes.scale : 1);
     this.engine.setHardwareScalingLevel(1 / (dpr * this.renderScale));
+  }
+
+  /** Configuração gráfica atual, como o vigia da imagem enxerga. */
+  get renderSetup(): RenderSetup {
+    return { quality: this.profile.level, postFx: this.settings.postFx };
+  }
+
+  /** Depois de cada quadro desenhado: o vigia confere se a imagem apareceu. */
+  private watchFrame(): void {
+    const now = performance.now();
+    // tempo real (não o do jogo): num aparelho lento "3 s sem imagem" continua sendo 3 s
+    const dt = this.watchClock ? Math.min(1, (now - this.watchClock) / 1000) : 0;
+    this.watchClock = now;
+    if (!this.watchdog.watching || this.engine.isWebGPU) return;
+    // efeitos ainda compilando deixam quadros vazios por um instante: espera terminarem (ou falharem)
+    if (!this.postSettled()) return;
+    const eng = this.engine as unknown as { _gl?: WebGLRenderingContext; _currentFramebuffer?: WebGLFramebuffer | null };
+    const gl = eng._gl;
+    if (!gl) return;
+    this.watchdog.frame(dt, () => frameLooksBlank(gl, eng._currentFramebuffer ?? null));
+  }
+
+  /** Os efeitos de imagem da câmera já compilaram (ou falharam de vez)? */
+  private postSettled(): boolean {
+    const pps = (this.rig.camera as unknown as { _postProcesses: Array<{ getEffect(): { isReady(): boolean; getCompilationError(): string } | null } | null> })._postProcesses;
+    for (const pp of pps) {
+      const fx = pp?.getEffect();
+      if (fx && !fx.isReady() && !fx.getCompilationError()) return false;
+    }
+    return true;
+  }
+
+  private applyRenderFallback(s: RenderSetup, attempt: number): void {
+    const before = describeSetup(this.renderSetup);
+    this.renderNotes.push(`imagem vazia com ${before}; tentativa ${attempt}: ${describeSetup(s)}`);
+    this.bus.emit("ui:toast", { message: "A imagem 3D não apareceu. Tentando gráficos mais simples…" });
+    const patch: Partial<Settings> = { postFx: s.postFx };
+    if (s.quality !== this.profile.level) patch.quality = s.quality;
+    this.updateSettings(patch);
+  }
+
+  private renderRecovered(s: RenderSetup): void {
+    this.renderNotes.push(`a imagem voltou com ${describeSetup(s)}`);
+    this.bus.emit("ui:toast", {
+      message: `A imagem 3D não aparecia neste aparelho. Os gráficos foram ajustados (${describeSetup(s)}); dá para mudar em Configurações.`,
+    });
+  }
+
+  private renderGaveUp(tried: RenderSetup[]): void {
+    this.renderNotes.push(`a imagem não apareceu com nada (tentado: ${tried.map(describeSetup).join(" | ") || "nada"})`);
+    this.bus.emit("render:failed", { report: this.deviceReport() });
   }
 
   setHour(h: number): void {
@@ -712,10 +808,15 @@ export class Game {
   }
 
   private applyPost(): void {
+    const mode = this.settings.postFx;
+    if (mode === "desligado") {
+      this.post.dispose();
+      return;
+    }
     const sky = this.env.sky;
     // no celular a imagem é ampliada pela tela densa: um pouco de nitidez compensa
     const profile = this.device.isMobile && !this.profile.sharpen ? { ...this.profile, sharpen: true, sharpenAmount: 0.28 } : this.profile;
-    this.post.apply(profile, sky.sunDisc, [sky.clouds, sky.stars, sky.skybox, sky.overcast, sky.cityGlow, sky.moon]);
+    this.post.apply(profile, sky.sunDisc, [sky.clouds, sky.stars, sky.skybox, sky.overcast, sky.cityGlow, sky.moon], mode === "simples");
     if (this.climate) this.post.setWet(this.climate.params.wet);
   }
 
@@ -731,6 +832,11 @@ export class Game {
       canvas: { width: this.engine.getRenderWidth(), height: this.engine.getRenderHeight() },
       perf: { ...s, label: perfLabel },
       load: this.loadTimer.summary(),
+      notes: [
+        `Efeitos de imagem: ${this.settings.postFx}`,
+        ...this.renderNotes.map((n) => `Vigia da imagem: ${n}`),
+        ...errorLines().map((e) => `Erro: ${e}`),
+      ],
     });
   }
 
@@ -757,6 +863,41 @@ export class Game {
   /** Ganchos para os testes automatizados (somente com ?test=1). */
   debugApi() {
     return {
+      /** Simula a placa de vídeo que não desenha: "bloom" (só os efeitos completos), "pos" (qualquer efeito) ou "tudo". */
+      breakRender: (kind: "bloom" | "pos" | "tudo") => {
+        this.post.testBreak = kind === "bloom" ? "completo" : "sempre";
+        if (kind === "tudo") {
+          const sc = this.rig.camera.getScene();
+          sc.onBeforeRenderObservable.add(() => {
+            sc.autoClear = false;
+            this.rig.camera.layerMask = 0;
+          });
+        }
+        this.applyPost();
+        this.watchdog.start(this.renderSetup);
+      },
+      watchdog: () => ({
+        samples: this.watchdog.samples,
+        blankSamples: this.watchdog.blankSamples,
+        tried: this.watchdog.tried.map(describeSetup),
+        gaveUp: this.watchdog.gaveUp,
+        watching: this.watchdog.watching,
+        setup: describeSetup(this.renderSetup),
+        notes: [...this.renderNotes],
+      }),
+      errors: () => errorLines(),
+      /** Faz a atualização do jogo dar erro a cada quadro (o desenho tem que continuar). */
+      failUpdate: (on: boolean) => {
+        this.testFailUpdate = on;
+      },
+      /** A imagem do próximo quadro está vazia? (mesma leitura do vigia) */
+      frameBlank: () =>
+        new Promise<boolean>((res) => {
+          this.rig.camera.getScene().onAfterRenderObservable.addOnce(() => {
+            const eng = this.engine as unknown as { _gl: WebGLRenderingContext; _currentFramebuffer?: WebGLFramebuffer | null };
+            res(frameLooksBlank(eng._gl, eng._currentFramebuffer ?? null));
+          });
+        }),
       state: () => this.state,
       player: () => {
         const f = this.player.feet;

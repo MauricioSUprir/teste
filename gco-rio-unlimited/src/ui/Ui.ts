@@ -3,6 +3,7 @@ import type { Game } from "../core/Game";
 import { sanitizeSettings, type Settings } from "../core/settings";
 import { storage } from "../platform/storage";
 import { reloadFresh } from "../platform/reload";
+import { onError } from "../platform/errors";
 import { TouchControls } from "./TouchControls";
 import type { GameEvents } from "../core/events";
 import { Intro } from "./Intro";
@@ -34,6 +35,7 @@ export class Ui {
   private game: Game | null = null;
   private touch: TouchControls | null = null;
   private toastTimer = 0;
+  private errorShown = false;
   private hintTimer = 0;
   private fpsTimer = 0;
   private settingsReturn: "title" | "pause" = "title";
@@ -124,6 +126,10 @@ export class Ui {
       <div id="gpu-lost" class="screen dim hidden"><div class="card"><h2>O jogo parou de desenhar</h2>
         <p class="note">O aparelho desligou a placa de vídeo do jogo, em geral por falta de memória. Feche outros apps e abas, ou recarregue na qualidade Baixa, que usa menos memória. Se a imagem voltar sozinha, este aviso some.</p>
         <button class="btn primary" data-act="reload-low">Recarregar no Baixo</button></div></div>
+      <div id="render-fail" class="screen dim hidden"><div class="card wide"><h2>A imagem 3D não aparece neste aparelho</h2>
+        <p class="note">O jogo tentou gráficos mais simples e nenhum apareceu. Tire um print desta tela ou copie o relatório e mande na conversa com o Claude.</p>
+        <pre class="report"></pre>
+        <div class="row"><button class="btn primary" data-act="copy-fail">Copiar relatório</button><button class="btn" data-act="retry">Recarregar</button><button class="btn" data-act="close-fail">Fechar</button></div></div></div>
     `;
     root.addEventListener("click", (e) => {
       const act = (e.target as HTMLElement).closest<HTMLElement>("[data-act]")?.dataset.act;
@@ -178,6 +184,16 @@ export class Ui {
     this.setPlayReady(game.ready);
     game.bus.on("interaction:focus", ({ prompt }) => this.setPrompt(prompt));
     game.bus.on("ui:toast", ({ message }) => this.toast(message));
+    game.bus.on("render:failed", ({ report }) => {
+      this.$("#render-fail .report").textContent = report;
+      this.$("#render-fail").classList.remove("hidden");
+    });
+    // o primeiro erro aparece na tela (um print já diz o que aconteceu); todos vão para o relatório
+    onError((e) => {
+      if (this.errorShown) return;
+      this.errorShown = true;
+      this.toast(`Aviso técnico (${e.where}): ${e.message.slice(0, 160)}`, 9000);
+    });
     game.bus.on("ui:panel", (e) => this.setPanel(e));
     game.bus.on("vehicle:state", (v) => this.setVehicle(v));
     game.bus.on("player:status", (st) => this.setStatus(st));
@@ -275,7 +291,13 @@ export class Ui {
         this.show(game.state === "paused" ? "pause" : "title");
         break;
       case "copy":
-        void this.copyReport();
+        void this.copyReport("#device", "copy");
+        break;
+      case "copy-fail":
+        void this.copyReport("#render-fail", "copy-fail");
+        break;
+      case "close-fail":
+        this.$("#render-fail").classList.add("hidden");
         break;
       case "bench":
         this.startBenchmark();
@@ -293,15 +315,15 @@ export class Ui {
     this.$("#device .report").textContent = report;
   }
 
-  private async copyReport(): Promise<void> {
-    const text = this.$("#device .report").textContent ?? "";
-    const btn = this.$<HTMLButtonElement>('[data-act="copy"]');
+  private async copyReport(screen: string, act: string): Promise<void> {
+    const text = this.$(`${screen} .report`).textContent ?? "";
+    const btn = this.$<HTMLButtonElement>(`[data-act="${act}"]`);
     try {
       await navigator.clipboard.writeText(text);
       btn.textContent = "Copiado!";
     } catch {
       const range = document.createRange();
-      range.selectNodeContents(this.$("#device .report"));
+      range.selectNodeContents(this.$(`${screen} .report`));
       const sel = window.getSelection();
       sel?.removeAllRanges();
       sel?.addRange(range);
@@ -322,6 +344,7 @@ export class Ui {
     const form = this.$("#settings .form");
     form.innerHTML = `
       <label>Qualidade gráfica <select data-k="quality">${opt(q, s.quality)}</select></label>
+      <label>Efeitos de imagem <select data-k="postFx">${opt([["completo", "Completos (brilho, nitidez, cor)"], ["simples", "Simples (só cor)"], ["desligado", "Desligados"]] as Array<[Settings["postFx"], string]>, s.postFx)}</select></label>
       <label>Escala de resolução <span class="val">${Math.round(s.renderScale * 100)}%</span>
         <input type="range" min="50" max="100" step="5" value="${s.renderScale * 100}" data-k="renderScale"></label>
       <label class="check"><input type="checkbox" data-k="dynamicResolution"${s.dynamicResolution ? " checked" : ""}> Resolução dinâmica (mantém o jogo fluido)</label>
@@ -581,12 +604,12 @@ export class Ui {
       dev === "gamepad" ? "Direcional escolhe · X confirma" : dev === "touch" ? "Toque numa opção · Sair fecha" : `Teclas 1 a ${e.options.length} escolhem · E fecha`;
   }
 
-  private toast(message: string): void {
+  private toast(message: string, ms = 3800): void {
     const el = this.$(".toast");
     el.textContent = message;
     el.classList.remove("hidden");
     clearTimeout(this.toastTimer);
-    this.toastTimer = window.setTimeout(() => el.classList.add("hidden"), 3800);
+    this.toastTimer = window.setTimeout(() => el.classList.add("hidden"), Math.max(ms, message.length * 45));
   }
 
   private showHint(game: Game): void {

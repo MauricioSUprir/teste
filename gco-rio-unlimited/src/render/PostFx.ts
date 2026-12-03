@@ -11,6 +11,8 @@ import { VolumetricLightScatteringPostProcess } from "@babylonjs/core/PostProces
 import { ImageProcessingConfiguration } from "@babylonjs/core/Materials/imageProcessingConfiguration";
 import { ColorCurves } from "@babylonjs/core/Materials/colorCurves";
 import { Texture } from "@babylonjs/core/Materials/Textures/texture";
+import { PostProcess } from "@babylonjs/core/PostProcesses/postProcess";
+import { Effect } from "@babylonjs/core/Materials/effect";
 import type { Camera } from "@babylonjs/core/Cameras/camera";
 import type { Mesh } from "@babylonjs/core/Meshes/mesh";
 import type { Scene } from "@babylonjs/core/scene";
@@ -36,12 +38,25 @@ export class PostFx {
   private godRays: VolumetricLightScatteringPostProcess | null = null;
   /** Reflexos em tela: só ligados com o chão molhado (poças refletem prédios e luzes). */
   private ssr: SSRRenderingPipeline | null = null;
+  /**
+   * Só nos testes: simula um efeito que a placa de vídeo do aparelho não
+   * consegue compilar (o último passo não desenha e a imagem fica vazia).
+   * "completo": só com os efeitos completos; "sempre": com qualquer efeito.
+   */
+  testBreak: "completo" | "sempre" | null = null;
+  private broken: PostProcess | null = null;
 
   constructor(private readonly scene: Scene, private readonly camera: Camera) {}
 
-  apply(profile: QualityProfile, sunDisc: Mesh | null, excluded: Mesh[] = []): void {
+  /**
+   * `simple`: só cor (tone mapping, gradação, vinheta) e antisserrilhado, sem
+   * brilho, nitidez, oclusão, reflexos nem raios de sol. É o primeiro passo do
+   * plano B quando a imagem não aparece no aparelho.
+   */
+  apply(profile: QualityProfile, sunDisc: Mesh | null, excluded: Mesh[] = [], simple = false): void {
     this.dispose();
-    const high = profile.level === "high" || profile.level === "ultra" || profile.level === "cinematic";
+    if (simple) profile = { ...profile, bloom: false, sharpen: false, ssao: false };
+    const high = !simple && (profile.level === "high" || profile.level === "ultra" || profile.level === "cinematic");
     // reflexos em tela: shader GLSL ajustado (só o chão reflete); no WebGPU experimental ficam desligados
     if (high && !this.scene.getEngine().isWebGPU && patchSsrFloorOnly()) {
       // criado antes do resto: os reflexos entram antes do tone mapping
@@ -101,7 +116,7 @@ export class PostFx {
     curves.shadowsDensity = 14;
     ip.colorCurvesEnabled = true;
     ip.colorCurves = curves;
-    if (profile.level === "cinematic") {
+    if (profile.level === "cinematic" && !simple) {
       p.depthOfFieldEnabled = true;
       p.depthOfField.focusDistance = 6000;
       p.depthOfField.fStop = 2.8;
@@ -131,6 +146,10 @@ export class PostFx {
       g.density = 0.92;
       g.excludedMeshes = excluded;
       this.godRays = g;
+    }
+    if (this.testBreak === "sempre" || (this.testBreak === "completo" && !simple)) {
+      Effect.ShadersStore["gcoQuebradoFragmentShader"] = "isto não compila";
+      this.broken = new PostProcess("quebrado (teste)", "gcoQuebrado", null, null, 1, this.camera);
     }
   }
 
@@ -177,6 +196,8 @@ export class PostFx {
   }
 
   dispose(): void {
+    this.broken?.dispose(this.camera);
+    this.broken = null;
     this.ssr?.dispose();
     this.ssr = null;
     this.godRays?.dispose(this.camera);

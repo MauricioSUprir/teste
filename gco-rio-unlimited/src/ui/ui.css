@@ -89,7 +89,7 @@ kbd { display: inline-block; min-width: 26px; padding: 3px 7px; border-radius: 6
 /* ---------- HUD ---------- */
 #hud { position: absolute; inset: 0; }
 /* avisos que precisam de toque ficam por cima dos controles de toque e da abertura */
-#gpu-lost, #fatal { z-index: 30; }
+#gpu-lost, #fatal, #render-fail { z-index: 30; }
 .fps { position: absolute; top: 10px; left: 12px; font: 700 13px/1 var(--font); color: var(--sand); text-shadow: 0 1px 3px #000; }
 .toast { position: absolute; top: 18px; left: 50%; transform: translateX(-50%); background: var(--panel); border-left: 4px solid var(--tropical);
   padding: 12px 16px; border-radius: 10px; max-width: min(560px, 90vw); font-size: 15px; }

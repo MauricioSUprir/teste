@@ -5,6 +5,7 @@ import { startHavokDownload } from "./physics/Physics";
 import { sanitizeSettings } from "./core/settings";
 import { storage } from "./platform/storage";
 import { reloadOnce } from "./platform/reload";
+import { installErrorLog } from "./platform/errors";
 
 // a física é o maior arquivo depois do motor: começa a baixar antes de tudo
 void startHavokDownload().catch(() => undefined);
@@ -15,6 +16,8 @@ async function main(): Promise<void> {
   const ui = new Ui(document.getElementById("ui")!);
   // o código do jogo começou: a tela de partida do index.html dá lugar à do jogo
   (window as unknown as { __gcoBoot?: { started(): void } }).__gcoBoot?.started();
+  // daqui em diante os erros ficam registrados (relatório de Meu aparelho e aviso na tela)
+  installErrorLog();
   // pedaço do jogo de uma versão que não existe mais (o site foi atualizado com
   // a página aberta ou guardada em cache): recarrega uma vez com a versão nova
   window.addEventListener("vite:preloadError", (e) => {
