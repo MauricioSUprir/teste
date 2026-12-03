@@ -571,6 +571,17 @@ jogável a cada 1 m, os degraus de mais de 3 m caíram de 22 para 17. Os que sob
 comunidades, onde o morro delas encontra o corte das estradas do litoral, e um
 na costa da Pedra do Farol.
 
+**Paredão na borda da Pedra Alta.** A captura da borda da comunidade mostrou
+um paredão marrom de uns 40 m. O morro das comunidades não muda (é o mesmo
+de antes), e o corte da Estrada da Pedra do Farol, uns 35 m mais baixo,
+chegava até a divisa. Perto das comunidades o talude agora se espalha por
+todo o vão entre a borda delas e a faixa plana da via. No perfil em x = 510,
+o salto de 17 m para 58 m entre z = 92 e z = 96 virou uma encosta de z = 76
+a z = 96. A encosta ainda é íngreme, porque o vão é curto, e aparece como
+pedra. Na varredura de 2 m da região inteira, os degraus de mais de 6 m
+caíram de 1535 para 1441. Os maiores que sobram ficam na beira do recorte do
+mar da cidade, onde o relevo novo não é desenhado.
+
 **Colisão mais rápida.** O Havok fica mais lento a cada peça somada à mesma
 forma composta: 500 peças levam 23 ms, 4000 levam 852 ms. Com os bairros, a
 montagem da colisão chegou a 17 s no Chromium headless. Agora a colisão fixa

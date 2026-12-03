@@ -186,7 +186,10 @@ export function buildRelief(kit: OrlaKit, region: Region, fav: FavelaLayout): Bu
       if (slope * 0.75 > (cut > 1 ? ROCK_SLOPE * 1.5 : ROCK_SLOPE)) {
         // pedra (ou muro de arrimo, no corte da estrada): vértices próprios,
         // textura projetada de lado (não estica no paredão)
-        const geo = cut > 1 ? t.wall : t.rock;
+        // o muro fica só junto da via (até ~10 m além da faixa plana); corte
+        // mais alto na encosta é pedra, senão viram placas de concreto no morro
+        const byRoad = cut > 1 && region.net.clearance((x0 + x1) / 2, (z0 + z1) / 2) < SHOULDER_FLAT + 10;
+        const geo = byRoad ? t.wall : t.rock;
         const v = ids.map((id, c) => {
           const x = c % 2 === 0 ? x0 : x1;
           const z = c < 2 ? z0 : z1;

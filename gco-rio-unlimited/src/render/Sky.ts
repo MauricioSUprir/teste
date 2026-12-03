@@ -1,4 +1,3 @@
-import { CreateBox } from "@babylonjs/core/Meshes/Builders/boxBuilder";
 import { CreateSphere } from "@babylonjs/core/Meshes/Builders/sphereBuilder";
 import { CreatePlane } from "@babylonjs/core/Meshes/Builders/planeBuilder";
 import { CreateGround } from "@babylonjs/core/Meshes/Builders/groundBuilder";
@@ -66,7 +65,8 @@ export class Sky {
     this.skyMat.rayleigh = 1.8;
     this.skyMat.mieCoefficient = 0.004;
     this.skyMat.mieDirectionalG = 0.85;
-    this.skybox = CreateBox("ceu", { size: 900 }, scene);
+    // esfera (não caixa): cresce até perto do fim da visão sem cantos recortados
+    this.skybox = CreateSphere("ceu", { diameter: 900, segments: 16, sideOrientation: Mesh.BACKSIDE }, scene);
     this.skybox.material = this.skyMat;
     this.skybox.infiniteDistance = true;
     this.skybox.isPickable = false;
@@ -385,13 +385,30 @@ export class Sky {
     this.boltLife = 0.28;
   }
 
+  /**
+   * Leva as cúpulas do céu (feitas com ~450 m de raio) para perto do fim da
+   * visão da câmera. Elas são desenhadas com teste de profundidade contra o
+   * cenário: a 450 m, os morros mais longe ficavam atrás delas e ganhavam o
+   * brilho alaranjado da cidade, as estrelas e o sol por cima.
+   */
+  fitFar(maxZ: number): void {
+    this.farScale = Math.max(1, (maxZ * 0.9) / 450);
+    // o céu do perfil Baixo (450 m) fica por fora das estrelas (440 m) e do brilho (425 m)
+    for (const m of [this.skybox, this.overcast, this.cityGlow, this.stars, this.sunDisc, this.moon, this.moonHalo]) {
+      m.scaling.setAll(this.farScale);
+    }
+  }
+
+  private farScale = 1;
+
   /** Mantém o disco do sol na direção do sol e faz as nuvens andarem. */
   update(dt: number, camera: Camera, s: SunState): void {
     const toSun = new Vector3(-s.direction.x, -s.direction.y, -s.direction.z);
-    this.sunDisc.position.copyFrom(camera.globalPosition.add(toSun.scale(420)));
+    const far = this.farScale;
+    this.sunDisc.position.copyFrom(camera.globalPosition.add(toSun.scale(420 * far)));
     if (this.moon.isEnabled(false)) {
-      this.moon.position.copyFrom(camera.globalPosition.add(this.moonDir.scale(415)));
-      this.moonHalo.position.copyFrom(camera.globalPosition.add(this.moonDir.scale(418)));
+      this.moon.position.copyFrom(camera.globalPosition.add(this.moonDir.scale(415 * far)));
+      this.moonHalo.position.copyFrom(camera.globalPosition.add(this.moonDir.scale(418 * far)));
     }
     this.cloudDrift += dt * this.cloudSpeed;
     const ct = this.cloudMat.diffuseTexture as DynamicTexture;

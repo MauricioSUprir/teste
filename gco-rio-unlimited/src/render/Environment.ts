@@ -56,6 +56,7 @@ export class Environment {
     }
     // mapa grande: a serra do fundo e os bairros dos lados ficam a mais de 1 km
     this.camera.maxZ = Math.max(profile.viewDistance * 1.8, 1500);
+    this.sky.fitFar(this.camera.maxZ);
     // Com a atmosfera física, a névoa vem da perspectiva aérea; a névoa da
     // cena fica ligada (densidade zero no tempo bom) para a chuva poder
     // fechar o horizonte sem recompilar todos os materiais.
