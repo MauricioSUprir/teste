@@ -10,7 +10,7 @@ import type { RoadGraph } from "../world/roads";
 import type { OrlaLayout } from "../world/orla/layout";
 import type { Character, CharacterLibrary } from "../characters/CharacterLibrary";
 import { LayeredAnimator, upperGroupsFor } from "../characters/layers";
-import { type LookContext, randomLook } from "../characters/looks";
+import { type Look, type LookContext, randomLook } from "../characters/looks";
 import { WEAPONS } from "../combat/ballistics";
 import type { CombatSystem, Target } from "../combat/CombatSystem";
 import type { BloodFx } from "../combat/blood";
@@ -24,7 +24,8 @@ import { type BeachActivity, type BeachSpot, pickActivityBalanced, pickBeachSpot
 import { type TowelSpot, Towels } from "./towels";
 
 /** atendente e cliente: ficam dentro de uma loja (não andam pela rua). */
-export type PersonRole = "pedestre" | "banhista" | "policial" | "atendente" | "cliente";
+/** "contato": pessoa da história, parada num lugar fixo (ver src/story). */
+export type PersonRole = "pedestre" | "banhista" | "policial" | "atendente" | "cliente" | "contato";
 type State = "andar" | "esperar" | "parado" | "fugir" | "atingido" | "morto" | "policia" | "brigar";
 
 export interface MovingCar {
@@ -167,6 +168,14 @@ export class Person implements Target {
   cower = 0;
   private seated = false;
   private idleClip = "Idle_Loop";
+  /**
+   * Turma da história que parte para cima do jogador: não desiste da briga
+   * por distância e volta a brigar quando o jogador sai do carro. Foge, como
+   * qualquer um, se o jogador sacar a arma ou se apanhar muito.
+   */
+  hostile = false;
+  /** Andando até um ponto (turma chegando para cobrar), depois fica parado olhando para `yaw`. */
+  private goal: { x: number; z: number; yaw: number; speed: number } | null = null;
 
   constructor(
     readonly id: string,
@@ -289,6 +298,45 @@ export class Person implements Target {
     this.chair = -1;
   }
 
+  /** Anda até (x, z) e fica parado lá, virado para `yaw` (passo em m/s). */
+  walkTo(x: number, z: number, yaw: number, speed = 1.55): void {
+    this.goal = { x, z, yaw, speed };
+    this.state = "andar";
+  }
+
+  /** Parte para a briga com o jogador (turma hostil da história). */
+  provoke(): void {
+    if (!this.alive) return;
+    this.hostile = true;
+    this.goal = null;
+    this.leavePose();
+    this.fightLeft = Math.max(this.fightLeft, 9999);
+    this.punchWait = Math.max(this.punchWait, 0.6);
+    this.state = "brigar";
+  }
+
+  /** Larga a briga (missão acabou): vai embora correndo. */
+  calmDown(from: Vector3): void {
+    this.hostile = false;
+    this.goal = null;
+    if (!this.alive) return;
+    this.fightLeft = 0;
+    this.anim.playUpper(null);
+    this.state = "parado";
+    this.scare(from);
+  }
+
+  /** Pessoa parada (contato da história): fala gesticulando ou fica quieta. */
+  setTalking(on: boolean): void {
+    if (this.seated) return;
+    this.idleClip = on ? "Idle_Talking_Loop" : "Idle_Loop";
+  }
+
+  /** Pessoa parada: vira para este lado (ex.: para quem chega para conversar). */
+  faceTo(yaw: number): void {
+    this.homeYaw = yaw;
+  }
+
   damage(amount: number, from: Vector3, info: { head: boolean; byPlayer: boolean; weapon: string }): void {
     if (!this.alive) return;
     this.health -= amount;
@@ -327,7 +375,8 @@ export class Person implements Target {
     }
     if (this.role !== "policial") {
       // socado pelo jogador desarmado: quem tem sangue quente revida
-      const fight = !this.inside && info.byPlayer && info.weapon === "punhos" && !!people && !people.ctx.playerArmed() && this.health > 30 && (this.state === "brigar" || this.temper < 0.62);
+      const fight =
+        !this.inside && info.byPlayer && info.weapon === "punhos" && !!people && !people.ctx.playerArmed() && this.health > this.fleeHealth && (this.hostile || this.state === "brigar" || this.temper < 0.62);
       if (fight) {
         this.fightLeft = Math.max(this.fightLeft, 22);
         this.punchWait = Math.max(this.punchWait, 0.45);
@@ -353,6 +402,9 @@ export class Person implements Target {
     // brigando não foge do barulho da própria briga (só de tiro: ver alarm)
     if (this.state === "brigar" && !PeopleSystem.current?.gunfire) return;
     this.fightLeft = 0;
+    // quem foge da briga não volta: a turma da história desiste de vez
+    this.hostile = false;
+    this.goal = null;
     this.fleeFrom = p.clone();
     // na toalha, na cadeira ou ajoelhado: primeiro levanta
     if (this.state !== "fugir" && this.rising <= 0) {
@@ -468,6 +520,12 @@ export class Person implements Target {
       }
     }
     if (this.inside) return this.updateInside(dt);
+    // turma da história: volta para a briga quando o jogador sai do carro ou chega perto de novo
+    if (this.hostile && this.fightLeft <= 0 && this.state !== "fugir" && this.state !== "atingido") {
+      const p = sys.ctx.playerFeet();
+      if (!sys.ctx.playerDriving() && sys.ctx.playerAlive() && Math.hypot(p.x - this.feet.x, p.z - this.feet.z) < 60) this.fightLeft = 9999;
+    }
+    if (this.goal && this.fightLeft <= 0 && this.state !== "fugir" && this.state !== "atingido") return this.updateGoal(dt);
     if (this.role !== "policial" && this.fightLeft > 0) {
       // levou o soco: cambaleia um instante e volta para a briga
       if (this.state === "atingido") {
@@ -486,6 +544,27 @@ export class Person implements Target {
   /** Já começou a poça de sangue (depois de cair morto). */
   private pooled = false;
 
+  /** Abaixo disto foge da briga (a turma da história desiste antes: 3 socos). */
+  private get fleeHealth(): number {
+    return this.hostile ? 60 : 30;
+  }
+
+  /** Anda até o ponto marcado e fica lá, parado. */
+  private updateGoal(dt: number): void {
+    const g = this.goal!;
+    const left = Math.hypot(g.x - this.feet.x, g.z - this.feet.z);
+    if (left > 0.3) {
+      this.state = "andar";
+      this.stepToward(g.x, g.z, g.speed, dt);
+      this.anim.play("Walk_Loop", true, g.speed / 1.25);
+    } else {
+      this.state = "parado";
+      this.yaw = dampAngle(this.yaw, g.yaw, 5, dt);
+      this.anim.play("Idle_Loop");
+    }
+    this.applyTransform(dt);
+  }
+
   /**
    * Briga com o jogador: corre até ele, soca de perto e apanha de volta.
    * Desiste (e foge) se o jogador sacar a arma, se estiver muito ferido, se o
@@ -498,7 +577,7 @@ export class Person implements Target {
     const dz = p.z - this.feet.z;
     const dist = Math.hypot(dx, dz);
     this.fightLeft -= dt;
-    if (ctx.playerArmed() || this.health < 30) {
+    if (ctx.playerArmed() || this.health < this.fleeHealth) {
       this.fightLeft = 0;
       this.anim.playUpper(null);
       // sai da briga antes: scare() ignora quem está em "brigar" (barulho da
@@ -507,8 +586,8 @@ export class Person implements Target {
       this.scare(p);
       return false;
     }
-    // fugiu nadando: ninguém vai atrás dentro d'água
-    if (this.fightLeft <= 0 || dist > 24 || ctx.playerDriving() || !ctx.playerAlive() || p.z < PEOPLE_SHORE_Z - 3) {
+    // fugiu nadando: ninguém vai atrás dentro d'água; a turma da história persegue mais longe
+    if (this.fightLeft <= 0 || dist > (this.hostile ? 70 : 24) || ctx.playerDriving() || !ctx.playerAlive() || p.z < PEOPLE_SHORE_Z - 3) {
       this.fightLeft = 0;
       this.anim.playUpper(null);
       this.state = "parado";
@@ -537,7 +616,8 @@ export class Person implements Target {
       this.punchSide = 1 - this.punchSide;
       this.anim.playUpper(this.punchSide ? "Punch_Cross" : "Punch_Jab", false, 1.25, () => this.anim.playUpper(null), true);
       this.punchHit = 0.22;
-      this.punchWait = 0.75 + Math.random() * 0.7;
+      // a turma é de três: cada um bate com menos pressa, senão o jogador não tem chance
+      this.punchWait = this.hostile ? 1.4 + Math.random() * 1.0 : 0.75 + Math.random() * 0.7;
     }
     this.applyTransform(dt);
     return true;
@@ -692,6 +772,12 @@ export class Person implements Target {
         this.state = "andar";
         this.fleeFrom = null;
       }
+    }
+    // quem apareceu fora das calçadas (motorista tirado do carro, gente da
+    // história) começa pelo ponto de calçada mais perto
+    if (this.from < 0) {
+      this.from = sys.nearestWalkNode(this.feet.x, this.feet.z);
+      this.to = -1;
     }
     if (this.to < 0) this.pickNext(sys);
     const a = g.walkNodes[this.from]!;
@@ -920,6 +1006,22 @@ export class PeopleSystem {
     return true;
   }
 
+  /** Ponto da rede de calçadas mais perto de (x, z). */
+  nearestWalkNode(x: number, z: number): number {
+    const nodes = this.ctx.graph.walkNodes;
+    let best = 0;
+    let bd = Infinity;
+    for (let i = 0; i < nodes.length; i++) {
+      const n = nodes[i]!;
+      const d = (n.x - x) ** 2 + (n.z - z) ** 2;
+      if (d < bd && this.ctx.graph.walkAdjacent[i]!.length) {
+        bd = d;
+        best = i;
+      }
+    }
+    return best;
+  }
+
   /** Tiro ou briga: quem estiver perto foge. */
   alarm(p: Vector3, radius: number): void {
     for (const person of this.people) {
@@ -971,11 +1073,11 @@ export class PeopleSystem {
   }
 
   /** Cria uma pessoa (cara, roupas e animações) num ponto. */
-  spawn(role: PersonRole, at: Vector3, yaw: number, look?: LookContext): Person {
-    const id = `${role === "policial" ? "pm" : "p"}${this.seq++}`;
+  spawn(role: PersonRole, at: Vector3, yaw: number, look?: LookContext, fixed?: Look): Person {
+    const id = `${role === "policial" ? "pm" : role === "contato" ? "h" : "p"}${this.seq++}`;
     const ctx: LookContext = look ?? (role === "banhista" ? "praia" : role === "policial" ? "policia" : "rua");
-    const clips = role === "policial" ? CLIPS_POLICE : role === "banhista" || role === "cliente" || role === "atendente" ? CLIPS_BEACH : CLIPS_BASE;
-    const char = this.ctx.lib.create(id, randomLook(createRng(9000 + this.seq * 31), ctx), clips);
+    const clips = role === "policial" ? CLIPS_POLICE : role === "banhista" || role === "cliente" || role === "atendente" || role === "contato" ? CLIPS_BEACH : CLIPS_BASE;
+    const char = this.ctx.lib.create(id, fixed ?? randomLook(createRng(9000 + this.seq * 31), ctx), clips);
     const person = new Person(id, role, char, () => this.rng.next());
     person.feet.copyFrom(at);
     person.groundY = at.y;

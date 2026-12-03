@@ -21,6 +21,16 @@ Android e iOS com o mesmo código.
 
 ## Estado atual
 
+**v0.8.0 (03/12/2026), história: capítulo 1 "Maré Alta":** três missões
+no jogo, em sequência. Em **Primeiro dia** o jogador deposita o dinheiro da
+Dona Zélia no banco. Em **Entrega no morro** leva o carro dela ao Boteco
+Saideira contra o relógio. Em **Taxa de proteção** expulsa a turma dos
+Tubarões e despista a polícia. Missões têm marcador amarelo no chão e no
+minimapa, objetivo na tela, legendas, faixa de início e fim, falha (hospital,
+delegacia, tempo) com nova tentativa, desistência na pausa e progresso
+gravado. **Protagonista (3 propostas) e roteiro aguardam a aprovação do
+proprietário** em [`docs/design/historia.md`](docs/design/historia.md).
+
 **v0.7.2 (03/12/2026), a cidade aparece no iPhone:** no iPhone do
 proprietário a interface funcionava, mas a cena 3D ficava vazia. Agora o jogo
 confere a imagem nos primeiros segundos e, se ela não aparecer, ajusta os
@@ -69,7 +79,7 @@ polícia, dinheiro, HUD e minimapa) entregues antes. Detalhes em
 | Fase | Nome | Status |
 |------|------|--------|
 | 00 | Foundation | Aprovada |
-| 01 | First Playable | Em andamento (M1 e Etapa 1 concluídos; Etapas 2 e 3 em primeira versão; lojas e interiores na v0.7.0) |
+| 01 | First Playable | Em andamento (M1 e Etapa 1 concluídos; Etapas 2 e 3 em primeira versão; lojas e interiores na v0.7.0; capítulo 1 da história na v0.8.0) |
 | 02 | Living District | — |
 | 03 | Rio Unlimited Alpha | — |
 | 04 | Rio Unlimited Beta | — |

@@ -14,7 +14,7 @@ Registro das respostas às perguntas da Fase 00 (seção 11 de
 | 7 | Assets externos | Indiferente (liberar sites ou o proprietário enviar arquivos). | 02/12/2026 |
 | 8 | Nome e marca | Pendente: o proprietário pediu explicação sobre busca de marca. | — |
 | 9 | Tom do jogo | **Crime, exploração e vida cotidiana**, os três. Classificação indicativa estimada: 16 ou 18 anos (a confirmar). | 02/12/2026 |
-| 10 | Protagonista | Pendente. | — |
+| 10 | Protagonista | Pendente. Três propostas (A. Rafa Lima, B. Duda Ramos, C. Téo Batista) em `historia.md`, entregues com o capítulo 1 na v0.8.0. Até a escolha, o jogo usa o boneco provisório e as falas não citam nome nem gênero. | 03/12/2026 |
 | 11 | Bairros e monumentos | "Tanto faz". **Adotado: nomes e monumentos fictícios inspirados no Rio** (menor risco jurídico). | 02/12/2026 |
 | 12 | Idiomas | Pendente. Padrão adotado: português, com textos centralizados para tradução futura. | — |
 | 13 | IA generativa em NPCs | Pendente. Nada que gere custo recorrente sem aprovação. | — |
@@ -29,6 +29,7 @@ Registro das respostas às perguntas da Fase 00 (seção 11 de
 | 22 | NPCs juntos e PR | "Faz toda a parte dos NPCs junta (…), pra não ficar separado, e faz o PR junto." Pessoas, trânsito, combate, polícia e HUD entraram num único pacote, com pull request. | 03/12/2026 |
 | 23 | Download e histórico | "Faz então": autorizado baixar o pacote de corpos CC0 pelo fluxo gratuito do itch.io e limpar do histórico do Git os arquivos brutos enviados por engano (feito com força só na branch de desenvolvimento). | 03/12/2026 |
 | 24 | Repositório próprio | Ainda não existe: a integração do GitHub não tem permissão para criar repositórios. O proprietário cria `gco-rio-unlimited` (privado) e avisa (ver ADR-0002). | 03/12/2026 |
+| 25 | Próximo passo | "Faz o próximo passo": Etapa 4 (história). Entregue o capítulo 1 com 3 missões; protagonista, premissa e rumo dos próximos capítulos aguardam aprovação. | 03/12/2026 |
 
 ## Identidade visual
 

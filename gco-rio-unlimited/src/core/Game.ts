@@ -42,6 +42,8 @@ import { WEAPONS } from "../combat/ballistics";
 import type { BeachActivity } from "../npc/beach";
 import { seaSurfaceAt, waterDepthAt } from "../world/orla/sea";
 import { CityLife } from "../city/CityLife";
+import { Story } from "../story/Story";
+import { sandHeightAt } from "../world/orla/layout";
 import { doorWorld, serviceWorld, toWorld } from "../world/places/places";
 import type { PlayerAvatar } from "../player/PlayerAvatar";
 import type { CharacterLibrary } from "../characters/CharacterLibrary";
@@ -80,6 +82,7 @@ export class Game {
   avatar!: Avatar | PlayerAvatar;
   graph!: RoadGraph;
   city!: CityLife;
+  story!: Story;
   input!: Input;
   layout!: OrlaLayout;
   orla!: BuiltOrla;
@@ -273,6 +276,26 @@ export class Game {
     });
     // carros que a cidade pôs agora (os guardados na garagem) também dão para entrar
     for (const v of this.vehicles.vehicles) this.registerVehicle(v);
+    this.story = new Story({
+      scene,
+      bus: this.bus,
+      interaction: this.interaction,
+      places: this.orla.places.places,
+      kiosks: this.layout.kiosks,
+      parking: parkingSpots(this.layout),
+      vehicles: this.vehicles,
+      registerVehicle: (v) => this.registerVehicle(v),
+      removeVehicle: (v) => {
+        this.vehicles.remove(v);
+        this.interaction.unregister(`carro-${v.id}`);
+      },
+      people: () => this.city.people,
+      wallet: this.city.playerCombat,
+      wanted: () => this.city.wanted.level,
+      down: () => this.city.downState,
+      playerFeet: () => this.player.feet,
+      groundAt: (x, z) => this.groundAt(x, z),
+    });
     this.input.sensitivity = this.settings.mouseSensitivity;
     this.input.invertY = this.settings.invertY;
 
@@ -407,7 +430,10 @@ export class Game {
     if (this.testFailUpdate) throw new Error("falha de teste na atualização");
     const look = playing ? this.input.takeLook() : { x: 0, y: 0 };
     this.vehicles.update(dt);
-    if (playing) this.city.update(dt);
+    if (playing) {
+      this.city.update(dt);
+      this.story.update(dt);
+    }
     if (this.vehicles.driven) {
       this.driveUpdate(dt, look, playing);
       if (this.settings.dynamicResolution && this.dynRes.update(frameMs, dt)) this.applyRenderScale();
@@ -459,7 +485,8 @@ export class Game {
           this.lastPrompt = text;
           this.bus.emit("interaction:focus", { prompt: text });
         }
-        if (this.input.consumePressed("interact")) {
+        // numa conversa da história, E/Usar passa a fala
+        if (this.input.consumePressed("interact") && !this.story.skipLine()) {
           const r = this.interaction.interact();
           if (r) {
             this.bus.emit("interaction:performed", r);
@@ -525,7 +552,7 @@ export class Game {
       this.vehicleHudAt = 1 / 15;
       this.bus.emit("vehicle:state", { driving: true, name: s.name, kmh: car.kmh, gear: car.gear, rpm: car.rpm });
     }
-    if (playing && this.input.consumePressed("interact")) this.exitVehicle();
+    if (playing && this.input.consumePressed("interact") && !this.story.skipLine()) this.exitVehicle();
     if (playing && this.input.consumePressed("camera")) this.bus.emit("ui:toast", { message: "Dirigindo, a câmera fica atrás do carro" });
     const cam = this.rig.camera.position;
     this.audio.setListener(cam.x, cam.z, this.rig.yaw);
@@ -567,6 +594,13 @@ export class Game {
       this.probeAt = 4;
       this.env.refreshProbe();
     }
+  }
+
+  /** Altura aproximada do chão (as pessoas acertam a altura com a física depois). */
+  private groundAt(x: number, z: number): number {
+    const fav = this.orla.favela;
+    if (fav.inside(x, z)) return fav.surface(x, z);
+    return z < 0 ? sandHeightAt(z) : 0.15;
   }
 
   private readonly registeredCars = new WeakSet<Vehicle>();
@@ -974,6 +1008,13 @@ export class Game {
         return v.id;
       },
       exitCar: () => this.exitVehicle(),
+      /** Leva o carro dirigido (parado) para outro ponto. */
+      moveCar: (x: number, z: number, yaw: number) => this.vehicles.driven?.teleport(x, z, yaw),
+      story: () => this.story.debug(),
+      storySkip: () => this.story.skipTalk(),
+      storyStart: (id: string) => this.story.startById(id),
+      storyDone: (ids: string[]) => this.story.setDone(ids),
+      storyAbort: () => this.story.abort(),
       charactersReady: () => !!this.characters,
       cityReady: () => this.city.started,
       city: () => ({
@@ -1007,7 +1048,7 @@ export class Game {
         const f = this.player.feet;
         let best: { id: string; x: number; z: number; d: number; role: string } | null = null;
         for (const p of this.city.people?.people ?? []) {
-          if (!p.alive || p.role === "atendente" || p.role === "cliente") continue;
+          if (!p.alive || p.role === "atendente" || p.role === "cliente" || p.role === "contato") continue;
           const d = Vector3.Distance(p.feet, f);
           if (!best || d < best.d) best = { id: p.id, x: p.feet.x, z: p.feet.z, d, role: p.role };
         }

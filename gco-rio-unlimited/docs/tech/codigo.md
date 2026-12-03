@@ -93,10 +93,16 @@ src/
   combat/                 balística (pura), efeitos de tiro, CombatSystem (alvos, tiro, soco)
   police/                 nível de alerta (Wanted, puro) e viaturas/policiais (Police)
   player/                 combate e vida do jogador (PlayerCombat), corpo com animações (PlayerAvatar)
-  city/CityLife.ts        liga tudo: crimes → alerta, dinheiro, hospital, prisão, minimapa
+  city/CityLife.ts        liga tudo: crimes → alerta, dinheiro, hospital, prisão, minimapa;
+                          posição do jogador (a do carro, quando ele dirige)
   city/commerceRules.ts   regras puras do comércio: compra, banco (rendimento), assalto, roupas, pintura, vaga
   city/Commerce.ts        estabelecimentos em jogo: balcão, painel de compra, banco e caixa eletrônico,
                           assalto, atendente e clientes dentro, garagem que guarda o carro, oficina, gravação
+  story/missions.ts       missões como dados e o andamento delas (puro, testado): passos, objetivo,
+                          tempo, falha, progresso gravado, tempo de leitura das falas
+  story/chapter1.ts       capítulo 1 "Maré Alta": contatos, falas, turmas, carro e as 3 missões
+  story/Story.ts          missões no jogo: contatos parados no lugar, marcadores (anel, facho, losango),
+                          turma e carro da missão, legendas, faixas, objetivo, minimapa, gravação
   world/sky-time.ts       relógio do jogo e máquina de clima (puros, testados)
   world/orla/
     layout.ts             layout de dados da orla, relevo da areia e do morro (puro, testado)
@@ -136,8 +142,9 @@ tests/
   unit/                   Vitest (Node, sem GPU)
   e2e/                    Playwright (Chromium headless): smoke, ui, drive (carro), city (cidade viva),
                           sea (mar e praia), weather (clima), interiors (lojas, banco, assalto,
-                          garagem, oficina), boot (partida: arquivo que não chega, vídeo travado,
-                          placa de vídeo desligada, sem WebGL), render (vigia da imagem e erros) e capturas
+                          garagem, oficina), story (as 3 missões do capítulo 1, PC e celular), boot
+                          (partida: arquivo que não chega, vídeo travado, placa de vídeo desligada,
+                          sem WebGL), render (vigia da imagem e erros) e capturas
 tools/pipeline/           texturas CC0 (textures.sh, pack_detail.py) e marca: vídeo, logo, ícones (brand.sh)
 assets/source/marca/      originais do vídeo de abertura e da folha de marca
 public/textures/          texturas prontas (1k = PC, 512 = celular)
@@ -209,3 +216,15 @@ public/textures/          texturas prontas (1k = PC, 512 = celular)
   grade dos morros; os vértices da borda usam a altura e a normal
   interpoladas da grade grossa, senão aparecem rachaduras e degraus de luz.
 
+- **Missões separadas do mundo:** `missions.ts` só enxerga um retrato do
+  mundo (`WorldView`: posição, carro, velocidade, alerta, quem morreu, quantos
+  da turma ainda estão) e devolve "próximo passo", "concluída" ou "falhou".
+  Assim cada missão é testada em Node sem carregar o jogo. `Story.ts` monta o
+  retrato a cada quadro e cuida do que aparece na tela.
+- **Posição do jogador:** quem precisa saber onde o jogador está (pedestres,
+  lojas, missões) usa `CityLife.playerPos()`, que devolve a posição do carro
+  quando ele dirige. Os pés do jogador ficam parados enquanto ele está no
+  carro.
+- **Interação com prioridade:** quando dois alvos estão ao alcance (o caixa do
+  banco e a ação da missão no mesmo balcão), `priority` decide. Cada ponto de
+  prioridade vale cerca de 10 m de distância na escolha.

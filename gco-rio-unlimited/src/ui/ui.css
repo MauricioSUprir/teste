@@ -231,6 +231,32 @@ kbd { display: inline-block; min-width: 26px; padding: 3px 7px; border-radius: 6
 .minimap.sob-painel { visibility: hidden; }
 #touch.driving [data-a="fire"], #touch.driving [data-a="weapon"] { display: none; }
 
+/* ---------- história: objetivo, legendas e faixa ---------- */
+.objetivo { position: absolute; top: 44px; left: max(18px, env(safe-area-inset-left)); max-width: min(380px, 34vw); display: grid; grid-template-columns: 1fr auto;
+  column-gap: 12px; align-items: center; background: var(--panel); border-left: 4px solid #ffd12e; border-radius: 10px; padding: 7px 12px 9px; pointer-events: none; }
+.objetivo small { grid-column: 1; font: 800 11px/1.3 var(--font); letter-spacing: 1.4px; text-transform: uppercase; color: #ffd12e; }
+.objetivo span { grid-column: 1; font-size: 15px; font-weight: 600; line-height: 1.3; }
+.objetivo .timer { grid-column: 2; grid-row: 1 / span 2; font: 800 24px/1 var(--font); font-variant-numeric: tabular-nums; color: #fff; }
+.objetivo .timer.pouco { color: #ff6a55; animation: pisca 1s steps(2) infinite; }
+@keyframes pisca { 50% { opacity: 0.45; } }
+.legenda { position: absolute; left: 50%; bottom: 22%; transform: translateX(-50%); max-width: min(760px, 86vw); background: rgba(16, 21, 18, 0.74);
+  padding: 9px 16px 10px; border-radius: 10px; font-size: 17px; line-height: 1.4; text-align: center; pointer-events: none; text-shadow: 0 1px 2px rgba(0, 0, 0, 0.5); }
+.legenda b { color: #ffd12e; margin-right: 8px; }
+.legenda.voce b { color: var(--turquoise); }
+.legenda kbd { margin-left: 10px; font: 700 11px/18px var(--font); padding: 0 6px; border-radius: 5px; background: rgba(255, 255, 255, 0.14); color: rgba(255, 255, 255, 0.75); vertical-align: 2px; }
+.legenda.nova { animation: aparece 0.18s; }
+.faixa { position: absolute; left: 0; right: 0; top: 24%; text-align: center; pointer-events: none; padding: 12px 16px 15px;
+  background: linear-gradient(90deg, transparent, rgba(16, 21, 18, 0.8) 22%, rgba(16, 21, 18, 0.8) 78%, transparent); animation: faixa 0.4s ease-out; }
+.faixa small { display: block; font: 800 12px/1.4 var(--font); letter-spacing: 3px; text-transform: uppercase; color: var(--sand); opacity: 0.85; }
+.faixa small:empty { display: none; }
+.faixa h2 { margin: 0; font: 900 34px/1.15 var(--display); letter-spacing: 1px; text-shadow: 0 2px 8px rgba(0, 0, 0, 0.6); }
+.faixa p { margin: 4px 0 0; font-size: 16px; color: rgba(255, 255, 255, 0.88); }
+.faixa.inicio h2 { color: #ffd12e; }
+.faixa.concluida h2 { color: #9fe0b8; }
+.faixa.falhou h2 { color: #ff6a55; }
+.faixa.capitulo h2 { color: var(--sand); }
+@keyframes faixa { from { opacity: 0; transform: scaleY(0.6); } to { opacity: 1; transform: none; } }
+
 /* ---------- celular ---------- */
 /* status e minimapa no alto à esquerda (os botões ficam embaixo à direita e
    o analógico aparece onde o dedo toca, embaixo à esquerda) */
@@ -244,7 +270,15 @@ kbd { display: inline-block; min-width: 26px; padding: 3px 7px; border-radius: 6
 .touch-ui .status .gun { font-size: 13px; margin-top: 4px; }
 .touch-ui .wanted { justify-content: flex-start; margin-top: 6px; }
 .touch-ui .wanted i { width: 18px; height: 8px; }
-.touch-ui .toast { top: auto; bottom: max(14px, env(safe-area-inset-bottom)); max-width: min(420px, 60vw); font-size: 14px; }
+.touch-ui .toast { top: auto; bottom: max(14px, env(safe-area-inset-bottom)); left: 38%; max-width: min(420px, 50vw); font-size: 14px; }
+/* história no celular: objetivo embaixo do minimapa/status; legenda entre o analógico e os botões */
+.touch-ui .objetivo { top: calc(max(8px, env(safe-area-inset-top)) + 118px); left: max(8px, env(safe-area-inset-left)); max-width: min(270px, 40vw); padding: 5px 10px 7px; }
+.touch-ui .objetivo span { font-size: 13px; }
+.touch-ui .objetivo .timer { font-size: 19px; }
+.touch-ui .legenda { bottom: 27%; left: 42%; max-width: min(480px, 54vw); font-size: 15px; padding: 7px 12px 8px; }
+.touch-ui .faixa { top: max(34%, calc(env(safe-area-inset-top) + 124px)); }
+.touch-ui .faixa h2 { font-size: 25px; }
+.touch-ui .faixa p { font-size: 14px; }
 .touch-ui .hint { top: calc(max(8px, env(safe-area-inset-top)) + 112px); }
 .touch-ui .prompt { bottom: 46%; }
 /* celular deitado: botões menores para caber na altura */

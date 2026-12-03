@@ -28,6 +28,12 @@ export interface GameEvents {
   "player:status": { health: number; armor: number; money: number; weapon: string; ammo: number; reserve: number; aiming: boolean };
   /** Jogador hospitalizado ou preso. */
   "player:down": { reason: "hospital" | "preso"; cost: number };
+  /** Missão: objetivo na tela (null some). `timer` em segundos, se o passo tem tempo. */
+  "story:objective": { title: string; text: string; timer: number | null } | null;
+  /** Legenda de uma fala (null some). `skip`: fala de conversa, E/Usar passa para a próxima. */
+  "story:line": { who: string; text: string; skip: boolean } | null;
+  /** Faixa grande no meio da tela: missão começou, terminou, falhou ou capítulo concluído. */
+  "story:banner": { kind: "inicio" | "concluida" | "falhou" | "capitulo"; title: string; detail: string };
   /** Dirigindo: nome do carro, velocidade e marcha (null = a pé). */
   "vehicle:state": { driving: false } | { driving: true; name: string; kmh: number; gear: number; rpm: number };
 }

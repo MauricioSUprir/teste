@@ -271,6 +271,17 @@ export class Vehicle {
   }
   private poseSteps = 0;
 
+  /** Leva o carro, parado, para outro ponto (testes). */
+  teleport(x: number, z: number, yaw: number): void {
+    this.root.position.set(x, 0.3, z);
+    this.root.rotationQuaternion = Quaternion.RotationYawPitchRoll(yaw, 0, 0);
+    this.speed = 0;
+    this.body.disablePreStep = false;
+    this.body.setLinearVelocity(Vector3.Zero());
+    this.body.setAngularVelocity(Vector3.Zero());
+    this.poseSteps = 2;
+  }
+
   /** Um passo de física (antes do passo do Havok). */
   fixedStep(dt: number, physics: PhysicsEngine): void {
     if (!this.dynamic) return;

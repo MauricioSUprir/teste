@@ -15,7 +15,7 @@ trabalho intensivo, não versões simplificadas):
 | **1. Gráfico** | Texturas fotográficas, sombras suaves, céu físico com pôr do sol, nuvens, noite com janelas e postes acesos, mar turquesa com espuma, mata nos morros, praia com guarda-sóis, ciclovia, prédios em 5 estilos | **Concluída em 02/12/2026** |
 | **2. Cidade viva e jogável** | Pedido ampliado em 02/12/2026: NPCs, carros, trânsito, armas, polícia, mapa além da orla e o laço de jogo de mundo aberto (ver plano abaixo) | **Em andamento** |
 | **3. Realismo** | Ciclo dia/noite automático com relógio, clima que muda sozinho (nublado, chuva, tempestade), chão molhado com poças e reflexos, ondas do mar e vento nas árvores, faróis que iluminam a rua, sons de chuva, vento, trovão, bichos e passos (carro dirigível e trânsito já entraram na Etapa 2) | **Primeira versão pronta em 03/12/2026** (ver abaixo) |
-| 4. História | Protagonista (para aprovação), primeiro capítulo, primeira missão | Pendente |
+| **4. História** | Protagonista (para aprovação), primeiro capítulo, primeira missão | **Capítulo 1 com 3 missões no jogo em 03/12/2026 (v0.8.0)**; protagonista e roteiro aguardam aprovação (ver abaixo e `design/historia.md`) |
 | 5. Extensão do mapa | Novos bairros fictícios além da orla (centro histórico, lagoa, morro com comunidade, túnel, porto, rodovia), carregamento por regiões (streaming) para o mapa crescer sem pesar | Pedido em 02/12/2026 |
 | 6. Fontes | Tipografia própria do jogo: fonte de títulos com a cara do logo e fonte de interface bem legível no celular, ambas com licença livre (OFL) ou criadas para o jogo, embutidas no pacote (sem depender de servidores externos) | Pedido em 02/12/2026 |
 | 8. Qualidade dos personagens | Personagens realistas (protagonista e NPCs): corpo com esqueleto e pele, rostos, cabelos e roupas; personalizáveis (roupas, acessórios, cabelo, tom de pele) e adaptáveis (altura, biotipo, idade) por um gerador paramétrico, com níveis de detalhe para rodar no celular | Pedido em 02/12/2026: trabalho intensivo |
@@ -380,6 +380,59 @@ guardar o quadro desenhado, como no celular), 7/7:
 
 Capturas: `imagens/v072-97-plano-b-efeitos-simples.jpg` (cena de volta, com o
 aviso do ajuste) e `imagens/v072-98-aviso-imagem-nao-aparece.jpg`.
+
+## Etapa 4: história, capítulo 1 (03/12/2026, v0.8.0)
+
+Pedido: "faz o próximo passo", a Etapa 4 (protagonista para aprovação,
+primeiro capítulo, primeira missão). O roteiro, os personagens e as três
+propostas de protagonista estão em
+[`design/historia.md`](design/historia.md). **Protagonista, premissa e rumo
+dos próximos capítulos aguardam a aprovação do proprietário.** Até lá o jogo
+usa o boneco provisório, e as falas não citam o nome do protagonista nem
+marcam o gênero dele (um teste de unidade confere isso).
+
+| Parte | O que foi feito | Verificação |
+|-------|-----------------|-------------|
+| Missões | Capítulo 1, "Maré Alta", com 3 missões em sequência. **Primeiro dia**: depositar o dinheiro da Dona Zélia no Banco Maré Alta; na saída, o Cação foge. **Entrega no morro**: levar o Trilha da Zélia ao Boteco Saideira em até 2:30. **Taxa de proteção**: expulsar o Cação e dois Tubarões do quiosque e despistar a polícia. Recompensas de R$ 100, R$ 150 e R$ 400, pagas só na primeira vez | `missions.test.ts` (andamento de cada missão, falhas, progresso gravado); `story.mjs` (as três missões jogadas do início ao fim) |
+| Sistema de missões | Missão descrita como dados (`chapter1.ts`): passos de conversa, ir a um lugar (a pé ou de carro), usar algo no lugar, entrar num carro, levar o carro com tempo, expulsar uma turma e despistar a polícia. A lógica (`missions.ts`) não depende do motor gráfico e é testada em Node. Falha quando o jogador vai para o hospital ou a delegacia, quando quem dá a missão morre ou quando o tempo acaba | `missions.test.ts` (8 testes) |
+| Personagens da história | Dona Zélia no Quiosque Onda Verde e Seu Aníbal na porta do Boteco Saideira. Ficam parados no lugar, viram para o jogador quando ele chega perto e gesticulam quando falam. Têm um losango amarelo em cima quando há missão. Sem missão, têm conversas soltas. Se um deles morre, volta só quando o jogador está longe e o corpo já sumiu | `story.mjs` (Zélia no quiosque com o losango; Aníbal aparece no bar; conversa depois do capítulo) |
+| Marcadores | Alvo amarelo: anel no chão (maior para carro), facho de luz que se vê de longe (some de perto e dentro dos interiores), círculo no minimapa e seta na borda quando o alvo está fora do mapa. Inimigos da missão aparecem como pontos vermelhos | `story.mjs` (alvo no minimapa; 3 pontos vermelhos na Taxa de proteção) |
+| Interface | Objetivo no canto (com relógio, que fica vermelho nos últimos 20 s, e "Expulse…: 1 de 3"), legenda com o nome de quem fala, faixa grande de início, fim, falha e fim de capítulo. As falas passam sozinhas; E (ou Usar, ou X no controle) pula para a próxima. No celular, a legenda mostra "Usar" e o botão Usar acende. Na pausa, "Desistir da missão" | `story.mjs` (sem sobreposição no PC e no iPhone 13 deitado; E e Usar passam a fala; desistir pela pausa) |
+| Inimigos | O Cação e dois Tubarões chegam ao quiosque e partem para a briga. Cada um aguenta 3 socos antes de fugir; sacar a pistola também faz fugir. Bater ou atirar na frente dos outros chama a polícia, que precisa ser despistada antes de voltar à Zélia | `story.mjs` (3 golpes de dano de soco por pessoa e cada um foge; "despiste a polícia" aparece com alerta) |
+| Carro da missão | O Trilha da Dona Zélia fica estacionado perto do quiosque. Ao tentar de novo, o carro reaparece numa vaga livre (sem carro repetido). Sair do carro no caminho muda o objetivo para "Volte para o Trilha da Dona Zélia", e o tempo continua correndo | `story.mjs` (tenta de novo sem carro repetido; objetivo de voltar ao carro) |
+| Gravação | Missões concluídas ficam gravadas no aparelho; a missão no meio recomeça do início. Com a polícia atrás não dá para começar uma missão | `story.mjs` (continua depois de recarregar a página) |
+
+Defeitos achados e corrigidos durante a etapa:
+- **Posição do jogador dirigindo** (já existia): pedestres e lojas usavam a
+  posição dos pés do jogador, que fica parada quando ele está no
+  carro. Agora usam a posição do carro.
+- **Pedestre sem ponto de partida** dava erro ao escolher o próximo ponto
+  da calçada. Agora ele começa no ponto de calçada mais próximo.
+- **Prioridade de interação**: no caixa do banco, a ação da missão
+  ("Depositar o envelope") ganha do balcão comum.
+- **Facho de luz atravessando o teto do banco** e **faixa e objetivo sobre o
+  painel de vida no celular** (vistos nas capturas): o facho some perto do alvo
+  e dentro dos interiores; a faixa e o objetivo desceram.
+
+Testes depois desta rodada (Chromium headless sem placa de vídeo, 03/12/2026):
+
+| Suíte | Resultado |
+|-------|-----------|
+| Unidade (novos: `missions`, 8 testes; prioridade da interação) | 143/143 |
+| Ponta a ponta (`story.mjs` novo e as outras 9) | rodando no CI e aqui; os números entram no próximo registro |
+
+**Limitações e pendências:**
+- O equilíbrio da briga (3 socos por Tubarão) foi conferido com dano de soco
+  aplicado pelo teste, não jogando com as mãos. Precisa ser sentido no
+  aparelho do proprietário.
+- O personagem ainda é o boneco provisório. A escolha do protagonista (A, B ou
+  C) muda o corpo e a roupa, não as falas.
+- Não há vozes: as falas são só legendas.
+- O teste do iPhone da v0.7.2 ainda aguarda o proprietário.
+
+Capturas: `imagens/v080-*.jpg`.
+
+## Etapa 1: gráfico, detalhes (02/12/2026)
 
 ### Etapa 1: o que mudou
 

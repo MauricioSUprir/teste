@@ -9,6 +9,7 @@ import type { GameEvents } from "../core/events";
 import { Intro } from "./Intro";
 import { assetUrl } from "../core/assets";
 import { formatClock } from "../world/sky-time";
+import { formatTimer } from "../story/missions";
 
 const WEATHER_NAMES: Record<string, string> = { limpo: "Céu limpo", nublado: "Nublado", chuva: "Chuva", tempestade: "Tempestade" };
 
@@ -35,6 +36,10 @@ export class Ui {
   private game: Game | null = null;
   private touch: TouchControls | null = null;
   private toastTimer = 0;
+  private bannerTimer = 0;
+  /** Há um aviso de interação na tela / uma fala que dá para passar. */
+  private promptOn = false;
+  private talkSkip = false;
   private errorShown = false;
   private hintTimer = 0;
   private fpsTimer = 0;
@@ -80,6 +85,9 @@ export class Ui {
         <canvas class="minimap hidden" width="180" height="180"></canvas>
         <div class="speedo hidden"><div class="spd"><b>0</b><span>km/h</span></div><div class="meta"><em class="gear">1</em><small class="car-name"></small></div><div class="rpm"><i></i></div></div>
         <div class="hint hidden"></div>
+        <div class="objetivo hidden"><small></small><span></span><b class="timer hidden"></b></div>
+        <div class="legenda hidden"><b></b><span></span><kbd class="hidden">E</kbd></div>
+        <div class="faixa hidden"><small></small><h2></h2><p></p></div>
         <div class="rotate-tip">Deite o celular para jogar melhor ↻</div>
       </div>
       <div id="pause" class="screen dim hidden">
@@ -87,6 +95,7 @@ export class Ui {
           <h2>Pausa</h2>
           <nav class="menu">
             <button class="btn primary" data-act="resume">Continuar</button>
+            <button class="btn hidden" data-act="abort-mission">Desistir da missão</button>
             <button class="btn" data-act="settings">Configurações</button>
             <button class="btn" data-act="controls">Controles</button>
             <button class="btn" data-act="device">Meu aparelho</button>
@@ -177,6 +186,8 @@ export class Ui {
     if (game.device.isTouch || game.testMode && new URLSearchParams(location.search).get("touch") === "1") {
       this.touch = new TouchControls(this.root, game.input, () => game.pause());
       this.touch.setVisible(false);
+      // no celular os avisos já começam com "Usar" (uma tecla apertada troca para "E")
+      game.input.lastDevice = "touch";
       this.root.classList.add("touch-ui");
     }
     game.bus.on("game:state", ({ state }) => this.onState(state));
@@ -200,6 +211,9 @@ export class Ui {
     game.bus.on("wanted:changed", ({ level, seen }) => this.setWanted(level, seen));
     game.bus.on("time:changed", ({ hour, weather }) => this.setClock(hour, weather));
     game.bus.on("player:down", ({ reason, cost }) => this.showDown(reason, cost));
+    game.bus.on("story:objective", (o) => this.setObjective(o));
+    game.bus.on("story:line", (l) => this.setLine(l));
+    game.bus.on("story:banner", (b) => this.showBanner(b));
     // relógio e clima aparecem desde o início; dinheiro, vida e arma quando os personagens chegam
     const showVitals = () => {
       this.$(".status .vitals").classList.remove("hidden");
@@ -236,7 +250,14 @@ export class Ui {
     const game = this.game!;
     this.hideAll();
     if (state === "title") this.show("title");
-    if (state === "paused") this.show("pause");
+    if (state === "paused") {
+      this.show("pause");
+      // desistir só aparece com uma missão em andamento
+      const m = game.story?.active ?? null;
+      const b = this.$("[data-act=\"abort-mission\"]");
+      b.classList.toggle("hidden", !m);
+      b.textContent = m ? `Desistir da missão (${m.title})` : "Desistir da missão";
+    }
     if (state === "playing") {
       this.$("#hud").classList.remove("hidden");
       this.touch?.setVisible(true);
@@ -262,6 +283,11 @@ export class Ui {
         game.play();
         break;
       case "resume":
+        if (this.touch) void enterFullscreenLandscape();
+        game.resume();
+        break;
+      case "abort-mission":
+        game.story.abort();
         if (this.touch) void enterFullscreenLandscape();
         game.resume();
         break;
@@ -507,6 +533,14 @@ export class Ui {
     }
     g.fillStyle = "rgba(255,255,255,0.65)";
     for (const p of data.cars) g.fillRect(tx(p.x) - 2, tz(p.z) - 2, 4, 4);
+    // história: turma a expulsar (vermelho)
+    const story = game.story?.minimap() ?? null;
+    g.fillStyle = "#ff4b3a";
+    for (const p of story?.enemies ?? []) {
+      g.beginPath();
+      g.arc(tx(p.x), tz(p.z), 4.5, 0, Math.PI * 2);
+      g.fill();
+    }
     const blink = Math.floor(performance.now() / 250) % 2 === 0;
     g.fillStyle = blink ? "#e5533d" : "#2f6bff";
     for (const p of data.police) {
@@ -518,6 +552,54 @@ export class Ui {
     g.font = "bold 9px system-ui, sans-serif";
     g.textAlign = "center";
     g.textBaseline = "middle";
+    // história: contato com missão (losango) e alvo do objetivo; longe, ficam presos na borda
+    const toMap = (p: { x: number; z: number }): [number, number, boolean] => {
+      const x = tx(p.x);
+      const z = tz(p.z);
+      let mx = x * cy - z * sy;
+      let mz = x * sy + z * cy;
+      const d = Math.hypot(mx, mz);
+      const edge = R - 9;
+      const out = d > edge;
+      if (out) {
+        mx = (mx / d) * edge;
+        mz = (mz / d) * edge;
+      }
+      return [R + mx, R + mz, out];
+    };
+    for (const c of story?.contacts ?? []) {
+      const [mx, mz] = toMap(c);
+      g.fillStyle = "#ffd12e";
+      g.strokeStyle = "rgba(16,21,18,0.9)";
+      g.lineWidth = 1.5;
+      g.beginPath();
+      g.moveTo(mx, mz - 7);
+      g.lineTo(mx + 5.5, mz);
+      g.lineTo(mx, mz + 7);
+      g.lineTo(mx - 5.5, mz);
+      g.closePath();
+      g.fill();
+      g.stroke();
+    }
+    if (story?.target) {
+      const [mx, mz, out] = toMap(story.target);
+      g.fillStyle = "#ffd12e";
+      g.strokeStyle = "rgba(16,21,18,0.9)";
+      g.lineWidth = 2;
+      g.beginPath();
+      if (out) {
+        // seta apontando para fora (para onde ir)
+        const a = Math.atan2(mz - R, mx - R);
+        g.moveTo(mx + Math.cos(a) * 7, mz + Math.sin(a) * 7);
+        g.lineTo(mx + Math.cos(a + 2.4) * 6, mz + Math.sin(a + 2.4) * 6);
+        g.lineTo(mx + Math.cos(a - 2.4) * 6, mz + Math.sin(a - 2.4) * 6);
+        g.closePath();
+      } else {
+        g.arc(mx, mz, 6, 0, Math.PI * 2);
+      }
+      g.fill();
+      g.stroke();
+    }
     for (const [mx, mz, letter, color] of marks) {
       g.fillStyle = "rgba(16,21,18,0.85)";
       g.beginPath();
@@ -563,7 +645,8 @@ export class Ui {
     const dev = this.game?.input.lastDevice;
     this.$(".prompt kbd").textContent = dev === "gamepad" ? "X" : dev === "touch" ? "Usar" : "E";
     this.$(".prompt span").textContent = prompt ?? "";
-    this.touch?.setInteractAvailable(!!prompt);
+    this.promptOn = !!prompt;
+    this.touch?.setInteractAvailable(this.promptOn || this.talkSkip);
   }
 
   /** Painel do balcão (loja, banco): opções numeradas; a escolhida fica destacada. */
@@ -602,6 +685,55 @@ export class Ui {
     }
     el.querySelector(".dica")!.textContent =
       dev === "gamepad" ? "Direcional escolhe · X confirma" : dev === "touch" ? "Toque numa opção · Sair fecha" : `Teclas 1 a ${e.options.length} escolhem · E fecha`;
+  }
+
+  /** Objetivo da missão no alto da tela (com o relógio, se o passo tem tempo). */
+  private setObjective(o: GameEvents["story:objective"]): void {
+    const el = this.$(".objetivo");
+    el.classList.toggle("hidden", !o);
+    if (!o) return;
+    el.querySelector("small")!.textContent = o.title;
+    const span = el.querySelector("span")!;
+    span.textContent = o.text;
+    span.classList.toggle("hidden", !o.text);
+    const t = el.querySelector<HTMLElement>(".timer")!;
+    t.classList.toggle("hidden", o.timer === null);
+    if (o.timer !== null) {
+      t.textContent = formatTimer(o.timer);
+      t.classList.toggle("pouco", o.timer <= 20);
+    }
+  }
+
+  /** Legenda de quem está falando. */
+  private setLine(l: GameEvents["story:line"]): void {
+    const el = this.$(".legenda");
+    el.classList.toggle("hidden", !l);
+    this.talkSkip = !!l?.skip;
+    // o botão Usar acende enquanto dá para passar a fala
+    this.touch?.setInteractAvailable(this.talkSkip || this.promptOn);
+    if (!l) return;
+    el.querySelector("b")!.textContent = l.who;
+    el.querySelector("span")!.textContent = l.text;
+    el.classList.toggle("voce", l.who === "Você");
+    const k = el.querySelector("kbd")!;
+    k.classList.toggle("hidden", !l.skip);
+    const dev = this.game?.input.lastDevice;
+    k.textContent = dev === "gamepad" ? "X" : dev === "touch" ? "Usar" : "E";
+    // recomeça a animação de entrada a cada fala
+    el.classList.remove("nova");
+    void el.offsetWidth;
+    el.classList.add("nova");
+  }
+
+  /** Faixa grande: missão começou, terminou, falhou ou capítulo concluído. */
+  private showBanner(b: GameEvents["story:banner"]): void {
+    const el = this.$(".faixa");
+    el.className = `faixa ${b.kind}`;
+    el.querySelector("small")!.textContent = b.kind === "inicio" ? "Missão" : b.kind === "capitulo" ? "História" : "";
+    el.querySelector("h2")!.textContent = b.kind === "inicio" ? b.title : b.title.toUpperCase();
+    el.querySelector("p")!.textContent = b.detail;
+    clearTimeout(this.bannerTimer);
+    this.bannerTimer = window.setTimeout(() => el.classList.add("hidden"), b.kind === "falhou" ? 5200 : b.kind === "capitulo" ? 6500 : 3600);
   }
 
   private toast(message: string, ms = 3800): void {

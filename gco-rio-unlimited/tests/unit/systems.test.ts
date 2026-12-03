@@ -119,6 +119,13 @@ describe("interação", () => {
     expect(pickInteractable([item("a", 0, -2)], { x: 0, y: 0, z: 0 }, { x: 0, z: 1 })).toBeNull();
     expect(pickInteractable([item("a", 0, 1, null)], { x: 0, y: 0, z: 0 }, { x: 0, z: 1 })).toBeNull();
   });
+
+  it("prioridade ganha de um alvo comum no mesmo lugar (fala da missão no balcão)", () => {
+    const missao: Interactable = { ...item("missao", 0, 1.6), priority: 1 };
+    expect(pickInteractable([item("balcao", 0, 1.2), missao], { x: 0, y: 0, z: 0 }, { x: 0, z: 1 })?.id).toBe("missao");
+    // fora do raio a prioridade não vale
+    expect(pickInteractable([{ ...item("missao", 0, 5), priority: 3 }], { x: 0, y: 0, z: 0 }, { x: 0, z: 1 })).toBeNull();
+  });
 });
 
 describe("estatísticas de quadro", () => {

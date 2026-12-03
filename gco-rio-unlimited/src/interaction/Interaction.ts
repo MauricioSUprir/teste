@@ -14,6 +14,11 @@ export interface Interactable {
   readonly position: Point3;
   /** Distância máxima (metros) para aparecer o aviso. */
   readonly radius: number;
+  /**
+   * Preferência quando dois alvos estão ao alcance (ex.: a fala da missão no
+   * caixa do banco ganha do balcão comum). Padrão 0.
+   */
+  readonly priority?: number;
   /** Texto do aviso, ou null se indisponível agora. */
   getPrompt(): string | null;
   /** Executa e devolve uma mensagem curta para o jogador. */
@@ -41,7 +46,7 @@ export function pickInteractable(
     if (c.getPrompt() === null) continue;
     const facing = dist < 0.6 ? 1 : (dx * forward.x + dz * forward.z) / (dist * fl);
     if (facing < 0.25) continue;
-    const score = dist * (1.5 - facing * 0.5);
+    const score = dist * (1.5 - facing * 0.5) - (c.priority ?? 0) * 10;
     if (score < bestScore) {
       bestScore = score;
       best = c;

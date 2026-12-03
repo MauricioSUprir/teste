@@ -118,7 +118,7 @@ export class CityLife {
       wallet: this.playerCombat,
       wanted: this.wanted,
       profileLevel: host.profileLevel,
-      playerFeet: () => host.player.feet,
+      playerFeet: () => this.playerPos(),
       camera: () => {
         const cam = host.rig.camera;
         return { pos: cam.position, dir: cam.getDirection(new Vector3(0, 0, 1)).normalize() };
@@ -143,6 +143,20 @@ export class CityLife {
     this.host.setAvatar(av);
   }
 
+  /**
+   * Onde o jogador está: dirigindo, é o carro (antes era o ponto onde ele
+   * entrou no carro, e a cidade em volta do carro ficava vazia: pessoas e
+   * atendentes só apareciam perto de onde ele tinha descido a pé).
+   */
+  playerPos(): Vector3 {
+    return this.host.vehicles.driven?.position ?? this.host.player.feet;
+  }
+
+  /** Hospital ou delegacia em andamento (a tela escurece e o jogador reaparece lá). */
+  get downState(): "hospital" | "preso" | null {
+    return this.downReason;
+  }
+
   get started(): boolean {
     return !!this.people;
   }
@@ -165,7 +179,7 @@ export class CityLife {
         bus: h.bus,
         lib,
         addShadow: (m) => h.addShadow(m),
-        playerFeet: () => h.player.feet,
+        playerFeet: () => this.playerPos(),
         playerDriving: () => !!h.vehicles.driven,
         playerArmed: () => this.playerCombat.armed && !h.vehicles.driven,
         playerAlive: () => this.playerCombat.alive,
