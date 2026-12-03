@@ -797,7 +797,7 @@ export class Game {
       /** Depuração: pinta a máscara de poças (vermelho) e de molhado (verde). */
       weatherDebug: (on: boolean) => (WEATHER_UNIFORMS.debug = on ? 1 : 0),
       /** Luzes da cidade (postes e vitrines): total, se são de verdade e quantas estão acesas. */
-      cityLights: () => ({ count: this.orla.lights.count, real: this.orla.lights.real, active: this.orla.lights.active }),
+      cityLights: () => ({ count: this.orla.lights.count, real: this.orla.lights.real, active: this.orla.lights.active, indoor: this.orla.lights.activeIndoor }),
       headlight: () => (this.headlight ? { intensity: this.headlight.intensity, x: this.headlight.position.x, z: this.headlight.position.z } : null),
       scene: () => this.scene,
       env: () => this.env,

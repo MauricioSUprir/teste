@@ -53,6 +53,7 @@ export class CityLights {
   private timer = 0;
   private readonly lastCam = new Vector3(1e9, 0, 1e9);
   private lit = 0;
+  private litAlways = 0;
 
   constructor(
     private readonly scene: Scene,
@@ -79,6 +80,11 @@ export class CityLights {
   /** Quantas luzes estão acesas agora. */
   get active(): number {
     return this.lit;
+  }
+
+  /** Dessas, quantas são de dentro das lojas (acesas também de dia). */
+  get activeIndoor(): number {
+    return this.litAlways;
   }
 
   /**
@@ -141,6 +147,7 @@ export class CityLights {
     // a câmera pode ter saltado (teleporte, foto): sem suavizar nesse caso
     const step = dt > 0.5 ? 1 : dt * 3;
     let lit = 0;
+    let litAlways = 0;
     for (let i = 0; i < this.lights.length; i++) {
       const always = this.specs[i]!.always === true;
       const t = on || always ? this.target[i]! : 0;
@@ -155,9 +162,11 @@ export class CityLights {
       if (enabled) {
         l.intensity = this.specs[i]!.intensity * (always ? 1 : this.night) * c;
         lit++;
+        if (always) litAlways++;
       }
     }
     this.lit = lit;
+    this.litAlways = litAlways;
   }
 }
 

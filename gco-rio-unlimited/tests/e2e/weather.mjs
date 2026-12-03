@@ -117,7 +117,8 @@ try {
     for (let t = 0; t < 40; t++) {
       await hi.page.waitForTimeout(1500);
       l = await hi.page.evaluate(() => window.__gco.cityLights());
-      if ((h > 19 || h < 5) === l.active > 0) break;
+      // as luzes de dentro das lojas ficam acesas também de dia
+      if ((h > 19 || h < 5) === l.active - l.indoor > 0) break;
     }
     return l;
   };
@@ -125,7 +126,7 @@ try {
   const day = await lightsAt(13);
   const night = await lightsAt(21);
   check("postes e vitrines viram luzes de verdade (alto)", night.real && night.count >= 300, `${night.count} pontos de luz`);
-  check("luzes apagadas de dia, acesas à noite (até 72 perto da câmera)", day.active === 0 && night.active > 10 && night.active <= 72, `dia ${day.active}, noite ${night.active}`);
+  check("luzes da rua apagadas de dia, acesas à noite (até 72 perto da câmera)", day.active - day.indoor === 0 && night.active > 10 && night.active <= 72, `dia ${day.active - day.indoor} (+${day.indoor} dentro das lojas), noite ${night.active}`);
   await hi.page.screenshot({ path: path.join(OUT, "73-rua-noite.png"), timeout: 180_000 });
   // a 1ª noite compila os materiais do céu noturno; depois, alternar não pode compilar nada
   const e0 = await effects();
