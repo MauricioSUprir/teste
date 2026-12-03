@@ -565,9 +565,9 @@ trecho mais perto de cada via, e o Mirante passa três vezes pela mesma encosta.
 Na metade da distância entre dois níveis, a referência trocava de um para o
 outro de uma vez. Agora cada nível da mesma via conta separado, e a via mais
 perto manda perto da beira da sua faixa plana. Entre os cotovelos ficou uma
-encosta contínua (de 34,7 m a 71,6 m em 40 m, no perfil em x = −40). Numa
-varredura da área jogável a cada 1 m, os degraus de mais de 3 m caíram de 22
-para 16. Os que sobraram já existiam antes: ficam na borda das duas
+encosta contínua (de 34,7 m a 71,6 m em 40 m, no perfil em x = −40), com
+capim e terra vermelha só onde o corte é fundo. Numa varredura da área
+jogável a cada 1 m, os degraus de mais de 3 m caíram de 22 para 17. Os que sobraram já existiam antes: ficam na borda das duas
 comunidades, onde o morro delas encontra o corte das estradas do litoral, e um
 na costa da Pedra do Farol.
 

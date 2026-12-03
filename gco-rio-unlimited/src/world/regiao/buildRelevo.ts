@@ -112,7 +112,8 @@ export function buildRelief(kit: OrlaKit, region: Region, fav: FavelaLayout): Bu
     // talude de estrada (corte ou aterro): quanto mais íngreme, mais terra
     // vermelha à mostra; encosta natural íngreme continua com mato
     const grade = Math.sqrt(Math.max(0, 1 / (n[1] * n[1]) - 1));
-    const earth = smoothstep(0.3, 0.9, grade) * smoothstep(0.4, 2.5, cut) * 0.8;
+    // (o capim toma conta de boa parte do talude: terra pura só no corte fundo)
+    const earth = smoothstep(0.35, 1.1, grade) * smoothstep(0.8, 6, cut) * 0.6;
     r += (EARTH[0] - r) * earth;
     g += (EARTH[1] - g) * earth;
     b += (EARTH[2] - b) * earth;

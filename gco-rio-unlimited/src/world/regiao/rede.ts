@@ -387,7 +387,7 @@ export function buildRegionNetwork(terrain: RegionTerrain): RegionNetwork {
     let flat: { y: number; e: number } | null = null;
     let wSum = 0;
     let ySum = 0;
-    let reachMax = 0;
+    let keep = 1;
     for (const [r, q] of hits) {
       const road = roads[r]!;
       const yr = sampleAt(road.s, road.y, q.s) - 0.25;
@@ -406,11 +406,12 @@ export function buildRegionNetwork(terrain: RegionTerrain): RegionNetwork {
       const w = a / (edge + 0.05);
       wSum += w;
       ySum += w * yr;
-      reachMax = Math.max(reachMax, a);
+      // alcance somado das vias (entre dois níveis, o morro natural quase não entra)
+      keep *= 1 - a;
     }
     if (flat) return flat.y;
     if (wSum <= 0) return h0;
-    return h0 + (ySum / wSum - h0) * reachMax;
+    return h0 + (ySum / wSum - h0) * (1 - keep);
   };
 
   const roadAt = (x: number, z: number, reach: number) => {
