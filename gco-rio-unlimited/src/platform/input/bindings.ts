@@ -47,6 +47,7 @@ export const PAD_ACTIONS: Readonly<Record<number, Action>> = {
   3: "camera", // Y / Triângulo
   5: "sprint", // RB / R1
   10: "sprint", // L3
+  11: "reload", // R3
   4: "weapon", // LB / L1
   6: "aim", // LT / L2 (a pé)
   7: "fire", // RT / R2 (a pé)

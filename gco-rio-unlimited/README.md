@@ -23,6 +23,14 @@ Android e iOS com o mesmo código.
 
 ## Estado atual
 
+**v0.8.2 (03/12/2026), controles atualizados:** a tela de Controles agora
+explica armas (socar, atirar, mirar, recarregar, trocar), o controle, o
+celular, o carro, o balcão das lojas e as falas da missão. A seção do aparelho
+em uso vem primeiro, e um teste confere que nenhum comando do jogo fica de
+fora. O R3 do controle passou a recarregar. Próximas entregas, com estimativa:
+mapa novo maior e variado, abertura da história e diálogos em cena (ver
+[`docs/FASE-01-PLANO.md`](docs/FASE-01-PLANO.md)).
+
 **v0.8.1 (03/12/2026), comunidades mais reais:** pedido do proprietário
 ("que favela estranha"). As casas agora ficam coladas umas nas outras ao
 longo das ruas, ladeiras e becos, com a porta dando direto no caminho. Antes

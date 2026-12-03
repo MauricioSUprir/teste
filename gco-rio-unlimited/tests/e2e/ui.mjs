@@ -59,6 +59,22 @@ try {
   await page.waitForFunction(() => window.__gco.state() === "paused", null, { timeout: T });
   await visible(page, "#pause");
   await page.screenshot({ path: path.join(OUT, "23-pausa.png") });
+  const hint = await page.evaluate(() => document.querySelector(".hint")?.textContent ?? "");
+  check("dica do começo cita armas (clique, botão direito, Q, R)", /Clique socar\/atirar/.test(hint) && /Q arma/.test(hint) && /R recarregar/.test(hint), hint.slice(0, 80));
+  // tela de Controles: começa pelo teclado e explica armas, compras e falas
+  await page.click('#pause [data-act="controls"]');
+  await visible(page, "#controls");
+  const ctl = await page.evaluate(() => {
+    const secs = [...document.querySelectorAll("#controls section")];
+    const text = document.querySelector("#controls").textContent;
+    return { first: secs[0]?.dataset.dev, n: secs.length, text };
+  });
+  const need = ["trocar de arma", "mirar", "recarregar", "socar ou atirar", "R3", "LB / L1", "1 a 9", "passar para a próxima fala", "Desistir da missão", "Freio"];
+  const missing = need.filter((t) => !ctl.text.includes(t));
+  check("tela de Controles atualizada: teclado primeiro, com armas, controle, compras e falas", ctl.first === "teclado" && ctl.n >= 6 && missing.length === 0, missing.length ? `faltam: ${missing.join(", ")}` : `${ctl.n} seções`);
+  await page.screenshot({ path: path.join(OUT, "23b-controles.png") });
+  await page.click('[data-act="close-controls"]');
+  await visible(page, "#pause");
   await page.waitForTimeout(500);
   await page.click('#pause [data-act="resume"]');
   await page.waitForFunction(() => window.__gco.state() === "playing", null, { timeout: T });
@@ -184,6 +200,18 @@ try {
   check("celular: apertar um botão não mexe nenhum botão do lugar", btns.n >= 7 && btns.moved.length === 0, btns.moved.slice(0, 4).join(", ") || `${btns.n} botões`);
   check("celular: botões sem sobreposição, dentro da tela e com tamanho de dedo", btns.overlaps.length === 0 && btns.inside && btns.minSize >= 36, `${btns.overlaps.join(", ")} menor ${btns.minSize.toFixed(0)} px`);
   await land.screenshot({ path: path.join(OUT, "28-celular-deitado.png") });
+  // tela de Controles no celular: começa pela seção Celular e cabe na tela (com rolagem)
+  await land.click(".t-pause");
+  await visible(land, "#pause");
+  await land.click('#pause [data-act="controls"]');
+  await visible(land, "#controls");
+  const mctl = await land.evaluate(() => {
+    const card = document.querySelector("#controls .card").getBoundingClientRect();
+    const first = document.querySelector("#controls section")?.dataset.dev;
+    return { first, inside: card.top >= 0 && card.bottom <= innerHeight + 1 && card.left >= 0 && card.right <= innerWidth + 1 };
+  });
+  check("celular: tela de Controles começa pela seção Celular e cabe na tela", mctl.first === "celular" && mctl.inside, `primeira: ${mctl.first}`);
+  await land.screenshot({ path: path.join(OUT, "28b-celular-controles.png") });
   await ctxL.close();
 } catch (err) {
   check("execução sem exceções", false, String(err).slice(0, 300));

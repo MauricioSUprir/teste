@@ -31,6 +31,7 @@ Registro das respostas às perguntas da Fase 00 (seção 11 de
 | 24 | Repositório próprio | Ainda não existe: a integração do GitHub não tem permissão para criar repositórios. O proprietário cria `gco-rio-unlimited` (privado) e avisa (ver ADR-0002). | 03/12/2026 |
 | 25 | Próximo passo | "Faz o próximo passo": Etapa 4 (história). Entregue o capítulo 1 com 3 missões; protagonista, premissa e rumo dos próximos capítulos aguardam aprovação. | 03/12/2026 |
 | 26 | Comunidades | "Que favela estranha, pô, melhore." Refeitas na v0.8.1: casas coladas ao longo dos caminhos, miolo preenchido, balanço, muretas, telhados de fibrocimento e cores mais sóbrias. A opinião do proprietário sobre o resultado ainda não veio. | 03/12/2026 |
+| 27 | Mapa, história e controles | "Olha a padronização dos prédios e mapas: não tem vias longas, curvas intensas ou estradas, nenhuma; tudo padronizado." O mapa pode ser maior, com mais diversidade e qualidade. A história e o jogo não têm introdução; os diálogos têm que ser mais longos, interativos e legais, além das legendas. Os controles estão desatualizados. Pediu estimativa de tempo. Plano entregue: controles (v0.8.2, ~1 h), mapa novo em duas partes (v0.9.0 e v0.9.1, ~10 a 14 h), abertura e diálogos em cena com escolhas (v0.10.0, ~6 a 8 h); cerca de 20 h no total. Vozes nas falas e protagonista aguardam decisão. | 03/12/2026 |
 
 ## Identidade visual
 

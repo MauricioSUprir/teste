@@ -504,6 +504,45 @@ Testes depois desta rodada (Chromium headless sem placa de vídeo, 03/12/2026):
 ![Pedra Alta vista de longe](imagens/v081-95-pedra-alta-de-longe.jpg)
 ![Antes (esquerda) e depois (direita)](imagens/v081-96-antes-e-depois.jpg)
 
+## Pedido de 03/12/2026: mapa, introdução, diálogos e controles
+
+Pedido do proprietário: "olha a padronização dos prédios e mapas: não tem vias
+longas, curvas intensas ou estradas, nenhuma; tudo padronizado". O mapa pode
+ser maior, com mais diversidade e qualidade. A história e o jogo não têm
+introdução. Os diálogos têm que ser mais longos, interativos e legais, além
+das legendas. Os controles estão desatualizados. Ele pediu uma estimativa de
+tempo.
+
+Hoje a cidade jogável tem cerca de 600 m de praia por 350 m para dentro, em
+grade reta, com as duas comunidades nas laterais (uns 1 km × 0,35 km).
+
+| Entrega | O que muda | Estimativa |
+|---------|------------|------------|
+| v0.8.2: controles | Tela de Controles gerada de uma lista conferida por teste contra as teclas e botões do jogo | ~1 h |
+| v0.9.0: mapa novo, parte A | Cidade ~3× maior; estrada sinuosa no morro, via expressa com canteiro, avenidas longas em curva, rotatória; bairros com cara própria (orla, centro antigo, bairro de casas, porto); trânsito, pedestres e minimapa nas curvas | ~6 a 8 h |
+| v0.9.1: mapa novo, parte B | Prédios menos padronizados (sobrado, galpão, posto, igreja, torre comercial, loja embaixo, alturas e recuos variados); carregamento por pedaços para o celular | ~4 a 6 h |
+| v0.10.0: introdução e diálogos | Abertura da história ao começar um jogo novo (pode pular); diálogos em cena com câmera, gestos, texto aos poucos e escolhas de resposta; falas do capítulo 1 mais longas, com introdução antes de cada missão | ~6 a 8 h |
+
+Total: cerca de 20 h de trabalho (17 a 24 h), com testes. A introdução vem
+depois do mapa porque mostra a cidade. Aguardam decisão do proprietário: vozes
+nas falas (sem voz, voz do aparelho ou vozes de IA pagas) e o protagonista.
+
+### Controles atualizados (v0.8.2)
+
+A tela de Controles tinha parado antes das armas: faltavam socar e atirar
+(clique), mirar (botão direito), recarregar (R), trocar de arma (Q), os botões
+do controle LB, LT e RT, os botões Arma e Atirar do celular, o balcão das lojas
+(1 a 9), as falas da missão e o "Desistir da missão".
+
+| Parte | O que mudou | Verificação |
+|-------|-------------|-------------|
+| Tela de Controles | Seis seções: a pé (teclado e mouse), armas, controle, celular, carro, e lojas, banco e história. A seção do aparelho em uso vem primeiro. O conteúdo saiu do HTML fixo para `src/ui/controlsHelp.ts` | `controls-help.test.ts` (novo): toda tecla, botão do mouse e botão do controle configurado aparece na linha da sua ação; `ui.mjs` (tela no PC e no celular deitado) |
+| Dica do começo | Muda com o aparelho (teclado, controle ou celular) e agora cita as armas | `ui.mjs` |
+| Controle | R3 recarrega (antes não havia botão de recarregar no controle; a arma só recarregava sozinha ao esvaziar) | `controls-help.test.ts` |
+
+Testes: unidade 151/151 (6 novos em `controls-help.test.ts`); `ui.mjs` ganhou 3
+verificações (dica com armas, tela de Controles no PC e no celular).
+
 ## Etapa 1: gráfico, detalhes (02/12/2026)
 
 ### Etapa 1: o que mudou

@@ -136,7 +136,8 @@ src/
   audio/AmbientAudio.ts   mar, cidade, chuva, vento, trovão, grilos, pássaros e passos sintetizados (WebAudio)
   audio/vehicleAudio.ts   motor (explosões + escapamento), pneus, vento, sirene, buzina e trânsito em volta,
                           com lado, distância e efeito Doppler (nós nativos, sem arquivos)
-  ui/                     HTML/CSS sobre o canvas: telas, HUD, toque, abertura em vídeo (Intro.ts)
+  ui/                     HTML/CSS sobre o canvas: telas, HUD, toque, abertura em vídeo (Intro.ts),
+                          conteúdo da tela de Controles e da dica do começo (controlsHelp.ts, conferido por teste)
   debug/                  estatísticas de quadro, teste de desempenho, relatório
 tests/
   unit/                   Vitest (Node, sem GPU)

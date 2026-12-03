@@ -10,6 +10,7 @@ import { Intro } from "./Intro";
 import { assetUrl } from "../core/assets";
 import { formatClock } from "../world/sky-time";
 import { formatTimer } from "../story/missions";
+import { controlsHtml, startHint, type HelpDevice } from "./controlsHelp";
 
 const WEATHER_NAMES: Record<string, string> = { limpo: "Céu limpo", nublado: "Nublado", chuva: "Chuva", tempestade: "Tempestade" };
 
@@ -104,25 +105,7 @@ export class Ui {
       <div id="settings" class="screen dim hidden"><div class="card wide"><h2>Configurações</h2><div class="form"></div>
         <button class="btn primary" data-act="close-settings">Voltar</button></div></div>
       <div id="controls" class="screen dim hidden"><div class="card wide"><h2>Controles</h2>
-        <div class="controls-grid">
-          <section><h3>Teclado e mouse</h3><ul>
-            <li><kbd>W A S D</kbd> mover</li><li><kbd>Mouse</kbd> olhar (clique na tela para capturar)</li>
-            <li><kbd>Shift</kbd> sprint</li><li><kbd>Z</kbd> alternar andar/correr</li>
-            <li><kbd>Espaço</kbd> pular</li><li><kbd>C</kbd> agachar</li><li><kbd>V</kbd> 1ª/3ª pessoa</li>
-            <li><kbd>E</kbd> interagir</li><li><kbd>Esc</kbd> pausar</li></ul></section>
-          <section><h3>Controle (Xbox/PlayStation)</h3><ul>
-            <li>Analógico esquerdo: mover</li><li>Analógico direito: olhar</li><li>A / ✕: pular</li>
-            <li>B / ○: agachar</li><li>X / □: interagir</li><li>Y / △: câmera</li><li>RB / R1 ou L3: sprint</li><li>Start: pausar</li></ul></section>
-          <section><h3>Celular</h3><ul>
-            <li>Lado esquerdo da tela: arraste para mover</li><li>Lado direito: arraste para olhar</li>
-            <li>Botões: Pular, Correr, Agachar, Câmera, Usar</li></ul></section>
-          <section><h3>Carro</h3><ul>
-            <li><kbd>E</kbd> perto de um carro: entrar · <kbd>E</kbd> dirigindo: sair</li>
-            <li><kbd>W</kbd> acelerar · <kbd>S</kbd> frear (parado: ré) · <kbd>A D</kbd> direção</li>
-            <li><kbd>Espaço</kbd> freio de mão · <kbd>Mouse</kbd> olhar em volta</li>
-            <li>Controle: RT acelera, LT freia, analógico vira, A / ✕ freio de mão</li>
-            <li>Celular: analógico acelera e vira; botões Freio de mão e Sair</li></ul></section>
-        </div>
+        <div class="controls-grid"></div>
         <button class="btn primary" data-act="close-controls">Voltar</button></div></div>
       <div id="device" class="screen dim hidden"><div class="card wide"><h2>Meu aparelho</h2>
         <p class="note">Copie este relatório e cole na conversa com o Claude. Assim ele sabe como o jogo roda no seu aparelho.</p>
@@ -302,6 +285,7 @@ export class Ui {
         break;
       case "controls":
         this.hideAll();
+        this.$("#controls .controls-grid").innerHTML = controlsHtml(this.helpDevice(game));
         this.show("controls");
         break;
       case "close-controls":
@@ -746,11 +730,15 @@ export class Ui {
     this.toastTimer = window.setTimeout(() => el.classList.add("hidden"), Math.max(ms, message.length * 45));
   }
 
+  /** Aparelho em uso, para a tela de Controles e a dica começarem por ele. */
+  private helpDevice(game: Game): HelpDevice {
+    if (this.touch || game.device.isTouch) return "celular";
+    return game.input.lastDevice === "gamepad" ? "controle" : "teclado";
+  }
+
   private showHint(game: Game): void {
     const el = this.$(".hint");
-    el.textContent = game.device.isTouch
-      ? "Arraste à esquerda para andar e à direita para olhar. Na horizontal a visão é melhor."
-      : "WASD andar · Mouse olhar · Shift sprint · Espaço pular · C agachar · V câmera · E interagir · Esc pausa";
+    el.textContent = startHint(this.helpDevice(game));
     el.classList.remove("hidden");
     this.hintTimer = window.setTimeout(() => el.classList.add("hidden"), 14000);
   }
