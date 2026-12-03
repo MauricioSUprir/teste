@@ -31,7 +31,8 @@ export const metadata: Metadata = { alternates: { canonical: "./" } };
 
 const t = copy.home;
 /** marcas profissionais de cabelo que abrem o mosaico da Be2Beauty */
-const MARCAS_PRO = ["theoric", "d-vence", "k-pro", "senscience", "joico", "widi-care", "jacques-janine", "evoly"];
+// K.Pro e Joico saíram da Be2Beauty (02/12, ver MARCAS_BLOQUEADAS em lib/catalogo/consultas.ts)
+const MARCAS_PRO = ["theoric", "d-vence", "senscience", "widi-care", "jacques-janine", "evoly"];
 const POR_PRATELEIRA = 8;
 
 /** produto que dá vitrine: tem foto e tem estoque */
@@ -86,7 +87,8 @@ const categoriasCheias = categorias
 export default function Home() {
   // ---- Be2Beauty: a entrada é "Escolha sua marca", com os logos (29/11/2026,
   // pedido do Mauricio; substitui o "Compre por categoria"). Entram as marcas com
-  // produto em vitrine, da mais completa para a menor; Joico fica fora (K.Pro liberada 29/11).
+  // produto em vitrine, da mais completa para a menor. Joico, K.Pro e Oakberry já
+  // saem do catálogo inteiro (MARCAS_BLOQUEADAS em lib/catalogo/consultas.ts).
   const MARCAS_FORA = new Set(["joico"]);
   const marcasEntrada = LOJA.vitrineProfissional
     ? marcas

@@ -37,7 +37,9 @@ const gtinValido = (v: unknown) => typeof v === "string" && /^(\d{8}|\d{12,14})$
  * do Mauricio em 29/11/2026 — mostrar o preço de distribuidor nos anúncios de coleção.
  */
 /** marcas que não podem aparecer em anúncio nem catálogo (sem autorização da indústria) — 29/11/2026 */
-const MARCAS_FORA_DO_FEED = new Set(["joico"]);   // K.Pro liberada na Meta (Mauricio, 29/11)
+// na Be2Beauty, Joico/K.Pro/Oakberry já saem do catálogo inteiro (MARCAS_BLOQUEADAS, 02/12);
+// aqui fica a trava do feed das outras lojas
+const MARCAS_FORA_DO_FEED = new Set(["joico"]);
 
 export function feedProdutosXml(comPrecoFechado = false): string {
   const itens = LOJA.precoFechado && !comPrecoFechado

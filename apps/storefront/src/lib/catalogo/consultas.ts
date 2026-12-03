@@ -60,6 +60,36 @@ function expandirCatalogo(catalogo: CatalogoHub) {
 }
 
 const hub = dadosHub as unknown as CatalogoHub;
+
+/**
+ * Marcas bloqueadas na Be2Beauty (Mauricio, 02/12/2026): não têm página
+ * /marca/<slug>, produto, busca, sitemap nem feed. O corte é aqui, na entrada
+ * do catálogo, então tudo rio abaixo (páginas estáticas, sitemap, merchant)
+ * já nasce sem elas.
+ *  - Joico: sem autorização da indústria (espelha ecom.marca_bloqueada do hub, 27/11)
+ *  - K.Pro: não volta a ser vendida/anunciada
+ *  - Oakberry: linha da Hidratei descontinuada (arquivada no eGestor em 01/12;
+ *    no hub fica em ecom.produto_bloqueado). Como é linha e não marca, sai
+ *    pelo nome do produto (TERMOS_BLOQUEADOS), além do slug de marca.
+ * A tabela ecom.marca_bloqueada do hub não é espelhada inteira: ela é dos
+ * marketplaces e tem a NOUÊ (bloqueio de estoque de 15/08), que é marca de
+ * destaque da campanha B2B do site.
+ */
+export const MARCAS_BLOQUEADAS: readonly string[] =
+  LOJA.id === "be2beauty" ? ["joico", "k-pro", "oakberry"] : [];
+/** linhas bloqueadas dentro de marcas liberadas — casa no título ou no slug do produto */
+const TERMOS_BLOQUEADOS: readonly string[] = LOJA.id === "be2beauty" ? ["oakberry"] : [];
+const chaveMarca = (s: string) => s.normalize("NFD").replace(/[^a-z0-9]/gi, "").toLowerCase();
+const BLOQUEADAS = new Set(MARCAS_BLOQUEADAS.map(chaveMarca));
+export const marcaBloqueada = (slugOuNome: string) => BLOQUEADAS.has(chaveMarca(slugOuNome));
+const produtoBloqueado = (p: Produto) =>
+  marcaBloqueada(p.marca) || TERMOS_BLOQUEADOS.some((t) => chaveMarca(`${p.titulo} ${p.slug}`).includes(t));
+if (BLOQUEADAS.size || TERMOS_BLOQUEADOS.length) {
+  const fora = new Set(hub.marcas.filter((m) => marcaBloqueada(m.slug) || marcaBloqueada(m.nome)).map((m) => m.slug));
+  hub.marcas = hub.marcas.filter((m) => !fora.has(m.slug));
+  hub.produtos = hub.produtos.filter((p) => !fora.has(p.marca) && !produtoBloqueado(p));
+}
+
 const usaHub = hub.produtos.length > 0;
 if (usaHub) expandirCatalogo(hub);
 
@@ -180,7 +210,7 @@ function universoBusca(): Produto[] {
   // busca roda só no cliente — inclui produtos locais e aplica edições/exclusões
   if (typeof window === "undefined") return produtos;
   return [
-    ...lerAjustes().adicionados,
+    ...lerAjustes().adicionados.filter((p) => !produtoBloqueado(p)),
     ...produtos.map((p) => aplicarAjustesProduto(p)).filter((p): p is Produto => p !== null),
   ];
 }
