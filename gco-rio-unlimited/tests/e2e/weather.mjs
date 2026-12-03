@@ -66,11 +66,20 @@ try {
 
   await page.evaluate(() => window.__gco.setWeather("tempestade", true));
   const before = await page.evaluate(() => window.__gco.env().hemi.intensity);
-  await page.evaluate(() => window.__gco.strike());
-  await page.waitForTimeout(60);
-  const after = await page.evaluate(() => window.__gco.env().hemi.intensity);
+  // o traço do raio dura 0,28 s de jogo: mede no 1º quadro desenhado depois
+  // dele (o passo de um quadro é no máximo 0,1 s), e não depois de um tempo
+  // real qualquer, que numa máquina rápida já passa da vida do raio
+  const { after, bolt } = await page.evaluate(
+    () =>
+      new Promise((res) => {
+        const sc = window.__gco.scene();
+        window.__gco.strike();
+        const read = () => ({ after: window.__gco.env().hemi.intensity, bolt: !!sc.meshes.find((m) => m.name === "raio" && !m.isDisposed()) });
+        sc.onAfterRenderObservable.addOnce(() => res(read()));
+        setTimeout(() => res(read()), 60_000);
+      }),
+  );
   check("raio clareia a cena", after > before + 0.3, `${before.toFixed(2)} → ${after.toFixed(2)}`);
-  const bolt = await page.evaluate(() => !!window.__gco.scene().meshes.find((m) => m.name === "raio" && !m.isDisposed()));
   check("raio desenhado no céu", bolt);
 
   // faróis: de dia apagados; à noite acendem e iluminam a rua

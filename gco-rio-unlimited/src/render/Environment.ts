@@ -202,6 +202,8 @@ export class Environment {
       ? new Color4(0, 0, 0, 1)
       : new Color4(this.scene.fogColor.r, this.scene.fogColor.g, this.scene.fogColor.b, 1);
     this.baseHemi = this.hemi.intensity;
+    // clarão de raio em andamento continua valendo sobre a luz nova
+    if (this.flash > 0) this.hemi.intensity = this.baseHemi + this.flash * this.flash * 2.2;
     this.sky.setSun(s);
   }
 
