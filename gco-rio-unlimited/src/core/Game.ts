@@ -222,7 +222,7 @@ export class Game {
           const pc = this.city.playerCombat;
           const w = { money: pc.money, health: pc.health, armor: pc.armor, reserve: pc.reserve, outfit: this.city.commerce.outfit };
           const r = buy(w, { id: "coco", name: "Água de coco geladinha", price: 7, health: 10 });
-          if (!r.ok) return `${k.name}: ${r.message}`;
+          if (!r.ok) return `${k.name}: ${r.message} (água de coco, R$ 7)`;
           pc.money = w.money;
           pc.health = w.health;
           return `${k.name}: ${r.message}`;
