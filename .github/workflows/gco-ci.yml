@@ -15,7 +15,7 @@ permissions:
 jobs:
   verificar:
     runs-on: ubuntu-latest
-    timeout-minutes: 40
+    timeout-minutes: 15
     defaults:
       run:
         working-directory: gco-rio-unlimited
@@ -33,14 +33,39 @@ jobs:
         run: npm test
       - name: Build
         run: npm run build
+
+  # Cada suíte de ponta a ponta num job próprio, em paralelo: sem placa de vídeo
+  # o jogo roda a ~1 quadro/s e, em sequência, as 7 suítes passariam de 1 hora.
+  ponta-a-ponta:
+    needs: verificar
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    strategy:
+      fail-fast: false
+      matrix:
+        suite: [smoke, ui, drive, city, sea, weather, interiors]
+    name: ponta a ponta (${{ matrix.suite }})
+    defaults:
+      run:
+        working-directory: gco-rio-unlimited
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: gco-rio-unlimited/package-lock.json
+      - run: npm ci
+      - name: Build
+        run: npm run build
       - name: Navegador para os testes
         run: npx playwright install --with-deps chromium
-      - name: Testes de ponta a ponta
-        run: npm run test:e2e
+      - name: Testes de ponta a ponta (${{ matrix.suite }})
+        run: node tests/e2e/${{ matrix.suite }}.mjs
       - name: Capturas de tela
         if: always()
         uses: actions/upload-artifact@v4
         with:
-          name: capturas-gco
+          name: capturas-gco-${{ matrix.suite }}
           path: gco-rio-unlimited/tests/e2e/output/
           if-no-files-found: ignore

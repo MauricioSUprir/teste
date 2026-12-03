@@ -23,7 +23,7 @@ const check = (name, ok, detail = "") => {
   console.log(`${ok ? "PASSOU" : "FALHOU"}  ${name}${detail ? `  (${detail})` : ""}`);
 };
 const browser = await chromium.launch();
-const visible = (page, sel) => page.waitForSelector(`${sel}:not(.hidden)`, { timeout: T });
+const visible = (page, sel, timeout = T) => page.waitForSelector(`${sel}:not(.hidden)`, { timeout });
 
 try {
   // ---------- computador ----------
@@ -97,7 +97,9 @@ try {
   // ---------- teste de desempenho ----------
   const bench = await browser.newPage({ viewport: { width: 960, height: 540 } });
   await bench.goto(`${BASE}?test=1&quality=low&benchmark=1`);
-  await visible(bench, "#device");
+  // 25 s de jogo com passo de no máximo 0,1 s: sem placa de vídeo (~1 quadro/s)
+  // passam ~250 quadros, uns 5 minutos; folga de 12 minutos
+  await visible(bench, "#device", 720_000);
   const benchReport = await bench.textContent("#device .report");
   const fps = /média ([\d.]+) FPS/.exec(benchReport)?.[1];
   check("teste de desempenho gera relatório", !!fps, `média ${fps} FPS neste servidor sem GPU`);
