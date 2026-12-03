@@ -1,6 +1,8 @@
 import { describe, expect, it } from "vitest";
 import { ShaderStore } from "@babylonjs/core/Engines/shaderStore";
 import { seaOffsetAt } from "../../src/render/weatherMaterials";
+import { SAND_PROFILE, sandHeightAt, sandHeightGlsl } from "../../src/world/orla/layout";
+import { WATER_Y } from "../../src/world/orla/sea";
 import { patchSsrFloorOnly } from "../../src/render/ssrPatch";
 
 /** Maior altura de onda num ponto ao longo de 60 s. */
@@ -20,8 +22,39 @@ describe("ondas do mar (mesma conta do shader)", () => {
     expect(storm).toBeGreaterThan(calm * 1.6);
     expect(storm).toBeLessThan(1.3);
   });
-  it("na arrebentação a onda não passa da faixa de espuma (que fica 6 cm acima)", () => {
-    expect(peak(0, -52, 1)).toBeLessThan(0.06);
+  it("vai e vem: a linha d'água anda alguns metros na areia, sem sair da faixa molhada", () => {
+    // onde a água encontra a areia em cada instante (busca de 1 cm em 1 cm)
+    const shoreline = (x: number, t: number, wind: number) => {
+      let z = -40;
+      while (z > -90 && WATER_Y + seaOffsetAt(x, z, t, wind).dy < sandHeightAt(z)) z -= 0.01;
+      return z;
+    };
+    for (const wind of [0.1, 0.5, 1]) {
+      let lo = 0;
+      let hi = -100;
+      for (let t = 0; t < 40; t += 0.25) {
+        const z = shoreline(12, t, wind);
+        lo = Math.min(lo, z);
+        hi = Math.max(hi, z);
+      }
+      expect(hi - lo).toBeGreaterThan(2);
+      // ressaca (vento 1) chega a ~13 m; mar calmo, 5 a 7 m
+      expect(hi - lo).toBeLessThan(wind < 0.6 ? 9 : 14);
+      // a areia molhada vai de -43,5 (começa) a -48,5 (toda escura)
+      expect(hi).toBeLessThan(-43.5);
+      expect(lo).toBeGreaterThan(-62);
+    }
+  });
+  it("o shader usa o mesmo perfil de areia da física", () => {
+    const glsl = sandHeightGlsl();
+    for (const v of Object.values(SAND_PROFILE)) expect(glsl).toContain(Math.abs(v).toFixed(4));
+    // reproduz a função GLSL em JS e compara ponto a ponto
+    const js = glsl
+      .replace("float gcoSandH(float z)", "(z)=>")
+      .replace(/pow\(/g, "Math.pow(")
+      .replace(/(\d)\.0\b/g, "$1");
+    const fn = new Function(`return ${js}`)() as (z: number) => number;
+    for (let z = 5; z > -120; z -= 0.7) expect(fn(z)).toBeCloseTo(sandHeightAt(z), 4);
   });
 });
 

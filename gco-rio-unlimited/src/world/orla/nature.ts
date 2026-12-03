@@ -1,5 +1,4 @@
 import { CreateCylinder } from "@babylonjs/core/Meshes/Builders/cylinderBuilder";
-import { CreateGround } from "@babylonjs/core/Meshes/Builders/groundBuilder";
 import { CreateIcoSphere } from "@babylonjs/core/Meshes/Builders/icoSphereBuilder";
 import { CreateSphere } from "@babylonjs/core/Meshes/Builders/sphereBuilder";
 import { Mesh } from "@babylonjs/core/Meshes/mesh";
@@ -9,33 +8,69 @@ import { PBRMaterial } from "@babylonjs/core/Materials/PBR/pbrMaterial";
 import { Color3 } from "@babylonjs/core/Maths/math.color";
 import { Matrix, Quaternion, Vector3 } from "@babylonjs/core/Maths/math.vector";
 import { createRng } from "../../core/math";
-import { ORLA_HALF_LENGTH, createHillHeight, sandHeightAt } from "./layout";
-import { OrlaKit, displace, scaleUVs, template } from "./kit";
+import { ORLA_HALF_LENGTH, sandHeightAt } from "./layout";
+import { OrlaKit, scaleUVs, template } from "./kit";
 import { palmFrondTexture } from "./textures";
 import { addWet, addWind } from "../../render/weatherMaterials";
+import type { FavelaLayout } from "../favela/layout";
+import { Geo } from "../favela/geo";
+import { TERRAIN_GRID, terrainNormal } from "../favela/terrain";
+import { HILL_TINT } from "../favela/buildFavela";
 
-/** Morros com mata, pedras nas pontas da praia, palmeiras e árvores de calçada. */
-export function buildNature(kit: OrlaKit): void {
-  buildHills(kit);
+/**
+ * Morros com mata, pedras nas pontas da praia, palmeiras e árvores de calçada.
+ * Devolve o material do relevo (as comunidades usam o mesmo na malha fina).
+ */
+export function buildNature(kit: OrlaKit, fav: FavelaLayout): PBRMaterial {
+  const terrain = buildHills(kit, fav);
   buildPalms(kit);
   buildSidewalkTrees(kit);
+  return terrain;
 }
 
-function buildHills(kit: OrlaKit): void {
-  const { scene, layout, textures, profile } = kit;
-  const startZ = layout.cityEnd;
-  const height = createHillHeight(layout.seed, startZ);
+function buildHills(kit: OrlaKit, fav: FavelaLayout): PBRMaterial {
+  const { scene, layout, textures, profile, collision } = kit;
+  const height = fav.height;
   // o terreno começa na praia (morros laterais) e vai até bem atrás do bairro;
-  // dentro da cidade ele fica abaixo do asfalto
-  const z0 = -4;
-  const W = 1700;
-  const D = startZ + 680 - z0;
-  const hill = CreateGround("morro", { width: W, height: D, subdivisionsX: 170, subdivisionsY: Math.round(D / 11), updatable: true }, scene);
-  const cz = z0 + D / 2;
-  hill.position.set(0, 0, cz);
-  displace(hill, (x, z) => height(x, z + cz));
-  scaleUVs(hill, W, D, -W / 2, z0);
-  hill.material = textures.surface("mata", { tile: 22, env: 0.25, tint: new Color3(0.55, 0.95, 0.5) });
+  // dentro da cidade ele fica abaixo do asfalto. Nas comunidades a malha tem
+  // um buraco: lá entra a malha fina (buildFavela), com a mesma borda.
+  const G = TERRAIN_GRID;
+  const z0 = G.z0;
+  const W = G.width;
+  const D = layout.cityEnd + 680 - z0;
+  const nx = Math.round(W / G.step);
+  const nz = Math.ceil(D / G.step);
+  const geo = new Geo();
+  const row = nx + 1;
+  const hs = new Float32Array(row * (nz + 1));
+  for (let k = 0; k <= nz; k++) for (let i = 0; i <= nx; i++) hs[k * row + i] = height(G.x0 + i * G.step, z0 + k * G.step);
+  for (let k = 0; k <= nz; k++) {
+    for (let i = 0; i <= nx; i++) {
+      const x = G.x0 + i * G.step;
+      const z = z0 + k * G.step;
+      // normal pelos vizinhos da grade (= diferença central com o passo da grade,
+      // a mesma conta que a malha fina das comunidades usa na emenda)
+      let n = i > 0 && i < nx && k > 0 && k < nz ? null : terrainNormal(height, x, z, G.step);
+      if (!n) {
+        const dx = (hs[k * row + i + 1]! - hs[k * row + i - 1]!) / (2 * G.step);
+        const dz = (hs[(k + 1) * row + i]! - hs[(k - 1) * row + i]!) / (2 * G.step);
+        const l = Math.hypot(dx, 1, dz);
+        n = [-dx / l, 1 / l, -dz / l];
+      }
+      geo.vertex([x, hs[k * row + i]!, z], n, x, z, HILL_TINT);
+    }
+  }
+  const hole = (x: number, z: number) => fav.rects.some((r) => x >= r.x0 - 1e-6 && x + G.step <= r.x1 + 1e-6 && z >= r.z0 - 1e-6 && z + G.step <= r.z1 + 1e-6);
+  for (let k = 0; k < nz; k++) {
+    for (let i = 0; i < nx; i++) {
+      if (hole(G.x0 + i * G.step, z0 + k * G.step)) continue;
+      const a = k * row + i;
+      geo.indices.push(a, a + 1, a + row, a + 1, a + row + 1, a + row);
+    }
+  }
+  const hill = geo.toMesh("morro", scene, true)!;
+  const terrainMat = textures.surface("mata", { tile: 22, env: 0.25 });
+  hill.material = terrainMat;
   kit.register(hill);
 
   // mata atlântica: copas baixas e densas espalhadas pelo morro
@@ -62,10 +97,14 @@ function buildHills(kit: OrlaKit): void {
     const z = z0 + rng.range(20, D - 40);
     const y = height(x, z);
     if (y < 1.5) continue;
+    // na comunidade só no alto, longe das casas e dos becos (com tronco sólido)
+    const inFavela = fav.inside(x, z);
+    if (inFavela && (Math.abs(x) - ORLA_HALF_LENGTH < 186 || fav.occupied(x, z, 3))) continue;
     // inclinação aproximada: evita topos de pedra muito íngremes
     const slope = Math.abs(height(x + 4, z) - y) + Math.abs(height(x, z + 4) - y);
     if (slope > 7 && rng.chance(0.6)) continue;
     const s = rng.range(3.5, 7.5);
+    if (inFavela) collision.addCylinder(new Vector3(x, y - 0.4, z), 3, 0.22 * s);
     Matrix.Compose(new Vector3(s, s * rng.range(0.8, 1.2), s), Quaternion.RotationYawPitchRoll(rng.range(0, 6.28), 0, 0), new Vector3(x, y - 0.4, z)).copyToArray(mats, mats.length);
     const g = rng.pick(greens);
     const k = rng.range(0.85, 1.15);
@@ -91,11 +130,13 @@ function buildHills(kit: OrlaKit): void {
     m.material = mat;
     kit.register(m, { cast });
   };
-  blob("pedra-ponta", rockMat, L + 110, -14, -30, 130, 70, 260, true);
-  blob("pedra-ponta-mata", greenCap, L + 140, 2, 10, 110, 52, 200);
+  // as pontas da praia acabam antes das comunidades (que começam em z = 96)
+  blob("pedra-ponta", rockMat, L + 110, -14, -40, 130, 70, 236, true);
+  blob("pedra-ponta-mata", greenCap, L + 140, 2, -14, 110, 52, 176);
   blob("pedra-ponta-2", rockMat, L + 60, -6, -95, 42, 26, 50, true);
-  blob("morro-ponta", greenCap, -L - 120, -10, 30, 200, 90, 300);
+  blob("morro-ponta", greenCap, -L - 120, -10, -36, 200, 90, 236);
   blob("morro-ponta-pedra", rockMat, -L - 70, -8, -70, 70, 40, 80, true);
+  return terrainMat;
 }
 
 /** Deforma uma esfera unitária ao longo das normais: rocha irregular em vez de bolha lisa. */

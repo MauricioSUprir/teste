@@ -1,4 +1,5 @@
 import { clamp } from "../core/math";
+import { type Listener, PlayerCarSound, SirenVoice, TrafficSound, type TrafficSource, hornBlast, panFor } from "./vehicleAudio";
 
 /**
  * Som ambiente sintetizado (sem arquivos): mar com ondas quebrando e um
@@ -119,57 +120,60 @@ export class AmbientAudio {
     return this.volume;
   }
 
-  // ---- motor do carro (sintetizado) ----
-  private engine: { osc: OscillatorNode; sub: OscillatorNode; filter: BiquadFilterNode; gain: GainNode; intake: GainNode; intakeFilter: BiquadFilterNode } | null = null;
+  // ---- veículos (sintetizados, ver vehicleAudio.ts) ----
+  private listener: Listener = { x: 0, z: 0, yaw: 0 };
+  private car: PlayerCarSound | null = null;
+  private siren: SirenVoice | null = null;
+  private traffic: TrafficSound | null = null;
+  private lastSiren = -1;
+
+  /** Quem ouve: a câmera (posição no plano e para onde olha). */
+  setListener(x: number, z: number, yaw: number): void {
+    this.listener.x = x;
+    this.listener.z = z;
+    this.listener.yaw = yaw;
+  }
 
   /**
-   * Som do motor do carro dirigido: tom pela rotação (motor de 4 cilindros
-   * dispara 2 vezes por volta), mais "aberto" e alto ao acelerar, e o ronco
-   * da admissão. Desligado a pé.
+   * Carro dirigido pelo jogador: motor (rotação e pé no acelerador),
+   * rodagem e vento pela velocidade (m/s) e pneu cantando (`skid` 0 a 1).
    */
-  updateEngine(on: boolean, rpm: number, throttle: number): void {
+  updateEngine(on: boolean, rpm: number, throttle: number, speed = 0, skid = 0): void {
     const ctx = this.ctx;
     if (!ctx || !this.master) return;
-    if (!this.engine) {
+    if (!this.car) {
       if (!on) return;
-      const osc = ctx.createOscillator();
-      osc.type = "sawtooth";
-      const sub = ctx.createOscillator();
-      sub.type = "square";
-      const filter = ctx.createBiquadFilter();
-      filter.type = "lowpass";
-      filter.Q.value = 2.2;
-      const gain = ctx.createGain();
-      gain.gain.value = 0;
-      const subGain = ctx.createGain();
-      subGain.gain.value = 0.55;
-      osc.connect(filter);
-      sub.connect(subGain).connect(filter);
-      filter.connect(gain).connect(this.master);
-      const intakeFilter = ctx.createBiquadFilter();
-      intakeFilter.type = "bandpass";
-      intakeFilter.Q.value = 1.4;
-      const intake = ctx.createGain();
-      intake.gain.value = 0;
-      const noise = ctx.createBufferSource();
-      noise.buffer = this.brownNoise(ctx, 2);
-      noise.loop = true;
-      noise.connect(intakeFilter).connect(intake).connect(this.master);
-      osc.start();
-      sub.start();
-      noise.start();
-      this.engine = { osc, sub, filter, gain, intake, intakeFilter };
+      this.car = new PlayerCarSound(ctx, this.master);
     }
-    const e = this.engine;
-    const t = ctx.currentTime;
-    const thr = clamp(Math.abs(throttle), 0, 1);
-    const f0 = (rpm / 60) * 2;
-    e.osc.frequency.setTargetAtTime(f0, t, 0.05);
-    e.sub.frequency.setTargetAtTime(f0 / 2, t, 0.05);
-    e.filter.frequency.setTargetAtTime(220 + thr * 900 + rpm * 0.08, t, 0.08);
-    e.gain.gain.setTargetAtTime(on ? 0.05 + thr * 0.07 : 0, t, on ? 0.1 : 0.25);
-    e.intakeFilter.frequency.setTargetAtTime(f0 * 3.5, t, 0.08);
-    e.intake.gain.setTargetAtTime(on ? thr * 0.09 : 0, t, 0.12);
+    this.car.update(on, { rpm, load: Math.abs(throttle), speed: Math.abs(speed) }, skid);
+  }
+
+  /**
+   * Carros do trânsito em volta (as `voices` vozes mais próximas). Chamado a
+   * cada quadro, a pé ou dirigindo.
+   */
+  updateTraffic(dt: number, cars: readonly TrafficSource[], voices: number): void {
+    const ctx = this.ctx;
+    if (!ctx || !this.master) return;
+    if (!this.traffic) {
+      if (!cars.length || voices <= 0) return;
+      this.traffic = new TrafficSound(ctx, this.master, voices);
+    }
+    this.traffic.update(dt, this.listener, cars, 0.3);
+  }
+
+  private sirenOn = false;
+
+  /** Diagnóstico: estado do áudio, vozes de trânsito tocando, sirene e motor. */
+  get debugState(): { ctx: string; traffic: number; siren: boolean; engine: boolean } {
+    return { ctx: this.ctx?.state ?? "none", traffic: this.traffic?.playing.length ?? 0, siren: this.sirenOn, engine: !!this.car };
+  }
+
+  /** Buzina vinda de um ponto do mundo. */
+  hornAt(x: number, z: number): void {
+    if (!this.ctx || !this.master) return;
+    const d = Math.hypot(x - this.listener.x, z - this.listener.z);
+    hornBlast(this.ctx, this.master, d, panFor(this.listener, x, z));
   }
 
   // ---- efeitos curtos (sintetizados) ----
@@ -212,29 +216,10 @@ export class AmbientAudio {
     this.burst(0.5, 0.12, 380, "lowpass", 0.8);
   }
 
-  /** Buzina de carro (dois tons). */
+  /** Buzina de carro (dois tons), à frente de quem ouve. */
   horn(distance: number): void {
-    const ctx = this.ctx;
-    if (!ctx || !this.master) return;
-    const t = ctx.currentTime;
-    const g = ctx.createGain();
-    const k = 0.12 / (1 + distance / 15);
-    g.gain.setValueAtTime(0, t);
-    g.gain.linearRampToValueAtTime(k, t + 0.02);
-    g.gain.setValueAtTime(k, t + 0.42);
-    g.gain.linearRampToValueAtTime(0, t + 0.5);
-    for (const hz of [392, 494]) {
-      const o = ctx.createOscillator();
-      o.type = "square";
-      o.frequency.value = hz;
-      const f = ctx.createBiquadFilter();
-      f.type = "lowpass";
-      f.frequency.value = 1800;
-      o.connect(f).connect(g);
-      o.start(t);
-      o.stop(t + 0.52);
-    }
-    g.connect(this.master);
+    if (!this.ctx || !this.master) return;
+    hornBlast(this.ctx, this.master, distance, 0);
   }
 
   // ---- clima e natureza (sintetizados) ----
@@ -410,10 +395,16 @@ export class AmbientAudio {
    * Passo: batida abafada no piso duro, chiado na areia; molhado, um respingo.
    * `speed` em m/s (correndo bate mais forte).
    */
-  footstep(surface: "duro" | "areia", speed: number, wet: number): void {
+  footstep(surface: "duro" | "areia" | "agua", speed: number, wet: number): void {
     const ctx = this.ctx;
     if (!ctx || !this.master) return;
     const k = Math.min(1, 0.45 + speed / 9);
+    if (surface === "agua") {
+      // chapinhar / braçada: água espirrando (chiado largo) e o "glub" grave da mão entrando
+      this.burst(0.13 * k, 0.32, 1500 + Math.random() * 600, "bandpass", 0.55 + Math.random() * 0.15);
+      this.burst(0.09 * k, 0.12, 420, "lowpass", 0.4 + Math.random() * 0.1);
+      return;
+    }
     if (surface === "areia") this.burst(0.11 * k, 0.16, 650, "lowpass", 0.7 + Math.random() * 0.15);
     else {
       this.burst(0.16 * k, 0.07, 900 + Math.random() * 300, "lowpass", 1.2 + Math.random() * 0.2);
@@ -422,30 +413,18 @@ export class AmbientAudio {
     if (wet > 0.2 && surface === "duro") this.burst(0.07 * k * wet, 0.12, 2400, "bandpass", 0.9 + Math.random() * 0.3);
   }
 
-  private siren: { osc: OscillatorNode; lfo: OscillatorNode; gain: GainNode } | null = null;
-
-  /** Sirene da polícia (sobe e desce), volume pela distância da viatura mais próxima. */
-  setSiren(on: boolean, distance: number): void {
+  /** Sirene da viatura mais próxima com a sirene ligada (`at` null: nenhuma). */
+  setSiren(at: { x: number; z: number } | null): void {
     const ctx = this.ctx;
     if (!ctx || !this.master) return;
     if (!this.siren) {
-      if (!on) return;
-      const osc = ctx.createOscillator();
-      osc.type = "triangle";
-      osc.frequency.value = 900;
-      const lfo = ctx.createOscillator();
-      lfo.frequency.value = 0.55;
-      const lfoGain = ctx.createGain();
-      lfoGain.gain.value = 320;
-      lfo.connect(lfoGain).connect(osc.frequency);
-      const gain = ctx.createGain();
-      gain.gain.value = 0;
-      osc.connect(gain).connect(this.master);
-      osc.start();
-      lfo.start();
-      this.siren = { osc, lfo, gain };
+      if (!at) return;
+      this.siren = new SirenVoice(ctx, this.master);
     }
-    const target = on ? 0.09 / (1 + distance / 25) : 0;
-    this.siren.gain.gain.setTargetAtTime(target, ctx.currentTime, 0.2);
+    this.sirenOn = !!at;
+    const now = ctx.currentTime;
+    const dt = this.lastSiren < 0 ? 0 : Math.min(0.2, now - this.lastSiren);
+    this.lastSiren = now;
+    this.siren.update(dt, this.listener, at);
   }
 }

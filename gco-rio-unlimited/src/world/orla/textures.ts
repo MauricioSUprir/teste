@@ -12,7 +12,7 @@ import type { BuildingStyle } from "./layout";
 
 type RGBA = [number, number, number, number?];
 
-function canvasTexture(scene: Scene, name: string, w: number, h: number, linear = false, alpha = false): { tex: DynamicTexture; ctx: CanvasRenderingContext2D } {
+export function canvasTexture(scene: Scene, name: string, w: number, h: number, linear = false, alpha = false): { tex: DynamicTexture; ctx: CanvasRenderingContext2D } {
   const tex = new DynamicTexture(name, { width: w, height: h }, scene, true, Texture.TRILINEAR_SAMPLINGMODE);
   tex.wrapU = Texture.WRAP_ADDRESSMODE;
   tex.wrapV = Texture.WRAP_ADDRESSMODE;
@@ -22,7 +22,7 @@ function canvasTexture(scene: Scene, name: string, w: number, h: number, linear 
   return { tex, ctx: tex.getContext() as CanvasRenderingContext2D };
 }
 
-function fill(scene: Scene, name: string, w: number, h: number, fn: (x: number, y: number) => RGBA, linear = false, alpha = false): DynamicTexture {
+export function fill(scene: Scene, name: string, w: number, h: number, fn: (x: number, y: number) => RGBA, linear = false, alpha = false): DynamicTexture {
   const { tex, ctx } = canvasTexture(scene, name, w, h, linear, alpha);
   const img = ctx.createImageData(w, h);
   const data = img.data;
@@ -43,32 +43,40 @@ function fill(scene: Scene, name: string, w: number, h: number, fn: (x: number, 
 }
 
 /** Normal map (espaço tangente) a partir de um mapa de alturas, com bordas repetíveis. */
-function normalFromHeight(scene: Scene, name: string, w: number, h: number, height: Float32Array, strength: number): DynamicTexture {
-  const at = (x: number, y: number) => height[((y + h) % h) * w + ((x + w) % w)]!;
-  return fill(
-    scene,
-    name,
-    w,
-    h,
-    (x, y) => {
-      const dx = (at(x + 1, y) - at(x - 1, y)) * strength;
-      const dy = (at(x, y + 1) - at(x, y - 1)) * strength;
-      const len = Math.hypot(dx, dy, 1);
+export function normalFromHeight(scene: Scene, name: string, w: number, h: number, height: Float32Array, strength: number): DynamicTexture {
+  // laço direto nos arrays (sem um objeto por pixel: as texturas grandes têm meio milhão deles)
+  const { tex, ctx } = canvasTexture(scene, name, w, h, true);
+  const img = ctx.createImageData(w, h);
+  const d = img.data;
+  for (let y = 0; y < h; y++) {
+    const row = y * w;
+    const up = ((y + 1) % h) * w;
+    const dn = ((y - 1 + h) % h) * w;
+    for (let x = 0; x < w; x++) {
+      const dx = (height[row + ((x + 1) % w)]! - height[row + ((x - 1 + w) % w)]!) * strength;
+      const dy = (height[up + x]! - height[dn + x]!) * strength;
+      const inv = 1 / Math.sqrt(dx * dx + dy * dy + 1);
+      const o = (row + x) * 4;
       // convenção OpenGL (Y para cima na imagem invertida pelo carregamento)
-      return [(-dx / len * 0.5 + 0.5) * 255, (dy / len * 0.5 + 0.5) * 255, (1 / len * 0.5 + 0.5) * 255];
-    },
-    true,
-  );
+      d[o] = (-dx * inv * 0.5 + 0.5) * 255;
+      d[o + 1] = (dy * inv * 0.5 + 0.5) * 255;
+      d[o + 2] = (inv * 0.5 + 0.5) * 255;
+      d[o + 3] = 255;
+    }
+  }
+  ctx.putImageData(img, 0, 0);
+  tex.update(false);
+  return tex;
 }
 
-const hash2 = (x: number, y: number): number => {
+export const hash2 = (x: number, y: number): number => {
   let h = (x * 374761393 + y * 668265263) | 0;
   h = Math.imul(h ^ (h >>> 13), 1274126177);
   return ((h ^ (h >>> 16)) >>> 0) / 4294967296;
 };
 
 /** Ruído de valor repetível (periódico em px e py células). */
-function valueNoise(seed: number, px: number, py = px) {
+export function valueNoise(seed: number, px: number, py = px) {
   const rng = createRng(seed);
   const grid = Array.from({ length: px * py }, () => rng.next());
   const at = (ix: number, iy: number) => grid[(((iy % py) + py) % py) * px + (((ix % px) + px) % px)]!;
@@ -404,28 +412,6 @@ export function waterNormalTexture(scene: Scene, seed = 0, size = 256): DynamicT
       const len = Math.hypot(nx, ny, 1);
       return [(nx / len * 0.5 + 0.5) * 255, (ny / len * 0.5 + 0.5) * 255, (1 / len * 0.5 + 0.5) * 255];
     },
-    true,
-  );
-}
-
-/** Espuma da arrebentação: faixas irregulares com transparência. */
-export function foamTexture(scene: Scene): DynamicTexture {
-  const n1 = valueNoise(41, 16, 4);
-  const n2 = valueNoise(42, 64, 8);
-  return fill(
-    scene,
-    "espuma",
-    512,
-    128,
-    (x, y) => {
-      const u = x / 512;
-      const v = y / 128;
-      const band = Math.sin((v * 3 + n1(u, v) * 1.4) * Math.PI * 2) * 0.5 + 0.5;
-      const k = band * 0.7 + n2(u, v) * 0.6 - 0.45;
-      const a = Math.max(0, Math.min(1, k * 2.2)) * Math.min(1, v * 4, (1 - v) * 4);
-      return [255, 255, 255, a * 230];
-    },
-    false,
     true,
   );
 }

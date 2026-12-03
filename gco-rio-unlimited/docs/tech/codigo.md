@@ -85,6 +85,7 @@ src/
   characters/             pessoas: carregamento (CharacterLibrary), roupas geradas (garments),
                           redirecionamento de animações (retarget), camadas de animação (layers), aparências (looks)
   npc/People.ts           pedestres, banhistas e policiais: navegação, travessia, fuga, atropelamento, morte
+  npc/beach.ts, towels.ts gente na praia: lugares na areia e na água (puro), cangas e toalhas mescladas
   traffic/Traffic.ts      trânsito da IA: faixas, curvas, cruzamentos, distância, buzina
   combat/                 balística (pura), efeitos de tiro, CombatSystem (alvos, tiro, soco)
   police/                 nível de alerta (Wanted, puro) e viaturas/policiais (Police)
@@ -96,22 +97,32 @@ src/
     kit.ts                utilidades compartilhadas (registro, instâncias, UV em metros, mescla)
     ground.ts             asfalto, ciclovia, calçadão, calçadas, areia, sinalização
     water.ts              mar (malha mais densa perto da praia, ondas de verdade) e espuma
+    sea.ts                altura do mar e profundidade por ponto (pura): nado, boia, câmera acima d'água
     nature.ts             morros com mata, pedras, palmeiras, amendoeiras
     buildings.ts          prédios: 5 estilos, térreo/pilotis, recuos, varandas, toldos, letreiros
     props.ts              postes (luz à noite), bancos, quiosques, guarda-sóis, postos
     textures.ts           texturas geradas por código (fachadas, calçadão, nuvens, espuma...)
     buildOrla.ts          orquestra os módulos e devolve a orla pronta
+  world/favela/
+    layout.ts             comunidades nas laterais: ruas, ladeiras, becos e casas sobre o morro (puro, testado)
+    terrain.ts            grade do relevo compartilhada com os morros (sem frestas na emenda)
+    geo.ts                acumulador de geometria (caixas, prismas, barras) mesclada por material
+    textures.ts           fachadas geradas: reboco ou tijolo, janelas variadas, relógio de luz, janelas acesas
+    buildFavela.ts        terreno, ruas, escadarias, casas, lajes, caixas d'água, postes e fios, casas distantes
   character/
     PlayerController.ts   movimento sobre o controlador de personagem do Havok
     Avatar.ts             corpo provisório com animação procedural
     CameraRig.ts          câmeras 1ª/3ª pessoa com transição e anticolisão
   interaction/            contrato Interactable + escolha do alvo (puro)
   audio/AmbientAudio.ts   mar, cidade, chuva, vento, trovão, grilos, pássaros e passos sintetizados (WebAudio)
+  audio/vehicleAudio.ts   motor (explosões + escapamento), pneus, vento, sirene, buzina e trânsito em volta,
+                          com lado, distância e efeito Doppler (nós nativos, sem arquivos)
   ui/                     HTML/CSS sobre o canvas: telas, HUD, toque, abertura em vídeo (Intro.ts)
   debug/                  estatísticas de quadro, teste de desempenho, relatório
 tests/
   unit/                   Vitest (Node, sem GPU)
-  e2e/                    Playwright (Chromium headless): smoke, ui, drive (carro), city (cidade viva) e capturas
+  e2e/                    Playwright (Chromium headless): smoke, ui, drive (carro), city (cidade viva),
+                          sea (mar e praia), weather (clima) e capturas
 tools/pipeline/           texturas CC0 (textures.sh, pack_detail.py) e marca: vídeo, logo, ícones (brand.sh)
 assets/source/marca/      originais do vídeo de abertura e da folha de marca
 public/textures/          texturas prontas (1k = PC, 512 = celular)
@@ -171,3 +182,15 @@ public/textures/          texturas prontas (1k = PC, 512 = celular)
   Sem ajuste, o pulo era "segurado" pelo chão e o personagem pousava
   pairando. Corrigido com trava de 0,18 s após o pulo e "cola" no chão por
   raios sob a sola.
+
+- **Som sintetizado de motor:** uma onda dente-de-serra no tom da rotação
+  soa como sintetizador. O que dá cara de motor é: pulsos de explosão (muitos
+  harmônicos) passando por ressonâncias **fixas** do escapamento (o timbre
+  muda com a rotação), um componente de meia ordem forte na marcha lenta,
+  ruído que pulsa no ritmo das explosões e rodagem/vento pela velocidade.
+  Saturação (WaveShaper) sobre onda quadrada só traz serrilhado (aliasing):
+  a sirene não usa; o motor do jogador usa com sobreamostragem 2x.
+- **Comunidades sem frestas:** o terreno fino das favelas compartilha a
+  grade dos morros; os vértices da borda usam a altura e a normal
+  interpoladas da grade grossa, senão aparecem rachaduras e degraus de luz.
+

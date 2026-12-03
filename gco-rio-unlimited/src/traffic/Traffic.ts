@@ -116,7 +116,7 @@ export class TrafficSystem {
     private readonly ctx: {
       playerPos(): Vector3;
       obstacles(): Obstacle[];
-      horn(distance: number): void;
+      horn(at: Vector3): void;
     },
   ) {}
 
@@ -237,7 +237,7 @@ export class TrafficSystem {
       if (byPlayer && c.speed < 0.5) {
         c.blockedByPlayer += dt;
         if (c.blockedByPlayer > 2.5 && c.honkCooldown <= 0) {
-          this.ctx.horn(Vector3.Distance(pos, player));
+          this.ctx.horn(pos);
           c.honkCooldown = 4;
         }
       } else c.blockedByPlayer = 0;

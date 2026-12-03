@@ -4,7 +4,7 @@ import { VertexBuffer } from "@babylonjs/core/Buffers/buffer";
 import { PBRMaterial } from "@babylonjs/core/Materials/PBR/pbrMaterial";
 import { Color3 } from "@babylonjs/core/Maths/math.color";
 import { Vector3 } from "@babylonjs/core/Maths/math.vector";
-import { createRng, smoothstep } from "../../core/math";
+import { createRng } from "../../core/math";
 import { ORLA_HALF_LENGTH, type Rect, STREET_SIDEWALK, sandHeightAt } from "./layout";
 import { OrlaKit, boxUVsInMeters, displace, scaleUVs } from "./kit";
 import { calcadaoTextures } from "./textures";
@@ -125,23 +125,23 @@ function buildSand(kit: OrlaKit): void {
     return y - 0.02;
   };
   displace(sand, height);
-  // cor por vértice: areia molhada perto da arrebentação e manchas grandes
-  // (quebram a repetição da textura vista de longe)
+  // cor por vértice: manchas grandes (quebram a repetição da textura vista de
+  // longe); a faixa molhada da beira é feita no shader (escura e brilhante)
   const pos = sand.getVerticesData(VertexBuffer.PositionKind)!;
   const colors: number[] = [];
   for (let i = 0; i < pos.length; i += 3) {
     const x = pos[i]!;
     const wz = pos[i + 2]! - depth / 2;
-    const wet = smoothstep(-44, -53, wz);
     const patch = 0.94 + 0.06 * Math.sin(x * 0.043 + Math.sin(wz * 0.11) * 2.1) * Math.sin(wz * 0.071 + x * 0.013);
-    const k = (1 - wet * 0.42) * patch;
+    const k = patch;
     colors.push(k, k * 0.97, k * 0.93, 1);
   }
   sand.setVerticesData(VertexBuffer.ColorKind, colors);
   scaleUVs(sand, width, depth, -width / 2, -depth);
   // a foto é de areia fina mais escura; o tom é levado ao dourado claro da areia carioca
   const sandMat = textures.surface("areia", { tile: 3, env: 0.4, tint: new Color3(2.4, 2.6, 2.9), bump: 0.7 });
-  addWet(sandMat, { darken: 0.62 });
+  // molhada até onde o vai e vem alcança (a linha d'água anda entre ~-48 e -55)
+  addWet(sandMat, { darken: 0.62, shore: [-43.5, -48.5] });
   sand.material = sandMat;
   kit.register(sand);
   // colisão com malha bem mais simples e o mesmo relevo (as ondulações têm

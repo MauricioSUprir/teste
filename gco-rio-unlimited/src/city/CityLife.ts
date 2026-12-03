@@ -13,6 +13,8 @@ import type { Input } from "../platform/input/Input";
 import type { CameraRig } from "../character/CameraRig";
 import type { PlayerController } from "../character/PlayerController";
 import type { AmbientAudio } from "../audio/AmbientAudio";
+import type { TrafficSource } from "../audio/vehicleAudio";
+import { gearAndRpm } from "../vehicles/dynamics";
 import type { InteractionSystem } from "../interaction/Interaction";
 import type { OrlaLayout } from "../world/orla/layout";
 import type { RoadGraph } from "../world/roads";
@@ -64,6 +66,9 @@ const DELEGACIA = { x: 150, z: 206, name: "Delegacia do Bairro", cost: 150 };
  * transforma o que acontece em crimes (nível de alerta), dinheiro, hospital e
  * prisão. Começa a funcionar quando os personagens terminam de carregar.
  */
+/** Vozes de motor para os carros em volta, por perfil de qualidade. */
+const TRAFFIC_VOICES: Record<string, number> = { low: 2, medium: 3, high: 4, ultra: 4, cinematic: 4 };
+
 export class CityLife {
   readonly effects: CombatEffects;
   readonly combat: CombatSystem;
@@ -76,6 +81,10 @@ export class CityLife {
   private readonly pickups: Pickup[] = [];
   private pickupMat: StandardMaterial | null = null;
   private arrest = 0;
+  // som dos carros do trânsito: estado por carro (sem criar objeto por quadro)
+  private readonly carSound = new WeakMap<Vehicle, { src: TrafficSource; prev: number }>();
+  private readonly audioFeed: TrafficSource[] = [];
+  private nextCarSound = 0;
   private down = 0;
   private downReason: "hospital" | "preso" | null = null;
   private statusTimer = 0;
@@ -106,6 +115,7 @@ export class CityLife {
     h.setAvatar(this.avatar);
     this.people = new PeopleSystem(
       {
+        scene: h.scene,
         graph: h.graph,
         layout: h.layout,
         physics: h.physics,
@@ -128,11 +138,11 @@ export class CityLife {
     this.traffic = new TrafficSystem(h.graph, h.vehicles, h.profileLevel, {
       playerPos: () => (h.vehicles.driven ? h.vehicles.driven.position : h.player.feet),
       obstacles: () => this.obstacles(),
-      horn: (d) => h.audio.horn(d),
+      horn: (p) => h.audio.hornAt(p.x, p.z),
     });
     this.police = new PoliceSystem(h.scene, h.graph, h.vehicles, this.traffic, this.people, this.wanted, h.profileLevel, {
       playerPos: () => (h.vehicles.driven ? h.vehicles.driven.position : h.player.feet),
-      siren: (on, d) => h.audio.setSiren(on, d),
+      siren: (at) => h.audio.setSiren(at),
     });
     // tomar o carro de um motorista do trânsito
     const nearestTraffic = (): Vehicle | null => {
@@ -210,6 +220,35 @@ export class CityLife {
   }
 
   // ---- mundo para as IAs ----
+
+  /** Motor dos carros do trânsito (e das viaturas) perto de quem ouve. */
+  private trafficAudio(dt: number): void {
+    const feed = this.audioFeed;
+    feed.length = 0;
+    if (this.traffic) {
+      for (const v of this.traffic.all) {
+        if (v.driven) continue;
+        let st = this.carSound.get(v);
+        if (!st) {
+          st = { src: { id: this.nextCarSound++, x: 0, z: 0, rpm: 850, speed: 0, load: 0.1 }, prev: Math.abs(v.speed) };
+          this.carSound.set(v, st);
+        }
+        const sp = Math.abs(v.speed);
+        // pé no acelerador estimado pela aceleração (a IA não tem pedal)
+        const acc = dt > 0 ? (sp - st.prev) / dt : 0;
+        st.prev = sp;
+        const target = acc > 0.3 ? 0.55 + Math.min(0.4, acc * 0.12) : acc < -0.6 ? 0 : sp > 1 ? 0.22 : 0.06;
+        const s = st.src;
+        s.load += (target - s.load) * Math.min(1, dt * 5);
+        s.x = v.position.x;
+        s.z = v.position.z;
+        s.speed = sp;
+        s.rpm = gearAndRpm(v.spec, v.speed).rpm;
+        feed.push(s);
+      }
+    }
+    this.host.audio.updateTraffic(dt, feed, TRAFFIC_VOICES[this.host.profileLevel] ?? 3);
+  }
 
   private movingCars(): MovingCar[] {
     const out: MovingCar[] = [];
@@ -314,7 +353,8 @@ export class CityLife {
     const pc = this.playerCombat;
     const av = this.avatar;
     const i = h.input;
-    if (!av || this.downReason) {
+    // nadando não dá para usar arma nem dar soco
+    if (!av || this.downReason || h.player.swimming) {
       pc.aiming = false;
       h.rig.setAiming(false);
       return;
@@ -392,6 +432,7 @@ export class CityLife {
     this.people?.update(dt);
     this.traffic?.update(dt);
     this.police?.update(dt);
+    this.trafficAudio(dt);
     this.effects.update(dt);
     this.updatePickups(dt);
     // carro do jogador bateu num carro do trânsito: a IA larga e a física assume

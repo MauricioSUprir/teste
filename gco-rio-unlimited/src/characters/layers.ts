@@ -70,6 +70,44 @@ export class LayeredAnimator {
     this.base = name;
   }
 
+  /**
+   * Camada base parada num ponto do clipe (0 = começo, 1 = fim): para poses que
+   * não têm animação própria (deitado na areia = fim da queda).
+   */
+  hold(name: string, at: number): void {
+    const g = this.baseGroups.get(name);
+    if (!g) return;
+    // repete um único quadro (o último da queda é parado): ir até o quadro com
+    // a animação pausada não segura a pose quando o peso ainda está subindo
+    const f = Math.max(g.from + 1, g.from + (g.to - g.from) * at);
+    if (g.isStarted) g.stop();
+    g.onAnimationGroupEndObservable.clear();
+    g.start(true, 1, f - 1, f);
+    g.syncWithMask(true);
+    if (!this.baseW.has(name)) this.baseW.set(name, 0);
+    this.base = name;
+  }
+
+  /** Toca o clipe de trás para frente (levantar desfazendo a queda). Devolve a duração (s). */
+  reverse(name: string, speed: number): number {
+    const g = this.baseGroups.get(name);
+    if (!g) return 0;
+    if (g.isStarted) g.stop();
+    g.onAnimationGroupEndObservable.clear();
+    g.start(false, speed, g.to, g.from);
+    g.syncWithMask(true);
+    if (!this.baseW.has(name)) this.baseW.set(name, 0);
+    this.base = name;
+    return this.duration(name) / speed;
+  }
+
+  /** Duração do clipe a velocidade 1 (s). */
+  duration(name: string): number {
+    const g = this.baseGroups.get(name) ?? this.upperGroups.get(name);
+    if (!g) return 0;
+    return (g.to - g.from) / (g.targetedAnimations[0]?.animation.framePerSecond ?? 30);
+  }
+
   setSpeed(speed: number): void {
     const g = this.base ? this.baseGroups.get(this.base) : undefined;
     if (g) g.speedRatio = speed;
@@ -116,7 +154,9 @@ export class LayeredAnimator {
         // voltava a cada quadro, e o boneco tremia misturado com a pose de repouso)
         const nw = w < target ? Math.min(target, w + rate) : Math.max(target, w - rate);
         if (g.weight !== nw) g.weight = nw;
-        if (nw === 0) {
+        // só para quem está saindo: o clipe ativo com peso ainda 0 (primeiro
+        // quadro, dt = 0) continuava parado e o boneco ficava em pose "T"
+        if (nw === 0 && target === 0) {
           g.stop();
           weights.delete(name);
         } else weights.set(name, nw);

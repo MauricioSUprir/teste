@@ -17,6 +17,7 @@ import {
   dragForce,
   engineForce,
   gearAndRpm,
+  PEAK_SLIP,
   maxSteer,
   reverseForce,
   suspensionFor,
@@ -77,6 +78,8 @@ export class Vehicle {
   ai = false;
   gear = 1;
   rpm = 850;
+  /** pneus escorregando (0 a 1): cantada de pneu e marcas */
+  skid = 0;
   /** Só para testes: desliga as forças dos pneus / registra as forças de cada roda. */
   debugNoTires = false;
   debugEnabled = false;
@@ -335,6 +338,7 @@ export class Vehicle {
     const driven = this.wheels.filter((w) => (this.spec.drive === "all" ? true : w.front) && w.contact);
     const drivePerWheel = driven.length ? drive / driven.length : 0;
     const brakeMax = this.spec.mass * 9.81 * 0.95;
+    let slip = 0;
     for (const w of this.wheels) {
       // centro da roda: abaixo do ponto de fixação, no fim do raio
       const p = w.from.subtract(this.up.scale(w.drop));
@@ -356,6 +360,11 @@ export class Vehicle {
       const vLat = Vector3.Dot(vp, wr);
       const isDriven = this.spec.drive === "all" || w.front;
       const locked = inp.handbrake && !w.front;
+      // derrapagem lateral, roda travada arrastando ou patinando na arrancada
+      // (0 a 1; o pneu só canta perto do limite de aderência)
+      const lat = Math.abs(vLat) > 0.8 ? (Math.abs(vLat) / (PEAK_SLIP * Math.max(Math.abs(vLong), 2.5)) - 0.85) * 2 : 0;
+      const spin = isDriven && Math.abs(vLong) < 5 && Math.abs(drivePerWheel) > Vehicle.roadGrip * w.fz * 0.97 ? 0.6 : 0;
+      slip = Math.max(slip, lat, locked && Math.abs(vLong) > 1.5 ? 0.8 : 0, spin);
       const { fx, fy } = tireForces({
         vLong,
         vLat,
@@ -374,6 +383,7 @@ export class Vehicle {
       if (this.debugEnabled) this.debug[this.wheels.indexOf(w)] = { at: tireAt.asArray(), fx, fy, fz: w.fz, vLat, vLong };
       w.spinSpeed = locked ? 0 : vLong / this.spec.wheelRadius + (isDriven && drivePerWheel > 0 && Math.abs(vLong) < 3 ? drivePerWheel * 0.0004 : 0);
     }
+    this.skid += (Math.min(1, Math.max(0, slip)) - this.skid) * Math.min(1, dt * 12);
     // ar
     body.applyForce(this.fwd.scale(dragForce(this.speed)), this.com);
   }

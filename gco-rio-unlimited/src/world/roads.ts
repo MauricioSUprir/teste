@@ -1,4 +1,5 @@
 import { AVENUE_NAME, ORLA_HALF_LENGTH, type OrlaLayout, PARALLEL_AXIS_SHIFT, PARKING_OFFSET, STREET_SIDEWALK } from "./orla/layout";
+import type { FavelaLayout } from "./favela/layout";
 
 /**
  * Rede viária da cidade como grafo, derivada do layout (função pura).
@@ -42,6 +43,8 @@ export interface WalkNode {
   id: number;
   x: number;
   z: number;
+  /** Altura do piso (só nos morros; na cidade é a calçada). */
+  y?: number;
 }
 
 export interface WalkEdge {
@@ -221,6 +224,63 @@ function buildWalkways(layout: OrlaLayout): Pick<RoadGraph, "walkNodes" | "walkE
   return { walkNodes, walkEdges, walkAdjacent };
 }
 
+/**
+ * Caminhos das comunidades na rede de pedestres: um nó a cada ponto do eixo
+ * (com a altura do piso), pontas ligadas ao caminho em que chegam e as
+ * entradas ligadas às calçadas da cidade.
+ */
+export function addFavelaWalkways(g: RoadGraph, fav: FavelaLayout): void {
+  const L = ORLA_HALF_LENGTH;
+  const link = (a: number, b: number) => {
+    if (a !== b) g.walkEdges.push({ a, b, crossing: false });
+  };
+  // calçadas da cidade na borda do mapa (onde as entradas começam)
+  const cityEdge = g.walkNodes.filter((n) => Math.abs(Math.abs(n.x) - L) < 3);
+  for (const side of fav.sides) {
+    const ids: number[][] = side.paths.map((p) =>
+      p.pts.map(([x, z], i) => {
+        const id = g.walkNodes.length;
+        g.walkNodes.push({ id, x, z, y: p.heights[i]! + 0.06 });
+        return id;
+      }),
+    );
+    ids.forEach((list) => {
+      for (let i = 0; i + 1 < list.length; i++) link(list[i]!, list[i + 1]!);
+    });
+    side.paths.forEach((p, pi) => {
+      const list = ids[pi]!;
+      for (const end of [list[0]!, list[list.length - 1]!]) {
+        const e = g.walkNodes[end]!;
+        // nó mais perto de outro caminho
+        let best = -1;
+        let bd = 6;
+        ids.forEach((other, oi) => {
+          if (oi === pi) return;
+          for (const id of other) {
+            const n = g.walkNodes[id]!;
+            const d = Math.hypot(n.x - e.x, n.z - e.z);
+            if (d < bd) {
+              bd = d;
+              best = id;
+            }
+          }
+        });
+        if (best >= 0) link(end, best);
+      }
+      if (p.kind === "entrada") {
+        const s = g.walkNodes[list[0]!]!;
+        for (const c of cityEdge) if (Math.sign(c.x) === Math.sign(s.x) && Math.hypot(c.x - s.x, c.z - s.z) < 10) link(list[0]!, c.id);
+      }
+    });
+  }
+  g.walkAdjacent.length = 0;
+  for (let i = 0; i < g.walkNodes.length; i++) g.walkAdjacent.push([]);
+  g.walkEdges.forEach((e, i) => {
+    g.walkAdjacent[e.a]!.push(i);
+    g.walkAdjacent[e.b]!.push(i);
+  });
+}
+
 export interface ParkingSpot {
   x: number;
   z: number;
@@ -250,6 +310,24 @@ export function reachableFrom(g: RoadGraph, start: number): Set<number> {
     const n = stack.pop()!;
     for (const e of g.outgoing[n]!) {
       const to = g.edges[e]!.to;
+      if (!seen.has(to)) {
+        seen.add(to);
+        stack.push(to);
+      }
+    }
+  }
+  return seen;
+}
+
+/** Nós de calçada alcançáveis a pé a partir de `start`. */
+export function reachableWalk(g: RoadGraph, start: number): Set<number> {
+  const seen = new Set([start]);
+  const stack = [start];
+  while (stack.length) {
+    const n = stack.pop()!;
+    for (const ei of g.walkAdjacent[n]!) {
+      const e = g.walkEdges[ei]!;
+      const to = e.a === n ? e.b : e.a;
       if (!seen.has(to)) {
         seen.add(to);
         stack.push(to);

@@ -60,7 +60,7 @@ export interface TireInput {
 }
 
 /** Ângulo de deriva em que o pneu dá a aderência máxima (rad). */
-const PEAK_SLIP = 0.11;
+export const PEAK_SLIP = 0.11;
 
 /**
  * Forças do pneu no plano do chão: longitudinal (fx, + para a frente) e

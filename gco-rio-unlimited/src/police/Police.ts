@@ -47,7 +47,7 @@ export class PoliceSystem {
     private readonly people: PeopleSystem,
     private readonly wanted: Wanted,
     private readonly profile: string,
-    private readonly ctx: { playerPos(): Vector3; siren(on: boolean, distance: number): void },
+    private readonly ctx: { playerPos(): Vector3; siren(at: Vector3 | null): void },
   ) {
     const bar = new PBRMaterial("viatura-barra", scene);
     bar.albedoColor = new Color3(0.05, 0.05, 0.06);
@@ -147,6 +147,7 @@ export class PoliceSystem {
     this.flash += dt;
     const on = Math.floor(this.flash * 5) % 2 === 0;
     let sirenDist = Infinity;
+    let sirenAt: Vector3 | null = null;
     this.seen = false;
     for (let i = this.cars.length - 1; i >= 0; i--) {
       const c = this.cars[i]!;
@@ -154,7 +155,10 @@ export class PoliceSystem {
       // giroflex piscando (alternado)
       c.lights[0].isVisible = level > 0 ? on : true;
       c.lights[1].isVisible = level > 0 ? !on : true;
-      if (level > 0) sirenDist = Math.min(sirenDist, d);
+      if (level > 0 && d < sirenDist) {
+        sirenDist = d;
+        sirenAt = c.v.position;
+      }
       if (!c.deployed && level > 0 && d < 24) this.deploy(c);
       if (d < 38) this.seen = true;
       // viatura esquecida longe: sai de cena
@@ -172,7 +176,7 @@ export class PoliceSystem {
       }
     }
     this.wanted.update(dt, this.seen);
-    this.ctx.siren(level > 0 && sirenDist < 200, sirenDist);
+    this.ctx.siren(level > 0 && sirenDist < 200 ? sirenAt : null);
     if (level === 0) return;
     this.spawnTimer -= dt;
     if (this.spawnTimer > 0) return;

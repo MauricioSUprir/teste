@@ -46,6 +46,17 @@ describe("mistura de animações (sem tremor)", () => {
     expect(idle.weight).toBe(0);
   });
 
+  it("quadro com dt = 0 logo depois de começar não para o clipe (pose \"T\")", () => {
+    const idle = fakeGroup();
+    const a = new LayeredAnimator(new Map([["Idle", idle]]), new Map());
+    a.play("Idle");
+    a.update(0);
+    a.play("Idle");
+    for (let i = 0; i < 10; i++) a.update(1 / 30);
+    expect(idle.isPlaying).toBe(true);
+    expect(idle.weight).toBe(1);
+  });
+
   it("animador simples: o mesmo vale com quadros lentos (celular)", () => {
     const walk = fakeGroup();
     const a = new Animator(new Map([["Walk", walk]]));

@@ -23,7 +23,7 @@ export const GRAVITY = new Vector3(0, -9.81, 0);
  * Camadas de colisão: o cenário está em todas; o personagem só na 2 e os
  * carros só na 4. Raios com `collideWith: MASK.world` enxergam só o cenário.
  */
-export const MASK = { world: 1, character: 2, vehicle: 4 } as const;
+export const MASK = { world: 1, character: 2, vehicle: 4, vehicleOnly: 8 } as const;
 export const FIXED_STEP = 1 / 60;
 
 /** Inicializa o Havok (WebAssembly) e liga a física à cena em passo fixo. */
@@ -61,6 +61,8 @@ export class StaticCollision {
   private readonly boxes: Array<{ center: Vector3; size: Vector3; rotY: number }> = [];
   private readonly cylinders: Array<{ base: Vector3; height: number; radius: number }> = [];
   private readonly meshes: Mesh[] = [];
+  /** Paredes que só os carros enxergam (ex.: o carro não entra no mar, a pessoa entra). */
+  private readonly vehicleBoxes: Array<{ center: Vector3; size: Vector3 }> = [];
   private built = false;
 
   constructor(private readonly scene: Scene) {}
@@ -75,6 +77,11 @@ export class StaticCollision {
 
   addCylinder(base: Vector3, height: number, radius: number): void {
     this.cylinders.push({ base: base.clone(), height, radius });
+  }
+
+  /** Caixa que bloqueia só veículos: pessoas passam, e raios da câmera e das rodas não a veem. */
+  addVehicleBarrier(center: Vector3, size: Vector3): void {
+    this.vehicleBoxes.push({ center: center.clone(), size: size.clone() });
   }
 
   /** Malha estática com colisão própria (ex.: areia com relevo). */
@@ -99,6 +106,20 @@ export class StaticCollision {
     const node = new TransformNode("static-collision", scene);
     const body = new PhysicsBody(node, PhysicsMotionType.STATIC, false, scene);
     body.shape = container;
+    if (this.vehicleBoxes.length) {
+      const only = new PhysicsShapeContainer(scene);
+      for (const b of this.vehicleBoxes) {
+        // o filtro vai em cada caixa: o controlador de personagem testa contra a forma-folha
+        const box = new PhysicsShapeBox(Vector3.Zero(), Quaternion.Identity(), b.size, scene);
+        box.filterMembershipMask = MASK.vehicleOnly;
+        box.filterCollideMask = MASK.vehicle;
+        only.addChild(box, b.center, Quaternion.Identity());
+      }
+      only.filterMembershipMask = MASK.vehicleOnly;
+      only.filterCollideMask = MASK.vehicle;
+      const vb = new PhysicsBody(new TransformNode("barreira-carros", scene), PhysicsMotionType.STATIC, false, scene);
+      vb.shape = only;
+    }
     for (const mesh of this.meshes) {
       const mb = new PhysicsBody(mesh, PhysicsMotionType.STATIC, false, scene);
       mb.shape = new PhysicsShapeMesh(mesh, scene);

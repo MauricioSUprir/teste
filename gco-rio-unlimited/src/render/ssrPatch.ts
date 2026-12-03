@@ -18,12 +18,14 @@ interface Patch {
 const PATCHES: Patch[] = [
   {
     // 1) Só o chão reflete: pixels cuja normal não aponta para cima saem sem reflexo,
-    // e também os muito distantes (a neblina já esconde; evita riscos no morro ao fundo).
+    // e também os muito distantes (a neblina já esconde; evita riscos no morro ao fundo)
+    // e os sem nada no buffer de geometria (normal zerada: só há algo transparente ali,
+    // como a água rasa; sem este teste o reflexo saía preto).
     // As normais do buffer de geometria estão no espaço da câmera: "cima" vem da matriz view.
     key: "screenSpaceReflection2PixelShader",
     anchor: "vec3 csPosition=computeViewPosFromUVDepth(vUV,depth,projection,invProjectionMatrix);",
     replace:
-      `$${MARK}if(length(csPosition)>${SSR_MAX_RANGE.toFixed(1)}||dot(normalize(csNormal),normalize((view*vec4(0.0,1.0,0.0,0.0)).xyz))<0.6){\n` +
+      `$${MARK}if(length(csNormal)<0.5||length(csPosition)>${SSR_MAX_RANGE.toFixed(1)}||dot(normalize(csNormal),normalize((view*vec4(0.0,1.0,0.0,0.0)).xyz))<0.6){\n` +
       "#ifdef SSR_USE_BLUR\ngl_FragColor=vec4(0.);\n#else\ngl_FragColor=colorFull;\n#endif\nreturn;}\n",
   },
   {

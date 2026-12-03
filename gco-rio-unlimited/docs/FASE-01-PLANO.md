@@ -125,6 +125,59 @@ de shader no perfil Alto). Capturas em `docs/imagens/etapa3-*`.
 - Não há poças que espirram com o carro, para-brisa molhado, limpador nem
   relâmpago iluminando nuvens por dentro.
 
+## Correções e melhorias pedidas pelo proprietário (03/12/2026, v0.6.0)
+
+Pedido: som dos carros e da polícia; imagem borrada no celular; bonecos
+tremendo com arma ou caídos e arma que não aparecia na mão; mapa "tudo igual"
+(expandir as laterais com favelas, sair do reto); protagonista com defeitos;
+entrada do jogo no celular; mar com limite, sem física e sem dar para entrar;
+praia vazia e NPCs mais realistas; quadradinho vermelho no lugar de sangue;
+quem apanha revidar; vida que não aparecia; areia e movimento da água.
+
+| Pedido | O que foi feito | Verificação |
+|--------|-----------------|-------------|
+| Bonecos tremendo, arma na mão | Pesos das camadas de animação estáveis (a soma não oscila mais entre quadros); arma presa ao osso da mão do jogador e dos policiais | teste de unidade dos pesos; capturas |
+| Sangue e revide | Gotas com gravidade, névoa, manchas no chão, rastro de quem foge ferido e poça debaixo de quem morreu (o quadrado vermelho saiu). Quem leva soco pode partir para a briga, foge se o jogador saca a arma | `city.mjs` (sangue, poça, revide, fuga) |
+| Celular | Densidade de 1,5 a 2 pixels por ponto conforme o perfil (antes 1) e a resolução dinâmica não desce de 75% (antes 50%: a imagem podia sair ampliada até 5 vezes), mais filtro de nitidez; iPhone começa no Médio; HUD com vida, dinheiro e arma sempre visível; menu do título cabe na tela deitada; tela cheia e orientação deitada ao jogar | `ui.mjs` (celular emulado: 1,2 pixel por ponto já com a resolução dinâmica reduzindo; HUD sem sobreposição) |
+| Protagonista | Começa de mãos vazias; sobe meio-fio sem saltar (o corpo acompanha suave) | `city.mjs` ("começa de mãos vazias") |
+| Mar | Dá para entrar andando (água pela canela, joelho, cintura, cada vez mais devagar) e nadar quando fica fundo: o corpo boia e sobe e desce com as mesmas ondas que aparecem na tela, braçadas com animação de nado, câmera nunca afunda, sem arma nadando. O limite agora fica lá longe (330 m mar adentro). A beira é translúcida (vê-se a areia e quem está na água), com vai e vem e espuma; a areia escurece e brilha até onde a água alcança | `sea.mjs` |
+| Praia com gente | Banhistas com lugar certo para cada coisa: deitados na canga, sentados nas cadeiras dos guarda-sóis, rodas de conversa, mexendo na areia, caminhando na beira, em pé na água e nadando depois da arrebentação. Fogem do tiro e levantam ao apanhar | `beach.test.ts` (lugar de cada atividade, variedade com pouca gente); `sea.mjs` (7 banhistas fazendo 6 coisas diferentes, cangas) |
+| Mapa | Duas comunidades fictícias nas laterais, subindo o morro: Morro do Sabiá (oeste) e Comunidade da Pedra Alta (leste). Cada uma tem cerca de 420 casas de reboco colorido ou tijolo aparente, com lajes, caixas d'água, puxadinhos, ferros de laje, portas e degraus. Também tem ruas que continuam as da cidade, ladeiras, becos com escadaria, postes com fios e "gatos", janelas acesas e luz dos postes no chão à noite. São cerca de 1000 casas ao longe nos morros e atrás da cidade (500 no Médio, 220 no Baixo). O jogador e os pedestres sobem pelas ruas e escadarias. Os caminhos aparecem no minimapa | `favela.test.ts` (10 testes: rampas, junções, casas fora dos caminhos, emenda do relevo, calçadas alcançáveis da cidade); no jogo, 8 pedestres andando nas ruas e escadarias com os pés no piso (até 16 m de altura); capturas no Baixo e no Alto, de dia e de noite |
+| Som dos carros e da polícia | Motor refeito: pulsos de explosão passando por ressonâncias fixas do escapamento (o timbre muda com a rotação), "batidão" da marcha lenta, ronco da admissão no ritmo das explosões, rodagem e vento pela velocidade, pneu cantando quando derrapa ou trava. Carros do trânsito e viaturas agora têm motor (as 2 a 4 vozes mais próximas, conforme o perfil). Sirene eletrônica alternando lamento e "piu-piu", buzina de corneta. Tudo com lado esquerdo/direito, abafamento pela distância e efeito Doppler (o tom sobe chegando e cai indo embora) | `vehicleAudio.test.ts`; `city.mjs` (motor do trânsito e sirene tocando); renderização sem alto-falante: volume parecido com o motor antigo, sem estourar (pico 0,19), espectrogramas conferidos |
+
+Testes depois desta rodada: 94 de unidade (novos: `favela`, `beach`,
+`vehicleAudio`); ponta a ponta `smoke` 10/10, `ui` 15/15, `drive` 11/11,
+`city` 18/18 (novos: motor do trânsito e sirene), `sea` 12/12 (novo: mar e
+praia) e `weather` 18/18.
+
+Dois defeitos achados pelos testes e corrigidos nesta rodada: com as
+calçadas das comunidades, o sorteio de onde nasce um pedestre quase sempre
+caía longe do jogador (a rua demorava a encher e a praia ficava vazia); e, com pouca
+gente, o sorteio da praia podia pôr quase todos fazendo a mesma coisa.
+
+![Comunidade vista da cidade (perfil Alto)](imagens/v060-80-comunidade-vista.jpg)
+![Beco com escadaria](imagens/v060-81-beco-escadaria.jpg)
+![Moradora subindo a escadaria](imagens/v060-82-moradora-na-escadaria.jpg)
+![Rua da comunidade à noite (perfil Baixo)](imagens/v060-83-rua-da-comunidade-noite.jpg)
+![Praia com gente](imagens/v060-84-praia-conversa.jpg)
+
+**Limitações desta versão (honestas):**
+- Os sons continuam sintetizados (sem gravações). Conferi volume, picos e
+  espectro por medição, mas não de ouvido: timbre e volume precisam da
+  opinião do proprietário nos aparelhos dele.
+- Nas comunidades não há trânsito de carros (só pedestres) e os pedestres não
+  desviam das paredes das casas (andam pelos caminhos, que ficam livres).
+- No perfil Baixo a luz dos postes é pintada no chão (não ilumina paredes
+  nem pessoas), como já era na cidade.
+- As casas não têm interior; as do fundo dos morros não têm colisão.
+- Deitado na canga, o banhista usa o fim da animação de queda (o pacote de
+  animações livres não tem pose de deitar).
+- O carro para na beira d'água de forma brusca (barreira invisível na areia).
+- O desempenho real no Dell e no celular ainda precisa ser medido pelo
+  proprietário; aqui os testes rodam sem placa de vídeo. Montar as comunidades
+  leva ~0,3 s no Baixo e ~0,6 s no Alto (medido sem GPU, deve ser menos no
+  aparelho).
+
 ### Etapa 1: o que mudou
 
 - **Céu físico** (atmosfera do Babylon.js: dispersão de Rayleigh/Mie) nos

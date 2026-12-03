@@ -13,6 +13,8 @@ export interface AvatarPose {
   grounded: boolean;
   crouched: boolean;
   verticalSpeed: number;
+  /** Nadando (o corpo de cápsulas só boia; o corpo com esqueleto nada). */
+  swimming?: boolean;
 }
 
 /**

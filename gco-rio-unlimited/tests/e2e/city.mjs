@@ -49,6 +49,10 @@ const p1 = await page.evaluate((id) => window.__gco.personPos(id), p0.id);
 check("pedestres andam pelas calçadas", p1 && Math.hypot(p1.x - p0.x, p1.z - p0.z) > 0.5, p1 ? `${Math.hypot(p1.x - p0.x, p1.z - p0.z).toFixed(1)} m` : "sumiu");
 c = await city();
 check("carros do trânsito andando", c.trafficMoving >= 1, `${c.trafficMoving} em movimento`);
+// som: motor dos carros em volta (vozes presas aos carros mais próximos)
+await until(() => window.__gco.audio().traffic >= 1, null, 60_000).catch(() => null);
+const snd = await page.evaluate(() => window.__gco.audio());
+check("motor dos carros do trânsito soando perto do jogador", snd.ctx !== "none" && snd.traffic >= 1, `áudio ${snd.ctx}, ${snd.traffic} vozes`);
 
 // combate: chega perto do pedestre mais próximo, mira e atira até ele cair
 const target = await page.evaluate(() => window.__gco.nearestPerson());
@@ -109,6 +113,8 @@ if (fighter) {
 await page.evaluate(() => window.__gco.setWanted(2));
 await until(() => window.__gco.city().policeCars >= 1);
 check("viatura sai para perseguir", true);
+const siren = await until(() => window.__gco.audio().siren, null, 60_000).then(() => true, () => false);
+check("sirene da viatura tocando", siren);
 await until(() => window.__gco.city().police >= 1 || window.__gco.city().health < 100, null, 240_000);
 c = await city();
 check("policiais chegam (ou já atiram no jogador)", c.police >= 1 || c.health < 100, `${c.police} policiais, vida ${c.health}`);

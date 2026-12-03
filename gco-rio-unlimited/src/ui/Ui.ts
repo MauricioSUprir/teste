@@ -327,6 +327,8 @@ export class Ui {
 
   private lastHealth = 100;
   private roads: Array<[number, number, number, number]> | null = null;
+  /** Caminhos das comunidades (largura do traço e pontos x, z). */
+  private paths: Array<{ w: number; pts: Array<readonly [number, number]> }> | null = null;
 
   /** Vida, colete, dinheiro, arma e munição. */
   private setStatus(st: GameEvents["player:status"]): void {
@@ -386,6 +388,10 @@ export class Ui {
         return [a.x, a.z, b.x, b.z];
       });
     }
+    if (!this.paths) {
+      const width = { entrada: 4.5, rua: 4, ladeira: 3.5, beco: 1.8 } as const;
+      this.paths = game.orla.favela.sides.flatMap((sd) => sd.paths.map((p) => ({ w: width[p.kind], pts: p.pts })));
+    }
     const car = game.vehicles.driven;
     const me = car ? car.position : game.player.feet;
     const yaw = game.rig.yaw;
@@ -412,6 +418,13 @@ export class Ui {
       g.lineTo(tx(bx), tz(bz));
     }
     g.stroke();
+    // comunidades: ruas, ladeiras e becos (traço mais fino)
+    for (const p of this.paths) {
+      g.lineWidth = p.w;
+      g.beginPath();
+      p.pts.forEach(([x, z], i) => (i ? g.lineTo(tx(x), tz(z)) : g.moveTo(tx(x), tz(z))));
+      g.stroke();
+    }
     const data = game.city.minimap();
     g.fillStyle = "rgba(255,255,255,0.65)";
     for (const p of data.cars) g.fillRect(tx(p.x) - 2, tz(p.z) - 2, 4, 4);

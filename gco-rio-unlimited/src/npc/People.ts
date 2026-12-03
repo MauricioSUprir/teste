@@ -17,6 +17,11 @@ import type { BloodFx } from "../combat/blood";
 import type { InstancedMesh } from "@babylonjs/core/Meshes/instancedMesh";
 import type { Mesh } from "@babylonjs/core/Meshes/mesh";
 import { buildPistol, dropPistol, placePistol } from "../player/PlayerCombat";
+import { PEOPLE_SHORE_Z, seaSurfaceAt, waterDepthAt } from "../world/orla/sea";
+import { beachChairs, sandHeightAt } from "../world/orla/layout";
+import type { Scene } from "@babylonjs/core/scene";
+import { type BeachActivity, type BeachSpot, pickActivityBalanced, pickBeachSpot } from "./beach";
+import { type TowelSpot, Towels } from "./towels";
 
 export type PersonRole = "pedestre" | "banhista" | "policial";
 type State = "andar" | "esperar" | "parado" | "fugir" | "atingido" | "morto" | "policia" | "brigar";
@@ -32,6 +37,7 @@ export interface MovingCar {
 
 /** O que o sistema de pessoas precisa saber do resto do jogo. */
 export interface PeopleContext {
+  scene: Scene;
   graph: RoadGraph;
   layout: OrlaLayout;
   physics: PhysicsEngine;
@@ -59,6 +65,8 @@ const CLIPS_COMMON = ["Idle_Loop", "Idle_Talking_Loop", "Walk_Loop", "Walk_Forma
 /** Golpes de quem revida (só a parte de cima do corpo: dá para socar andando). */
 const UPPER_CIVIL = ["Punch_Jab", "Punch_Cross"];
 const CLIPS_BASE = [...CLIPS_COMMON, ...UPPER_CIVIL];
+/** Banhistas: sentar, levantar, ajoelhar na areia e nadar. */
+const CLIPS_BEACH = [...CLIPS_BASE, "Sitting_Idle_Loop", "Sitting_Talking_Loop", "Sitting_Exit", "Fixing_Kneeling", "Swim_Idle_Loop", "Swim_Fwd_Loop"];
 const CLIPS_POLICE = [...CLIPS_COMMON, "Pistol_Idle_Loop", "Pistol_Aim_Neutral", "Pistol_Shoot"];
 const UPPER_POLICE = ["Pistol_Aim_Neutral", "Pistol_Shoot"];
 const UPPER_ALL = [...UPPER_POLICE, ...UPPER_CIVIL];
@@ -67,13 +75,49 @@ const NPC_PUNCH = { ...WEAPONS.punhos, damage: 7, range: 1.25 };
 
 const HEIGHT = 1.78;
 const RADIUS = 0.3;
+/**
+ * Deitado de costas na toalha: a pose é o fim da queda (Death01), com os pés na
+ * raiz e o corpo para trás; `feet` marca o meio do corpo (onde fica a toalha).
+ */
+const LIE_CLIP = "Death01";
+const LIE_HALF = 0.62;
+/** Levantar da toalha: a queda tocada de trás para frente, nesta velocidade. */
+const LIE_RISE_SPEED = 1.9;
+/** Sentado na cadeira de praia: a animação senta numa cadeira mais alta; desce a raiz. */
+const SIT_DROP = -0.12;
+/**
+ * Na animação de sentado o quadril fica 0,41 m atrás dos pés: os pés vão para
+ * a frente da cadeira para o quadril cair no assento (e não atrás do encosto).
+ */
+const SIT_FORWARD = 0.33;
+/** Quem senta encosta: inclina para trás (rad; a cadeira deita 0,35). */
+const SIT_LEAN = -0.27;
+/** Nadando: pés abaixo da linha d'água (parado em pé na água / dando braçadas). */
+const NPC_SWIM_DRAFT = { idle: 1.26, stroke: 1.12 } as const;
+/** Ajoelhado: tempo de ficar de pé antes de correr (s). */
+const RISE_TIME = 0.35;
 
 /** Uma pessoa da cidade (pedestre, banhista ou policial). */
 export class Person implements Target {
   readonly kind: "pessoa" | "policial";
   readonly feet = new Vector3();
-  readonly height: number;
-  readonly radius = RADIUS;
+  private readonly standHeight: number;
+  /** Banhista: o que está fazendo (null para quem não é da praia). */
+  activity: BeachActivity | null = null;
+  /** Cadeira de praia ocupada (índice), ou −1. */
+  chair = -1;
+  /** Deitado na toalha (corpo na horizontal). */
+  lying = false;
+  /** Pose de lazer: altura extra da raiz e inclinação para trás (rad). */
+  private poseLift = 0;
+  private posePitch = 0;
+  /** Levantando para fugir (s que faltam). */
+  private rising = 0;
+  /** Caminhada na beira: vai e volta entre estes x; nadando: de onde não se afasta. */
+  private walkRange: readonly [number, number] | null = null;
+  private homeX = 0;
+  /** Caminhada e nado: para que lado vai (1 = +x, −1 = −x, 0 = parado). */
+  private dir = 0;
   health: number;
   alive = true;
   state: State = "andar";
@@ -84,7 +128,7 @@ export class Person implements Target {
   private offset = 0;
   private timer = 0;
   private waitLeft = 0;
-  private groundY = 0.15;
+  groundY = 0.15;
   private groundTimer = 0;
   private fleeFrom: Vector3 | null = null;
   private shotCooldown = 1;
@@ -115,7 +159,7 @@ export class Person implements Target {
     rnd: () => number,
   ) {
     this.kind = role === "policial" ? "policial" : "pessoa";
-    this.height = HEIGHT * char.look.height;
+    this.standHeight = HEIGHT * char.look.height;
     this.health = role === "policial" ? 120 : 100;
     this.walkSpeed = 1.15 + rnd() * 0.4;
     this.offset = (rnd() - 0.5) * 1.2;
@@ -125,9 +169,73 @@ export class Person implements Target {
     this.anim = new LayeredAnimator(base, upper);
   }
 
+  /** Altura da cápsula de acerto (deitado: baixa e larga, cobrindo o corpo no chão). */
+  get height(): number {
+    return this.lying ? 0.45 : this.standHeight;
+  }
+
+  get radius(): number {
+    return this.lying ? 0.85 : RADIUS;
+  }
+
+  /** Começa a atividade de praia sorteada (pose, animação e altura). */
+  startBeach(spot: BeachSpot, groundY: number, rnd: () => number): void {
+    this.activity = spot.activity;
+    this.groundY = groundY;
+    this.feet.y = groundY;
+    this.homeX = this.feet.x;
+    this.timer = rnd() * 6;
+    this.state = "parado";
+    switch (spot.activity) {
+      case "deitado":
+        // tomando sol de barriga para cima, parado
+        this.lying = true;
+        this.anim.hold(LIE_CLIP, 1);
+        break;
+      case "cadeira":
+        this.chair = spot.chair ?? -1;
+        this.poseLift = SIT_DROP;
+        this.posePitch = SIT_LEAN;
+        this.feet.x += Math.sin(this.yaw) * SIT_FORWARD * this.char.look.height;
+        this.feet.z += Math.cos(this.yaw) * SIT_FORWARD * this.char.look.height;
+        this.anim.play(rnd() < 0.6 ? "Sitting_Idle_Loop" : "Sitting_Talking_Loop", true, 0.85 + rnd() * 0.3);
+        break;
+      case "ajoelhado":
+        this.anim.play("Fixing_Kneeling", true, 0.7 + rnd() * 0.3);
+        break;
+      case "caminhada":
+        this.walkRange = spot.walk ?? [this.feet.x - 20, this.feet.x + 20];
+        this.dir = Math.sin(spot.yaw) >= 0 ? 1 : -1;
+        this.state = "andar";
+        break;
+      case "nadando":
+        this.anim.play("Swim_Idle_Loop", true, 0.8 + rnd() * 0.3);
+        break;
+      default:
+        this.anim.play(rnd() < 0.5 ? "Idle_Loop" : "Idle_Talking_Loop", true, 0.9 + rnd() * 0.2);
+    }
+    this.applyTransform(0);
+  }
+
+  /** Sai da pose de lazer (levantou da toalha ou da cadeira): fica de pé. */
+  private leavePose(): void {
+    this.lying = false;
+    this.poseLift = 0;
+    this.posePitch = 0;
+    this.rising = 0;
+    if (this.activity === "deitado" || this.activity === "cadeira" || this.activity === "ajoelhado") this.activity = "conversa";
+    if (this.chair >= 0) PeopleSystem.current?.releaseChair(this.chair);
+    this.chair = -1;
+  }
+
   damage(amount: number, from: Vector3, info: { head: boolean; byPlayer: boolean; weapon: string }): void {
     if (!this.alive) return;
     this.health -= amount;
+    // deitado na toalha: morto fica como está; ferido levanta e foge (ver
+    // scare). De resto, quem apanha sai da pose de lazer.
+    const lying = this.lying;
+    const stayDown = lying && this.health <= 0;
+    if (!lying) this.leavePose();
     const people = PeopleSystem.current;
     // ferido sangra por um tempo (mais tempo quanto pior o ferimento)
     if (info.weapon !== "carro" || amount > 20) this.bleeding = Math.min(40, this.bleeding + amount * (info.weapon === "punhos" ? 0.15 : 0.6));
@@ -135,9 +243,13 @@ export class Person implements Target {
       this.alive = false;
       this.state = "morto";
       this.anim.playUpper(null);
-      this.anim.play("Death01", false);
-      // cai de costas para quem atirou
-      this.yaw = Math.atan2(from.x - this.feet.x, from.z - this.feet.z);
+      if (stayDown) {
+        // já está caído: fica na pose
+      } else {
+        this.anim.play("Death01", false);
+        // cai de costas para quem atirou
+        this.yaw = Math.atan2(from.x - this.feet.x, from.z - this.feet.z);
+      }
       // a arma cai da mão
       if (this.gun) {
         this.gun.isVisible = true;
@@ -147,6 +259,11 @@ export class Person implements Target {
       return;
     }
     people?.onHurt(this, info.byPlayer, info.weapon, from);
+    if (lying) {
+      this.state = "parado";
+      this.scare(from);
+      return;
+    }
     if (this.role !== "policial") {
       // socado pelo jogador desarmado: quem tem sangue quente revida
       const fight = info.byPlayer && info.weapon === "punhos" && !!people && !people.ctx.playerArmed() && this.health > 30 && (this.state === "brigar" || this.temper < 0.62);
@@ -171,6 +288,23 @@ export class Person implements Target {
     if (this.state === "brigar" && !PeopleSystem.current?.gunfire) return;
     this.fightLeft = 0;
     this.fleeFrom = p.clone();
+    // na toalha, na cadeira ou ajoelhado: primeiro levanta
+    if (this.state !== "fugir" && this.rising <= 0) {
+      if (this.lying) {
+        // a queda de trás para frente; os pés ficam onde estão (na raiz)
+        const k = LIE_HALF * this.char.look.height;
+        this.feet.x += Math.sin(this.yaw) * k;
+        this.feet.z += Math.cos(this.yaw) * k;
+        this.lying = false;
+        this.rising = this.anim.reverse(LIE_CLIP, LIE_RISE_SPEED);
+      } else if (this.activity === "cadeira") {
+        this.rising = this.anim.duration("Sitting_Exit") / 1.6;
+        this.anim.play("Sitting_Exit", false, 1.6);
+      } else if (this.activity === "ajoelhado") {
+        this.rising = RISE_TIME;
+        this.anim.play("Idle_Loop");
+      }
+    }
     this.state = "fugir";
     this.timer = 8 + Math.random() * 6;
   }
@@ -181,6 +315,11 @@ export class Person implements Target {
 
   /** Altura do chão sob a pessoa (raio na física, de vez em quando). */
   updateGround(dt: number, physics: PhysicsEngine, ray: PhysicsRaycastResult): void {
+    // nadando, a altura vem do mar (ver floatOnSea); morto, o corpo boia
+    if (this.activity === "nadando") {
+      if (!this.alive) this.groundY = seaSurfaceAt(this.feet.x, this.feet.z) - 0.22;
+      return;
+    }
     this.groundTimer -= dt;
     if (this.groundTimer > 0) return;
     this.groundTimer = 0.25 + Math.random() * 0.1;
@@ -197,7 +336,8 @@ export class Person implements Target {
     if (d > 1e-3) {
       const s = Math.min(d, speed * dt);
       this.feet.x += (dx / d) * s;
-      this.feet.z += (dz / d) * s;
+      // ninguém sai andando mar adentro (quem já está lá dentro pode voltar)
+      this.feet.z = Math.max(Math.min(PEOPLE_SHORE_Z, this.feet.z), this.feet.z + (dz / d) * s);
       this.yaw = dampAngle(this.yaw, Math.atan2(dx, dz), 8, dt);
     }
     return d;
@@ -205,8 +345,16 @@ export class Person implements Target {
 
   applyTransform(dt: number): void {
     this.feet.y += (this.groundY - this.feet.y) * Math.min(1, dt * 12);
-    this.char.root.position.copyFrom(this.feet);
-    this.char.root.rotation.y = this.yaw;
+    const root = this.char.root;
+    if (this.lying) {
+      // deitado: o meio do corpo em `feet`; a raiz (pés) fica do outro lado
+      const k = LIE_HALF * this.char.look.height;
+      root.position.set(this.feet.x + Math.sin(this.yaw) * k, this.feet.y + this.poseLift, this.feet.z + Math.cos(this.yaw) * k);
+    } else {
+      root.position.set(this.feet.x, this.feet.y + this.poseLift, this.feet.z);
+    }
+    root.rotation.y = this.yaw;
+    root.rotation.x = this.posePitch;
     this.anim.update(dt);
   }
 
@@ -238,7 +386,8 @@ export class Person implements Target {
           x = a.x + (b.x - a.x) * 0.55;
           z = a.z + (b.z - a.z) * 0.55;
         }
-        if (this.bleeding > 0 || this.health < -10) sys.ctx.blood.pool(this.id, x, this.groundY, z);
+        // debaixo d'água não há poça (o sangue some no mar)
+        if ((this.bleeding > 0 || this.health < -10) && waterDepthAt(x, z) < 0.25) sys.ctx.blood.pool(this.id, x, this.groundY, z);
       }
       return;
     }
@@ -288,7 +437,8 @@ export class Person implements Target {
       this.scare(p);
       return false;
     }
-    if (this.fightLeft <= 0 || dist > 24 || ctx.playerDriving() || !ctx.playerAlive()) {
+    // fugiu nadando: ninguém vai atrás dentro d'água
+    if (this.fightLeft <= 0 || dist > 24 || ctx.playerDriving() || !ctx.playerAlive() || p.z < PEOPLE_SHORE_Z - 3) {
       this.fightLeft = 0;
       this.anim.playUpper(null);
       this.state = "parado";
@@ -323,24 +473,130 @@ export class Person implements Target {
     return true;
   }
 
+  /**
+   * Banhista: fica na sua atividade (toalha, cadeira, roda de conversa, areia,
+   * caminhada, água, nado). Com susto, levanta e corre para o lado da cidade;
+   * quem está nadando volta nadando para a praia.
+   */
   private updateBather(dt: number, sys: PeopleSystem): void {
+    const deep = waterDepthAt(this.feet.x, this.feet.z);
+    // nadador que chegou no raso fica de pé
+    if (this.activity === "nadando" && deep < 1.05) {
+      this.activity = "agua";
+      this.groundTimer = 0;
+      if (this.state !== "fugir") this.anim.play("Idle_Loop");
+    }
+    if (this.activity === "nadando") this.floatOnSea();
     if (this.state === "atingido") {
       this.timer -= dt;
-      if (this.timer <= 0) this.state = "fugir";
-    } else if (this.state === "fugir") {
-      this.timer -= dt;
-      const away = this.awayFrom(this.fleeFrom ?? sys.ctx.playerFeet());
-      this.stepToward(this.feet.x + away.x * 5, this.feet.z + away.z * 5, 5, dt);
-      this.anim.play("Sprint_Loop", true, 1);
-      if (this.timer <= 0) this.state = "parado";
-    } else {
-      // na areia: parado, conversando ou dançando
-      this.timer -= dt;
-      if (this.timer <= 0) {
-        this.timer = 6 + Math.random() * 10;
-        const r = Math.random();
-        this.anim.play(r < 0.45 ? "Idle_Loop" : r < 0.85 ? "Idle_Talking_Loop" : "Dance_Loop", true, 0.9 + Math.random() * 0.2);
+      if (this.timer <= 0) this.scare(this.fleeFrom ?? this.feet);
+      this.applyTransform(dt);
+      return;
+    }
+    if (this.state === "fugir") {
+      this.fleeBeach(dt, sys, deep);
+      return;
+    }
+    this.timer -= dt;
+    const rnd = Math.random;
+    switch (this.activity) {
+      case "cadeira":
+        if (this.timer <= 0) {
+          this.timer = 8 + rnd() * 14;
+          this.anim.play(rnd() < 0.55 ? "Sitting_Idle_Loop" : "Sitting_Talking_Loop", true, 0.85 + rnd() * 0.3);
+        }
+        break;
+      case "caminhada": {
+        // vai e volta na areia molhada; às vezes para e olha o mar
+        if (this.waitLeft > 0) {
+          this.waitLeft -= dt;
+          this.yaw = dampAngle(this.yaw, Math.PI, 2, dt);
+          this.anim.play("Idle_Loop");
+          break;
+        }
+        const [x0, x1] = this.walkRange ?? [this.feet.x - 20, this.feet.x + 20];
+        const tx = this.dir >= 0 ? x1 : x0;
+        const left = this.stepToward(tx, this.feet.z, this.walkSpeed * 0.85, dt);
+        this.avoidPlayer(sys, dt);
+        this.anim.play("Walk_Loop", true, (this.walkSpeed * 0.85) / 1.25);
+        if (left < 0.5) {
+          this.dir = this.dir >= 0 ? -1 : 1;
+          if (rnd() < 0.35) this.waitLeft = 3 + rnd() * 5;
+        }
+        break;
       }
+      case "nadando": {
+        // boia parado ou dá umas braçadas ao longo da praia, sem se afastar muito
+        if (this.timer <= 0) {
+          this.timer = 5 + rnd() * 8;
+          this.dir = rnd() < 0.45 ? 0 : this.feet.x > this.homeX + 15 ? -1 : this.feet.x < this.homeX - 15 ? 1 : rnd() < 0.5 ? -1 : 1;
+          this.anim.play(this.dir ? "Swim_Fwd_Loop" : "Swim_Idle_Loop", true, this.dir ? 0.8 : 0.9);
+        }
+        if (this.dir) this.stepToward(this.feet.x + this.dir * 3, this.feet.z, 0.7, dt);
+        break;
+      }
+      case "agua":
+      case "conversa":
+        if (this.timer <= 0) {
+          this.timer = 6 + rnd() * 10;
+          const r = rnd();
+          const dance = this.activity === "conversa" && r > 0.88;
+          this.anim.play(dance ? "Dance_Loop" : r < 0.45 ? "Idle_Loop" : "Idle_Talking_Loop", true, 0.9 + rnd() * 0.2);
+        }
+        break;
+      default:
+        // deitado e ajoelhado: só a animação
+        break;
+    }
+    this.applyTransform(dt);
+  }
+
+  /** Nadando: os pés na profundidade certa abaixo da superfície (sobe e desce com as ondas). */
+  private floatOnSea(): void {
+    const stroke = this.anim.current === "Swim_Fwd_Loop" ? 1 : 0;
+    const draft = NPC_SWIM_DRAFT.idle + (NPC_SWIM_DRAFT.stroke - NPC_SWIM_DRAFT.idle) * stroke;
+    this.groundY = seaSurfaceAt(this.feet.x, this.feet.z) - draft * this.char.look.height;
+  }
+
+  /** Fuga na praia: levanta, corre para o lado da cidade; nadando, volta para a areia. */
+  private fleeBeach(dt: number, sys: PeopleSystem, deep: number): void {
+    if (this.rising > 0) {
+      this.rising -= dt;
+      // da cadeira: a raiz sobe junto (a animação já levanta o corpo)
+      if (this.activity === "cadeira") {
+        const k = Math.max(0, Math.min(1, this.rising / 0.5));
+        this.posePitch = SIT_LEAN * k;
+        this.poseLift = SIT_DROP * k;
+      }
+      if (this.rising <= 0) this.leavePose();
+      this.applyTransform(dt);
+      return;
+    }
+    this.timer -= dt;
+    if (this.activity === "nadando") {
+      this.stepToward(this.feet.x, this.feet.z + 4, 1.5, dt);
+      this.anim.play("Swim_Fwd_Loop", true, 1.1);
+    } else {
+      const away = this.awayFrom(this.fleeFrom ?? sys.ctx.playerFeet());
+      let ax = away.x;
+      let az = away.z;
+      // na areia, fugir é para o lado da cidade (ou ao longo da praia), nunca para o mar
+      if (this.feet.z < -8 && az < 0.3) {
+        az = 0.3 + Math.abs(az) * 0.5;
+        const l = Math.hypot(ax, az);
+        ax /= l;
+        az /= l;
+      }
+      const wading = deep > 0.35;
+      this.stepToward(this.feet.x + ax * 5, this.feet.z + az * 5, wading ? 2.2 : 5, dt);
+      this.anim.play(wading ? "Jog_Fwd_Loop" : "Sprint_Loop", true, wading ? 0.8 : 1);
+    }
+    if (this.timer <= 0) {
+      this.state = "parado";
+      this.fleeFrom = null;
+      if (this.activity !== "nadando") this.activity = "conversa";
+      this.timer = 4 + Math.random() * 6;
+      this.anim.play("Idle_Loop");
     }
     this.applyTransform(dt);
   }
@@ -520,12 +776,14 @@ export class Person implements Target {
 }
 
 /** Quantas pessoas ao mesmo tempo, por perfil de qualidade. */
+// Na praia, metade da gente da rua dá lugar aos banhistas (o total, que é o
+// que pesa, fica igual).
 const POPULATION: Record<string, { street: number; beach: number }> = {
-  low: { street: 8, beach: 3 },
-  medium: { street: 14, beach: 5 },
-  high: { street: 22, beach: 7 },
-  ultra: { street: 30, beach: 9 },
-  cinematic: { street: 30, beach: 9 },
+  low: { street: 8, beach: 7 },
+  medium: { street: 14, beach: 11 },
+  high: { street: 22, beach: 15 },
+  ultra: { street: 30, beach: 19 },
+  cinematic: { street: 30, beach: 19 },
 };
 
 /**
@@ -544,12 +802,21 @@ export class PeopleSystem {
   enabled = true;
   /** O alarme em andamento é de tiro (aí até quem está brigando foge). */
   gunfire = false;
+  /** Cadeiras de praia do cenário e quais estão ocupadas. */
+  private readonly chairs: ReturnType<typeof beachChairs>;
+  private readonly nearEdges: number[] = [];
+  private readonly chairTaken = new Set<number>();
+  /** Toalhas na areia (ficam lá mesmo se o dono levantar e sair correndo). */
+  private readonly towels: Towels;
+  private readonly towelSpots = new Map<string, TowelSpot>();
 
   constructor(
     readonly ctx: PeopleContext,
     private readonly profile: string,
   ) {
     PeopleSystem.current = this;
+    this.chairs = beachChairs(ctx.layout.umbrellas);
+    this.towels = new Towels(ctx.scene);
     for (const e of ctx.graph.walkEdges) if (e.crossing) this.crossingSet.add(`${Math.min(e.a, e.b)}-${Math.max(e.a, e.b)}`);
     ctx.bus.on("combat:shot", ({ x, y, z }) => {
       this.gunfire = true;
@@ -637,9 +904,10 @@ export class PeopleSystem {
   spawn(role: PersonRole, at: Vector3, yaw: number, look?: LookContext): Person {
     const id = `${role === "policial" ? "pm" : "p"}${this.seq++}`;
     const ctx: LookContext = look ?? (role === "banhista" ? "praia" : role === "policial" ? "policia" : "rua");
-    const char = this.ctx.lib.create(id, randomLook(createRng(9000 + this.seq * 31), ctx), role === "policial" ? CLIPS_POLICE : CLIPS_BASE);
+    const char = this.ctx.lib.create(id, randomLook(createRng(9000 + this.seq * 31), ctx), role === "policial" ? CLIPS_POLICE : role === "banhista" ? CLIPS_BEACH : CLIPS_BASE);
     const person = new Person(id, role, char, () => this.rng.next());
     person.feet.copyFrom(at);
+    person.groundY = at.y;
     person.yaw = yaw;
     for (const m of char.meshes) this.ctx.addShadow(m);
     person.anim.play("Idle_Loop");
@@ -649,12 +917,30 @@ export class PeopleSystem {
     return person;
   }
 
-  private spawnPedestrian(): void {
+  /**
+   * Pedestre numa calçada a 30–95 m do jogador. O sorteio é só entre as
+   * calçadas perto (a rede inteira, com as comunidades, tem milhares de
+   * trechos: sortear entre todos quase sempre caía longe e a cidade ficava
+   * vazia). Devolve se conseguiu.
+   */
+  private spawnPedestrian(): boolean {
     const g = this.ctx.graph;
     const p = this.ctx.playerFeet();
-    for (let tries = 0; tries < 12; tries++) {
-      const e = g.walkEdges[this.rng.int(0, g.walkEdges.length - 1)]!;
+    const near = this.nearEdges;
+    near.length = 0;
+    for (let i = 0; i < g.walkEdges.length; i++) {
+      const e = g.walkEdges[i]!;
       if (e.crossing) continue;
+      const a = g.walkNodes[e.a]!;
+      const b = g.walkNodes[e.b]!;
+      // pelo menos uma ponta perto o bastante (trechos têm poucas dezenas de metros)
+      const da = Math.hypot(a.x - p.x, a.z - p.z);
+      const db = Math.hypot(b.x - p.x, b.z - p.z);
+      if (Math.min(da, db) < 110 && Math.max(da, db) > 20) near.push(i);
+    }
+    if (!near.length) return false;
+    for (let tries = 0; tries < 12; tries++) {
+      const e = g.walkEdges[near[this.rng.int(0, near.length - 1)]!]!;
       const a = g.walkNodes[e.a]!;
       const b = g.walkNodes[e.b]!;
       const t = this.rng.next();
@@ -662,26 +948,80 @@ export class PeopleSystem {
       const z = a.z + (b.z - a.z) * t;
       const d = Math.hypot(x - p.x, z - p.z);
       if (d < 30 || d > 95) continue;
+      // nos morros o piso sobe: a altura vem dos nós do caminho
+      const ya = a.y ?? 0.15;
+      const y = ya + ((b.y ?? 0.15) - ya) * t;
       const fwd = this.rng.chance(0.5);
-      const person = this.spawn("pedestre", new Vector3(x, 0.15, z), 0);
+      const person = this.spawn("pedestre", new Vector3(x, y, z), 0);
       person.from = fwd ? e.a : e.b;
       person.to = fwd ? e.b : e.a;
-      return;
+      return true;
+    }
+    return false;
+  }
+
+  releaseChair(i: number): void {
+    this.chairTaken.delete(i);
+  }
+
+  /** Banhista (às vezes em dupla) num lugar da praia a 22–80 m do jogador. */
+  private spawnBather(room: number): void {
+    const p = this.ctx.playerFeet();
+    // o que está faltando na praia; se não couber aqui (ex.: longe do mar para nadar), sorteio livre
+    const counts: Partial<Record<BeachActivity, number>> = {};
+    for (const q of this.people) if (q.role === "banhista" && q.activity) counts[q.activity] = (counts[q.activity] ?? 0) + 1;
+    const want = pickActivityBalanced(this.rng, counts);
+    const spot =
+      pickBeachSpot(this.rng, this.ctx.layout.umbrellas, this.chairs, this.chairTaken, p, 22, 80, want) ??
+      pickBeachSpot(this.rng, this.ctx.layout.umbrellas, this.chairs, this.chairTaken, p, 22, 80);
+    if (!spot || this.blocked(spot.x, spot.z)) return;
+    this.spawnAt(spot, spot.x, spot.z, spot.yaw);
+    const q = spot.partner;
+    if (q && room > 1 && !this.blocked(q.x, q.z)) this.spawnAt(spot, q.x, q.z, q.yaw);
+  }
+
+  /** Lugar da areia ocupado por quiosque ou posto de salvamento. */
+  private blocked(x: number, z: number): boolean {
+    const L = this.ctx.layout;
+    return L.kiosks.some((k) => Math.hypot(k.x - x, k.z - z) < 4.2) || L.lifeguardPosts.some((p) => Math.hypot(p.x - x, p.z - z) < 2.6);
+  }
+
+  private spawnAt(spot: BeachSpot, x: number, z: number, yaw: number): void {
+    // altura da areia pelo perfil (um raio poderia bater num guarda-sol ou cadeira)
+    const y = spot.activity === "nadando" ? seaSurfaceAt(x, z) - NPC_SWIM_DRAFT.idle : sandHeightAt(z);
+    const person = this.spawn("banhista", new Vector3(x, y, z), yaw);
+    person.startBeach(spot, y, () => this.rng.next());
+    if (person.chair >= 0) this.chairTaken.add(person.chair);
+    if (person.lying) {
+      this.towelSpots.set(person.id, { x, y: y + 0.025, z, yaw, color: this.rng.int(0, 7) });
+      this.towels.set([...this.towelSpots.values()]);
     }
   }
 
-  private spawnBather(): void {
+  /** Testes: põe um banhista fazendo `activity` a 6–30 m do jogador. Devolve o id. */
+  spawnBatherDoing(activity: BeachActivity): string | null {
     const p = this.ctx.playerFeet();
-    const ums = this.ctx.layout.umbrellas;
-    for (let tries = 0; tries < 10; tries++) {
-      const u = ums[this.rng.int(0, ums.length - 1)]!;
-      const x = u.x + this.rng.range(-2.5, 2.5);
-      const z = u.z + this.rng.range(-2.5, 2.5);
-      const d = Math.hypot(x - p.x, z - p.z);
-      if (d < 25 || d > 85) continue;
-      this.spawn("banhista", new Vector3(x, 0, z), this.rng.range(0, Math.PI * 2));
-      return;
+    for (let i = 0; i < 20; i++) {
+      const spot = pickBeachSpot(this.rng, this.ctx.layout.umbrellas, this.chairs, this.chairTaken, p, 6, 30, activity);
+      if (!spot || this.blocked(spot.x, spot.z)) continue;
+      const before = this.seq;
+      this.spawnAt(spot, spot.x, spot.z, spot.yaw);
+      return this.people.find((q) => q.id === `p${before}`)?.id ?? null;
     }
+    return null;
+  }
+
+  /** Banhistas por atividade, toalhas e cadeiras ocupadas (testes e depuração). */
+  beachStats(): { bathers: number; byActivity: Record<string, number>; towels: number; chairs: number } {
+    const byActivity: Record<string, number> = {};
+    let bathers = 0;
+    for (const p of this.people) {
+      if (p.role !== "banhista" || !p.alive) continue;
+      bathers++;
+      const k = p.activity ?? "?";
+      byActivity[k] = (byActivity[k] ?? 0) + 1;
+    }
+    return { bathers, byActivity, towels: this.towels.count, chairs: this.chairTaken.size };
   }
 
   /** Mantém a população perto do jogador e atualiza todos. */
@@ -718,6 +1058,8 @@ export class PeopleSystem {
       const far = person.role === "policial" ? d > 180 : d > 125;
       if (far || person.deadFor > 40) {
         this.ctx.combat.remove(person.id);
+        if (person.chair >= 0) this.chairTaken.delete(person.chair);
+        if (this.towelSpots.delete(person.id)) this.towels.set([...this.towelSpots.values()]);
         person.dispose();
         this.people.splice(i, 1);
       }
@@ -730,11 +1072,17 @@ export class PeopleSystem {
     const pop = POPULATION[this.profile] ?? POPULATION.medium!;
     const street = this.people.filter((x) => x.role === "pedestre").length;
     const beach = this.people.filter((x) => x.role === "banhista").length;
-    if (street < pop.street) this.spawnPedestrian();
-    else if (beach < pop.beach && p.z < 60) this.spawnBather();
+    // na areia ou no mar: metade da rua, praia cheia; no calçadão e perto: praia com menos gente
+    const onBeach = p.z < 0;
+    const streetWant = onBeach ? Math.ceil(pop.street / 2) : pop.street;
+    const beachWant = p.z > 60 ? 0 : onBeach ? pop.beach : Math.ceil(pop.beach * 0.6);
+    // se não houver calçada por perto (no mar, no alto do morro), a praia não espera a rua
+    const spawned = street < streetWant && this.spawnPedestrian();
+    if (!spawned && beach < beachWant) this.spawnBather(beachWant - beach);
   }
 
   dispose(): void {
+    this.towels.dispose();
     for (const p of this.people) p.dispose();
     this.people.length = 0;
   }

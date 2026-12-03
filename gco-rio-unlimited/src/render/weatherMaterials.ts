@@ -24,6 +24,8 @@ export const WEATHER_UNIFORMS = {
   wind: 0.25,
   /** Só para depuração: pinta a máscara de poças. */
   debug: 0,
+  /** Nadador (x, z, força 0 a 1): espuma em volta de quem nada. */
+  swimmer: [0, 0, 0] as [number, number, number],
 };
 
 function glslOnly(m: Material): boolean {
@@ -40,11 +42,17 @@ export interface WetOptions {
   darken?: number;
   /** Fração do efeito nas superfícies verticais (paredes). */
   vertical?: number;
+  /**
+   * Faixa sempre molhada pelo mar (areia da beira), em z do mundo: começa em
+   * `shore[0]` e fica toda molhada (escura e brilhante) a partir de `shore[1]`.
+   */
+  shore?: readonly [number, number];
 }
 
 const WET_DEFS = /* glsl */ `
 float gcoWetMask=0.0;
 float gcoPuddle=0.0;
+float gcoShoreWet=0.0;
 float gcoHash(vec2 p){p=fract(p*vec2(123.34,456.21));p+=dot(p,p+45.32);return fract(p.x*p.y);}
 float gcoNoise(vec2 p){vec2 i=floor(p);vec2 f=fract(p);f=f*f*(3.0-2.0*f);
 float a=gcoHash(i);float b=gcoHash(i+vec2(1.0,0.0));float c=gcoHash(i+vec2(0.0,1.0));float d=gcoHash(i+vec2(1.0,1.0));
@@ -68,7 +76,9 @@ vec2 gcoP=vPositionW.xz;
 float gcoN=gcoNoise(gcoP*0.21)*0.62+gcoNoise(gcoP*0.63+17.0)*0.38;
 float gcoT0=0.7-0.08*gcoWetOpts.x*gcoW;
 gcoPuddle=step(0.01,gcoWetOpts.x)*gcoUp*smoothstep(gcoT0,gcoT0+0.035,gcoN)*smoothstep(0.3,0.85,gcoW);
-gcoWetMask=gcoW*mix(gcoWetOpts.z,1.0,gcoUp);
+if(gcoWetShore.x>0.5){gcoShoreWet=gcoUp*(1.0-smoothstep(gcoWetShore.z,gcoWetShore.y,vPositionW.z));}
+gcoWetMask=max(gcoW*mix(gcoWetOpts.z,1.0,gcoUp),gcoShoreWet);
+surfaceAlbedo*=mix(1.0,0.82,gcoShoreWet);
 surfaceAlbedo*=mix(1.0,gcoWetOpts.y,gcoWetMask);
 surfaceAlbedo*=mix(1.0,0.35,gcoPuddle);
 normalW=normalize(mix(normalW,vec3(0.0,1.0,0.0),gcoPuddle*0.9));
@@ -84,6 +94,7 @@ normalW=normalize(normalW+vec3(gcoR.x,0.0,gcoR.y)*0.3*gcoPuddle);
 // em tela); aqui só as poças viram espelho
 const WET_ROUGH = /* glsl */ `
 metallicRoughness.g=mix(metallicRoughness.g,0.03,gcoPuddle);
+metallicRoughness.g=mix(metallicRoughness.g,0.2,gcoShoreWet*0.85);
 `;
 
 class WetPlugin extends MaterialPluginBase {
@@ -93,7 +104,7 @@ class WetPlugin extends MaterialPluginBase {
 
   constructor(
     private readonly mat: PBRMaterial,
-    private readonly opts: Required<WetOptions>,
+    private readonly opts: Required<Omit<WetOptions, "shore">> & Pick<WetOptions, "shore">,
   ) {
     super(mat, "GcoMolhado", 210, undefined, true, true);
     this.baseEnv = mat.environmentIntensity;
@@ -114,8 +125,9 @@ class WetPlugin extends MaterialPluginBase {
       ubo: [
         { name: "gcoWetParams", size: 4, type: "vec4" },
         { name: "gcoWetOpts", size: 4, type: "vec4" },
+        { name: "gcoWetShore", size: 4, type: "vec4" },
       ],
-      fragment: "uniform vec4 gcoWetParams;\nuniform vec4 gcoWetOpts;",
+      fragment: "uniform vec4 gcoWetParams;\nuniform vec4 gcoWetOpts;\nuniform vec4 gcoWetShore;",
     };
   }
 
@@ -123,6 +135,8 @@ class WetPlugin extends MaterialPluginBase {
     const u = WEATHER_UNIFORMS;
     ubo.updateFloat4("gcoWetParams", u.wet, u.rain, u.time, u.debug);
     ubo.updateFloat4("gcoWetOpts", this.opts.puddles, this.opts.darken, this.opts.vertical, 0);
+    const sh = this.opts.shore;
+    ubo.updateFloat4("gcoWetShore", sh ? 1 : 0, sh?.[0] ?? 0, sh?.[1] ?? 0, 0);
   }
 
   override getCustomCode(shaderType: string): Record<string, string> | null {
@@ -145,7 +159,7 @@ class WetPlugin extends MaterialPluginBase {
 /** Material PBR (fluxo metálico) que escurece e brilha com chuva. */
 export function addWet(mat: PBRMaterial, opts: WetOptions = {}): void {
   if (!glslOnly(mat) || mat.pluginManager?.getPlugin("GcoMolhado")) return;
-  new WetPlugin(mat, { puddles: opts.puddles ?? 0, darken: opts.darken ?? 0.6, vertical: opts.vertical ?? 0.35 });
+  new WetPlugin(mat, { puddles: opts.puddles ?? 0, darken: opts.darken ?? 0.6, vertical: opts.vertical ?? 0.35, shore: opts.shore });
 }
 
 /** Atualiza o brilho dos materiais molhados (chamar quando `wet` mudar). */
@@ -257,6 +271,17 @@ gcoN+=vec3(-D.x*k*A*cf,-${q.toFixed(2)}*k*A*sf,-D.y*k*A*cf);}
   return code;
 }
 
+/**
+ * Vai e vem na areia: perto da praia o nível do mar sobe e desce alguns
+ * centímetros (a areia tem 2% de inclinação: a linha d'água anda ~3 m), com
+ * fase diferente ao longo da praia. Mesma conta no shader e na CPU.
+ */
+export const SWASH = { amp: 0.07, from: -95, to: -60, w1: 0.55, k1: 0.021, w2: 0.23, k2: -0.013, ph2: 1.3 } as const;
+
+export function swashAmplitude(wind: number): number {
+  return SWASH.amp * (0.75 + wind * 0.9);
+}
+
 const WAVE_MAIN = /* glsl */ `
 {
 vec2 gcoP=worldPos.xz;
@@ -265,19 +290,63 @@ float gcoCam=distance(gcoP,gcoWaveCam.xz);
 float gcoAmp=gcoWaveParams.x*(0.05+0.95*(1.0-smoothstep(-130.0,-56.0,gcoP.y)));
 vec3 gcoD=vec3(0.0);vec3 gcoN=vec3(0.0,1.0,0.0);
 ${waveGlsl()}
+gcoD.y+=gcoWaveParams.z*smoothstep(${SWASH.from.toFixed(1)},${SWASH.to.toFixed(1)},gcoP.y)*(0.6*sin(${SWASH.w1}*gcoT+gcoP.x*${SWASH.k1})+0.4*sin(${SWASH.w2}*gcoT+${SWASH.ph2}+gcoP.x*${SWASH.k2}));
 worldPos.xyz+=gcoD;
 vPositionW=worldPos.xyz;
 vNormalW=normalize(gcoN);
 }
 `;
 
+/**
+ * Espuma na beira e em volta do nadador, no próprio shader da água. A altura
+ * da areia vem de quem cria a água (`sandGlsl`: função GLSL `gcoSandH(z)`):
+ * onde a água fica rasa (< 7 cm) vira espuma rendada, e a borda some aos
+ * poucos (sem linha dura entre mar e areia).
+ */
+function shoreFragment(sandGlsl: string): Record<string, string> {
+  return {
+    CUSTOM_FRAGMENT_DEFINITIONS: `${sandGlsl}\nfloat gcoFoam=0.0;`,
+    CUSTOM_FRAGMENT_UPDATE_ALPHA: /* glsl */ `
+{
+float gcoTf=gcoWaveParams.y;
+float gcoDep=vPositionW.y-gcoSandH(vPositionW.z);
+vec2 gq=vPositionW.xz;
+float gn=sin(gq.x*1.7+sin(gq.y*2.3+gcoTf*0.7)*1.3)*sin(gq.y*3.1-gcoTf*0.9+sin(gq.x*0.9)*1.7);
+gn=gn*0.5+0.5;
+float gEdge=1.0-smoothstep(0.0,0.07,gcoDep);
+float gS=0.0;
+if(gcoSwim.z>0.0){
+  float d=distance(gq,gcoSwim.xy);
+  // anel rendado em volta do corpo (o corpo cobre o meio)
+  gS=gcoSwim.z*smoothstep(0.1,0.5,d)*(1.0-smoothstep(0.75,1.6,d));
+}
+gcoFoam=clamp(smoothstep(0.25,0.8,gn+gEdge*0.6)*gEdge+smoothstep(0.5,0.9,gn+gS*0.3)*gS,0.0,1.0);
+surfaceAlbedo=mix(surfaceAlbedo,vec3(0.93,0.96,0.97),gcoFoam*0.85);
+alpha=mix(alpha,1.0,gcoFoam*0.8)*smoothstep(0.0,0.018,gcoDep);
+}
+`,
+    CUSTOM_FRAGMENT_UPDATE_METALLICROUGHNESS: "metallicRoughness.g=mix(metallicRoughness.g,0.7,gcoFoam);",
+  };
+}
+
 class WavePlugin extends MaterialPluginBase {
   /** Posição da câmera (as ondas curtas somem de longe). */
   static camX = 0;
   static camZ = 0;
+  /**
+   * O Babylon lê os pontos de injeção do plugin já dentro do construtor da
+   * base (antes de os campos desta classe existirem): o código da espuma
+   * passa por aqui nesse instante.
+   */
+  private static pendingShore: Record<string, string> | null = null;
+  private shore: Record<string, string> | null;
 
-  constructor(mat: Material) {
+  constructor(mat: Material, sandGlsl?: string) {
+    const shore = sandGlsl ? shoreFragment(sandGlsl) : null;
+    WavePlugin.pendingShore = shore;
     super(mat, "GcoOndas", 200, undefined, true, true);
+    WavePlugin.pendingShore = null;
+    this.shore = shore;
   }
 
   override getClassName(): string {
@@ -293,28 +362,34 @@ class WavePlugin extends MaterialPluginBase {
       ubo: [
         { name: "gcoWaveParams", size: 4, type: "vec4" },
         { name: "gcoWaveCam", size: 4, type: "vec4" },
+        { name: "gcoSwim", size: 4, type: "vec4" },
       ],
-      vertex: "uniform vec4 gcoWaveParams;\nuniform vec4 gcoWaveCam;",
+      vertex: "uniform vec4 gcoWaveParams;\nuniform vec4 gcoWaveCam;\nuniform vec4 gcoSwim;",
+      fragment: "uniform vec4 gcoWaveParams;\nuniform vec4 gcoWaveCam;\nuniform vec4 gcoSwim;",
     };
   }
 
   override bindForSubMesh(ubo: UniformBuffer): void {
     const u = WEATHER_UNIFORMS;
     // vento fraco: mar calmo; tempestade: ondas quase 2× maiores
-    ubo.updateFloat4("gcoWaveParams", 0.55 + u.wind * 1.25, u.time, 0, 0);
+    ubo.updateFloat4("gcoWaveParams", 0.55 + u.wind * 1.25, u.time, swashAmplitude(u.wind), 0);
     ubo.updateFloat4("gcoWaveCam", WavePlugin.camX, 0, WavePlugin.camZ, 0);
+    ubo.updateFloat4("gcoSwim", u.swimmer[0], u.swimmer[1], u.swimmer[2], 0);
   }
 
   override getCustomCode(shaderType: string): Record<string, string> | null {
-    if (shaderType !== "vertex") return null;
-    return { CUSTOM_VERTEX_UPDATE_WORLDPOS: WAVE_MAIN };
+    if (shaderType === "vertex") return { CUSTOM_VERTEX_UPDATE_WORLDPOS: WAVE_MAIN };
+    return shaderType === "fragment" ? (this.shore ?? WavePlugin.pendingShore) : null;
   }
 }
 
-/** Ondas de verdade (a malha precisa de vértices suficientes). */
-export function addWaves(mat: Material): boolean {
+/**
+ * Ondas de verdade (a malha precisa de vértices suficientes). Com `sandGlsl`
+ * (função `float gcoSandH(float z)`), também espuma na beira e no nadador.
+ */
+export function addWaves(mat: Material, sandGlsl?: string): boolean {
   if (!glslOnly(mat)) return false;
-  new WavePlugin(mat);
+  new WavePlugin(mat, sandGlsl);
   return true;
 }
 
@@ -341,6 +416,7 @@ export function seaOffsetAt(x: number, z: number, t: number, wind: number, camDi
     dy += A * Math.sin(f);
     dz += q * A * Dz * Math.cos(f);
   }
+  dy += swashAmplitude(wind) * smooth(SWASH.from, SWASH.to, z) * (0.6 * Math.sin(SWASH.w1 * t + x * SWASH.k1) + 0.4 * Math.sin(SWASH.w2 * t + SWASH.ph2 + x * SWASH.k2));
   return { dx, dy, dz };
 }
 

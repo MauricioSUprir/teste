@@ -34,8 +34,10 @@ import { buildReport } from "../debug/report";
 import { LoadTimer } from "./LoadTimer";
 import { VehicleSystem } from "../vehicles/VehicleSystem";
 import { Vehicle } from "../vehicles/Vehicle";
-import { buildRoadGraph, parkingSpots, type RoadGraph } from "../world/roads";
+import { addFavelaWalkways, buildRoadGraph, parkingSpots, type RoadGraph } from "../world/roads";
 import { WEAPONS } from "../combat/ballistics";
+import type { BeachActivity } from "../npc/beach";
+import { seaSurfaceAt, waterDepthAt } from "../world/orla/sea";
 import { CityLife } from "../city/CityLife";
 import type { PlayerAvatar } from "../player/PlayerAvatar";
 import type { CharacterLibrary } from "../characters/CharacterLibrary";
@@ -48,6 +50,8 @@ export interface GameOptions {
 
 const EYE_STAND = 1.64;
 const EYE_CROUCH = 1.08;
+/** Nadando: olhos pouco acima da água. */
+const EYE_SWIM = 1.62;
 
 /**
  * Raiz de composição: cria e conecta os módulos. A lógica de cada sistema
@@ -180,6 +184,7 @@ export class Game {
     onProgress(0.7, "Criando o protagonista");
     await nextFrame();
     this.player = new PlayerController(scene, new Vector3(sp.x, 0.15, sp.z), sp.yaw);
+    this.player.water = { depth: waterDepthAt, surface: seaSurfaceAt };
     this.avatar = new Avatar(scene);
     this.avatar.yaw = sp.yaw;
     for (const m of this.avatar.meshes) this.env.addShadowCaster(m);
@@ -189,6 +194,7 @@ export class Game {
     for (const m of this.vehicles.shadowCasters) this.env.addShadowCaster(m);
     for (const v of this.vehicles.vehicles) this.registerVehicle(v);
     this.graph = buildRoadGraph(this.layout);
+    addFavelaWalkways(this.graph, this.orla.favela);
     if (this.profile.level !== "low") {
       // criado já aceso (intensidade zero de dia): ligar e desligar a luz
       // recompilaria os materiais da cena inteira
@@ -348,9 +354,13 @@ export class Game {
     const feet = this.player.feet;
     this.rig.update(dt, look, {
       feet,
-      eyeHeight: this.player.crouched ? EYE_CROUCH : EYE_STAND,
+      eyeHeight: this.player.crouched ? EYE_CROUCH : this.player.swimming ? EYE_SWIM : EYE_STAND,
       sprinting: this.player.sprinting,
     });
+    // a câmera não mergulha: fica sempre um pouco acima da superfície do mar
+    const camPos = this.rig.camera.position;
+    const sea = seaSurfaceAt(camPos.x, camPos.z);
+    if (camPos.y < sea + 0.3) camPos.y = sea + 0.3;
     const fp = this.rig.firstPersonAmount;
     this.avatar.setVisible(fp < 0.6);
     // degrau pequeno (meio-fio): o corpo sobe suave em vez de saltar num quadro
@@ -360,7 +370,7 @@ export class Game {
     const moving = this.player.horizontalSpeed > 0.3;
     this.avatar.update(
       dt,
-      { speed: this.player.horizontalSpeed, grounded: this.player.grounded, crouched: this.player.crouched, verticalSpeed: this.player.verticalSpeed },
+      { speed: this.player.horizontalSpeed, grounded: this.player.grounded, crouched: this.player.crouched, verticalSpeed: this.player.verticalSpeed, swimming: this.player.swimming },
       fp > 0.5 || this.city.aiming ? this.rig.yaw : !moving ? this.avatar.yaw : this.player.heading,
     );
 
@@ -379,6 +389,7 @@ export class Game {
       if (this.input.consumePressed("camera")) this.setCameraMode(this.rig.toggle());
     }
 
+    this.audio.setListener(camPos.x, camPos.z, this.rig.yaw);
     const distWater = Math.max(0, feet.z - this.layout.strips.waterEdge);
     const nearRoad = feet.z > 5 && feet.z < 40 ? 1 : 0.3;
     this.audio.update(dt, distWater, nearRoad);
@@ -386,12 +397,23 @@ export class Game {
       this.natureAudio(feet.z);
       // passos: um a cada passada (mais longa correndo)
       const sp = this.player.horizontalSpeed;
-      if (this.player.grounded && sp > 0.4) {
+      const inWater = this.player.swimming || this.player.waterDepth > 0.12;
+      // espuma em volta do corpo: nadando sempre um pouco, mais forte com braçadas; andando n'água, ao mover as pernas
+      const sw = WEATHER_UNIFORMS.swimmer;
+      const foam = this.player.swimming
+        ? 0.3 + 0.6 * Math.min(1, sp / 2.7)
+        : this.player.waterDepth > 0.2
+          ? 0.55 * Math.min(1, sp / 3) * Math.min(1, this.player.waterDepth / 0.6)
+          : 0;
+      sw[0] = feet.x;
+      sw[1] = feet.z;
+      sw[2] += (foam - sw[2]) * Math.min(1, dt * 4);
+      if ((this.player.grounded || this.player.swimming) && sp > 0.4) {
         this.stepDist += sp * dt;
-        const stride = sp > 4.5 ? 1.3 : sp > 2.4 ? 0.98 : 0.74;
+        const stride = this.player.swimming ? 1.1 : sp > 4.5 ? 1.3 : sp > 2.4 ? 0.98 : 0.74;
         if (this.stepDist >= stride) {
           this.stepDist = 0;
-          this.audio.footstep(feet.z < -0.3 ? "areia" : "duro", sp, this.climate.params.wet);
+          this.audio.footstep(inWater ? "agua" : feet.z < -0.3 ? "areia" : "duro", sp, this.climate.params.wet);
         }
       }
     }
@@ -424,8 +446,10 @@ export class Game {
     }
     if (playing && this.input.consumePressed("interact")) this.exitVehicle();
     if (playing && this.input.consumePressed("camera")) this.bus.emit("ui:toast", { message: "Dirigindo, a câmera fica atrás do carro" });
+    const cam = this.rig.camera.position;
+    this.audio.setListener(cam.x, cam.z, this.rig.yaw);
     this.audio.update(dt, Math.max(0, car.position.z - this.layout.strips.waterEdge), 1);
-    this.audio.updateEngine(playing, car.rpm, car.input.throttle);
+    this.audio.updateEngine(playing, car.rpm, car.input.throttle, car.speed, car.skid);
     if (playing) this.natureAudio(car.position.z);
     // farol: na frente do carro, apontando um pouco para baixo
     const h = this.headlight;
@@ -689,13 +713,24 @@ export class Game {
       state: () => this.state,
       player: () => {
         const f = this.player.feet;
-        return { x: f.x, y: f.y, z: f.z, grounded: this.player.grounded, crouched: this.player.crouched, speed: this.player.horizontalSpeed };
+        return { x: f.x, y: f.y, z: f.z, grounded: this.player.grounded, crouched: this.player.crouched, speed: this.player.horizontalSpeed, swimming: this.player.swimming, waterDepth: this.player.waterDepth, sea: seaSurfaceAt(f.x, f.z) };
       },
       camera: () => ({ mode: this.rig.mode, fp: this.rig.firstPersonAmount, yaw: this.rig.yaw }),
       focus: () => this.interaction.focused?.id ?? null,
       teleport: (x: number, z: number, yaw: number) => {
-        this.player.teleport(new Vector3(x, 0.2, z), yaw);
+        // nos morros o chão é alto: começa um pouco acima do piso
+        const fav = this.orla.favela;
+        this.player.teleport(new Vector3(x, fav.inside(x, z) ? fav.surface(x, z) + 0.25 : 0.2, z), yaw);
         this.rig.yaw = yaw;
+      },
+      /** Comunidades: caminhos, casas, postes e altura do piso num ponto. */
+      favela: (x?: number, z?: number) => {
+        const fav = this.orla.favela;
+        return {
+          ...this.orla.favelaStats,
+          sides: fav.sides.map((s) => ({ name: s.name, houses: s.houses.length, paths: s.paths.map((p) => ({ kind: p.kind, name: p.name, a: p.pts[0], b: p.pts[p.pts.length - 1], h0: p.heights[0], h1: p.heights[p.heights.length - 1] })) })),
+          at: x !== undefined && z !== undefined ? { inside: fav.inside(x, z), surface: fav.surface(x, z), terrain: fav.height(x, z), path: fav.pathAt(x, z) } : null,
+        };
       },
       setYaw: (yaw: number) => (this.rig.yaw = yaw),
       photo: (pos: number[] | null, target?: number[]) => {
@@ -722,6 +757,7 @@ export class Game {
       activeMeshes: () => this.scene.getActiveMeshes().data.slice(0, this.scene.getActiveMeshes().length).map((m) => m.name),
       kiosks: () => this.orla.kiosks.map((k) => ({ id: k.id, x: k.position.x, z: k.position.z })),
       load: () => ({ total: this.loadTimer.totalMs, phases: this.loadTimer.phases }),
+      audio: () => this.audio.debugState,
       ready: () => this.ready,
       stats: () => ({ ...this.orla.stats, renderer: this.rendererKind, quality: this.profile.level, ...this.frameStats.summary() }),
       cars: () => this.vehicles.vehicles.map((v) => ({ id: v.id, model: v.spec.name, x: v.position.x, y: v.position.y, z: v.position.z, dynamic: v.dynamic })),
@@ -756,6 +792,7 @@ export class Game {
         ammo: this.city.playerCombat.ammo,
         reserve: this.city.playerCombat.reserve,
         weapon: this.city.playerCombat.weapon.id,
+        aiming: this.city.playerCombat.aiming,
         trafficMoving: this.city.traffic?.cars.filter((c) => c.speed > 1).length ?? 0,
       }),
       /** Pessoa viva mais perto do jogador (testes de combate). */
@@ -788,7 +825,11 @@ export class Game {
         };
         return { root: [p.feet.x, p.feet.y, p.feet.z], yaw: p.yaw, state: p.state, base: p.anim.current, upper: p.anim.currentUpper, head: at("Head"), hips: at("pelvis"), hand: at("hand_r") };
       },
-      people: () => (this.city.people?.people ?? []).map((p) => ({ id: p.id, role: p.role, state: p.state, alive: p.alive, x: p.feet.x, z: p.feet.z, health: p.health, temper: p.temper })),
+      people: () => (this.city.people?.people ?? []).map((p) => ({ id: p.id, role: p.role, state: p.state, alive: p.alive, x: p.feet.x, y: p.feet.y, z: p.feet.z, health: p.health, temper: p.temper, activity: p.activity, lying: p.lying, chair: p.chair, base: p.anim.current })),
+      /** Banhistas por atividade, toalhas na areia e cadeiras ocupadas. */
+      beach: () => this.city.people?.beachStats() ?? null,
+      /** Testes: banhista fazendo uma atividade perto do jogador (deitado, cadeira, nadando...). */
+      spawnBather: (activity: BeachActivity) => this.city.people?.spawnBatherDoing(activity) ?? null,
       /** Gotas no ar, manchas e poças de sangue agora. */
       blood: () => this.city.effects.blood.stats,
       /** Soco do jogador numa pessoa (como se tivesse acertado). */
@@ -813,11 +854,25 @@ export class Game {
       },
       clearWanted: () => this.city.wanted.clear(),
       hurtPlayer: (n: number) => this.city.playerCombat.damage(n),
+      /** Altura (mundo) de alguns ossos do jogador, para conferir a pose (ex.: nado na linha d'água). */
+      avatarBones: () => {
+        const a = this.city.avatar;
+        if (!a) return null;
+        const out: Record<string, number[]> = {};
+        for (const n of ["pelvis", "spine_03", "Head", "hand_r", "foot_l"]) {
+          const node = a.char.nodes.get(n);
+          if (!node) continue;
+          node.computeWorldMatrix(true);
+          const p = node.getAbsolutePosition();
+          out[n] = [+p.x.toFixed(2), +p.y.toFixed(2), +p.z.toFixed(2)];
+        }
+        return out;
+      },
       avatarAnim: () => {
         const a = this.city.avatar;
         if (!a) return null;
         const groups = [...a.char.animatorGroups.values()];
-        return { base: a.anim.current, upper: a.anim.currentUpper, playing: this.scene.animationGroups.filter((g) => g.isPlaying && g.name.startsWith("jogador:")).map((g) => `${g.name}@${g.weight.toFixed(2)}${g.mask && !g.mask.disabled ? "M" : ""}`), total: groups.length };
+        return { base: a.anim.current, upper: a.anim.currentUpper, pistol: a.pistol.isVisible, playing: this.scene.animationGroups.filter((g) => g.isPlaying && g.name.startsWith("jogador:")).map((g) => `${g.name}@${g.weight.toFixed(2)}${g.mask && !g.mask.disabled ? "M" : ""}`), total: groups.length };
       },
       setArmed: (on: boolean) => {
         const pc = this.city.playerCombat;

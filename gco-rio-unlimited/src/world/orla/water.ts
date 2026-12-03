@@ -1,44 +1,62 @@
-import { CreateGround } from "@babylonjs/core/Meshes/Builders/groundBuilder";
 import { Mesh } from "@babylonjs/core/Meshes/mesh";
 import { VertexData } from "@babylonjs/core/Meshes/mesh.vertexData";
-import { VertexBuffer } from "@babylonjs/core/Buffers/buffer";
 import { PBRMaterial } from "@babylonjs/core/Materials/PBR/pbrMaterial";
 import { Color3 } from "@babylonjs/core/Maths/math.color";
 import type { Texture } from "@babylonjs/core/Materials/Textures/texture";
-import { lerp, smoothstep } from "../../core/math";
-import { ORLA_HALF_LENGTH } from "./layout";
+import { smoothstep } from "../../core/math";
+import { ORLA_HALF_LENGTH, sandHeightAt, sandHeightGlsl } from "./layout";
 import type { OrlaKit } from "./kit";
-import { foamTexture, waterNormalTexture } from "./textures";
+import { waterNormalTexture } from "./textures";
 import { addWaves } from "../../render/weatherMaterials";
 
-const WATER_Y = -0.42;
+import { SEA_START_Z, WATER_Y } from "./sea";
 
-/** Mar: degradê de profundidade (turquesa na beira, azul fundo ao longe), duas camadas de ondas e espuma. */
+/**
+ * Até onde vai a faixa de água rasa (translúcida) a partir da praia: até onde
+ * a areia acaba embaixo (ali a água já ficou opaca). A faixa também não passa
+ * das pontas da areia: atrás dela sempre há chão (o reflexo em tela precisa).
+ */
+const SHORE_END_Z = -84;
+
+/**
+ * Mar: degradê de profundidade (turquesa na beira, azul fundo ao longe), duas
+ * camadas de ondas, vai e vem na areia e espuma. Duas malhas com o mesmo
+ * material: a faixa rasa perto da praia é translúcida (vê-se a areia e quem
+ * está dentro d'água) e o mar aberto é opaco (continua com reflexo em tela).
+ */
 export function buildWater(kit: OrlaKit): void {
   const { scene } = kit;
   const W = 3200;
   const D = 1500;
-  const centerZ = -40 - D / 2;
-  // Malha com vértices suficientes para as ondas: linhas mais juntas perto da
-  // praia (2 m) e cada vez mais espaçadas mar adentro.
-  const water = seaGrid(kit, W, D);
-  water.position.set(0, WATER_Y, centerZ);
-
-  // cor por profundidade: vértices perto da praia mais claros
-  const pos = water.getVerticesData(VertexBuffer.PositionKind)!;
-  const colors: number[] = [];
-  const shallow = new Color3(0.13, 0.62, 0.6); // turquesa da paleta, escurecido pela água
-  const mid = new Color3(0.03, 0.3, 0.36);
-  const deep = new Color3(0.01, 0.1, 0.17);
-  for (let i = 0; i < pos.length; i += 3) {
-    const wz = pos[i + 2]! + centerZ;
-    const d = Math.max(0, -wz - 50); // distância da arrebentação
-    const t1 = smoothstep(0, 60, d);
-    const t2 = smoothstep(60, 600, d);
-    const c = Color3.Lerp(Color3.Lerp(shallow, mid, t1), deep, t2);
-    colors.push(c.r, c.g, c.b, 1);
+  const zNear = SEA_START_Z;
+  const zFar = SEA_START_Z - D;
+  // colunas iguais nas duas malhas (a emenda acompanha as ondas sem fresta)
+  const colStep = kit.high ? 4 : 8;
+  const cols: number[] = [];
+  for (let x = -W / 2; x <= W / 2 + 1e-6; x += colStep) cols.push(x);
+  // faixa rasa: linhas a cada 1,5 m (2,5 m nos perfis leves)
+  const shoreRows: number[] = [];
+  const shoreStep = kit.high ? 1.5 : 2.5;
+  for (let z = zNear; z > SHORE_END_Z + 1e-6; z -= shoreStep) shoreRows.push(z);
+  shoreRows.push(SHORE_END_Z);
+  // mar aberto: linhas cada vez mais espaçadas (4 m → 40 m)
+  const deepRows: number[] = [SHORE_END_Z];
+  let step = kit.high ? 4 : 5;
+  while (deepRows[deepRows.length - 1]! > zFar) {
+    deepRows.push(Math.max(zFar, deepRows[deepRows.length - 1]! - step));
+    step = Math.min(40, step * 1.035);
   }
-  water.setVerticesData(VertexBuffer.ColorKind, colors);
+  const uv = { x0: -W / 2, w: W, z0: zFar, d: D };
+  // largura da faixa rasa: a da areia, arredondada para casar com as colunas
+  const half = Math.floor((ORLA_HALF_LENGTH + 120) / 8) * 8;
+  const deep = seaGrid(kit, "mar", cols, deepRows, uv, false);
+  const shore = seaGrid(kit, "mar-raso", cols.filter((x) => Math.abs(x) <= half + 1e-6), shoreRows, uv, true);
+  // dos lados da praia (sem areia embaixo) o raso é opaco, como o mar aberto
+  const sideW = seaGrid(kit, "mar-lado-o", cols.filter((x) => x <= -half + 1e-6), shoreRows, uv, false);
+  const sideE = seaGrid(kit, "mar-lado-l", cols.filter((x) => x >= half - 1e-6), shoreRows, uv, false);
+  shore.hasVertexAlpha = true;
+  // antes dos outros transparentes (vidros, chuva, sangue): o que está atrás da água fica atrás
+  shore.alphaIndex = 0;
 
   // 256 px bastam (a textura se repete a cada 14 m e 5 m); 512 custava 4× mais para gerar
   const size = 256;
@@ -65,27 +83,13 @@ export function buildWater(kit: OrlaKit): void {
     mat.detailMap.roughnessBlendLevel = 0;
     mat.detailMap.bumpLevel = 0.7;
   }
-  water.material = mat;
-  // ondas de verdade (deslocam os vértices); sem elas, o mar fica só com o relevo das texturas
-  addWaves(mat);
-  water.alwaysSelectAsActiveMesh = true;
-  kit.register(water, { receive: kit.profile.level !== "low" });
-
-  // espuma da arrebentação: faixa ao longo da praia que vai e volta
-  const foam = CreateGround("espuma", { width: 2 * ORLA_HALF_LENGTH + 240, height: 6 }, scene);
-  foam.position.set(0, WATER_Y + 0.06, -51.5);
-  const foamTex = foamTexture(scene);
-  foamTex.uScale = (2 * ORLA_HALF_LENGTH + 240) / 30;
-  const foamMat = new PBRMaterial("espuma", scene);
-  foamMat.albedoTexture = foamTex;
-  foamMat.useAlphaFromAlbedoTexture = true;
-  foamMat.transparencyMode = PBRMaterial.PBRMATERIAL_ALPHABLEND;
-  foamMat.metallic = 0;
-  foamMat.roughness = 0.7;
-  foamMat.environmentIntensity = 0.8;
-  foam.material = foamMat;
-  foam.alphaIndex = 1;
-  kit.register(foam, { receive: false });
+  // ondas de verdade (deslocam os vértices), vai e vem e espuma na beira
+  addWaves(mat, sandHeightGlsl());
+  for (const m of [deep, shore, sideW, sideE]) {
+    m.material = mat;
+    m.alwaysSelectAsActiveMesh = true;
+    kit.register(m, { receive: kit.profile.level !== "low" });
+  }
 
   const detail = mat.detailMap.texture as Texture | null;
   kit.updaters.push((_dt, t) => {
@@ -95,11 +99,6 @@ export function buildWater(kit: OrlaKit): void {
       detail.uOffset = -t * 0.011;
       detail.vOffset = t * 0.006;
     }
-    // vai e vem da onda na areia
-    const swash = Math.sin(t * 0.55) * 0.5 + Math.sin(t * 0.21 + 1.3) * 0.5;
-    foam.position.z = lerp(-52.8, -49.6, swash * 0.5 + 0.5);
-    foamTex.vOffset = t * 0.03;
-    foamMat.alpha = 0.5 + swash * 0.15;
   });
 }
 
@@ -127,39 +126,42 @@ function packDetailFromNormal(normal: ReturnType<typeof waterNormalTexture>): Re
 }
 
 /**
- * Plano do mar em coordenadas locais (centro na origem, como o CreateGround):
- * colunas a cada 4 m (8 m nos perfis leves) e linhas a partir da praia com
- * espaçamento crescente (2 m → ~40 m). UV de 0 a 1, como o plano original.
+ * Malha do mar em coordenadas do mundo: colunas e linhas dadas (z decrescente,
+ * da praia para o fundo). UV pelo mundo (as duas malhas casam a textura).
+ * Cor por vértice pela distância da arrebentação; na faixa rasa, a
+ * transparência acompanha a profundidade da areia embaixo.
  */
-function seaGrid(kit: OrlaKit, W: number, D: number): Mesh {
-  const colStep = kit.high ? 4 : 8;
-  const cols = Math.round(W / colStep);
-  const zs: number[] = [0];
-  let step = kit.high ? 2 : 3;
-  while (zs[zs.length - 1]! < D) {
-    zs.push(Math.min(D, zs[zs.length - 1]! + step));
-    step = Math.min(40, step * 1.035);
-  }
+function seaGrid(kit: OrlaKit, name: string, cols: number[], rows: number[], uv: { x0: number; w: number; z0: number; d: number }, shallow: boolean): Mesh {
   const positions: number[] = [];
   const uvs: number[] = [];
   const normals: number[] = [];
+  const colors: number[] = [];
   const indices: number[] = [];
-  for (let r = 0; r < zs.length; r++) {
-    // a linha 0 é a da praia (borda +Z do plano)
-    const z = D / 2 - zs[r]!;
-    for (let c = 0; c <= cols; c++) {
-      const x = -W / 2 + (c / cols) * W;
-      positions.push(x, 0, z);
+  const cShallow = new Color3(0.13, 0.62, 0.6); // turquesa da paleta, escurecido pela água
+  const cMid = new Color3(0.03, 0.3, 0.36);
+  const cDeep = new Color3(0.01, 0.1, 0.17);
+  const c = new Color3();
+  for (const z of rows) {
+    const d = Math.max(0, -z - 50); // distância da arrebentação
+    Color3.LerpToRef(cShallow, cMid, smoothstep(0, 60, d), c);
+    Color3.LerpToRef(c, cDeep, smoothstep(60, 600, d), c);
+    const depth = Math.max(0, WATER_Y - sandHeightAt(z));
+    for (const x of cols) {
+      positions.push(x, WATER_Y, z);
       normals.push(0, 1, 0);
-      uvs.push(c / cols, 1 - zs[r]! / D);
+      uvs.push((x - uv.x0) / uv.w, (z - uv.z0) / uv.d);
+      let a = 1;
+      // rasinho: vê-se a areia; a partir de ~2 m de fundo, opaco
+      if (shallow) a = Math.min(1, 0.3 + depth * 0.34);
+      colors.push(c.r, c.g, c.b, a);
     }
   }
-  const row = cols + 1;
-  for (let r = 0; r < zs.length - 1; r++) {
-    for (let c = 0; c < cols; c++) {
-      const a = r * row + c;
+  const row = cols.length;
+  for (let r = 0; r < rows.length - 1; r++) {
+    for (let k = 0; k < row - 1; k++) {
+      const a = r * row + k;
       const b = a + row;
-      // mesma ordem de vértices do CreateGround (face para cima)
+      // face para cima (linhas vão de +z para -z, como no CreateGround)
       indices.push(a, b, a + 1, a + 1, b, b + 1);
     }
   }
@@ -167,8 +169,9 @@ function seaGrid(kit: OrlaKit, W: number, D: number): Mesh {
   vd.positions = positions;
   vd.normals = normals;
   vd.uvs = uvs;
+  vd.colors = colors;
   vd.indices = indices;
-  const m = new Mesh("mar", kit.scene);
+  const m = new Mesh(name, kit.scene);
   vd.applyToMesh(m);
   return m;
 }

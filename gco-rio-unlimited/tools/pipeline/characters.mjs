@@ -9,6 +9,7 @@
 //
 // Uso:
 //   node tools/pipeline/characters.mjs <pasta "Universal Base Characters[Standard]"> <AnimationLibrary_Godot_Standard.glb>
+//   ONLY_ANIM=1 node tools/pipeline/characters.mjs - <AnimationLibrary_Godot_Standard.glb>   (só as animações)
 // Saída: public/personagens/{homem,mulher,cabelos,animacoes}.glb
 import { NodeIO } from "@gltf-transform/core";
 import { ALL_EXTENSIONS } from "@gltf-transform/extensions";
@@ -58,6 +59,8 @@ async function write(doc, name) {
   console.log(`${name}: ${(fs.statSync(file).size / 1024).toFixed(0)} KB`);
 }
 
+// ONLY_ANIM=1: refaz só animacoes.glb (sem precisar do pacote dos corpos; use "-" no lugar da pasta)
+if (process.env.ONLY_ANIM !== "1") {
 // ---- corpos ----
 for (const [src, out] of [["Superhero_Male_FullBody", "homem.glb"], ["Superhero_Female_FullBody", "mulher.glb"]]) {
   const doc = await readPack(path.join(packDir, "Base Characters/Godot - UE", `${src}.gltf`));
@@ -127,6 +130,7 @@ for (const [src, out] of [["Superhero_Male_FullBody", "homem.glb"], ["Superhero_
   await main.transform(dedup(), weld(), webp(512), quantize({ quantizeNormal: 10, quantizeTexcoord: 12, pattern: /^(NORMAL|TEXCOORD_0)$/ }), prune());
   await write(main, "cabelos.glb");
 }
+}
 
 // ---- animações ----
 {
@@ -136,6 +140,8 @@ for (const [src, out] of [["Superhero_Male_FullBody", "homem.glb"], ["Superhero_
     "Sitting_Idle_Loop", "Sitting_Talking_Loop", "Pistol_Idle_Loop", "Pistol_Aim_Neutral", "Pistol_Aim_Up",
     "Pistol_Aim_Down", "Pistol_Shoot", "Pistol_Reload", "Punch_Jab", "Punch_Cross", "Hit_Chest", "Hit_Head",
     "Death01", "Dance_Loop", "Interact", "Roll", "Swim_Idle_Loop", "Swim_Fwd_Loop",
+    // praia: levantar da areia (quem estava sentado e leva um susto) e mexer na areia ajoelhado
+    "Sitting_Exit", "Fixing_Kneeling",
   ]);
   const doc = await io.read(animGlb);
   const root = doc.getRoot();

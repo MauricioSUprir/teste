@@ -10,7 +10,7 @@ import { createRng } from "../core/math";
 import type { AvatarPose } from "../character/Avatar";
 import { buildPistol, placePistol } from "./PlayerCombat";
 
-const BASE = ["Idle_Loop", "Walk_Loop", "Jog_Fwd_Loop", "Sprint_Loop", "Crouch_Idle_Loop", "Crouch_Fwd_Loop", "Jump_Start", "Jump_Loop", "Jump_Land", "Pistol_Idle_Loop", "Hit_Chest", "Death01", "Driving_Loop"];
+const BASE = ["Idle_Loop", "Walk_Loop", "Jog_Fwd_Loop", "Sprint_Loop", "Crouch_Idle_Loop", "Crouch_Fwd_Loop", "Jump_Start", "Jump_Loop", "Jump_Land", "Pistol_Idle_Loop", "Hit_Chest", "Death01", "Driving_Loop", "Swim_Idle_Loop", "Swim_Fwd_Loop"];
 const UPPER = ["Pistol_Aim_Neutral", "Pistol_Shoot", "Pistol_Reload", "Punch_Jab", "Punch_Cross"];
 
 /**
@@ -91,6 +91,16 @@ export class PlayerAvatar {
     this.root.rotation.y = this.yaw;
     // camada base pelo movimento
     const s = pose.speed;
+    if (pose.swimming) {
+      // nadando: braçadas (ou boiando parado), sem arma na mão
+      if (this.anim.currentUpper) this.anim.playUpper(null);
+      this.anim.play(s > 0.3 ? "Swim_Fwd_Loop" : "Swim_Idle_Loop", true, s > 0.3 ? Math.min(1.5, Math.max(0.75, s / 1.6)) : 1);
+      this.wasGrounded = true;
+      this.landing = 0;
+      this.anim.update(dt);
+      this.pistol.isVisible = false;
+      return;
+    }
     if (!pose.grounded) {
       this.anim.play(pose.verticalSpeed > 0.5 ? "Jump_Start" : "Jump_Loop", pose.verticalSpeed <= 0.5, 1);
     } else if (!this.wasGrounded) {

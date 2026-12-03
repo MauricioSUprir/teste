@@ -491,11 +491,46 @@ export const pointInRect = (x: number, z: number, r: Rect): boolean => x >= r.x0
 /** Altura do topo do prédio. */
 export const buildingHeight = (b: BuildingSpec): number => b.groundFloorHeight + b.floors * b.floorHeight;
 
-/** Altura da areia (função do relevo usada na geometria e na colocação de objetos). */
+/**
+ * Inclinação das cadeiras de praia (rad, em volta do eixo x da cadeira): o
+ * encosto (no +z dela) deita para trás e o assento sobe na frente. Negativo
+ * tombava o encosto por cima do assento.
+ */
+export const CHAIR_PITCH = 0.35;
+
+/**
+ * Cadeiras de praia em volta de cada guarda-sol (as mesmas do cenário):
+ * posição na areia, giro da cadeira e para onde fica virado quem senta.
+ */
+
+export function beachChairs(umbrellas: readonly UmbrellaSpec[]): Array<{ x: number; z: number; rotY: number; faceYaw: number }> {
+  const out: Array<{ x: number; z: number; rotY: number; faceYaw: number }> = [];
+  for (const u of umbrellas) {
+    for (let i = 0; i < u.chairs; i++) {
+      const a = u.rotY + i * 0.9 - 0.4;
+      const rotY = a + Math.PI / 2;
+      // o encosto fica no +z da cadeira: quem senta olha para o outro lado
+      out.push({ x: u.x + Math.cos(a) * 0.9, z: u.z + Math.sin(a) * 0.9, rotY, faceYaw: rotY + Math.PI });
+    }
+  }
+  return out;
+}
+
+/** Perfil da areia: plana no alto, curva até a beira e rampa suave mar adentro. */
+export const SAND_PROFILE = { top: 0.15, edge: -58, drop: 0.55, exp: 2.4, slope: 0.09 } as const;
+
 export function sandHeightAt(z: number): number {
-  if (z >= 0) return 0.15;
-  if (z >= -58) return -0.55 * Math.pow(-z / 58, 2.4);
-  return -0.55 - (-58 - z) * 0.09;
+  const S = SAND_PROFILE;
+  if (z >= 0) return S.top;
+  if (z >= S.edge) return -S.drop * Math.pow(z / S.edge, S.exp);
+  return -S.drop - (S.edge - z) * S.slope;
+}
+
+/** A mesma conta em GLSL (`float gcoSandH(float z)`), para o shader da água. */
+export function sandHeightGlsl(): string {
+  const S = SAND_PROFILE;
+  const f = (n: number) => n.toFixed(4);
+  return `float gcoSandH(float z){if(z>=0.0)return ${f(S.top)};if(z>=${f(S.edge)})return -${f(S.drop)}*pow(z/${f(S.edge)},${f(S.exp)});return -${f(S.drop)}-(${f(S.edge)}-z)*${f(S.slope)};}`;
 }
 
 /**

@@ -7,7 +7,7 @@ import { Constants } from "@babylonjs/core/Engines/constants";
 import { Color3 } from "@babylonjs/core/Maths/math.color";
 import { Vector3 } from "@babylonjs/core/Maths/math.vector";
 import type { Mesh } from "@babylonjs/core/Meshes/mesh";
-import { sandHeightAt } from "./layout";
+import { CHAIR_PITCH, beachChairs, sandHeightAt } from "./layout";
 import { OrlaKit, placed, template } from "./kit";
 import type { GroundMaterials } from "./ground";
 import { glowTexture } from "./textures";
@@ -160,11 +160,12 @@ function buildBeach(kit: OrlaKit): void {
     OrlaKit.addMatrix(mU, new Vector3(u.x, y, u.z), Vector3.One(), u.rotY, u.tilt, 0);
     const c = UMBRELLA_COLORS[u.color % UMBRELLA_COLORS.length]!;
     cU.push(c.r, c.g, c.b, 1);
+  }
+  // cadeiras (mesma conta usada pelos banhistas que sentam nelas)
+  for (const u of layout.umbrellas) {
     for (let i = 0; i < u.chairs; i++) {
-      const a = u.rotY + i * 0.9 - 0.4;
-      const cx = u.x + Math.cos(a) * 0.9;
-      const cz = u.z + Math.sin(a) * 0.9;
-      OrlaKit.addMatrix(mC, new Vector3(cx, sandHeightAt(cz), cz), Vector3.One(), a + Math.PI / 2, -0.35);
+      const c = beachChairs([u])[i]!;
+      OrlaKit.addMatrix(mC, new Vector3(c.x, sandHeightAt(c.z), c.z), Vector3.One(), c.rotY, CHAIR_PITCH);
       const cc = chairColors[(u.color + i) % chairColors.length]!;
       cC.push(cc.r, cc.g, cc.b, 1);
     }

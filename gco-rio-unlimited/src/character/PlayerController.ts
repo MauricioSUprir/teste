@@ -18,7 +18,21 @@ export interface MoveIntent {
   yaw: number; // direção da câmera (radianos)
 }
 
-export const SPEED = { walk: 1.7, run: 4.3, sprint: 7.2, crouch: 1.5, air: 0.35 } as const;
+export const SPEED = { walk: 1.7, run: 4.3, sprint: 7.2, crouch: 1.5, air: 0.35, swim: 1.6, swimFast: 2.7 } as const;
+/** Água a partir desta profundidade (m): o pé sai do chão e o jogador nada. */
+export const SWIM_DEPTH = 1.3;
+/**
+ * Nadando, os pés ficam esta distância abaixo da superfície. Boiando parado o
+ * corpo fica em pé (cabeça e ombros fora d'água); dando braçadas ele deita, e
+ * o corpo sobe até as costas ficarem na linha d'água.
+ */
+export const SWIM_DRAFT = { idle: 1.26, stroke: 1.12 } as const;
+
+/** O que o controlador precisa saber da água: profundidade e superfície num ponto. */
+export interface WaterQuery {
+  depth(x: number, z: number): number;
+  surface(x: number, z: number): number;
+}
 const STAND_HEIGHT = 1.8;
 const CROUCH_HEIGHT = 1.2;
 const RADIUS = 0.32;
@@ -38,6 +52,12 @@ export class PlayerController {
   sprinting = false;
   /** Direção do último deslocamento (para o avatar se virar). */
   heading = 0;
+  /** Nadando (água funda). */
+  swimming = false;
+  /** Profundidade da água onde o jogador está (0 em terra). */
+  waterDepth = 0;
+  /** Mar (ligado pelo jogo depois de montar o mundo). */
+  water: WaterQuery | null = null;
   private readonly orientation = new Quaternion();
   private readonly forward = new Vector3();
   private readonly desired = new Vector3();
@@ -82,6 +102,15 @@ export class PlayerController {
 
   fixedStep(dt: number, intent: MoveIntent): void {
     if (intent.walkToggle) this.walking = !this.walking;
+    const c0 = this.cc.getPosition();
+    this.waterDepth = this.water ? this.water.depth(c0.x, c0.z) : 0;
+    // com folga: entra nadando a 1,3 m e só volta a andar abaixo de 1,1 m
+    const swim = this.swimming ? this.waterDepth > SWIM_DEPTH - 0.2 : this.waterDepth > SWIM_DEPTH;
+    if (swim !== this.swimming) {
+      this.swimming = swim;
+      if (swim) this.setCrouched(false);
+    }
+    if (this.swimming) return this.swimStep(dt, intent);
     if (intent.crouchToggle) this.setCrouched(!this.crouched);
 
     const support = this.cc.checkSupport(dt, DOWN);
@@ -100,6 +129,12 @@ export class PlayerController {
     if (this.crouched) speed = SPEED.crouch;
     else if (this.sprinting) speed = SPEED.sprint;
     else if (this.walking || mag < 0.55) speed = this.walking ? SPEED.walk : SPEED.walk + (SPEED.run - SPEED.walk) * Math.max(0, (mag - 0.2) / 0.35);
+    // água pela canela, joelho, cintura: cada vez mais devagar (e sem sprint)
+    if (this.waterDepth > 0.25) {
+      const wade = Math.min(1, (this.waterDepth - 0.25) / (SWIM_DEPTH - 0.25));
+      speed = Math.min(speed, SPEED.run) * (1 - 0.5 * wade);
+      this.sprinting = false;
+    }
     const scale = mag > 1e-3 ? speed / mag : 0;
     this.desired.set(intent.move.x * scale, 0, intent.move.y * scale).applyRotationQuaternionInPlace(this.orientation);
     if (mag > 0.1) this.heading = Math.atan2(this.desired.x, this.desired.z);
@@ -119,6 +154,38 @@ export class PlayerController {
     this.cc.setVelocity(velocity);
     this.cc.integrate(dt, support, this.gravity);
     if (this.grounded && this.airLock <= 0) this.snapToGround();
+  }
+
+  /**
+   * Nado: sem gravidade, o corpo boia com o peito na linha d'água e acompanha
+   * as ondas (a superfície vem da mesma conta do shader do mar). A água freia
+   * (o nadador não para nem arranca de uma vez).
+   */
+  private swimStep(dt: number, intent: MoveIntent): void {
+    this.grounded = false;
+    this.airLock = 0;
+    Quaternion.FromEulerAnglesToRef(0, intent.yaw, 0, this.orientation);
+    this.forward.set(0, 0, 1).applyRotationQuaternionInPlace(this.orientation);
+    const mag = Math.min(1, Math.hypot(intent.move.x, intent.move.y));
+    this.sprinting = intent.sprint && mag > 0.1;
+    const speed = this.sprinting ? SPEED.swimFast : SPEED.swim;
+    const scale = mag > 1e-3 ? (speed * Math.min(1, mag * 1.4)) / mag : 0;
+    this.desired.set(intent.move.x * scale, 0, intent.move.y * scale).applyRotationQuaternionInPlace(this.orientation);
+    if (mag > 0.1) this.heading = Math.atan2(this.desired.x, this.desired.z);
+    const c = this.cc.getPosition();
+    const feetY = c.y - this.height / 2;
+    const cur = this.cc.getVelocity();
+    const stroke = Math.min(1, Math.max(0, (Math.hypot(cur.x, cur.z) - 0.3) / 1));
+    const target = this.water!.surface(c.x, c.z) - (SWIM_DRAFT.idle + (SWIM_DRAFT.stroke - SWIM_DRAFT.idle) * stroke);
+    const k = Math.min(1, dt * 2.2);
+    const vx = cur.x + (this.desired.x - cur.x) * k;
+    const vz = cur.z + (this.desired.z - cur.z) * k;
+    // mola até a linha d'água: sobe com a onda, desce no vale
+    const vy = Math.max(-2.5, Math.min(2.5, (target - feetY) * 4));
+    const support = this.cc.checkSupport(dt, DOWN);
+    support.supportedState = CharacterSupportedState.UNSUPPORTED;
+    this.cc.setVelocity(new Vector3(vx, vy, vz));
+    this.cc.integrate(dt, support, Vector3.ZeroReadOnly);
   }
 
   /**

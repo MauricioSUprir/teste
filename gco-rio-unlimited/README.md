@@ -5,6 +5,7 @@ aberto 3D, ambientado numa cidade fictícia inspirada no Rio de Janeiro.
 Feito para a web (TypeScript + Babylon.js + Havok) e preparado para Windows,
 Android e iOS com o mesmo código.
 
+![Comunidade nas laterais da cidade](docs/imagens/v060-80-comunidade-vista.jpg)
 ![Chuva à noite: chão molhado refletindo as vitrines](docs/imagens/etapa3-64-rua-chuva-noite.jpg)
 ![Cidade viva: trânsito, pedestres e o jogador](docs/imagens/etapa2-51-avenida-com-transito.jpg)
 ![Orla fictícia vista do alto](docs/imagens/etapa1-10-orla-aerea.jpg)
@@ -18,7 +19,16 @@ Android e iOS com o mesmo código.
 
 ## Estado atual
 
-**Etapa 3 (realismo), primeira versão no ar (v0.5.0):** relógio do jogo
+**v0.6.0 (03/12/2026), correções pedidas pelo proprietário:** comunidades
+nas laterais subindo o morro (casas, lajes, caixas d'água, ruas, ladeiras e
+becos com escadaria, postes com fios), mar onde se entra andando e se nada
+boiando com as ondas, praia com gente fazendo coisas diferentes, sangue de
+verdade e pedestres que revidam, bonecos sem tremer e arma na mão, imagem
+nítida no celular com a vida sempre visível, e som novo de motor, trânsito,
+pneu, sirene e buzina (com lado, distância e efeito Doppler). Detalhes e
+limitações em [`docs/FASE-01-PLANO.md`](docs/FASE-01-PLANO.md).
+
+**Etapa 3 (realismo), primeira versão (v0.5.0):** relógio do jogo
 andando sozinho, clima que muda (céu limpo, nublado, chuva, tempestade com
 relâmpagos), chão molhado com poças e reflexos, ondas do mar e vento nas
 palmeiras, faróis que iluminam a rua à noite e sons de chuva, vento, trovão,
