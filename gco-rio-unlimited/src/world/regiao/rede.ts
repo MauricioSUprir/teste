@@ -1,7 +1,7 @@
 import { smoothstep } from "../../core/math";
 import { DISTRICTS, type DistrictSpec, ROAD_CLASS, ROAD_PLANS, ROTATORIA, type RoadPlan, districtY, roadHalfWidth } from "./plano";
 import { type P2, roadProfile, sampleAt, smoothLine } from "./spline";
-import type { RegionTerrain } from "./terreno";
+import { type RegionTerrain, communityDistance } from "./terreno";
 
 /**
  * Rede de estradas da região (função pura): linhas suaves das vias, pontos de
@@ -388,6 +388,7 @@ export function buildRegionNetwork(terrain: RegionTerrain): RegionNetwork {
     let wSum = 0;
     let ySum = 0;
     let keep = 1;
+    let near0 = Infinity;
     for (const [r, q] of hits) {
       const road = roads[r]!;
       const yr = sampleAt(road.s, road.y, q.s) - 0.25;
@@ -404,6 +405,7 @@ export function buildRegionNetwork(terrain: RegionTerrain): RegionNetwork {
       // a via mais perto manda perto da beira da sua faixa plana (peso ~1/distância):
       // o relevo encosta nela sem degrau, e entre dois níveis vira uma encosta só
       const w = a / (edge + 0.05);
+      near0 = Math.min(near0, edge);
       wSum += w;
       ySum += w * yr;
       // alcance somado das vias (entre dois níveis, o morro natural quase não entra)
@@ -411,7 +413,13 @@ export function buildRegionNetwork(terrain: RegionTerrain): RegionNetwork {
     }
     if (flat) return flat.y;
     if (wSum <= 0) return h0;
-    return h0 + (ySum / wSum - h0) * (1 - keep);
+    const h = h0 + (ySum / wSum - h0) * (1 - keep);
+    // Perto de uma comunidade (morro natural, sem corte) o talude se espalha por
+    // todo o vão entre a borda dela e a faixa plana da via: sem paredão na divisa.
+    const dc = communityDistance(x, z);
+    if (dc >= 80) return h;
+    const g = dc / (dc + near0);
+    return h0 + (h - h0) * (g + (1 - g) * smoothstep(40, 80, dc));
   };
 
   const roadAt = (x: number, z: number, reach: number) => {

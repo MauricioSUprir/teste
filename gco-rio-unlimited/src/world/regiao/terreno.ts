@@ -113,6 +113,21 @@ const PROTECTED = [
 ] as const;
 
 /**
+ * Distância (m) até a comunidade mais perto (0 dentro). O corte e o aterro das
+ * estradas em volta delas sobem em rampa a partir da borda, sem paredão: o
+ * morro das comunidades tem relevo próprio e não acompanha o corte.
+ */
+export function communityDistance(x: number, z: number): number {
+  let best = Infinity;
+  for (const r of PROTECTED.slice(0, 2)) {
+    const dx = Math.max(r.x0 - x, 0, x - r.x1);
+    const dz = Math.max(r.z0 - z, 0, z - r.z1);
+    best = Math.min(best, Math.hypot(dx, dz));
+  }
+  return best;
+}
+
+/**
  * `hill` é o morro antigo (createHillHeight): vale como está perto da cidade.
  */
 export function createRegionTerrain(hill: (x: number, z: number) => number, seed: number): RegionTerrain {
