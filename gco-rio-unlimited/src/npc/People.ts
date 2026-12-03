@@ -23,7 +23,8 @@ import type { Scene } from "@babylonjs/core/scene";
 import { type BeachActivity, type BeachSpot, pickActivityBalanced, pickBeachSpot } from "./beach";
 import { type TowelSpot, Towels } from "./towels";
 
-export type PersonRole = "pedestre" | "banhista" | "policial";
+/** atendente e cliente: ficam dentro de uma loja (não andam pela rua). */
+export type PersonRole = "pedestre" | "banhista" | "policial" | "atendente" | "cliente";
 type State = "andar" | "esperar" | "parado" | "fugir" | "atingido" | "morto" | "policia" | "brigar";
 
 export interface MovingCar {
@@ -92,6 +93,14 @@ const SIT_DROP = -0.12;
 const SIT_FORWARD = 0.33;
 /** Quem senta encosta: inclina para trás (rad; a cadeira deita 0,35). */
 const SIT_LEAN = -0.27;
+/**
+ * Sentado reto (banqueta e cadeira das lojas, sem inclinar para trás): medido no
+ * jogo, o quadril fica 0,33 m atrás dos pés num corpo de 1,75 m e 0,55 m acima
+ * da raiz. Os pés vão para a frente só isso, para o quadril cair no meio do
+ * assento, e a raiz sobe até o quadril ficar ~0,1 m acima dele.
+ */
+const SIT_IN_FORWARD = 0.33 / 1.75;
+const ANIM_SEAT_IN_H = 0.45;
 /** Nadando: pés abaixo da linha d'água (parado em pé na água / dando braçadas). */
 const NPC_SWIM_DRAFT = { idle: 1.26, stroke: 1.12 } as const;
 /** Ajoelhado: tempo de ficar de pé antes de correr (s). */
@@ -151,6 +160,13 @@ export class Person implements Target {
   private punchSide = 0;
   /** Temperamento: chance de revidar um soco em vez de fugir. */
   readonly temper: number;
+  /** Dentro de uma loja: não sai do lugar; com medo, se abaixa (ou fica encolhido na cadeira). */
+  inside = false;
+  private homeYaw = 0;
+  /** Segundos que ainda fica abaixado de medo. */
+  cower = 0;
+  private seated = false;
+  private idleClip = "Idle_Loop";
 
   constructor(
     readonly id: string,
@@ -217,6 +233,51 @@ export class Person implements Target {
     this.applyTransform(0);
   }
 
+  /**
+   * Fica num ponto dentro de uma loja: de pé (atendente, cliente olhando as
+   * prateleiras) ou sentado (`seatH` = altura do assento).
+   */
+  startInside(yaw: number, seatH: number | null, talk: boolean, rnd: () => number): void {
+    this.inside = true;
+    this.homeYaw = yaw;
+    this.yaw = yaw;
+    this.state = "parado";
+    if (seatH !== null) {
+      this.seated = true;
+      this.poseLift = seatH - ANIM_SEAT_IN_H;
+      // o quadril fica sobre o assento: os pés vão para a frente
+      this.feet.x += Math.sin(yaw) * SIT_IN_FORWARD * this.char.look.height;
+      this.feet.z += Math.cos(yaw) * SIT_IN_FORWARD * this.char.look.height;
+      this.idleClip = talk ? "Sitting_Talking_Loop" : "Sitting_Idle_Loop";
+    } else {
+      this.idleClip = talk ? "Idle_Talking_Loop" : "Idle_Loop";
+    }
+    this.anim.play(this.idleClip, true, 0.85 + rnd() * 0.3);
+    this.applyTransform(0);
+  }
+
+  /** Dentro da loja: parado no lugar; com medo, abaixado; ferido, cambaleia e se abaixa. */
+  private updateInside(dt: number): void {
+    if (this.state === "atingido") {
+      this.timer -= dt;
+      if (this.timer <= 0) {
+        this.state = "parado";
+        this.cower = Math.max(this.cower, 14);
+      }
+      this.applyTransform(dt);
+      return;
+    }
+    if (this.cower > 0) {
+      this.cower -= dt;
+      if (!this.seated) this.anim.play("Crouch_Idle_Loop", true, 1);
+      if (this.cower <= 0) this.anim.play(this.idleClip);
+    } else {
+      this.anim.play(this.idleClip);
+    }
+    this.yaw = dampAngle(this.yaw, this.homeYaw, 5, dt);
+    this.applyTransform(dt);
+  }
+
   /** Sai da pose de lazer (levantou da toalha ou da cadeira): fica de pé. */
   private leavePose(): void {
     this.lying = false;
@@ -266,7 +327,7 @@ export class Person implements Target {
     }
     if (this.role !== "policial") {
       // socado pelo jogador desarmado: quem tem sangue quente revida
-      const fight = info.byPlayer && info.weapon === "punhos" && !!people && !people.ctx.playerArmed() && this.health > 30 && (this.state === "brigar" || this.temper < 0.62);
+      const fight = !this.inside && info.byPlayer && info.weapon === "punhos" && !!people && !people.ctx.playerArmed() && this.health > 30 && (this.state === "brigar" || this.temper < 0.62);
       if (fight) {
         this.fightLeft = Math.max(this.fightLeft, 22);
         this.punchWait = Math.max(this.punchWait, 0.45);
@@ -283,6 +344,11 @@ export class Person implements Target {
   /** Começa a fugir do perigo em `p`. */
   scare(p: Vector3): void {
     if (!this.alive || this.role === "policial") return;
+    if (this.inside) {
+      // dentro da loja não tem para onde correr: se abaixa atrás do balcão
+      this.cower = Math.max(this.cower, 10 + Math.random() * 6);
+      return;
+    }
     if (this.state === "atingido") return;
     // brigando não foge do barulho da própria briga (só de tiro: ver alarm)
     if (this.state === "brigar" && !PeopleSystem.current?.gunfire) return;
@@ -401,6 +467,7 @@ export class Person implements Target {
         sys.ctx.blood.drip(this.feet.x, this.groundY, this.feet.z);
       }
     }
+    if (this.inside) return this.updateInside(dt);
     if (this.role !== "policial" && this.fightLeft > 0) {
       // levou o soco: cambaleia um instante e volta para a briga
       if (this.state === "atingido") {
@@ -904,7 +971,8 @@ export class PeopleSystem {
   spawn(role: PersonRole, at: Vector3, yaw: number, look?: LookContext): Person {
     const id = `${role === "policial" ? "pm" : "p"}${this.seq++}`;
     const ctx: LookContext = look ?? (role === "banhista" ? "praia" : role === "policial" ? "policia" : "rua");
-    const char = this.ctx.lib.create(id, randomLook(createRng(9000 + this.seq * 31), ctx), role === "policial" ? CLIPS_POLICE : role === "banhista" ? CLIPS_BEACH : CLIPS_BASE);
+    const clips = role === "policial" ? CLIPS_POLICE : role === "banhista" || role === "cliente" || role === "atendente" ? CLIPS_BEACH : CLIPS_BASE;
+    const char = this.ctx.lib.create(id, randomLook(createRng(9000 + this.seq * 31), ctx), clips);
     const person = new Person(id, role, char, () => this.rng.next());
     person.feet.copyFrom(at);
     person.groundY = at.y;
@@ -958,6 +1026,15 @@ export class PeopleSystem {
       return true;
     }
     return false;
+  }
+
+  /** Tira uma pessoa de cena (ex.: atendente de uma loja que ficou longe). */
+  despawn(person: Person): void {
+    const i = this.people.indexOf(person);
+    if (i < 0) return;
+    this.ctx.combat.remove(person.id);
+    person.dispose();
+    this.people.splice(i, 1);
   }
 
   releaseChair(i: number): void {

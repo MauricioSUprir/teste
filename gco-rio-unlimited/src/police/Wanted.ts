@@ -6,6 +6,8 @@ export type Crime =
   | "ferir_policial"
   | "matar_policial"
   | "roubo"
+  | "assalto"
+  | "assalto_banco"
   | "atropelar";
 
 /**
@@ -43,7 +45,11 @@ export class Wanted {
         this.countKill();
         break;
       case "ferir_policial":
+      case "assalto":
         atLeast(2);
+        break;
+      case "assalto_banco":
+        atLeast(3);
         break;
       case "matar_policial":
         this.level = Math.min(5, Math.max(3, this.level + 1));

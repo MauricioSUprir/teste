@@ -14,6 +14,20 @@ const esc = (s: string) => s.replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&
 const LOGO = `<img class="logo-img" src="${assetUrl("marca/gco-logo.webp")}" alt="${GAME.short}: ${GAME.title}" draggable="false">`;
 
 /** Interface em HTML sobre o canvas: carregamento, título, HUD, pausa e painéis. */
+/** Letra e cor de cada tipo de estabelecimento no minimapa. */
+const PLACE_ICON: Record<string, [string, string]> = {
+  banco: ["$", "#f2c14e"],
+  garagem: ["G", "#5aa9f0"],
+  oficina: ["O", "#f28b30"],
+  tiro: ["T", "#e5533d"],
+  farmacia: ["+", "#39b879"],
+  roupas: ["R", "#c99bff"],
+  padaria: ["P", "#e8d5ae"],
+  lanchonete: ["L", "#e8d5ae"],
+  bar: ["B", "#e8d5ae"],
+  mercado: ["M", "#e8d5ae"],
+};
+
 export class Ui {
   private game: Game | null = null;
   private touch: TouchControls | null = null;
@@ -46,6 +60,7 @@ export class Ui {
         <div class="toast hidden"></div>
         <div class="crosshair hidden"></div>
         <div class="prompt hidden"><kbd>E</kbd><span></span></div>
+        <div class="painel hidden" role="dialog"><h3></h3><p class="saldo"></p><ol></ol><p class="dica"></p></div>
         <div class="status">
           <div class="clock"><b>09:00</b><span>Céu limpo</span></div>
           <div class="vitals hidden">
@@ -107,6 +122,8 @@ export class Ui {
     root.addEventListener("click", (e) => {
       const act = (e.target as HTMLElement).closest<HTMLElement>("[data-act]")?.dataset.act;
       if (act) this.onAction(act);
+      const opt = (e.target as HTMLElement).closest<HTMLElement>("[data-opt]")?.dataset.opt;
+      if (opt !== undefined) this.game?.city.commerce.choose(Number(opt));
     });
   }
 
@@ -143,6 +160,7 @@ export class Ui {
     this.setPlayReady(game.ready);
     game.bus.on("interaction:focus", ({ prompt }) => this.setPrompt(prompt));
     game.bus.on("ui:toast", ({ message }) => this.toast(message));
+    game.bus.on("ui:panel", (e) => this.setPanel(e));
     game.bus.on("vehicle:state", (v) => this.setVehicle(v));
     game.bus.on("player:status", (st) => this.setStatus(st));
     game.bus.on("wanted:changed", ({ level, seen }) => this.setWanted(level, seen));
@@ -426,6 +444,19 @@ export class Ui {
       g.stroke();
     }
     const data = game.city.minimap();
+    // estabelecimentos: bolinha com a letra do tipo (desenhada sem girar, depois)
+    const marks: Array<[number, number, string, string]> = [];
+    const cy = Math.cos(-yaw);
+    const sy = Math.sin(-yaw);
+    for (const p of data.places) {
+      const x = tx(p.x);
+      const z = tz(p.z);
+      const mx = R + x * cy - z * sy;
+      const mz = R + x * sy + z * cy;
+      if (Math.hypot(mx - R, mz - R) > R - 9) continue;
+      const [letter, color] = PLACE_ICON[p.kind] ?? ["?", "#e8d5ae"];
+      marks.push([mx, mz, letter, color]);
+    }
     g.fillStyle = "rgba(255,255,255,0.65)";
     for (const p of data.cars) g.fillRect(tx(p.x) - 2, tz(p.z) - 2, 4, 4);
     const blink = Math.floor(performance.now() / 250) % 2 === 0;
@@ -436,6 +467,20 @@ export class Ui {
       g.fill();
     }
     g.restore();
+    g.font = "bold 9px system-ui, sans-serif";
+    g.textAlign = "center";
+    g.textBaseline = "middle";
+    for (const [mx, mz, letter, color] of marks) {
+      g.fillStyle = "rgba(16,21,18,0.85)";
+      g.beginPath();
+      g.arc(mx, mz, 7, 0, Math.PI * 2);
+      g.fill();
+      g.strokeStyle = color;
+      g.lineWidth = 1.5;
+      g.stroke();
+      g.fillStyle = color;
+      g.fillText(letter, mx, mz + 0.5);
+    }
     // jogador: seta no centro (para onde a câmera olha)
     g.fillStyle = "#39b879";
     g.beginPath();
@@ -471,6 +516,44 @@ export class Ui {
     this.$(".prompt kbd").textContent = dev === "gamepad" ? "X" : dev === "touch" ? "Usar" : "E";
     this.$(".prompt span").textContent = prompt ?? "";
     this.touch?.setInteractAvailable(!!prompt);
+  }
+
+  /** Painel do balcão (loja, banco): opções numeradas; a escolhida fica destacada. */
+  private setPanel(e: GameEvents["ui:panel"]): void {
+    const el = this.$(".painel");
+    el.classList.toggle("hidden", !e.open);
+    // o painel cobre o canto do minimapa: some enquanto ele está aberto
+    this.$(".minimap").classList.toggle("sob-painel", e.open);
+    if (!e.open) return;
+    el.querySelector("h3")!.textContent = e.title;
+    el.querySelector(".saldo")!.textContent = e.subtitle;
+    const dev = this.game?.input.lastDevice;
+    const list = el.querySelector("ol")!;
+    // recria só se as opções mudaram (o saldo atualiza sozinho várias vezes por segundo)
+    const key = JSON.stringify(e.options) + e.selected;
+    if (list.dataset.key !== key) {
+      list.dataset.key = key;
+      list.replaceChildren(
+        ...e.options.map((o, i) => {
+          const li = document.createElement("li");
+          li.dataset.opt = String(i);
+          li.className = `${i === e.selected ? "sel" : ""} ${o.dim ? "dim" : ""}`.trim();
+          const k = document.createElement("kbd");
+          k.textContent = String(i + 1);
+          const l = document.createElement("span");
+          l.textContent = o.label;
+          li.append(k, l);
+          if (o.detail) {
+            const d = document.createElement("small");
+            d.textContent = o.detail;
+            li.append(d);
+          }
+          return li;
+        }),
+      );
+    }
+    el.querySelector(".dica")!.textContent =
+      dev === "gamepad" ? "Direcional escolhe · X confirma" : dev === "touch" ? "Toque numa opção · Sair fecha" : `Teclas 1 a ${e.options.length} escolhem · E fecha`;
   }
 
   private toast(message: string): void {

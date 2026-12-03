@@ -27,6 +27,7 @@ import { PlayerController } from "../character/PlayerController";
 import { Avatar } from "../character/Avatar";
 import { CameraRig } from "../character/CameraRig";
 import { InteractionSystem } from "../interaction/Interaction";
+import { buy } from "../city/commerceRules";
 import { AmbientAudio } from "../audio/AmbientAudio";
 import { FrameStats } from "../debug/FrameStats";
 import { Benchmark } from "../debug/Benchmark";
@@ -39,6 +40,7 @@ import { WEAPONS } from "../combat/ballistics";
 import type { BeachActivity } from "../npc/beach";
 import { seaSurfaceAt, waterDepthAt } from "../world/orla/sea";
 import { CityLife } from "../city/CityLife";
+import { doorWorld, serviceWorld, toWorld } from "../world/places/places";
 import type { PlayerAvatar } from "../player/PlayerAvatar";
 import type { CharacterLibrary } from "../characters/CharacterLibrary";
 
@@ -92,6 +94,9 @@ export class Game {
   private renderScale = 1;
   /** Altura do corpo do jogador, suavizada nos degraus. */
   private avatarY = 0;
+  /** Painel de balcão aberto: o aviso mostra como fechar/confirmar. */
+  private panelPrompt: string | null = null;
+  private lastPrompt: string | null = null;
   private benchmark: Benchmark | null = null;
   private benchmarkDone: ((report: string) => void) | null = null;
   private pausedAt = 0;
@@ -211,8 +216,17 @@ export class Game {
         id: k.id,
         position: k.position,
         radius: 2.6,
-        getPrompt: () => `Tomar uma água de coco no ${k.name}`,
-        interact: () => `${k.name}: água de coco geladinha! (dinheiro e loja chegam na Fase 03)`,
+        getPrompt: () => `Tomar uma água de coco no ${k.name} (R$ 7)`,
+        interact: () => {
+          // mesma regra das lojas: paga e recupera um pouco de vida
+          const pc = this.city.playerCombat;
+          const w = { money: pc.money, health: pc.health, armor: pc.armor, reserve: pc.reserve, outfit: this.city.commerce.outfit };
+          const r = buy(w, { id: "coco", name: "Água de coco geladinha", price: 7, health: 10 });
+          if (!r.ok) return `${k.name}: ${r.message}`;
+          pc.money = w.money;
+          pc.health = w.health;
+          return `${k.name}: ${r.message}`;
+        },
       });
     }
 
@@ -237,7 +251,11 @@ export class Game {
       enterVehicle: (v) => this.enterVehicle(v),
       exitVehicle: (force) => this.exitVehicle(force),
       setAvatar: (a) => this.swapAvatar(a),
+      places: this.orla.places,
+      hour: () => this.clockHour,
     });
+    // carros que a cidade pôs agora (os guardados na garagem) também dão para entrar
+    for (const v of this.vehicles.vehicles) this.registerVehicle(v);
     this.input.sensitivity = this.settings.mouseSensitivity;
     this.input.invertY = this.settings.invertY;
 
@@ -323,6 +341,11 @@ export class Game {
     const frameMs = this.engine.getDeltaTime();
     this.frameStats.push(frameMs);
     this.orla.update(dt);
+    // lojas: portas, móveis por perto e o olho que se adapta ao entrar
+    const carNow = this.vehicles?.driven ?? null;
+    const here = this.photo ? this.photo.pos : carNow ? carNow.position : this.player.feet;
+    this.orla.places.update(dt, here, carNow ? carNow.position : null);
+    this.post.setIndoor(this.orla.places.indoor);
     this.env.update(dt);
     const strike = this.climate.update(dt, this.rig.camera, this.state === "playing" || this.state === "title");
     if (strike) this.audio.thunder(strike.distance);
@@ -376,14 +399,33 @@ export class Game {
 
     if (playing) {
       const fwd = { x: Math.sin(this.rig.yaw), z: Math.cos(this.rig.yaw) };
-      if (this.interaction.update(feet, fwd)) {
-        this.bus.emit("interaction:focus", { prompt: this.interaction.focused?.getPrompt() ?? null });
-      }
-      if (this.input.consumePressed("interact")) {
-        const r = this.interaction.interact();
-        if (r) {
-          this.bus.emit("interaction:performed", r);
-          this.bus.emit("ui:toast", { message: r.message });
+      const shop = this.city.commerce;
+      const menu = this.input.takeMenu();
+      if (shop.panelOpen) {
+        // balcão aberto: números/direcional escolhem; E (ou Usar) fecha; no controle, X confirma
+        const pad = this.input.lastDevice === "gamepad";
+        const want = pad ? "Confirmar" : "Fechar";
+        if (this.panelPrompt !== want) {
+          this.panelPrompt = want;
+          this.bus.emit("interaction:focus", { prompt: want });
+        }
+        shop.panelInput(menu, this.input.consumePressed("interact"), pad);
+      } else {
+        const wasPanel = this.panelPrompt !== null;
+        this.panelPrompt = null;
+        // o texto do aviso pode mudar sem mudar o alvo (ex.: carro chegou ao elevador da oficina)
+        this.interaction.update(feet, fwd);
+        const text = this.interaction.focused?.getPrompt() ?? null;
+        if (text !== this.lastPrompt || wasPanel) {
+          this.lastPrompt = text;
+          this.bus.emit("interaction:focus", { prompt: text });
+        }
+        if (this.input.consumePressed("interact")) {
+          const r = this.interaction.interact();
+          if (r) {
+            this.bus.emit("interaction:performed", r);
+            if (r.message) this.bus.emit("ui:toast", { message: r.message });
+          }
         }
       }
       if (this.input.consumePressed("camera")) this.setCameraMode(this.rig.toggle());
@@ -488,7 +530,11 @@ export class Game {
     }
   }
 
+  private readonly registeredCars = new WeakSet<Vehicle>();
+
   private registerVehicle(v: Vehicle): void {
+    if (this.registeredCars.has(v)) return;
+    this.registeredCars.add(v);
     this.interaction.register({
       id: `carro-${v.id}`,
       position: v.position,
@@ -505,6 +551,7 @@ export class Game {
     if (this.vehicles.driven) return;
     this.vehicles.enter(v);
     this.interaction.update({ x: 0, y: -999, z: 0 }, { x: 0, z: 1 });
+    this.lastPrompt = null;
     this.bus.emit("interaction:focus", { prompt: null });
     this.bus.emit("vehicle:state", { driving: true, name: v.spec.name, kmh: 0, gear: 1, rpm: 850 });
   }
@@ -756,6 +803,14 @@ export class Game {
       env: () => this.env,
       activeMeshes: () => this.scene.getActiveMeshes().data.slice(0, this.scene.getActiveMeshes().length).map((m) => m.name),
       kiosks: () => this.orla.kiosks.map((k) => ({ id: k.id, x: k.position.x, z: k.position.z })),
+      places: () =>
+        this.orla.places.places.map((p) => {
+          const door = doorWorld(p, 1.2);
+          const sv = serviceWorld(p);
+          const [cx, cz] = toWorld(p, (p.room.u0 + p.room.u1) / 2, (p.room.v0 + p.room.v1) / 2);
+          return { id: p.id, kind: p.kind, name: p.name, facing: p.facing, door, service: sv, center: { x: cx, z: cz }, doorOpen: this.orla.places.doorOpen(p.id), carSpot: p.carSpot ? (([x, z]) => ({ x, z }))(toWorld(p, p.carSpot.u, p.carSpot.v)) : null, height: p.room.h };
+        }),
+      placeState: () => ({ current: this.orla.places.current?.id ?? null, indoor: this.orla.places.indoor, furnished: this.orla.places.furnished }),
       load: () => ({ total: this.loadTimer.totalMs, phases: this.loadTimer.phases }),
       audio: () => this.audio.debugState,
       ready: () => this.ready,
@@ -795,6 +850,16 @@ export class Game {
         aiming: this.city.playerCombat.aiming,
         trafficMoving: this.city.traffic?.cars.filter((c) => c.speed > 1).length ?? 0,
       }),
+      /** Carro do trânsito mais perto do jogador, com a direção em que anda (testes de som). */
+      nearestTraffic: () => {
+        const f = this.player.feet;
+        let best: { x: number; z: number; yaw: number; speed: number; d: number } | null = null;
+        for (const c of this.city.traffic?.cars ?? []) {
+          const d = Math.hypot(c.v.position.x - f.x, c.v.position.z - f.z);
+          if (!best || d < best.d) best = { x: c.v.position.x, z: c.v.position.z, yaw: c.v.yaw, speed: c.speed, d };
+        }
+        return best;
+      },
       /** Pessoa viva mais perto do jogador (testes de combate). */
       nearestPerson: () => {
         const f = this.player.feet;
@@ -839,6 +904,13 @@ export class Game {
         return p ? { alive: p.alive, health: p.health, state: p.state } : null;
       },
       playerHealth: () => this.city.playerCombat.health,
+      /** Lojas, banco, garagens e oficina (testes). */
+      commerce: () => this.city.commerce.debug(),
+      panelChoose: (i: number) => this.city.commerce.choose(i),
+      clerk: (id: string) => this.city.commerce.clerkOf(id),
+      setMoney: (n: number) => (this.city.playerCombat.money = n),
+      setHealth: (n: number) => (this.city.playerCombat.health = n),
+      outfit: () => ({ index: this.city.commerce.outfit, top: this.city.avatar?.char.look.topColor ?? null }),
       /** Tiro do jogador numa pessoa, sem precisar mirar (testes do sangue). */
       shootPerson: (id: string, head = false) => {
         const p = this.city.people?.people.find((q) => q.id === id);

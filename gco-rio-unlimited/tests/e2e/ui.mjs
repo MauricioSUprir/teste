@@ -151,6 +151,36 @@ try {
   });
   check("celular deitado: vida, minimapa, botões e pausa sem sobreposição e dentro da tela", lay.overlaps.length === 0 && lay.inside, lay.overlaps.join(", "));
   check("celular: imagem renderizada com mais de 1 pixel por ponto (não borra)", lay.ratio >= 1.1, `${lay.ratio.toFixed(2)} pixels por ponto`);
+  // botões: apertar não tira nenhum do lugar; não se sobrepõem; todos dentro da tela
+  const btns = await land.evaluate(async () => {
+    const all = [...document.querySelectorAll("#touch .tbtns .tbtn")].filter((b) => getComputedStyle(b).display !== "none");
+    const rect = (b) => { const r = b.getBoundingClientRect(); return { l: r.left, t: r.top, w: r.width, h: r.height, r: r.right, b: r.bottom }; };
+    const before = all.map(rect);
+    const moved = [];
+    for (let i = 0; i < all.length; i++) {
+      const b = all[i];
+      const r = before[i];
+      const ev = (type) => new PointerEvent(type, { pointerId: 40 + i, pointerType: "touch", clientX: r.l + r.w / 2, clientY: r.t + r.h / 2, bubbles: true, cancelable: true });
+      b.dispatchEvent(ev("pointerdown"));
+      await new Promise((ok) => requestAnimationFrame(() => requestAnimationFrame(ok)));
+      const during = all.map(rect);
+      b.dispatchEvent(ev("pointerup"));
+      during.forEach((d, j) => {
+        const o = before[j];
+        if (Math.abs(d.l - o.l) > 0.5 || Math.abs(d.t - o.t) > 0.5 || Math.abs(d.w - o.w) > 0.5) moved.push(`${b.dataset.a}→${all[j].dataset.a}`);
+      });
+    }
+    const overlaps = [];
+    for (let i = 0; i < before.length; i++) for (let j = i + 1; j < before.length; j++) {
+      const a = before[i], c = before[j];
+      if (a.l < c.r && c.l < a.r && a.t < c.b && c.t < a.b) overlaps.push(`${all[i].dataset.a}×${all[j].dataset.a}`);
+    }
+    const inside = before.every((r) => r.l >= 0 && r.t >= 0 && r.r <= innerWidth && r.b <= innerHeight);
+    const minSize = Math.min(...before.map((r) => Math.min(r.w, r.h)));
+    return { n: all.length, moved, overlaps, inside, minSize };
+  });
+  check("celular: apertar um botão não mexe nenhum botão do lugar", btns.n >= 7 && btns.moved.length === 0, btns.moved.slice(0, 4).join(", ") || `${btns.n} botões`);
+  check("celular: botões sem sobreposição, dentro da tela e com tamanho de dedo", btns.overlaps.length === 0 && btns.inside && btns.minSize >= 36, `${btns.overlaps.join(", ")} menor ${btns.minSize.toFixed(0)} px`);
   await land.screenshot({ path: path.join(OUT, "28-celular-deitado.png") });
   await ctxL.close();
 } catch (err) {

@@ -36,6 +36,10 @@ export class Input {
   private lookX = 0;
   private lookY = 0;
   private padPrev: boolean[] = [];
+  /** Menus (balcão das lojas, banco): números digitados, setas do controle. */
+  private menuDigits: number[] = [];
+  private menuNav = 0;
+  private padStickY = 0;
   private readonly disposers: Array<() => void> = [];
   lastDevice: "keyboard" | "gamepad" | "touch" = "keyboard";
 
@@ -48,6 +52,8 @@ export class Input {
       if (e.repeat) return;
       this.keys.add(e.code);
       if (action) this.pressed.add(action);
+      const digit = /^(?:Digit|Numpad)([1-9])$/.exec(e.code);
+      if (digit) this.menuDigits.push(Number(digit[1]));
     };
     const onKeyUp = (e: KeyboardEvent) => this.keys.delete(e.code);
     const onBlur = () => {
@@ -130,6 +136,12 @@ export class Input {
       const k = PAD_LOOK_RAD_PER_S * dt;
       this.addLook(look.x * Math.abs(look.x) * k, look.y * Math.abs(look.y) * k);
     }
+    // direcional (e analógico esquerdo) para cima/baixo: escolher num menu
+    if (buttons[12] && !this.padPrev[12]) this.menuNav -= 1;
+    if (buttons[13] && !this.padPrev[13]) this.menuNav += 1;
+    const sy = move.y > 0.65 ? 1 : move.y < -0.65 ? -1 : 0;
+    if (sy !== this.padStickY && sy !== 0) this.menuNav -= sy;
+    this.padStickY = sy;
     buttons.forEach((down, i) => {
       const action = PAD_ACTIONS[i];
       if (!action) return;
@@ -197,6 +209,14 @@ export class Input {
     const had = this.pressed.has(action);
     this.pressed.delete(action);
     return had;
+  }
+
+  /** Comandos de menu desde a última leitura (números 1–9 e passos para cima/baixo); zera. */
+  takeMenu(): { digits: number[]; nav: number } {
+    const out = { digits: this.menuDigits, nav: this.menuNav };
+    this.menuDigits = [];
+    this.menuNav = 0;
+    return out;
   }
 
   /** Retorna o giro de câmera acumulado (radianos) e zera o acumulador. */

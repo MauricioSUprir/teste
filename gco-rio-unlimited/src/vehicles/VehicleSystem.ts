@@ -23,6 +23,8 @@ export class VehicleSystem {
   readonly masters: CarMasters[];
   driven: Vehicle | null = null;
   private headlights = false;
+  /** Próximo número de carro novo (os nomes não se repetem mesmo depois de tirar carros). */
+  private seq = 1000;
 
   constructor(
     private readonly scene: Scene,
@@ -63,8 +65,9 @@ export class VehicleSystem {
     v.dispose();
   }
 
-  spawn(specIndex: number, colorIndex: number, position: Vector3, yaw: number): Vehicle {
-    const v = new Vehicle(`v${this.vehicles.length}`, this.scene, this.masters[specIndex % this.masters.length]!, CAR_COLORS[colorIndex % CAR_COLORS.length]!, position, yaw);
+  spawn(specIndex: number, color: number | readonly [number, number, number], position: Vector3, yaw: number): Vehicle {
+    const rgb = typeof color === "number" ? CAR_COLORS[color % CAR_COLORS.length]! : color;
+    const v = new Vehicle(`v${this.seq++}`, this.scene, this.masters[specIndex % this.masters.length]!, rgb, position, yaw);
     this.vehicles.push(v);
     return v;
   }

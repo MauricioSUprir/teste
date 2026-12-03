@@ -13,6 +13,8 @@ import { OrlaKit } from "./kit";
 import * as T from "./textures";
 import { addWet } from "../../render/weatherMaterials";
 import { LIGHT_COLORS } from "./cityLights";
+import type { PlaceSpec } from "../places/places";
+import { frontSpec, groundPieces } from "../places/structure";
 
 /** Intensidade da luz que cada vitrine joga na calçada à noite. */
 export const SHOP_LIGHT_INTENSITY = 360;
@@ -36,8 +38,9 @@ const PLAIN = new Vector4(0.04, 0.015, 0.21, 0.1);
 const BAY = 3.6;
 
 /** Prédios da orla: fachadas com relevo, térreo comercial ou pilotis, recuos, varandas, toldos e letreiros. */
-export function buildBuildings(kit: OrlaKit): void {
+export function buildBuildings(kit: OrlaKit, places: readonly PlaceSpec[] = []): void {
   const { scene, layout, collision, textures } = kit;
+  const placeOf = new Map(places.map((p) => [p.buildingId, p]));
   const texSize = kit.high ? 1024 : 512;
 
   // ---- materiais de fachada: 5 estilos × 8 cores, texturas compartilhadas por estilo ----
@@ -160,21 +163,50 @@ export function buildBuildings(kit: OrlaKit): void {
       // laje sobre os pilotis
       push(matSlab, box(`${b.id}-laje`, w, 0.35, d, cx, gH - 0.175, cz));
     } else {
-      const gUV = Array.from({ length: 6 }, () => new Vector4(0.05, 0.85, 0.2, 0.95));
-      const bays = Math.max(1, Math.round(w / 4)) / 4;
-      gUV[FACE.pz] = new Vector4(0, 0, bays, 1);
-      gUV[FACE.nz] = new Vector4(0, 0, bays, 1);
-      if (corner.right) gUV[FACE.px] = new Vector4(0, 0, Math.max(1, Math.round(d / 4)) / 4, 1);
-      if (corner.left) gUV[FACE.nx] = new Vector4(0, 0, Math.max(1, Math.round(d / 4)) / 4, 1);
-      push(matStore, box(`${b.id}-terreo`, w, gH, d, cx, gH / 2, cz, gUV));
-      // toldo inclinado sobre a calçada
-      const aw = Math.min(w - 2, rng.range(6, 11));
-      const ax = cx + rng.range(-(w - aw) / 2 + 0.5, (w - aw) / 2 - 0.5);
-      OrlaKit.addMatrix(awnings, new Vector3(ax, gH - 0.95, facadeZ + front * 0.75), new Vector3(aw, 0.06, 1.6), 0, front * -0.32);
-      const c = AWNING_COLORS[b.awningColor % AWNING_COLORS.length]!;
-      awningColors.push(c.r, c.g, c.b, 1);
-      // letreiro acima do toldo (atlas 4 × 4)
-      if (b.shopSign >= 0) signs.push(signPlane(b.shopSign % SHOP_SIGN_COUNT, ax, gH - 0.35, facadeZ + front * 0.04, Math.min(aw, 5), front));
+      const gUV = (pw: number, pd: number, left: boolean, right: boolean) => {
+        const uv = Array.from({ length: 6 }, () => new Vector4(0.05, 0.85, 0.2, 0.95));
+        const bays = Math.max(1, Math.round(pw / 4)) / 4;
+        uv[FACE.pz] = new Vector4(0, 0, bays, 1);
+        uv[FACE.nz] = new Vector4(0, 0, bays, 1);
+        if (right) uv[FACE.px] = new Vector4(0, 0, Math.max(1, Math.round(pd / 4)) / 4, 1);
+        if (left) uv[FACE.nx] = new Vector4(0, 0, Math.max(1, Math.round(pd / 4)) / 4, 1);
+        return uv;
+      };
+      const place = placeOf.get(b.id);
+      if (place) {
+        // o térreo vira: a loja (montada em places/) + os trechos fechados em volta
+        for (const g of groundPieces(place, gH + mainH)) {
+          const pw = g.x1 - g.x0;
+          const pd = g.z1 - g.z0;
+          const center = new Vector3((g.x0 + g.x1) / 2, (g.y0 + g.y1) / 2, (g.z0 + g.z1) / 2);
+          if (g.visible) {
+            const left = corner.left && Math.abs(g.x0 - rect.x0) < 0.01;
+            const right = corner.right && Math.abs(g.x1 - rect.x1) < 0.01;
+            push(matStore, box(`${b.id}-terreo`, pw, g.y1 - g.y0, pd, center.x, center.y, center.z, gUV(pw, pd, left, right)));
+          }
+          collision.addBox(center, new Vector3(pw, g.y1 - g.y0, pd));
+        }
+      } else {
+        push(matStore, box(`${b.id}-terreo`, w, gH, d, cx, gH / 2, cz, gUV(w, d, corner.left, corner.right)));
+      }
+      // toldo inclinado sobre a calçada (na loja: da cor dela e só onde cabe)
+      const awningOk = !place || (!place.vehicle && place.kind !== "banco" && place.kind !== "tiro");
+      const aw = place ? Math.min(place.width - 0.8, 9) : Math.min(w - 2, rng.range(6, 11));
+      const ax = place ? (place.x0 + place.x1) / 2 : cx + rng.range(-(w - aw) / 2 + 0.5, (w - aw) / 2 - 0.5);
+      if (place) {
+        // mantém a sequência do sorteio igual para os outros prédios
+        rng.next();
+        rng.next();
+      }
+      if (awningOk) {
+        // na loja o toldo fica logo abaixo da faixa do letreiro (não esconde o nome)
+        const ay = place ? frontSpec(place).topGlass - 0.27 : gH - 0.95;
+        OrlaKit.addMatrix(awnings, new Vector3(ax, ay, facadeZ + front * 0.75), new Vector3(aw, 0.06, 1.6), 0, front * -0.32);
+        const c = place ? new Color3(...place.accent) : AWNING_COLORS[b.awningColor % AWNING_COLORS.length]!;
+        awningColors.push(c.r, c.g, c.b, 1);
+      }
+      // letreiro acima do toldo (atlas 4 × 4); a loja de verdade tem o próprio letreiro
+      if (b.shopSign >= 0 && !place) signs.push(signPlane(b.shopSign % SHOP_SIGN_COUNT, ax, gH - 0.35, facadeZ + front * 0.04, Math.min(aw, 5), front));
       // à noite a vitrine joga luz na calçada (sob o toldo, apontada para fora)
       kit.cityLights.add({
         position: new Vector3(ax, gH - 1.2, facadeZ + front * 0.9),
@@ -207,7 +239,7 @@ export function buildBuildings(kit: OrlaKit): void {
       topY += uH;
     }
 
-    collision.addBox(new Vector3(cx, (gH + mainH) / 2, cz), new Vector3(w, gH + mainH, d));
+    if (!placeOf.has(b.id)) collision.addBox(new Vector3(cx, (gH + mainH) / 2, cz), new Vector3(w, gH + mainH, d));
 
     // ---- varandas na fachada principal ----
     if (b.balconies) {

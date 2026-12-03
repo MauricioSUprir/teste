@@ -14,6 +14,8 @@ export interface GameEvents {
   "settings:changed": { settings: Settings };
   "time:changed": { hour: number; weather?: string };
   "ui:toast": { message: string };
+  /** Painel de balcão (loja, banco): título, linha de saldo, opções e a escolhida. */
+  "ui:panel": { open: false } | { open: true; title: string; subtitle: string; options: Array<{ label: string; detail: string; dim: boolean }>; selected: number };
   /** Disparo de arma de fogo (pedestres fogem; a polícia ouve). */
   "combat:shot": { x: number; y: number; z: number; byPlayer: boolean };
   "combat:melee": { x: number; y: number; z: number; byPlayer: boolean };

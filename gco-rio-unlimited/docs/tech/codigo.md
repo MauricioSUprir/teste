@@ -91,6 +91,9 @@ src/
   police/                 nível de alerta (Wanted, puro) e viaturas/policiais (Police)
   player/                 combate e vida do jogador (PlayerCombat), corpo com animações (PlayerAvatar)
   city/CityLife.ts        liga tudo: crimes → alerta, dinheiro, hospital, prisão, minimapa
+  city/commerceRules.ts   regras puras do comércio: compra, banco (rendimento), assalto, roupas, pintura, vaga
+  city/Commerce.ts        estabelecimentos em jogo: balcão, painel de compra, banco e caixa eletrônico,
+                          assalto, atendente e clientes dentro, garagem que guarda o carro, oficina, gravação
   world/sky-time.ts       relógio do jogo e máquina de clima (puros, testados)
   world/orla/
     layout.ts             layout de dados da orla, relevo da areia e do morro (puro, testado)
@@ -103,6 +106,13 @@ src/
     props.ts              postes (luz à noite), bancos, quiosques, guarda-sóis, postos
     textures.ts           texturas geradas por código (fachadas, calçadão, nuvens, espuma...)
     buildOrla.ts          orquestra os módulos e devolve a orla pronta
+  world/places/
+    places.ts             quais prédios viram estabelecimento, sala, porta, móveis, luminárias, itens (puro)
+    structure.ts          casca da sala (piso, paredes, teto, vitrine, letreiro) e caixas de colisão (puro)
+    light.ts              luz dos interiores "assada" nos vértices: manchas das luminárias, sombra de contato
+    interiorGeo.ts        móveis e produtos gerados (balcões, gôndolas, araras, elevador de carro...)
+    placeTextures.ts      cardápios, letreiros, atlas de produtos, pisos
+    buildPlaces.ts        monta as cascas no carregamento e os móveis por perto; portas; exposição ao entrar
   world/favela/
     layout.ts             comunidades nas laterais: ruas, ladeiras, becos e casas sobre o morro (puro, testado)
     terrain.ts            grade do relevo compartilhada com os morros (sem frestas na emenda)
@@ -122,7 +132,8 @@ src/
 tests/
   unit/                   Vitest (Node, sem GPU)
   e2e/                    Playwright (Chromium headless): smoke, ui, drive (carro), city (cidade viva),
-                          sea (mar e praia), weather (clima) e capturas
+                          sea (mar e praia), weather (clima), interiors (lojas, banco, assalto,
+                          garagem, oficina) e capturas
 tools/pipeline/           texturas CC0 (textures.sh, pack_detail.py) e marca: vídeo, logo, ícones (brand.sh)
 assets/source/marca/      originais do vídeo de abertura e da folha de marca
 public/textures/          texturas prontas (1k = PC, 512 = celular)

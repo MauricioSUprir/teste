@@ -28,7 +28,9 @@ import { TrafficSystem, type Obstacle } from "../traffic/Traffic";
 import { Wanted } from "../police/Wanted";
 import { PoliceSystem } from "../police/Police";
 import { PlayerCombat } from "../player/PlayerCombat";
-import { PlayerAvatar } from "../player/PlayerAvatar";
+import { PlayerAvatar, playerLook } from "../player/PlayerAvatar";
+import type { PlacesWorld } from "../world/places/buildPlaces";
+import { Commerce } from "./Commerce";
 
 export interface CityHost {
   scene: Scene;
@@ -49,6 +51,10 @@ export interface CityHost {
   enterVehicle(v: Vehicle): void;
   exitVehicle(force?: boolean): void;
   setAvatar(a: PlayerAvatar): void;
+  /** Lojas, bancos, garagens e oficinas. */
+  places: PlacesWorld;
+  /** Hora do relógio do jogo (0–24). */
+  hour(): number;
 }
 
 interface Pickup {
@@ -74,7 +80,9 @@ export class CityLife {
   readonly combat: CombatSystem;
   readonly wanted = new Wanted();
   readonly playerCombat: PlayerCombat;
+  readonly commerce: Commerce;
   people: PeopleSystem | null = null;
+  private lib: CharacterLibrary | null = null;
   traffic: TrafficSystem | null = null;
   police: PoliceSystem | null = null;
   avatar: PlayerAvatar | null = null;
@@ -91,6 +99,7 @@ export class CityLife {
   private lastWanted = -1;
   private lastSeen = false;
   private moneySaved = 0;
+  private markers: ReturnType<Commerce["markers"]> | null = null;
 
   constructor(private readonly host: CityHost) {
     this.effects = new CombatEffects(host.scene, host.profileLevel);
@@ -101,6 +110,37 @@ export class CityLife {
     this.playerCombat.onDown = (r) => this.goDown(r);
     this.combat.add(this.playerCombat);
     this.wireCrimes();
+    this.commerce = new Commerce({
+      bus: host.bus,
+      interaction: host.interaction,
+      places: host.places.places,
+      vehicles: host.vehicles,
+      wallet: this.playerCombat,
+      wanted: this.wanted,
+      profileLevel: host.profileLevel,
+      playerFeet: () => host.player.feet,
+      camera: () => {
+        const cam = host.rig.camera;
+        return { pos: cam.position, dir: cam.getDirection(new Vector3(0, 0, 1)).normalize() };
+      },
+      hour: () => host.hour(),
+      onFoot: () => !host.vehicles.driven && !this.downReason && host.isPlaying() && this.playerCombat.alive,
+      setOutfit: (i) => this.setOutfit(i),
+      dropMoney: (at, amount) => this.dropMoney(at, amount),
+      currentPlace: () => host.places.current,
+    });
+  }
+
+  /** Troca a roupa do protagonista (loja de roupas): novo corpo com a mesma pose. */
+  setOutfit(index: number): void {
+    const lib = this.lib;
+    if (!lib || !this.avatar) return;
+    const old = this.avatar;
+    const av = new PlayerAvatar(this.host.scene, lib, playerLook(index));
+    for (const m of av.meshes) this.host.addShadow(m);
+    av.armed = old.armed;
+    this.avatar = av;
+    this.host.setAvatar(av);
   }
 
   get started(): boolean {
@@ -110,7 +150,8 @@ export class CityLife {
   /** Personagens carregados: corpo do jogador, pedestres, trânsito e polícia. */
   start(lib: CharacterLibrary): void {
     const h = this.host;
-    this.avatar = new PlayerAvatar(h.scene, lib);
+    this.lib = lib;
+    this.avatar = new PlayerAvatar(h.scene, lib, playerLook(this.commerce.outfit));
     for (const m of this.avatar.meshes) h.addShadow(m);
     h.setAvatar(this.avatar);
     this.people = new PeopleSystem(
@@ -135,6 +176,7 @@ export class CityLife {
       },
       h.profileLevel,
     );
+    this.commerce.attachPeople(this.people);
     this.traffic = new TrafficSystem(h.graph, h.vehicles, h.profileLevel, {
       playerPos: () => (h.vehicles.driven ? h.vehicles.driven.position : h.player.feet),
       obstacles: () => this.obstacles(),
@@ -435,6 +477,7 @@ export class CityLife {
     this.trafficAudio(dt);
     this.effects.update(dt);
     this.updatePickups(dt);
+    this.commerce.update(dt);
     // carro do jogador bateu num carro do trânsito: a IA larga e a física assume
     const mine = h.vehicles.driven;
     if (mine && this.traffic) {
@@ -464,8 +507,9 @@ export class CityLife {
   }
 
   /** Dados do minimapa. */
-  minimap(): { police: Array<{ x: number; z: number }>; cars: Array<{ x: number; z: number }> } {
+  minimap(): { police: Array<{ x: number; z: number }>; cars: Array<{ x: number; z: number }>; places: ReturnType<Commerce["markers"]> } {
     return {
+      places: this.markers ??= this.commerce.markers(),
       police: [...(this.police?.cars.map((c) => ({ x: c.v.position.x, z: c.v.position.z })) ?? []), ...(this.people?.people.filter((p) => p.role === "policial" && p.alive).map((p) => ({ x: p.feet.x, z: p.feet.z })) ?? [])],
       cars: this.traffic?.all.map((v) => ({ x: v.position.x, z: v.position.z })) ?? [],
     };

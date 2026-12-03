@@ -95,6 +95,25 @@ kbd { display: inline-block; min-width: 26px; padding: 3px 7px; border-radius: 6
 .prompt { position: absolute; left: 50%; bottom: 13%; transform: translateX(-50%); display: flex; align-items: center; gap: 10px; background: var(--panel);
   padding: 10px 14px; border-radius: 12px; font-size: 15px; white-space: nowrap; max-width: 92vw; }
 .prompt span { overflow: hidden; text-overflow: ellipsis; }
+/* painel do balcão (lojas, banco) */
+.painel { position: absolute; left: max(18px, env(safe-area-inset-left)); top: 50%; transform: translateY(-50%); z-index: 5; pointer-events: auto;
+  width: min(380px, 88vw); background: var(--panel); border-radius: 14px; padding: 14px 14px 10px; border-top: 4px solid var(--tropical);
+  box-shadow: 0 10px 30px rgba(0, 0, 0, 0.35); }
+.painel h3 { margin: 0 0 2px; font: 800 18px/1.2 var(--display); letter-spacing: 0.01em; }
+.painel .saldo { margin: 0 0 10px; color: var(--sand); font-size: 13px; }
+.painel ol { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 4px; max-height: 52vh; overflow-y: auto; }
+.painel li { display: grid; grid-template-columns: auto 1fr; column-gap: 10px; align-items: center; padding: 7px 10px; border-radius: 9px;
+  background: rgba(255, 255, 255, 0.05); cursor: pointer; border: 1px solid transparent; }
+.painel li small { grid-column: 2; color: rgba(255, 255, 255, 0.66); font-size: 12px; }
+.painel li kbd { grid-row: span 2; min-width: 22px; text-align: center; font: 700 12px/20px var(--font); border-radius: 6px; background: rgba(255, 255, 255, 0.12); }
+.painel li.sel { border-color: var(--turquoise); background: rgba(0, 184, 200, 0.16); }
+.painel li.dim span { opacity: 0.55; }
+.painel li:hover { background: rgba(255, 255, 255, 0.1); }
+.painel .dica { margin: 8px 0 0; font-size: 12px; color: rgba(255, 255, 255, 0.6); text-align: right; }
+.touch-ui .painel { top: max(12px, env(safe-area-inset-top)); left: 50%; transform: translateX(-50%); width: min(400px, 70vw); }
+.touch-ui .painel ol { max-height: 46vh; }
+.touch-ui .painel li { padding: 9px 12px; }
+@media (max-height: 480px) { .touch-ui .painel ol { max-height: 52vh; } .touch-ui .painel { padding: 10px 10px 6px; } .painel .saldo { margin-bottom: 6px; } }
 .hint { position: absolute; left: 50%; bottom: 18px; transform: translateX(-50%); color: var(--sand); font-size: 13px; background: rgba(16, 21, 18, 0.6); padding: 8px 12px; border-radius: 8px; text-align: center; max-width: 94vw; }
 .touch-ui .hint { bottom: auto; top: max(70px, env(safe-area-inset-top)); }
 #bench { position: absolute; top: 16px; left: 50%; transform: translateX(-50%); background: var(--panel); padding: 12px 18px; border-radius: 12px; text-align: center; }
@@ -110,15 +129,39 @@ kbd { display: inline-block; min-width: 26px; padding: 3px 7px; border-radius: 6
   background: rgba(16, 21, 18, 0.25); opacity: 0; pointer-events: none !important; }
 .joy-base.on { opacity: 1; }
 .joy-knob { position: absolute; left: 34px; top: 34px; width: 44px; height: 44px; border-radius: 50%; background: rgba(57, 184, 121, 0.85); }
-.tbtns { position: absolute; right: max(14px, env(safe-area-inset-right)); bottom: max(14px, env(safe-area-inset-bottom)); display: grid;
-  grid-template-columns: repeat(2, 76px); gap: 10px; }
-.tbtn { width: 76px; height: 56px; border-radius: 14px; border: 2px solid rgba(232, 213, 174, 0.45); background: rgba(16, 21, 18, 0.45);
-  color: var(--white); font: 700 13px/1 var(--font); touch-action: none; }
-.tbtn.down { background: rgba(0, 143, 101, 0.75); }
-.tbtn.t-big { grid-column: span 2; width: 162px; height: 64px; font-size: 16px; background: rgba(0, 143, 101, 0.55); }
-.tbtn.t-use { opacity: 0.35; }
-.tbtn.t-use.ready { opacity: 1; border-color: var(--turquoise); background: rgba(0, 184, 200, 0.45); }
-.t-pause { position: absolute; top: max(10px, env(safe-area-inset-top)); right: max(10px, env(safe-area-inset-right)); width: 48px; height: 48px; }
+/* Botões redondos com ícone, cada um numa posição fixa dentro de um bloco de
+   240×236 no canto (o bloco encolhe inteiro em telas baixas). Apertar só muda a
+   cor: nada muda de tamanho nem de lugar. */
+.tbtns { position: absolute; right: max(10px, env(safe-area-inset-right)); bottom: max(10px, env(safe-area-inset-bottom));
+  width: 240px; height: 236px; pointer-events: none !important; transform-origin: 100% 100%; transform: scale(var(--tb-scale, 1)); }
+.tbtn { position: absolute; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 1px;
+  width: 52px; height: 52px; padding: 0; margin: 0; border-radius: 50%; border: 2px solid rgba(255, 255, 255, 0.38);
+  background: rgba(12, 17, 15, 0.46); color: #fff; font: 700 9px/1 var(--font); letter-spacing: 0; text-shadow: 0 1px 2px rgba(0,0,0,.55);
+  touch-action: none; pointer-events: auto; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none;
+  -webkit-tap-highlight-color: transparent; outline: none; box-shadow: 0 2px 8px rgba(0,0,0,.25); transition: background-color .08s, border-color .08s; }
+.tbtn .ic { width: 22px; height: 22px; flex: none; pointer-events: none; }
+.tbtn span { pointer-events: none; white-space: nowrap; opacity: .92; }
+.tbtn.pressed { background: rgba(255, 255, 255, 0.34); border-color: rgba(255, 255, 255, 0.9); }
+.tbtn .in-car { display: none; }
+#touch.driving .tbtn .in-car { display: block; }
+#touch.driving .tbtn .on-foot { display: none; }
+/* posições: right/bottom de cada botão dentro do bloco */
+.t-jump { right: 8px; bottom: 8px; width: 72px; height: 72px; background: rgba(0, 143, 101, 0.62); border-color: rgba(160, 240, 205, 0.6); }
+.t-jump .ic { width: 30px; height: 30px; }
+.t-jump.pressed { background: rgba(40, 200, 145, 0.85); }
+.t-fire { right: 100px; bottom: 16px; width: 68px; height: 68px; background: rgba(200, 58, 42, 0.68); border-color: rgba(255, 190, 175, 0.6); }
+.t-fire .ic { width: 30px; height: 30px; }
+.t-fire.pressed { background: rgba(240, 90, 70, 0.9); }
+.t-sprint { right: 14px; bottom: 106px; }
+.t-use { right: 86px; bottom: 112px; opacity: 0.4; }
+.t-use.ready { opacity: 1; border-color: var(--turquoise); background: rgba(0, 160, 175, 0.55); }
+.t-weapon { right: 186px; bottom: 15px; width: 50px; height: 50px; }
+.t-crouch { right: 170px; bottom: 93px; width: 52px; height: 52px; }
+.t-camera { right: 17px; bottom: 186px; width: 46px; height: 46px; }
+.t-camera span { display: none; }
+#touch.driving .t-jump { width: 76px; height: 76px; }
+.t-pause { position: absolute; top: max(10px, env(safe-area-inset-top)); right: max(10px, env(safe-area-inset-right)); width: 46px; height: 46px; }
+.t-pause .ic { width: 20px; height: 20px; }
 
 @media (max-width: 600px) {
   .screen { gap: 18px; }
@@ -181,7 +224,7 @@ kbd { display: inline-block; min-width: 26px; padding: 3px 7px; border-radius: 6
 @keyframes aparece { from { opacity: 0; } to { opacity: 1; } }
 /* minimapa */
 .minimap { position: absolute; left: 18px; bottom: 18px; width: min(180px, 19vw); height: min(180px, 19vw); border-radius: 50%; }
-.tbtn.t-fire { background: rgba(229,83,61,.85); }
+.minimap.sob-painel { visibility: hidden; }
 #touch.driving [data-a="fire"], #touch.driving [data-a="weapon"] { display: none; }
 
 /* ---------- celular ---------- */
@@ -202,13 +245,14 @@ kbd { display: inline-block; min-width: 26px; padding: 3px 7px; border-radius: 6
 .touch-ui .prompt { bottom: 46%; }
 /* celular deitado: botões menores para caber na altura */
 @media (max-height: 480px) {
-  .tbtns { grid-template-columns: repeat(2, 66px); gap: 8px; }
-  .tbtn { width: 66px; height: 46px; font-size: 12px; border-radius: 12px; }
-  .tbtn.t-big { width: 140px; height: 50px; font-size: 15px; }
+  .tbtns { --tb-scale: 0.92; }
   .t-pause { width: 42px; height: 42px; }
   .touch-ui .speedo { top: max(6px, env(safe-area-inset-top)); }
 }
 /* celular em pé: velocímetro abaixo do status; dica para deitar o aparelho */
+@media (max-height: 380px) {
+  .tbtns { --tb-scale: 0.84; }
+}
 @media (orientation: portrait) {
   .touch-ui .speedo { top: calc(max(8px, env(safe-area-inset-top)) + 112px); }
 }

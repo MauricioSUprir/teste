@@ -172,7 +172,7 @@ function norm(a: V3): V3 {
  * normal (como no plano padrão: normal −z, vértices em volta no sentido
  * anti-horário visto de −z).
  */
-function frontIsCW(a: V3, b: V3, c: V3, n: V3): boolean {
+export function frontIsCW(a: V3, b: V3, c: V3, n: V3): boolean {
   const cr = cross([b[0] - a[0], b[1] - a[1], b[2] - a[2]], [c[0] - a[0], c[1] - a[1], c[2] - a[2]]);
   return cr[0] * n[0] + cr[1] * n[1] + cr[2] * n[2] < 0;
 }

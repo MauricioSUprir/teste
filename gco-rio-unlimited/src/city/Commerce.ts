@@ -1,0 +1,615 @@
+import { Vector3 } from "@babylonjs/core/Maths/math.vector";
+import type { EventBus } from "../core/EventBus";
+import type { GameEvents } from "../core/events";
+import { createRng } from "../core/math";
+import type { InteractionSystem } from "../interaction/Interaction";
+import type { Person, PeopleSystem } from "../npc/People";
+import { storage } from "../platform/storage";
+import type { Wanted } from "../police/Wanted";
+import type { PlayerCombat } from "../player/PlayerCombat";
+import type { Vehicle } from "../vehicles/Vehicle";
+import type { VehicleSystem } from "../vehicles/VehicleSystem";
+import { CAR_COLORS, CAR_SPECS } from "../vehicles/specs";
+import { FLOOR_Y, type PlaceSpec, type ShopItem, type Spot, doorWorld, toLocal, toWorld, worldYaw } from "../world/places/places";
+import {
+  type BankAccount,
+  BANK_RATE,
+  PAINT_PRICE,
+  ROBBERY_CLOSED,
+  ROBBERY_TIME,
+  type Result,
+  type StoredCar,
+  type Wallet,
+  accrue,
+  brl,
+  buy,
+  dayTurned,
+  deposit,
+  insideSpot,
+  newPaint,
+  robberyLoot,
+  robberyStep,
+  uselessReason,
+  withdraw,
+} from "./commerceRules";
+
+/** O que o comércio precisa do resto do jogo. */
+export interface CommerceHost {
+  bus: EventBus<GameEvents>;
+  interaction: InteractionSystem;
+  places: readonly PlaceSpec[];
+  vehicles: VehicleSystem;
+  wallet: PlayerCombat;
+  wanted: Wanted;
+  profileLevel: string;
+  playerFeet(): Vector3;
+  /** Câmera: posição e direção (para saber se a pistola aponta para o atendente). */
+  camera(): { pos: Vector3; dir: Vector3 };
+  hour(): number;
+  /** Jogador pode agir (a pé, vivo, jogo rodando). */
+  onFoot(): boolean;
+  setOutfit(index: number): void;
+  dropMoney(at: Vector3, amount: number): void;
+  /** O lugar onde o jogador está (sala da loja), ou null. */
+  currentPlace(): PlaceSpec | null;
+}
+
+interface SavedCommerce {
+  bank?: number;
+  outfit?: number;
+  garages?: Record<string, StoredCar | null>;
+}
+
+interface PanelOption {
+  label: string;
+  detail: string;
+  dim: () => boolean;
+  run: () => Result | null;
+}
+
+interface Staff {
+  clerk: Person | null;
+  customers: Person[];
+  /** Pessoas que ainda vão aparecer (uma por vez, para não pesar num quadro). */
+  queue: Array<() => void>;
+}
+
+/** Raio para pôr gente dentro das lojas e para tirar (m). */
+const STAFF_IN = 42;
+const STAFF_OUT = 62;
+/** Clientes por loja, conforme o perfil gráfico. */
+const CUSTOMERS: Record<string, number> = { low: 1, medium: 2, high: 3, ultra: 3, cinematic: 3 };
+const SAVE_KEY = "comercio";
+
+/**
+ * Função dos estabelecimentos: balcão das lojas (compras), banco (depósito,
+ * saque e rendimento), garagem (guarda o carro entre uma sessão e outra),
+ * oficina (pintura), assalto e as pessoas dentro (atendente e clientes).
+ */
+export class Commerce {
+  readonly bank: BankAccount;
+  outfit: number;
+  private readonly garages = new Map<string, Vehicle>();
+  private readonly closedUntil = new Map<string, number>();
+  private readonly staff = new Map<string, Staff>();
+  private people: PeopleSystem | null = null;
+  private panel: { place: PlaceSpec; anchor: { x: number; z: number }; options: PanelOption[]; selected: number; title: string; subtitle: () => string; atm: boolean } | null = null;
+  private time = 0;
+  private staffTimer = 0;
+  private garageTimer = 0;
+  private prevHour: number;
+  private robbing: { place: PlaceSpec; progress: number; warned: boolean } | null = null;
+  private garageHint = "";
+  private readonly rng = createRng(2024);
+  private visits = 0;
+
+  constructor(private readonly host: CommerceHost) {
+    const saved = storage.load<SavedCommerce>(SAVE_KEY) ?? {};
+    this.bank = { balance: typeof saved.bank === "number" ? Math.max(0, saved.bank) : 0 };
+    this.outfit = typeof saved.outfit === "number" ? saved.outfit : 0;
+    this.prevHour = host.hour();
+    for (const p of host.places) this.register(p);
+    // carros guardados na última vez
+    for (const p of host.places) {
+      const car = saved.garages?.[p.id];
+      if (p.kind !== "garagem" || !p.carSpot || !car) continue;
+      const spec = Math.max(0, CAR_SPECS.findIndex((s) => s.id === car.spec));
+      const [x, z] = toWorld(p, p.carSpot.u, p.carSpot.v);
+      // de frente para a porta: é só entrar e sair dirigindo
+      const v = host.vehicles.spawn(spec, car.color, new Vector3(x, FLOOR_Y, z), worldYaw(p, Math.PI));
+      this.garages.set(p.id, v);
+    }
+  }
+
+  /** Pessoas carregadas: atendentes e clientes passam a aparecer. */
+  attachPeople(people: PeopleSystem): void {
+    this.people = people;
+  }
+
+  get panelOpen(): boolean {
+    return !!this.panel;
+  }
+
+  // ---------------------------------------------------------------- balcões
+
+  private register(p: PlaceSpec): void {
+    const h = this.host;
+    const at = (s: Spot | { u: number; v: number }) => {
+      const [x, z] = toWorld(p, s.u, s.v);
+      return { x, y: FLOOR_Y, z };
+    };
+    if (p.kind === "banco" && p.service) {
+      h.interaction.register({
+        id: `${p.id}-caixa`,
+        position: at(p.service),
+        radius: 1.8,
+        getPrompt: () => this.closedPrompt(p) ?? `Falar com o caixa do ${p.name}`,
+        interact: () => this.closedMessage(p) ?? this.openBank(p, at(p.service!)),
+      });
+      // caixas eletrônicos: o mesmo painel, sem atendente
+      p.modules.forEach((m, i) => {
+        if (m.type !== "atm") return;
+        const pos = at({ u: m.u + Math.sin(m.yaw) * 0.7, v: m.v + Math.cos(m.yaw) * 0.7 });
+        h.interaction.register({
+          id: `${p.id}-atm-${i}`,
+          position: pos,
+          radius: 1.3,
+          getPrompt: () => "Usar o caixa eletrônico",
+          interact: () => this.openBank(p, pos, true),
+        });
+      });
+      return;
+    }
+    if (p.kind === "oficina" && p.service) {
+      h.interaction.register({
+        id: `${p.id}-pintura`,
+        position: at(p.service),
+        radius: 2.2,
+        getPrompt: () => {
+          const closed = this.closedPrompt(p);
+          if (closed) return closed;
+          const car = this.carOnLift(p);
+          return car ? `Pintar o ${car.spec.name} (${brl(PAINT_PRICE)})` : "Oficina: deixe um carro no elevador para pintar";
+        },
+        interact: () => this.closedMessage(p) ?? this.paint(p),
+      });
+      return;
+    }
+    if (p.items.length && p.service) {
+      h.interaction.register({
+        id: `${p.id}-balcao`,
+        position: at(p.service),
+        radius: 1.8,
+        getPrompt: () => this.closedPrompt(p) ?? `Comprar na ${p.label.toLowerCase()} (${p.name})`,
+        interact: () => this.closedMessage(p) ?? this.openShop(p, at(p.service!)),
+      });
+    }
+  }
+
+  /** Fechado (assaltado há pouco) ou sem atendente vivo. */
+  private closedPrompt(p: PlaceSpec): string | null {
+    if ((this.closedUntil.get(p.id) ?? 0) > this.time) return `${p.name}: fechado depois do assalto`;
+    if (!this.clerkOk(p)) return `${p.name}: ninguém no balcão`;
+    return null;
+  }
+
+  private closedMessage(p: PlaceSpec): string | null {
+    if ((this.closedUntil.get(p.id) ?? 0) > this.time) return "Fechado depois do assalto. Volte daqui a alguns minutos.";
+    if (!this.clerkOk(p)) return "Não tem ninguém para atender.";
+    return null;
+  }
+
+  /** Atendente vivo (ou as pessoas ainda não carregaram: aí o balcão funciona sozinho). */
+  private clerkOk(p: PlaceSpec): boolean {
+    if (!p.clerk || !this.people) return true;
+    const s = this.staff.get(p.id);
+    if (!s || s.queue.length) return true;
+    return !!s.clerk && s.clerk.alive;
+  }
+
+  private wallet(): Wallet {
+    const w = this.host.wallet;
+    return { money: w.money, health: w.health, armor: w.armor, reserve: w.reserve, outfit: this.outfit };
+  }
+
+  private applyWallet(w: Wallet): void {
+    const pc = this.host.wallet;
+    pc.money = w.money;
+    pc.health = w.health;
+    pc.armor = w.armor;
+    pc.reserve = w.reserve;
+    if (w.outfit !== this.outfit) {
+      this.outfit = w.outfit;
+      this.host.setOutfit(w.outfit);
+      this.save();
+    }
+  }
+
+  private openShop(p: PlaceSpec, anchor: { x: number; z: number }): string {
+    const options: PanelOption[] = p.items.map((item) => ({
+      label: item.name,
+      detail: `${brl(item.price)} · ${effectText(item)}`,
+      dim: () => this.host.wallet.money < item.price || !!uselessReason(this.wallet(), item),
+      run: () => {
+        const w = this.wallet();
+        const r = buy(w, item);
+        if (r.ok) this.applyWallet(w);
+        return r;
+      },
+    }));
+    const hasHealth = p.items.some((i) => i.health);
+    const hasAmmo = p.items.some((i) => i.ammo || i.armor);
+    this.openPanel(p, anchor, p.name, options, () => {
+      const w = this.host.wallet;
+      const parts = [`Na mão: ${brl(w.money)}`];
+      if (hasHealth) parts.push(`Vida ${Math.round(w.health)}/100`);
+      if (hasAmmo) parts.push(`Colete ${Math.round(w.armor)}/100 · Munição ${w.reserve}`);
+      return parts.join(" · ");
+    });
+    return "";
+  }
+
+  private openBank(p: PlaceSpec, anchor: { x: number; z: number }, atm = false): string {
+    const pc = this.host.wallet;
+    const acc = this.bank;
+    const move = (r: Result) => {
+      if (r.ok) this.save();
+      return r;
+    };
+    const options: PanelOption[] = [
+      { label: "Depositar R$ 100", detail: "", dim: () => pc.money <= 0, run: () => move(deposit(pc, acc, 100)) },
+      { label: "Depositar R$ 1.000", detail: "", dim: () => pc.money <= 0, run: () => move(deposit(pc, acc, 1000)) },
+      { label: "Depositar tudo", detail: "", dim: () => pc.money <= 0, run: () => move(deposit(pc, acc, pc.money)) },
+      { label: "Sacar R$ 100", detail: "", dim: () => acc.balance <= 0, run: () => move(withdraw(pc, acc, 100)) },
+      { label: "Sacar R$ 1.000", detail: "", dim: () => acc.balance <= 0, run: () => move(withdraw(pc, acc, 1000)) },
+      { label: "Sacar tudo", detail: "", dim: () => acc.balance <= 0, run: () => move(withdraw(pc, acc, acc.balance)) },
+    ];
+    const pct = `${(BANK_RATE * 100).toLocaleString("pt-BR")}%`;
+    this.openPanel(p, anchor, atm ? `${p.name} · caixa eletrônico` : p.name, options, () => `Na conta: ${brl(acc.balance)} · Na mão: ${brl(pc.money)} · rende ${pct} por dia de jogo`, atm);
+    return "";
+  }
+
+  private openPanel(place: PlaceSpec, anchor: { x: number; z: number }, title: string, options: PanelOption[], subtitle: () => string, atm = false): void {
+    options.push({ label: "Sair", detail: "", dim: () => false, run: () => null });
+    this.panel = { place, anchor, options, selected: 0, title, subtitle, atm };
+    this.emitPanel();
+  }
+
+  private emitPanel(): void {
+    const pn = this.panel;
+    if (!pn) {
+      this.host.bus.emit("ui:panel", { open: false });
+      return;
+    }
+    this.host.bus.emit("ui:panel", {
+      open: true,
+      title: pn.title,
+      subtitle: pn.subtitle(),
+      options: pn.options.map((o) => ({ label: o.label, detail: o.detail, dim: o.dim() })),
+      selected: pn.selected,
+    });
+  }
+
+  closePanel(): void {
+    if (!this.panel) return;
+    this.panel = null;
+    this.emitPanel();
+  }
+
+  /** Escolhe a opção `i` do painel aberto (toque, clique, número ou controle). */
+  choose(i: number): void {
+    const pn = this.panel;
+    if (!pn) return;
+    const o = pn.options[i];
+    if (!o) return;
+    pn.selected = i;
+    const r = o.run();
+    if (!r) {
+      this.closePanel();
+      return;
+    }
+    this.host.bus.emit("ui:toast", { message: r.message });
+    this.emitPanel();
+  }
+
+  /** Comandos do painel: números escolhem; o controle anda com o direcional e confirma com X; E/Usar fecha. */
+  panelInput(menu: { digits: number[]; nav: number }, interact: boolean, gamepad: boolean): void {
+    const pn = this.panel;
+    if (!pn) return;
+    for (const d of menu.digits) if (d - 1 < pn.options.length) return this.choose(d - 1);
+    if (menu.nav) {
+      const n = pn.options.length;
+      pn.selected = (((pn.selected + menu.nav) % n) + n) % n;
+      this.emitPanel();
+    }
+    if (interact) {
+      if (gamepad) this.choose(pn.selected);
+      else this.closePanel();
+    }
+  }
+
+  // ---------------------------------------------------------------- oficina e garagem
+
+  /** Carro (de quem não é do trânsito) parado na vaga da oficina ou da garagem. */
+  private carIn(p: PlaceSpec, margin: number): Vehicle | null {
+    const spot = p.carSpot;
+    if (!spot) return null;
+    for (const v of this.host.vehicles.vehicles) {
+      if (v.ai || v.driven || Math.abs(v.speed) > 0.6) continue;
+      const [u, vv] = toLocal(p, v.position.x, v.position.z);
+      if (insideSpot(u, vv, spot, margin)) return v;
+    }
+    return null;
+  }
+
+  private carOnLift(p: PlaceSpec): Vehicle | null {
+    return this.carIn(p, 0.9);
+  }
+
+  private paint(p: PlaceSpec): string {
+    const car = this.carOnLift(p);
+    if (!car) return "Traga um carro até o elevador da oficina e saia dele.";
+    const pc = this.host.wallet;
+    if (pc.money < PAINT_PRICE) return `Dinheiro insuficiente: faltam ${brl(PAINT_PRICE - pc.money)}`;
+    pc.money -= PAINT_PRICE;
+    car.setColor(newPaint(car.color, CAR_COLORS, () => this.rng.next()));
+    // carro guardado que foi pintado: a garagem lembra a cor nova
+    this.garageTimer = 0;
+    return `${car.spec.name} pintado de cor nova: −${brl(PAINT_PRICE)}`;
+  }
+
+  /** Garagens: o carro parado dentro fica guardado (e volta na próxima vez que o jogo abrir). */
+  private updateGarages(): void {
+    const feet = this.host.playerFeet();
+    let changed = false;
+    for (const p of this.host.places) {
+      if (p.kind !== "garagem") continue;
+      const inside = this.carIn(p, 0.7);
+      const stored = this.garages.get(p.id) ?? null;
+      if (inside && inside !== stored) {
+        this.garages.set(p.id, inside);
+        changed = true;
+        const d = Math.hypot(feet.x - inside.position.x, feet.z - inside.position.z);
+        if (d < 20) this.host.bus.emit("ui:toast", { message: `${inside.spec.name} guardado na garagem: ele continua aqui na próxima vez que você jogar` });
+      } else if (!inside && stored && !this.storedStillThere(p, stored)) {
+        this.garages.delete(p.id);
+        changed = true;
+      } else if (stored && this.savedColor.get(p.id) !== stored.color.join(",")) {
+        changed = true;
+      }
+    }
+    if (changed) this.save();
+  }
+
+  /** O carro guardado ainda está na vaga (mesmo andando devagar dentro dela)? */
+  private storedStillThere(p: PlaceSpec, v: Vehicle): boolean {
+    if (!this.host.vehicles.vehicles.includes(v)) return false;
+    const [u, vv] = toLocal(p, v.position.x, v.position.z);
+    return !!p.carSpot && insideSpot(u, vv, p.carSpot, 0.7);
+  }
+
+  private readonly savedColor = new Map<string, string>();
+
+  private save(): void {
+    const garages: Record<string, StoredCar | null> = {};
+    this.savedColor.clear();
+    for (const [id, v] of this.garages) {
+      garages[id] = { spec: v.spec.id, color: v.color };
+      this.savedColor.set(id, v.color.join(","));
+    }
+    storage.save(SAVE_KEY, { bank: this.bank.balance, outfit: this.outfit, garages } satisfies SavedCommerce);
+  }
+
+  // ---------------------------------------------------------------- assalto
+
+  private updateRobbery(dt: number): void {
+    const h = this.host;
+    const pc = h.wallet;
+    let target: { place: PlaceSpec; clerk: Person } | null = null;
+    if (h.onFoot() && pc.armed && pc.aiming && this.people) {
+      const cam = h.camera();
+      for (const [id, s] of this.staff) {
+        const c = s.clerk;
+        if (!c || !c.alive || (this.closedUntil.get(id) ?? 0) > this.time) continue;
+        const to = c.feet.add(new Vector3(0, 1.1, 0)).subtract(cam.pos);
+        const d = to.length();
+        if (d > 11) continue;
+        const cos = Vector3.Dot(to.scale(1 / d), cam.dir);
+        if (cos > Math.cos(0.17)) {
+          target = { place: this.placeById(id)!, clerk: c };
+          break;
+        }
+      }
+    }
+    const r = this.robbing;
+    if (target && (!r || r.place !== target.place)) this.robbing = { place: target.place, progress: 0, warned: false };
+    const cur = this.robbing;
+    if (!cur) return;
+    cur.progress = robberyStep(cur.progress, !!target && target.place === cur.place, dt);
+    const staff = this.staff.get(cur.place.id);
+    if (target && staff) {
+      // o atendente se abaixa de medo; os clientes também
+      target.clerk.cower = Math.max(target.clerk.cower, 4);
+      for (const c of staff.customers) if (c.alive) c.cower = Math.max(c.cower, 6);
+      if (this.panel?.place === cur.place) this.closePanel();
+      if (!cur.warned) {
+        cur.warned = true;
+        h.bus.emit("ui:toast", { message: "Assalto! Mantenha a mira no atendente" });
+      }
+    }
+    if (cur.progress >= ROBBERY_TIME) {
+      const p = cur.place;
+      const loot = robberyLoot(p.kind, () => this.rng.next());
+      const spot = p.service ?? p.clerk!;
+      const [x, z] = toWorld(p, spot.u, spot.v);
+      // o dinheiro do caixa cai no balcão, do lado do cliente
+      const half = Math.round(loot / 2);
+      h.dropMoney(new Vector3(x, FLOOR_Y, z), half);
+      h.dropMoney(new Vector3(x, FLOOR_Y, z), loot - half);
+      h.wanted.crime(p.kind === "banco" ? "assalto_banco" : "assalto", true);
+      this.closedUntil.set(p.id, this.time + ROBBERY_CLOSED);
+      if (staff?.clerk) staff.clerk.cower = 30;
+      this.robbing = null;
+      h.bus.emit("ui:toast", { message: `O atendente entregou ${brl(loot)}! A polícia foi chamada` });
+    } else if (cur.progress <= 0 && !target) {
+      this.robbing = null;
+    }
+  }
+
+  private placeById(id: string): PlaceSpec | undefined {
+    return this.host.places.find((p) => p.id === id);
+  }
+
+  // ---------------------------------------------------------------- gente dentro
+
+  private updateStaff(): void {
+    const people = this.people;
+    if (!people) return;
+    const feet = this.host.playerFeet();
+    for (const p of this.host.places) {
+      if (!p.clerk && !p.browse.length && !p.seats.length) continue;
+      const [cx, cz] = toWorld(p, p.width / 2, p.room.v1 / 2);
+      const d = Math.hypot(feet.x - cx, feet.z - cz);
+      const s = this.staff.get(p.id);
+      if (!s && d < STAFF_IN) this.staff.set(p.id, { clerk: null, customers: [], queue: this.planStaff(p, people) });
+      else if (s && d > STAFF_OUT) {
+        if (s.clerk) people.despawn(s.clerk);
+        for (const c of s.customers) people.despawn(c);
+        this.staff.delete(p.id);
+      }
+    }
+    // no máximo uma pessoa nova por vez
+    for (const s of this.staff.values()) {
+      const next = s.queue.shift();
+      if (next) {
+        next();
+        break;
+      }
+    }
+  }
+
+  /** Quem vai aparecer na loja: o atendente e alguns clientes (de pé ou sentados). */
+  private planStaff(p: PlaceSpec, people: PeopleSystem): Array<() => void> {
+    const out: Array<() => void> = [];
+    const rng = createRng(p.seed + 7 * ++this.visits);
+    const put = (spot: Spot, seatH: number | null, talk: boolean) => {
+      const [x, z] = toWorld(p, spot.u, spot.v);
+      const yaw = worldYaw(p, spot.yaw);
+      const person = people.spawn(p.clerk === spot ? "atendente" : "cliente", new Vector3(x, FLOOR_Y, z), yaw);
+      person.startInside(yaw, seatH, talk, () => rng.next());
+      return person;
+    };
+    const s = () => this.staff.get(p.id);
+    if (p.clerk) out.push(() => {
+      const st = s();
+      if (st) st.clerk = put(p.clerk!, null, false);
+    });
+    if (p.kind === "garagem" || p.kind === "oficina") return out;
+    const want = Math.min(CUSTOMERS[this.host.profileLevel] ?? 2, p.browse.length + p.seats.length);
+    const pool = [...p.browse.map((b) => ({ spot: b, seat: false })), ...p.seats.map((b) => ({ spot: b, seat: true }))];
+    for (let i = 0; i < want && pool.length; i++) {
+      const pick = pool.splice(rng.int(0, pool.length - 1), 1)[0]!;
+      const seatH = pick.seat ? seatHeight(p, pick.spot) : null;
+      const talk = rng.chance(0.4);
+      out.push(() => {
+        const st = s();
+        if (st) st.customers.push(put(pick.spot, seatH, talk));
+      });
+    }
+    return out;
+  }
+
+  // ---------------------------------------------------------------- quadro
+
+  update(dt: number): void {
+    const h = this.host;
+    this.time += dt;
+    // painel aberto: fecha ao se afastar do balcão (ou ao entrar num carro, cair...)
+    const pn = this.panel;
+    if (pn) {
+      const f = h.playerFeet();
+      if (!h.onFoot() || Math.hypot(f.x - pn.anchor.x, f.z - pn.anchor.z) > 2.6 || (!pn.atm && this.closedPrompt(pn.place))) this.closePanel();
+      else if (Math.floor(this.time * 4) !== Math.floor((this.time - dt) * 4)) this.emitPanel();
+    }
+    this.updateRobbery(dt);
+    this.staffTimer -= dt;
+    if (this.staffTimer <= 0) {
+      this.staffTimer = 0.3;
+      this.updateStaff();
+    }
+    this.garageTimer -= dt;
+    if (this.garageTimer <= 0) {
+      this.garageTimer = 0.5;
+      this.updateGarages();
+      this.updateGarageHint();
+    }
+    // rendimento do banco a cada dia de jogo
+    const hour = h.hour();
+    if (dayTurned(this.prevHour, hour)) {
+      const gained = accrue(this.bank, 1);
+      if (gained > 0) {
+        this.save();
+        h.bus.emit("ui:toast", { message: `Sua conta no banco rendeu ${brl(gained)}` });
+      }
+    }
+    this.prevHour = hour;
+  }
+
+  /** Entrou a pé numa garagem vazia: explica como guardar o carro (uma vez por visita). */
+  private updateGarageHint(): void {
+    const p = this.host.currentPlace();
+    const id = p && p.kind === "garagem" && this.host.onFoot() && !this.garages.has(p.id) ? p.id : "";
+    if (id && id !== this.garageHint) this.host.bus.emit("ui:toast", { message: "Sua garagem: entre dirigindo e saia do carro para guardá-lo aqui" });
+    this.garageHint = id;
+  }
+
+  /** Ícones do minimapa (porta de cada estabelecimento). */
+  markers(): Array<{ x: number; z: number; kind: PlaceSpec["kind"] }> {
+    return this.host.places.map((p) => ({ ...doorWorld(p, 0.5), kind: p.kind }));
+  }
+
+  /** Atendente da loja (testes): posição e estado. */
+  clerkOf(id: string): { x: number; y: number; z: number; alive: boolean; cower: number; anim: string | null } | null {
+    const c = this.staff.get(id)?.clerk;
+    return c ? { x: c.feet.x, y: c.feet.y, z: c.feet.z, alive: c.alive, cower: c.cower, anim: c.anim.current } : null;
+  }
+
+  /** Estado para testes e diagnóstico. */
+  debug(): { bank: number; outfit: number; garages: Record<string, string>; closed: string[]; staff: Record<string, { clerk: boolean; customers: number; pending: number }>; panel: string | null; robbing: number } {
+    const garages: Record<string, string> = {};
+    for (const [id, v] of this.garages) garages[id] = `${v.spec.id} ${v.color.map((c) => c.toFixed(2)).join(",")}`;
+    const staff: Record<string, { clerk: boolean; customers: number; pending: number }> = {};
+    for (const [id, s] of this.staff) staff[id] = { clerk: !!s.clerk?.alive, customers: s.customers.length, pending: s.queue.length };
+    return {
+      bank: this.bank.balance,
+      outfit: this.outfit,
+      garages,
+      closed: [...this.closedUntil].filter(([, t]) => t > this.time).map(([id]) => id),
+      staff,
+      panel: this.panel?.title ?? null,
+      robbing: this.robbing?.progress ?? 0,
+    };
+  }
+}
+
+/** O que o item faz, em poucas palavras. */
+function effectText(item: ShopItem): string {
+  const parts: string[] = [];
+  if (item.health) parts.push(`+${item.health} de vida`);
+  if (item.armor) parts.push(`+${item.armor} de colete`);
+  if (item.ammo) parts.push(`+${item.ammo} balas`);
+  if (item.outfit !== undefined) parts.push("vestir");
+  return parts.join(", ");
+}
+
+/** Altura do assento no lugar `spot` (cadeira, banqueta ou banco de espera). */
+function seatHeight(p: PlaceSpec, spot: Spot): number {
+  let best: { h: number; d: number } | null = null;
+  for (const m of p.modules) {
+    if (m.type !== "chair" && m.type !== "stool" && m.type !== "bench") continue;
+    const d = Math.hypot(m.u - spot.u, m.v - spot.v);
+    const h = m.type === "chair" ? 0.47 : m.type === "stool" ? m.h : 0.46;
+    if (d < 1.2 && (!best || d < best.d)) best = { h, d };
+  }
+  return best?.h ?? 0.46;
+}

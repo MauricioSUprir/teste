@@ -5,13 +5,19 @@ import type { Scene } from "@babylonjs/core/scene";
 import { dampAngle } from "../core/math";
 import type { Character, CharacterLibrary } from "../characters/CharacterLibrary";
 import { LayeredAnimator, upperGroupsFor } from "../characters/layers";
-import { randomLook } from "../characters/looks";
+import { type Look, randomLook } from "../characters/looks";
+import { outfitLook } from "../city/commerceRules";
 import { createRng } from "../core/math";
 import type { AvatarPose } from "../character/Avatar";
 import { buildPistol, placePistol } from "./PlayerCombat";
 
 const BASE = ["Idle_Loop", "Walk_Loop", "Jog_Fwd_Loop", "Sprint_Loop", "Crouch_Idle_Loop", "Crouch_Fwd_Loop", "Jump_Start", "Jump_Loop", "Jump_Land", "Pistol_Idle_Loop", "Hit_Chest", "Death01", "Driving_Loop", "Swim_Idle_Loop", "Swim_Fwd_Loop"];
 const UPPER = ["Pistol_Aim_Neutral", "Pistol_Shoot", "Pistol_Reload", "Punch_Jab", "Punch_Cross"];
+
+/** Aparência do protagonista com a roupa `outfit` (ver OUTFITS). */
+export function playerLook(outfit: number): Look {
+  return outfitLook(randomLook(createRng(1), "jogador"), outfit);
+}
 
 /**
  * Corpo do jogador com esqueleto e animações (PROVISÓRIO: o protagonista
@@ -35,8 +41,8 @@ export class PlayerAvatar {
   aimPitch = 0;
   dead = false;
 
-  constructor(scene: Scene, lib: CharacterLibrary) {
-    this.char = lib.create("jogador", randomLook(createRng(1), "jogador"), [...BASE, ...UPPER]);
+  constructor(scene: Scene, lib: CharacterLibrary, look: Look = playerLook(0)) {
+    this.char = lib.create("jogador", look, [...BASE, ...UPPER]);
     this.root = this.char.root;
     this.meshes = [...this.char.meshes];
     const base = new Map([...this.char.animatorGroups].filter(([n]) => BASE.includes(n)));

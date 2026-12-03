@@ -20,6 +20,8 @@ import type { SunState } from "./sun";
 import { patchSsrFloorOnly } from "./ssrPatch";
 
 const DEG = Math.PI / 180;
+/** Exposição dentro das lojas (a luz de dentro é a mesma de dia e de noite). */
+const INDOOR_EXPOSURE = 1.55;
 
 /**
  * Pós-processamento cinematográfico: tone mapping ACES, gradação de cor
@@ -28,6 +30,8 @@ const DEG = Math.PI / 180;
  */
 export class PostFx {
   private pipeline: DefaultRenderingPipeline | null = null;
+  private outdoorExposure = 1;
+  private indoor = 0;
   private ssao: SSAO2RenderingPipeline | null = null;
   private godRays: VolumetricLightScatteringPostProcess | null = null;
   /** Reflexos em tela: só ligados com o chão molhado (poças refletem prédios e luzes). */
@@ -130,12 +134,25 @@ export class PostFx {
     }
   }
 
+  /**
+   * Dentro de uma loja (0 a 1, já suavizado): o olho se adapta à luz de
+   * dentro, que é constante (de dia o interior não parece uma caverna e de
+   * noite não estoura).
+   */
+  setIndoor(f: number): void {
+    if (Math.abs(f - this.indoor) < 0.002) return;
+    this.indoor = f;
+    const ip = this.pipeline?.imageProcessing;
+    if (ip) ip.exposure = lerp(this.outdoorExposure, INDOOR_EXPOSURE, f);
+  }
+
   /** Raios de sol mais fortes com o sol baixo; somem à noite. */
   setSun(s: SunState, cloud = 0): void {
     // o olho se adapta ao escuro: à noite a exposição sobe (sem estourar as luzes,
     // que o ACES comprime)
     const ip = this.pipeline?.imageProcessing;
-    if (ip) ip.exposure = lerp(1.32, 1, smoothstep(0, 0.45, s.dayFactor));
+    this.outdoorExposure = lerp(1.32, 1, smoothstep(0, 0.45, s.dayFactor));
+    if (ip) ip.exposure = lerp(this.outdoorExposure, INDOOR_EXPOSURE, this.indoor);
     // céu encoberto: cores mais frias e menos saturadas, sem raios de sol
     const curves = ip?.colorCurves;
     if (curves) {

@@ -17,6 +17,8 @@ export const KEY_ACTIONS: Readonly<Record<string, Action>> = {
   KeyV: "camera",
   KeyE: "interact",
   KeyF: "interact",
+  Enter: "interact",
+  NumpadEnter: "interact",
   KeyP: "pause",
   Escape: "pause",
   KeyR: "reload",

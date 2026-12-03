@@ -110,6 +110,7 @@ export class Vehicle {
   ) {
     const spec = masters.spec;
     this.spec = spec;
+    this.paintColor = [color[0], color[1], color[2]];
     this.susp = suspensionFor(spec);
     this.root = new TransformNode(`carro-${id}`, scene);
     this.root.position.copyFrom(position);
@@ -120,7 +121,10 @@ export class Vehicle {
       const inst = m.createInstance(`${m.name}-${id}`);
       inst.parent = this.root;
       inst.isPickable = false;
-      if (m === masters.paint) inst.instancedBuffers.color = new Color4(color[0], color[1], color[2], 1);
+      if (m === masters.paint) {
+        inst.instancedBuffers.color = new Color4(color[0], color[1], color[2], 1);
+        this.paintInst = inst;
+      }
       this.instances.push(inst);
     }
     this.headGlow = this.glow(masters.headGlow);
@@ -204,6 +208,18 @@ export class Vehicle {
   get position(): Vector3 {
     return this.root.position;
   }
+
+  /** Cor da pintura (a oficina troca; a garagem guarda). */
+  get color(): [number, number, number] {
+    return [...this.paintColor];
+  }
+
+  setColor(c: readonly [number, number, number]): void {
+    this.paintColor = [c[0], c[1], c[2]];
+    if (this.paintInst) this.paintInst.instancedBuffers.color = new Color4(c[0], c[1], c[2], 1);
+  }
+  private paintInst: InstancedMesh | null = null;
+  private paintColor: [number, number, number];
 
   /** Direção do carro no plano (yaw, rad). */
   get yaw(): number {

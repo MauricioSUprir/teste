@@ -20,6 +20,8 @@ export interface CityLightSpec {
   angle: number;
   /** Abertura do miolo com luz uniforme (rad); daí até `angle` ela esmaece. */
   inner: number;
+  /** Acesa de dia também (luz de dentro das lojas). */
+  always?: boolean;
 }
 
 /**
@@ -140,7 +142,8 @@ export class CityLights {
     const step = dt > 0.5 ? 1 : dt * 3;
     let lit = 0;
     for (let i = 0; i < this.lights.length; i++) {
-      const t = on ? this.target[i]! : 0;
+      const always = this.specs[i]!.always === true;
+      const t = on || always ? this.target[i]! : 0;
       let c = this.current[i]!;
       if (c !== t) {
         c = t > c ? Math.min(t, c + step) : Math.max(t, c - step);
@@ -150,7 +153,7 @@ export class CityLights {
       const enabled = c > 0.002;
       if (l.isEnabled(false) !== enabled) l.setEnabled(enabled);
       if (enabled) {
-        l.intensity = this.specs[i]!.intensity * this.night * c;
+        l.intensity = this.specs[i]!.intensity * (always ? 1 : this.night) * c;
         lit++;
       }
     }

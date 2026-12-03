@@ -14,31 +14,40 @@ export class TouchControls {
   private readonly knob: HTMLDivElement;
   readonly interactBtn: HTMLButtonElement;
 
+  private driving = false;
+
   /** Dirigindo: os botões viram Sair / Freio de mão e somem os que não servem no carro. */
   setDriving(on: boolean): void {
+    if (on === this.driving) return;
+    this.driving = on;
     this.el.classList.toggle("driving", on);
-    this.interactBtn.textContent = on ? "Sair" : "Usar";
-    const jump = this.el.querySelector<HTMLButtonElement>('[data-a="jump"]');
-    if (jump) jump.textContent = on ? "Freio de mão" : "Pular";
+    this.interactBtn.querySelector("span")!.textContent = on ? "Sair" : "Usar";
+    const jump = this.el.querySelector<HTMLButtonElement>('[data-a="jump"] span');
+    if (jump) jump.textContent = on ? "Freio" : "Pular";
     if (on) this.interactBtn.classList.add("ready");
   }
 
   constructor(parent: HTMLElement, private readonly input: Input, onPause: () => void) {
     this.el = document.createElement("div");
     this.el.id = "touch";
+    // Botões redondos em posições fixas (cada um com a sua; nenhum depende do
+    // outro para se posicionar, então apertar, esconder ou trocar o texto de um
+    // não mexe nos demais).
+    const b = (a: string, cls: string, label: string, icon: string, hold = "") =>
+      `<button class="tbtn ${cls}" data-a="${a}"${hold ? ` data-hold="${hold}"` : ""} aria-label="${label}">${icon}<span>${label}</span></button>`;
     this.el.innerHTML = `
       <div class="joy-zone"></div>
       <div class="look-zone"></div>
       <div class="joy-base"><div class="joy-knob"></div></div>
-      <button class="tbtn t-pause" aria-label="Pausar">II</button>
+      <button class="tbtn t-pause" aria-label="Pausar">${ICONS.pause}</button>
       <div class="tbtns">
-        <button class="tbtn t-use" data-a="interact">Usar</button>
-        <button class="tbtn" data-a="camera">Câmera</button>
-        <button class="tbtn" data-a="crouch">Agachar</button>
-        <button class="tbtn" data-a="sprint" data-hold="1">Correr</button>
-        <button class="tbtn t-big" data-a="jump">Pular</button>
-        <button class="tbtn t-fire" data-a="fire" data-hold="2">Atirar</button>
-        <button class="tbtn" data-a="weapon">Arma</button>
+        ${b("jump", "t-jump", "Pular", ICONS.jump + ICONS.brake)}
+        ${b("fire", "t-fire", "Atirar", ICONS.fire, "2")}
+        ${b("sprint", "t-sprint", "Correr", ICONS.sprint, "1")}
+        ${b("interact", "t-use", "Usar", ICONS.use + ICONS.exit)}
+        ${b("weapon", "t-weapon", "Arma", ICONS.weapon)}
+        ${b("crouch", "t-crouch", "Agachar", ICONS.crouch)}
+        ${b("camera", "t-camera", "Câmera", ICONS.camera)}
       </div>`;
     parent.appendChild(this.el);
     this.base = this.el.querySelector(".joy-base")!;
@@ -101,19 +110,27 @@ export class TouchControls {
       // data-hold: "1" = segurar; "2" = toque e segurar (atirar: toca = dispara, segura = mira)
       const hold = btn.dataset.hold === "1" || btn.dataset.hold === "2";
       const both = btn.dataset.hold === "2";
+      let finger: number | null = null;
       btn.addEventListener("pointerdown", (e) => {
         e.preventDefault();
-        btn.classList.add("down");
+        if (finger !== null) return;
+        finger = e.pointerId;
+        // o dedo fica preso ao botão: escorregar um pouco não solta o "segurar"
+        capture(btn, e.pointerId);
+        btn.classList.add("pressed");
         if (hold) this.input.setTouchHeld(action, true);
         if (!hold || both) this.input.pressAction(action);
       });
-      const up = () => {
-        btn.classList.remove("down");
+      const up = (e: PointerEvent) => {
+        if (e.pointerId !== finger) return;
+        finger = null;
+        btn.classList.remove("pressed");
         if (hold) this.input.setTouchHeld(action, false);
       };
       btn.addEventListener("pointerup", up);
       btn.addEventListener("pointercancel", up);
-      btn.addEventListener("pointerleave", up);
+      btn.addEventListener("lostpointercapture", up);
+      btn.addEventListener("contextmenu", (e) => e.preventDefault());
     }
     this.el.querySelector(".t-pause")!.addEventListener("click", onPause);
   }
@@ -139,3 +156,19 @@ function capture(el: HTMLElement, pointerId: number): void {
     /* sem captura */
   }
 }
+
+/** Ícones dos botões (desenho próprio, traço na cor do texto). */
+const svg = (body: string, cls = "") =>
+  `<svg class="ic${cls ? " " + cls : ""}" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">${body}</svg>`;
+const ICONS = {
+  pause: svg('<path d="M9 5v14M15 5v14"/>'),
+  jump: svg('<path d="M12 18V5M6.5 10.5 12 5l5.5 5.5M5 21h14"/>', "on-foot"),
+  brake: svg('<circle cx="12" cy="12" r="8.5"/><path d="M10 16.5V7.5h3a2.5 2.5 0 0 1 0 5h-3"/>', "in-car"),
+  fire: svg('<circle cx="12" cy="12" r="7"/><circle cx="12" cy="12" r="1.6" fill="currentColor" stroke="none"/><path d="M12 2v4M12 18v4M2 12h4M18 12h4"/>'),
+  sprint: svg('<path d="M5 6l6 6-6 6M12 6l6 6-6 6"/>'),
+  use: svg('<path d="M8 13V6.5a1.5 1.5 0 0 1 3 0V12M11 11.5V5a1.5 1.5 0 0 1 3 0v6.5M14 11.5V7a1.5 1.5 0 0 1 3 0v6.5c0 4-2.5 7-6 7-2.4 0-3.8-1-5-3l-2.2-3.7a1.5 1.5 0 0 1 2.5-1.6L8 13"/>', "on-foot"),
+  exit: svg('<path d="M14 4H6v16h8M10 12h11M17.5 8.5 21 12l-3.5 3.5"/>', "in-car"),
+  weapon: svg('<path d="M3 8.5h15.5l1.5 1.5v2h-6.5l-1 2.2h-2.6L9 19H5.4l1.2-6.5H3z" fill="currentColor" stroke-width="1.2"/>'),
+  crouch: svg('<path d="M12 4v10M7 9.5 12 14.5 17 9.5M5 20h14"/>'),
+  camera: svg('<rect x="2.5" y="7" width="13" height="10" rx="2"/><path d="M15.5 10.5 21.5 7.5v9l-6-3"/>'),
+};

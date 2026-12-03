@@ -15,6 +15,8 @@ import { SEA_LIMIT_Z } from "./sea";
 import { buildNature } from "./nature";
 import { buildBuildings } from "./buildings";
 import { type KioskAnchor, buildProps } from "./props";
+import { createPlaces } from "../places/places";
+import { type PlacesWorld, buildPlaces } from "../places/buildPlaces";
 
 export type { KioskAnchor };
 
@@ -30,6 +32,8 @@ export interface BuiltOrla {
   /** Comunidades nas laterais (relevo, caminhos e casas). */
   favela: FavelaLayout;
   favelaStats: BuiltFavela;
+  /** Lojas, bancos, bares, garagens e oficinas onde se entra. */
+  places: PlacesWorld;
 }
 
 /** Constrói toda a orla a partir do layout de dados, módulo por módulo. */
@@ -40,7 +44,9 @@ export function buildOrla(scene: Scene, layout: OrlaLayout, collision: StaticCol
   t("mar", () => buildWater(kit));
   const favela = t("comunidades (dados)", () => createFavelaLayout(layout, createHillHeight(layout.seed, layout.cityEnd)));
   const terrainMat = t("natureza", () => buildNature(kit, favela));
-  t("prédios", () => buildBuildings(kit));
+  const placeSpecs = t("estabelecimentos (dados)", () => createPlaces(layout));
+  t("prédios", () => buildBuildings(kit, placeSpecs));
+  const places = t("estabelecimentos", () => buildPlaces(kit, placeSpecs));
   const kiosks = t("objetos", () => buildProps(kit, mats));
   const favelaStats = t("comunidades", () => buildFavela(kit, favela, terrainMat));
   t("luzes", () => kit.cityLights.build());
@@ -81,6 +87,7 @@ export function buildOrla(scene: Scene, layout: OrlaLayout, collision: StaticCol
     lights: kit.cityLights,
     favela,
     favelaStats,
+    places,
     update(dt: number) {
       time += dt;
       for (const u of kit.updaters) u(dt, time);

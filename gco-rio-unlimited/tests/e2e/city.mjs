@@ -50,9 +50,17 @@ check("pedestres andam pelas calçadas", p1 && Math.hypot(p1.x - p0.x, p1.z - p0
 c = await city();
 check("carros do trânsito andando", c.trafficMoving >= 1, `${c.trafficMoving} em movimento`);
 // som: motor dos carros em volta (vozes presas aos carros mais próximos)
-await until(() => window.__gco.audio().traffic >= 1, null, 60_000).catch(() => null);
+// (o som só toca para carros a menos de 55 m; se nenhum passou perto, o jogador
+// vai até a calçada ao lado do carro mais próximo, sem depender do acaso)
+let heard = await until(() => window.__gco.audio().traffic >= 1, null, 45_000).then(() => true, () => false);
+let near = await page.evaluate(() => window.__gco.nearestTraffic());
+if (!heard && near) {
+  await page.evaluate((n) => window.__gco.teleport(n.x + Math.cos(n.yaw) * 6, n.z - Math.sin(n.yaw) * 6, n.yaw), near);
+  heard = await until(() => window.__gco.audio().traffic >= 1, null, 60_000).then(() => true, () => false);
+  near = await page.evaluate(() => window.__gco.nearestTraffic());
+}
 const snd = await page.evaluate(() => window.__gco.audio());
-check("motor dos carros do trânsito soando perto do jogador", snd.ctx !== "none" && snd.traffic >= 1, `áudio ${snd.ctx}, ${snd.traffic} vozes`);
+check("motor dos carros do trânsito soando perto do jogador", snd.ctx !== "none" && snd.traffic >= 1, `áudio ${snd.ctx}, ${snd.traffic} vozes, carro mais perto a ${near ? near.d.toFixed(0) : "?"} m`);
 
 // combate: chega perto do pedestre mais próximo, mira e atira até ele cair
 const target = await page.evaluate(() => window.__gco.nearestPerson());
@@ -103,10 +111,19 @@ if (fighter) {
   const hit = await until((h) => window.__gco.playerHealth() < h, hp0, 150_000).then(() => true, () => false);
   const st = await page.evaluate((id) => window.__gco.people().find((p) => p.id === id)?.state, fighter.id);
   check("pessoa socada revida e machuca o jogador", hit, `estado ${st}, vida ${hp0} → ${await page.evaluate(() => window.__gco.playerHealth())}`);
-  // jogador saca a arma: quem estava brigando foge
+  // jogador saca a arma: quem estava brigando foge. Se a briga já tinha acabado
+  // (o navegador sem GPU é lento e a briga tem duração), soca de novo para recomeçar.
+  const inFight = (id) => ["brigar", "atingido"].includes(window.__gco.people().find((p) => p.id === id)?.state);
+  if (!(await page.evaluate(inFight, fighter.id))) {
+    const f2 = await page.evaluate((id) => window.__gco.personPos(id), fighter.id);
+    if (f2) await page.evaluate((f) => window.__gco.teleport(f.x - 1.2, f.z, Math.PI / 2), f2);
+    await page.evaluate((id) => window.__gco.punchPerson(id), fighter.id);
+    await until(inFight, fighter.id, 30_000).catch(() => null);
+  }
+  const stArm = await page.evaluate((id) => window.__gco.people().find((p) => p.id === id)?.state, fighter.id);
   await page.evaluate(() => window.__gco.setArmed(true));
   const fled = await until((id) => window.__gco.people().find((p) => p.id === id)?.state === "fugir", fighter.id, 120_000).then(() => true, () => false);
-  check("com a arma na mão, quem brigava foge", fled);
+  check("com a arma na mão, quem brigava foge", fled, `estado ao sacar: ${stArm}, depois: ${await page.evaluate((id) => window.__gco.people().find((p) => p.id === id)?.state, fighter.id)}`);
 } else check("pessoa socada revida e machuca o jogador", false, "nenhum pedestre por perto");
 
 // polícia: alerta 2 → viaturas chegam e policiais descem

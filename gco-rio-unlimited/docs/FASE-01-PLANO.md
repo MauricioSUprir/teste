@@ -178,6 +178,61 @@ gente, o sorteio da praia podia pôr quase todos fazendo a mesma coisa.
   leva ~0,3 s no Baixo e ~0,6 s no Alto (medido sem GPU, deve ser menos no
   aparelho).
 
+## Lojas, bancos, garagens e interiores (03/12/2026, v0.7.0)
+
+Pedido: "esses botões da direita [...] estão meio estranhos e quando eu clico
+neles eles se mexem. quero que no jogo tenha mais variedade de lojas bancos e
+partes internas de lugares garagem e muito mais". Plano em
+[`design/lojas-e-interiores.md`](design/lojas-e-interiores.md).
+
+| Pedido | O que foi feito | Verificação |
+|--------|-----------------|-------------|
+| Botões de toque que se mexiam | Botões redondos com ícone, cada um numa posição fixa própria (nenhum depende do vizinho para se posicionar). Apertar não muda o tamanho nem a borda. O dedo fica preso ao botão: escorregar um pouco não solta o "segurar". Dirigindo, os mesmos lugares viram Sair e Freio, e os que não servem somem sem empurrar os outros | `ui.mjs` (celular: apertar um botão não mexe nenhum botão; sem sobreposição, dentro da tela, tamanho de dedo) |
+| Lojas e interiores | 23 estabelecimentos fictícios de 10 tipos, espalhados pela orla, pelas ruas de dentro e perto do morro: 3 padarias, 3 lanchonetes, 2 mercados, 2 farmácias, 2 lojas de roupas, 3 bancos, 1 clube de tiro, 3 bares, 2 garagens e 2 oficinas. Cada um tem nome, letreiro, vitrine de vidro de verdade (vê-se dentro de dia e de noite) e porta de vidro que abre sozinha. Dentro tem piso, rodapé, azulejo ou reboco conforme o tipo, luminárias e móveis próprios: balcão com cardápio, vitrine de pães, gôndolas, geladeiras, araras, provador, guichês com vidro e cofre, caixas eletrônicos, estante de garrafas, alvos, elevador de carro, pneus e bancada | `places.test.ts` e `interiors.test.ts` (porta livre, vidro e paredes bloqueiam, piso no nível certo, caminho até o balcão livre, garagem com vaga livre); `interiors.mjs` (entra andando pela porta, porta abre, vidro bloqueia); capturas |
+| Luz dos interiores | Luz das luminárias "assada" nos vértices: mancha clara sob cada luminária, cantos e pés dos móveis mais escuros, claridade perto da vitrine. Não custa luz em tempo real, então é igual em todos os perfis. Ao entrar, a exposição da câmera se ajusta devagar (o interior não fica escuro de dia) | `interiors.test.ts` (mais claro sob a luminária que no canto, nada estoura, teto não fica preto); `interiors.mjs` (exposição se adapta) |
+| Gente dentro | Atendente atrás do balcão e de 1 a 3 clientes conforme o perfil (em pé olhando as prateleiras ou sentados nas banquetas, cadeiras e mesas). Aparecem quando o jogador chega perto, um por vez, e somem quando ele se afasta. Com tiro ou assalto eles se abaixam de medo | `interiors.mjs` (atendente atrás do balcão; atendente se abaixa no assalto); capturas |
+| Comprar | Chegar ao balcão mostra "Comprar na ..."; E (ou Usar, ou X no controle) abre o painel com os itens, preço e efeito. Escolha com os números 1 a 9, com o clique ou o toque no item, ou com o direcional e X no controle. Comida e bebida recuperam vida; a farmácia tem curativo e kit de primeiros socorros; o clube de tiro vende munição e colete; a loja de roupas troca a roupa do protagonista (5 roupas). Não vende o que não ajudaria (vida cheia, colete inteiro, munição no limite, mesma roupa) e avisa quanto falta quando o dinheiro não dá. O quiosque da praia também vende água de coco de verdade agora (R$ 7) | `commerce.test.ts`; `interiors.mjs` (paga e recupera vida, troca a roupa) |
+| Banco | Guichê ("Falar com o caixa") e caixas eletrônicos: depositar R$ 100, R$ 1000 ou tudo; sacar R$ 100, R$ 1000 ou tudo. O dinheiro no banco não se perde no hospital nem na prisão (a conta e a fiança saem do dinheiro na mão) e rende 1% por dia de jogo (até R$ 250 por dia) | `commerce.test.ts`; `interiors.mjs` (depositar e sacar; continua depois de recarregar) |
+| Assalto | Mirar a pistola no atendente (até 11 m) faz ele e os clientes se abaixarem. Mantendo a mira por 3,5 s, ele entrega o dinheiro do caixa, que cai no balcão (R$ 120 a 380 numa loja, R$ 1200 a 2600 no banco). É crime: o alerta da polícia sobe para 2 estrelas (3 no banco), e a loja fica fechada para venda por 4 minutos | `commerce.test.ts`; `interiors.mjs` (atendente se abaixa e entrega, alerta sobe, loja fica fechada) |
+| Garagem | Duas garagens com portão de enrolar. Deixar um carro parado na vaga guarda o carro: ele continua lá (mesmo modelo e cor) depois de sair, voltar ou recarregar a página. Tirar o carro libera a vaga. Entrar a pé numa garagem vazia explica como usar | `interiors.mjs` (carro guardado; continua lá depois de recarregar) |
+| Oficina | Parar um carro no elevador e falar com o mecânico pinta o carro de outra cor (R$ 120; a cor nova nunca é igual à anterior). | `commerce.test.ts`; `interiors.mjs` (pinta e cobra) |
+| Minimapa | Ícone de cada estabelecimento no minimapa ($ banco, G garagem, O oficina, T tiro, + farmácia, R roupas, P padaria, L lanchonete, B bar, M mercado) | conferido nas capturas |
+
+Testes depois desta rodada: 119 de unidade (novos: `places`, `interiors`,
+`commerce`); ponta a ponta `interiors` 21/21 (novo) e `ui` com 2 verificações
+novas dos botões de toque. Dois testes da cidade que às vezes falhavam no CI
+(motor do trânsito, que dependia de um carro passar perto por acaso, e a fuga
+de quem brigava, que dependia de a briga ainda não ter acabado) ficaram
+determinísticos.
+
+Defeito achado nas capturas e corrigido: os clientes sentados nas banquetas
+ficavam 25 cm à frente do assento (pareciam flutuar); agora o quadril cai no
+meio do assento, medido no jogo.
+
+![Lanchonete à noite vista do calçadão](imagens/v070-90-lanchonete-noite.jpg)
+![Bar com clientes nas banquetas e o atendente](imagens/v070-91-bar-com-clientes.jpg)
+![Painel de compra no balcão da lanchonete](imagens/v070-94-painel-lanchonete.jpg)
+![Lanchonete por dentro, olhando a praia pela vitrine](imagens/v070-92-lanchonete-vista-da-praia.jpg)
+![Banco: guichês com vidro e cofre](imagens/v070-93-banco.jpg)
+![Oficina: carro no elevador para pintar](imagens/v070-95-oficina.jpg)
+![Assalto: o atendente se abaixou e a loja fechou](imagens/v070-96-assalto.jpg)
+
+**Limitações desta versão (honestas):**
+- Só os 23 estabelecimentos têm interior; os outros prédios continuam
+  fechados (térreo com vitrine falsa).
+- Clientes e atendentes não andam lá dentro: ficam no lugar (em pé ou
+  sentados, parados ou conversando) e se abaixam de medo. Não entram nem
+  saem pela porta.
+- A polícia não vai até a loja assaltada: o alerta sobe como em qualquer
+  outro crime e a perseguição segue a regra de sempre.
+- Os carros guardados ficam gravados neste navegador (armazenamento local),
+  como o dinheiro. Outro aparelho ou navegador começa do zero.
+- A luz dos interiores é "assada": móveis e pessoas não fazem sombra da
+  luminária, e a lanterna do carro não ilumina dentro da garagem.
+- Os testes daqui rodam sem placa de vídeo (cerca de 1 quadro por segundo no
+  Baixo). O custo em FPS de entrar nas lojas precisa ser conferido no Dell e
+  no celular do proprietário.
+
 ### Etapa 1: o que mudou
 
 - **Céu físico** (atmosfera do Babylon.js: dispersão de Rayleigh/Mie) nos
