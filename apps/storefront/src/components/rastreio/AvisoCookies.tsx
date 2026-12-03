@@ -10,7 +10,7 @@
 import { useEffect, useId, useState } from "react";
 import Link from "next/link";
 import { copy } from "@/lib/copy";
-import { gravarConsentimento, lerConsentimento } from "@/lib/rastreio";
+import { EVENTO_CONSENTIMENTO, gravarConsentimento, lerConsentimento } from "@/lib/rastreio";
 
 export const EVENTO_ABRIR_COOKIES = "bn:abrir-cookies";
 const t = copy.cookies;
@@ -32,8 +32,16 @@ export function AvisoCookies() {
       setDetalhes(true);
       setAberto(true);
     };
+    // escolha feita fora do aviso (ex.: aceite de ofertas no cadastro de CNPJ): fecha o aviso
+    const mudou = () => {
+      if (lerConsentimento()) setAberto(false);
+    };
     window.addEventListener(EVENTO_ABRIR_COOKIES, abrir);
-    return () => window.removeEventListener(EVENTO_ABRIR_COOKIES, abrir);
+    window.addEventListener(EVENTO_CONSENTIMENTO, mudou);
+    return () => {
+      window.removeEventListener(EVENTO_ABRIR_COOKIES, abrir);
+      window.removeEventListener(EVENTO_CONSENTIMENTO, mudou);
+    };
   }, []);
 
   if (!aberto) return null;

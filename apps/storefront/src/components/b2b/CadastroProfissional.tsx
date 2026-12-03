@@ -9,7 +9,9 @@ import { useState } from "react";
 import { copy } from "@/lib/copy";
 import { useB2B } from "@/lib/b2b/contexto";
 import { cadastrarB2B } from "@/lib/servidor";
-import { registrar as registrarEvento } from "@/lib/rastreio";
+import { gravarConsentimento, lerConsentimento, registrar as registrarEvento } from "@/lib/rastreio";
+import { metaConfigurado } from "@/lib/meta";
+import { LOJA } from "@/lib/loja";
 import { CheckAnimado, celebrar } from "@/components/efeitos/Vidro";
 
 /** validação oficial de CNPJ (mesma regra do servidor) */
@@ -37,6 +39,13 @@ function formatarCnpj(valor: string): string {
     .replace(/(\d{4})(\d)/, "$1-$2");
 }
 
+/**
+ * Be2Beauty (landing dos anúncios, 02/12/2026): formulário curto — CNPJ e
+ * WhatsApp. O servidor só exige o CNPJ válido e pega a razão social na
+ * Receita; nome e e-mail ficam opcionais. Bradeco segue com o formulário cheio.
+ */
+const FORM_CURTO = LOJA.id === "be2beauty";
+
 const classeCampo =
   "h-12 w-full rounded-[4px] border border-linha bg-white px-3 text-[0.9375rem] outline-none focus:border-violeta";
 
@@ -47,6 +56,9 @@ export function CadastroProfissional() {
   const [verificando, setVerificando] = useState(false);
   const [erro, setErro] = useState<string | null>(null);
   const [enviado, setEnviado] = useState(false);
+  // aceite opcional de marketing (LGPD): desmarcado por padrão; marcado, vale
+  // como o aceite de "Marketing" do aviso de cookies e libera o pixel da Meta
+  const [aceitaOfertas, setAceitaOfertas] = useState(false);
 
   async function enviar(e: React.FormEvent) {
     e.preventDefault();
@@ -64,6 +76,9 @@ export function CadastroProfissional() {
       return;
     }
     registrar(digitos, resultado.status ?? "pendente");
+    // o aceite entra ANTES do evento: assim o CompleteRegistration/Lead já sai
+    // para a Meta. Sem o aceite, nada vai para a Meta (só o contador anônimo).
+    if (aceitaOfertas) gravarConsentimento(lerConsentimento()?.desempenho ?? false, true);
     registrarEvento("cadastro_b2b", { status: resultado.status ?? "pendente" });
     setEnviado(true);
     celebrar(resultado.status === "aprovado" ? "liberado" : "cadastro");
@@ -125,69 +140,112 @@ export function CadastroProfissional() {
     );
   }
 
+  const campoCnpj = (
+    <label className="block sm:col-span-2">
+      <span className="text-[0.875rem] font-medium text-tinta">{copy.b2b.cnpj}</span>
+      <input
+        type="text"
+        inputMode="numeric"
+        required
+        autoComplete="off"
+        placeholder="00.000.000/0000-00"
+        value={form.cnpj}
+        onChange={(e) => setForm({ ...form, cnpj: formatarCnpj(e.target.value) })}
+        className={`${classeCampo} num mt-1`}
+      />
+    </label>
+  );
+  const campoWhatsapp = (
+    <label className={FORM_CURTO ? "block sm:col-span-2" : "block"}>
+      <span className="text-[0.875rem] font-medium text-tinta">{copy.b2b.whatsapp}</span>
+      <input
+        type="tel"
+        required
+        autoComplete="tel"
+        inputMode="tel"
+        placeholder="(21) 99999-9999"
+        value={form.whatsapp}
+        onChange={(e) => setForm({ ...form, whatsapp: e.target.value })}
+        className={`${classeCampo} num mt-1`}
+      />
+      {FORM_CURTO && <span className="mt-1 block text-[0.75rem] text-cinza">{copy.b2b.whatsappAjuda}</span>}
+    </label>
+  );
+  const campoNome = (obrigatorio: boolean) => (
+    <label className="block">
+      <span className="text-[0.875rem] font-medium text-tinta">{copy.b2b.nomeResponsavel}</span>
+      <input
+        type="text"
+        required={obrigatorio}
+        autoComplete="name"
+        value={form.nome}
+        onChange={(e) => setForm({ ...form, nome: e.target.value })}
+        className={`${classeCampo} mt-1`}
+      />
+    </label>
+  );
+  const campoEmail = (obrigatorio: boolean) => (
+    <label className="block sm:col-span-2">
+      <span className="text-[0.875rem] font-medium text-tinta">{copy.b2b.email}</span>
+      <input
+        type="email"
+        required={obrigatorio}
+        autoComplete="email"
+        inputMode="email"
+        placeholder="voce@empresa.com.br"
+        value={form.email}
+        onChange={(e) => setForm({ ...form, email: e.target.value })}
+        className={`${classeCampo} mt-1`}
+      />
+    </label>
+  );
+
   return (
-    <form onSubmit={enviar} className="rounded-[8px] border border-linha p-6">
-      <div className="grid gap-4 sm:grid-cols-2">
-        <label className="block sm:col-span-2">
-          <span className="text-[0.875rem] font-medium text-tinta">{copy.b2b.cnpj}</span>
-          <input
-            type="text"
-            inputMode="numeric"
-            required
-            placeholder="00.000.000/0000-00"
-            value={form.cnpj}
-            onChange={(e) => setForm({ ...form, cnpj: formatarCnpj(e.target.value) })}
-            className={`${classeCampo} num mt-1`}
-          />
-        </label>
-        <label className="block sm:col-span-2">
-          <span className="text-[0.875rem] font-medium text-tinta">{copy.b2b.razaoSocial}</span>
-          <input
-            type="text"
-            required
-            value={form.razao}
-            onChange={(e) => setForm({ ...form, razao: e.target.value })}
-            className={`${classeCampo} mt-1`}
-          />
-        </label>
-        <label className="block">
-          <span className="text-[0.875rem] font-medium text-tinta">{copy.b2b.nomeResponsavel}</span>
-          <input
-            type="text"
-            required
-            autoComplete="name"
-            value={form.nome}
-            onChange={(e) => setForm({ ...form, nome: e.target.value })}
-            className={`${classeCampo} mt-1`}
-          />
-        </label>
-        <label className="block">
-          <span className="text-[0.875rem] font-medium text-tinta">{copy.b2b.whatsapp}</span>
-          <input
-            type="tel"
-            required
-            autoComplete="tel"
-            inputMode="tel"
-            placeholder="(21) 99999-9999"
-            value={form.whatsapp}
-            onChange={(e) => setForm({ ...form, whatsapp: e.target.value })}
-            className={`${classeCampo} num mt-1`}
-          />
-        </label>
-        <label className="block sm:col-span-2">
-          <span className="text-[0.875rem] font-medium text-tinta">{copy.b2b.email}</span>
-          <input
-            type="email"
-            required
-            autoComplete="email"
-            inputMode="email"
-            placeholder="voce@empresa.com.br"
-            value={form.email}
-            onChange={(e) => setForm({ ...form, email: e.target.value })}
-            className={`${classeCampo} mt-1`}
-          />
-        </label>
-      </div>
+    <form id="cadastro" onSubmit={enviar} className="scroll-mt-24 rounded-[8px] border border-linha p-4 sm:p-6">
+      {FORM_CURTO ? (
+        <div className="grid gap-4">
+          {campoCnpj}
+          {campoWhatsapp}
+          <details className="text-[0.875rem]">
+            <summary className="cursor-pointer font-medium text-violeta underline">{copy.b2b.maisDados}</summary>
+            <div className="mt-3 grid gap-4 sm:grid-cols-2">
+              {campoNome(false)}
+              {campoEmail(false)}
+            </div>
+          </details>
+          {metaConfigurado() && (
+            <label className="flex items-start gap-2.5 text-[0.8125rem] leading-snug text-grafite">
+              <input
+                type="checkbox"
+                checked={aceitaOfertas}
+                onChange={(e) => setAceitaOfertas(e.target.checked)}
+                className="mt-0.5 h-4 w-4 shrink-0 accent-[var(--color-roxo)]"
+              />
+              <span>
+                {copy.b2b.aceiteOfertas}.{" "}
+                <span className="text-cinza">{copy.b2b.aceiteOfertasAjuda}</span>
+              </span>
+            </label>
+          )}
+        </div>
+      ) : (
+        <div className="grid gap-4 sm:grid-cols-2">
+          {campoCnpj}
+          <label className="block sm:col-span-2">
+            <span className="text-[0.875rem] font-medium text-tinta">{copy.b2b.razaoSocial}</span>
+            <input
+              type="text"
+              required
+              value={form.razao}
+              onChange={(e) => setForm({ ...form, razao: e.target.value })}
+              className={`${classeCampo} mt-1`}
+            />
+          </label>
+          {campoNome(true)}
+          {campoWhatsapp}
+          {campoEmail(true)}
+        </div>
+      )}
       {erro && (
         <p role="alert" className="mt-3 text-[0.875rem] font-medium text-erro">
           {erro}
@@ -198,7 +256,7 @@ export function CadastroProfissional() {
         disabled={enviando}
         className="mt-5 h-12 w-full rounded-[40px] bg-roxo text-[1rem] font-semibold text-white hover:bg-roxo-escuro disabled:opacity-60 sm:w-auto sm:px-8"
       >
-        {enviando ? copy.b2b.enviando : copy.b2b.enviar}
+        {enviando ? copy.b2b.enviando : FORM_CURTO ? copy.b2b.enviarCurto : copy.b2b.enviar}
       </button>
       {enviando && (
         <p className="mt-2 text-[0.8125rem] text-cinza">{copy.conta.aguardeServidor}</p>

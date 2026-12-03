@@ -554,7 +554,7 @@ export const copy = {
     precoFechado: LOJA.id === "bradeco" ? "Preço de distribuidora" : "Preço para profissionais",
     liberarPrecos: "Cadastre seu CNPJ para ver os preços",
     aguardandoAprovacao:
-      "Cadastro em análise. Isso acontece quando o CNPJ não está como ativo na Receita — avisamos por e-mail assim que liberar",
+      "Cadastro em análise. Isso acontece quando o CNPJ não está como ativo na Receita — avisamos pelo WhatsApp ou e-mail assim que liberar",
     recusado:
       LOJA.id === "bradeco"
         ? "Cadastro não aprovado. Fale com a gente: admbradeco@gmail.com"
@@ -574,8 +574,29 @@ export const copy = {
     email: "E-mail",
     whatsapp: "WhatsApp",
     enviar: "Enviar cadastro",
+    // landing dos anúncios B2B da Be2Beauty (/profissional, 02/12/2026) — os 3
+    // argumentos são os do anúncio; "30 dias" NÃO entra (Mauricio, 29/11)
+    landing: {
+      titulo: "Compre no boleto. Crédito fácil.",
+      subtitulo: "Preço de distribuidor para profissionais da beleza com CNPJ ou MEI.",
+      argumentos: ["Compre no boleto", "Crédito fácil", "Entrega em 24h no Rio e Grande Rio"],
+      faixaTitulo: "Produtos com preço de distribuidor",
+      precoDistribuidor: "Preço de distribuidor",
+      marcas: "Marcas",
+      cadastroTitulo: "Cadastre seu CNPJ",
+      cadastroTexto: "Conferimos na Receita Federal e, com o CNPJ ativo, os preços liberam na hora.",
+      whatsapp: "Prefere falar no WhatsApp?",
+      whatsappBotao: "Chamar no WhatsApp",
+      whatsappMensagem: "Olá! Vim pelo anúncio da Be2Beauty e quero comprar com CNPJ.",
+    },
+    // formulário curto da Be2Beauty (landing dos anúncios, 02/12/2026)
+    enviarCurto: "Cadastrar CNPJ e ver os preços",
+    whatsappAjuda: "Para a equipe falar com você e faturar o pedido",
+    maisDados: "Adicionar nome e e-mail (opcional)",
+    aceiteOfertas: "Aceito receber ofertas e que meus dados de navegação sejam usados para anúncios",
+    aceiteOfertasAjuda: "Opcional. Você pode mudar isso quando quiser em \"Preferências de cookies\", no rodapé.",
     enviando: "Enviando…",
-    enviadoOk: "✅ Cadastro recebido! Vamos analisar e avisar por e-mail.",
+    enviadoOk: "✅ Cadastro recebido! Vamos analisar e avisar pelo WhatsApp ou e-mail.",
     enviadoLiberado: profissionalAberta
       ? "✅ CNPJ conferido na Receita Federal. Cadastro profissional ativo."
       : "✅ CNPJ conferido na Receita Federal. Preços liberados neste navegador.",
