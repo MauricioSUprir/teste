@@ -501,6 +501,9 @@ export class Person implements Target {
     if (ctx.playerArmed() || this.health < 30) {
       this.fightLeft = 0;
       this.anim.playUpper(null);
+      // sai da briga antes: scare() ignora quem está em "brigar" (barulho da
+      // própria briga) e a pessoa ficaria parada nesse estado para sempre
+      this.state = "parado";
       this.scare(p);
       return false;
     }
