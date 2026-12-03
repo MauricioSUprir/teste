@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { applyDeadzone, combineMove, keyboardMove } from "../../src/platform/input/bindings";
 import { classifyGpu } from "../../src/platform/capabilities";
-import { PROFILES, QUALITY_LEVELS, pickDefaultQuality } from "../../src/render/quality";
+import { PROFILES, QUALITY_LEVELS, minRenderScaleFor, pickDefaultQuality, pixelRatioCap } from "../../src/render/quality";
 import { DynamicResolution } from "../../src/render/DynamicResolution";
 import { sunForHour } from "../../src/render/sun";
 import { type Interactable, pickInteractable } from "../../src/interaction/Interaction";
@@ -45,6 +45,22 @@ describe("aparelho e qualidade", () => {
     expect(pickDefaultQuality({ isMobile: false, gpuClass: "integrated", deviceMemoryGB: 8 })).toBe("medium");
     expect(pickDefaultQuality({ isMobile: false, gpuClass: "dedicated", deviceMemoryGB: 16 })).toBe("high");
     expect(pickDefaultQuality({ isMobile: false, gpuClass: "software", deviceMemoryGB: null })).toBe("low");
+  });
+
+  it("iPhone (sem informar memória) fica no Médio", () => {
+    expect(pickDefaultQuality({ isMobile: true, gpuClass: "mobile", deviceMemoryGB: null, gpuRenderer: "Apple GPU" })).toBe("medium");
+    expect(pickDefaultQuality({ isMobile: true, gpuClass: "mobile", deviceMemoryGB: null, gpuRenderer: "Mali-G57" })).toBe("low");
+  });
+
+  it("celular renderiza com densidade suficiente para a tela não ficar borrada", () => {
+    for (const l of QUALITY_LEVELS) {
+      const p = PROFILES[l];
+      expect(pixelRatioCap(p, false)).toBe(p.maxPixelRatio);
+      expect(pixelRatioCap(p, true)).toBeGreaterThanOrEqual(1.5);
+      // pior caso (resolução dinâmica no mínimo) ainda acima de 1 pixel por ponto
+      expect(pixelRatioCap(p, true) * minRenderScaleFor(p, true)).toBeGreaterThan(1.1);
+      expect(minRenderScaleFor(p, false)).toBe(p.minRenderScale);
+    }
   });
 
   it("perfis crescem em custo do Baixo ao Ultra", () => {

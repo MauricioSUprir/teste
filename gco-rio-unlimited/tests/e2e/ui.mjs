@@ -86,6 +86,12 @@ try {
   check("abertura termina e abre o título com o logo oficial", logoOk, introErrors.join(" | "));
   await pi.waitForFunction(() => window.__gco?.ready(), null, { timeout: T });
   await pi.screenshot({ path: path.join(OUT, "27-titulo-logo.png") });
+  // os personagens podem terminar de carregar durante a abertura: vida, dinheiro e minimapa precisam aparecer mesmo assim
+  await pi.waitForFunction(() => window.__gco.charactersReady(), null, { timeout: T });
+  await pi.click('#title [data-act="play"]');
+  await pi.waitForFunction(() => window.__gco.state() === "playing", null, { timeout: T });
+  const vitals = await pi.evaluate(() => !document.querySelector(".status .vitals").classList.contains("hidden") && !document.querySelector(".minimap").classList.contains("hidden"));
+  check("depois da abertura: vida, dinheiro, arma e minimapa aparecem no jogo", vitals);
   await pi.close();
 
   // ---------- teste de desempenho ----------
@@ -125,6 +131,28 @@ try {
   check("celular: analógico virtual move o personagem", true);
   await phone.screenshot({ path: path.join(OUT, "24-celular.png") });
   await ctx.close();
+
+  // ---------- celular deitado: HUD sem sobreposição e imagem com resolução de verdade ----------
+  const ctxL = await browser.newContext({ ...devices["Pixel 7 landscape"] });
+  const land = await ctxL.newPage();
+  await land.goto(`${BASE}?test=1&autostart=1`);
+  await land.waitForFunction(() => window.__gco?.state() === "playing" && window.__gco.charactersReady(), null, { timeout: T });
+  await land.waitForFunction(() => !document.querySelector(".status .vitals").classList.contains("hidden"), null, { timeout: T });
+  const lay = await land.evaluate(() => {
+    const r = (sel) => document.querySelector(sel).getBoundingClientRect();
+    const boxes = { status: r(".status"), mapa: r(".minimap"), botoes: r(".tbtns"), pausa: r(".t-pause") };
+    const hit = (a, b) => a.left < b.right && b.left < a.right && a.top < b.bottom && b.top < a.bottom;
+    const names = Object.keys(boxes);
+    const overlaps = [];
+    for (let i = 0; i < names.length; i++) for (let j = i + 1; j < names.length; j++) if (hit(boxes[names[i]], boxes[names[j]])) overlaps.push(`${names[i]}×${names[j]}`);
+    const inside = Object.values(boxes).every((b) => b.top >= 0 && b.left >= 0 && b.bottom <= innerHeight && b.right <= innerWidth);
+    const c = document.getElementById("game");
+    return { overlaps, inside, ratio: c.width / innerWidth };
+  });
+  check("celular deitado: vida, minimapa, botões e pausa sem sobreposição e dentro da tela", lay.overlaps.length === 0 && lay.inside, lay.overlaps.join(", "));
+  check("celular: imagem renderizada com mais de 1 pixel por ponto (não borra)", lay.ratio >= 1.1, `${lay.ratio.toFixed(2)} pixels por ponto`);
+  await land.screenshot({ path: path.join(OUT, "28-celular-deitado.png") });
+  await ctxL.close();
 } catch (err) {
   check("execução sem exceções", false, String(err).slice(0, 300));
 } finally {

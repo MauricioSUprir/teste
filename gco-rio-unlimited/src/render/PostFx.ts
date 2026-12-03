@@ -77,7 +77,7 @@ export class PostFx {
     p.bloomKernel = 64;
     p.bloomScale = 0.5;
     p.sharpenEnabled = profile.sharpen;
-    if (profile.sharpen) p.sharpen.edgeAmount = 0.15;
+    if (profile.sharpen) p.sharpen.edgeAmount = profile.sharpenAmount ?? 0.15;
     p.imageProcessingEnabled = true;
     const ip = p.imageProcessing;
     ip.toneMappingEnabled = true;

@@ -20,7 +20,7 @@ html, body { margin: 0; height: 100%; overflow: hidden; background: var(--black)
 .hidden { display: none !important; }
 
 /* ---------- logo oficial (imagem) ---------- */
-.logo-img { display: block; width: min(680px, 86vw); height: auto; user-select: none; -webkit-user-drag: none; }
+.logo-img { display: block; width: min(680px, 86vw); height: auto; max-height: 34vh; object-fit: contain; user-select: none; -webkit-user-drag: none; }
 #loading .logo-img { width: min(420px, 70vw); }
 
 /* ---------- abertura em vídeo ---------- */
@@ -181,7 +181,52 @@ kbd { display: inline-block; min-width: 26px; padding: 3px 7px; border-radius: 6
 @keyframes aparece { from { opacity: 0; } to { opacity: 1; } }
 /* minimapa */
 .minimap { position: absolute; left: 18px; bottom: 18px; width: min(180px, 19vw); height: min(180px, 19vw); border-radius: 50%; }
-.touch-ui .minimap { left: auto; right: 12px; top: 120px; bottom: auto; width: min(120px, 26vw); height: min(120px, 26vw); }
-.touch-ui .status { top: 8px; right: 10px; width: 170px; }
 .tbtn.t-fire { background: rgba(229,83,61,.85); }
 #touch.driving [data-a="fire"], #touch.driving [data-a="weapon"] { display: none; }
+
+/* ---------- celular ---------- */
+/* status e minimapa no alto à esquerda (os botões ficam embaixo à direita e
+   o analógico aparece onde o dedo toca, embaixo à esquerda) */
+.touch-ui .minimap { left: max(8px, env(safe-area-inset-left)); top: max(8px, env(safe-area-inset-top)); bottom: auto; right: auto;
+  width: 92px; height: 92px; }
+.touch-ui .status { left: calc(max(8px, env(safe-area-inset-left)) + 102px); top: max(8px, env(safe-area-inset-top)); right: auto; width: 168px;
+  text-align: left; background: rgba(16, 21, 18, 0.42); border-radius: 12px; padding: 6px 10px 8px; }
+.touch-ui .status .clock { font-size: 13px; }
+.touch-ui .status .money { font-size: 19px; }
+.touch-ui .status .bars i { height: 9px; }
+.touch-ui .status .gun { font-size: 13px; margin-top: 4px; }
+.touch-ui .wanted { justify-content: flex-start; margin-top: 6px; }
+.touch-ui .wanted i { width: 18px; height: 8px; }
+.touch-ui .toast { top: auto; bottom: max(14px, env(safe-area-inset-bottom)); max-width: min(420px, 60vw); font-size: 14px; }
+.touch-ui .hint { top: calc(max(8px, env(safe-area-inset-top)) + 112px); }
+.touch-ui .prompt { bottom: 46%; }
+/* celular deitado: botões menores para caber na altura */
+@media (max-height: 480px) {
+  .tbtns { grid-template-columns: repeat(2, 66px); gap: 8px; }
+  .tbtn { width: 66px; height: 46px; font-size: 12px; border-radius: 12px; }
+  .tbtn.t-big { width: 140px; height: 50px; font-size: 15px; }
+  .t-pause { width: 42px; height: 42px; }
+  .touch-ui .speedo { top: max(6px, env(safe-area-inset-top)); }
+}
+/* celular em pé: velocímetro abaixo do status; dica para deitar o aparelho */
+@media (orientation: portrait) {
+  .touch-ui .speedo { top: calc(max(8px, env(safe-area-inset-top)) + 112px); }
+}
+.rotate-tip { display: none; }
+@media (orientation: portrait) and (max-width: 600px) {
+  .touch-ui #hud .rotate-tip { display: block; position: absolute; left: 50%; top: 42%; transform: translateX(-50%); background: var(--panel);
+    padding: 10px 14px; border-radius: 12px; font-size: 14px; text-align: center; color: var(--sand); animation: some 6s forwards; }
+}
+@keyframes some { 0%, 80% { opacity: 1; } 100% { opacity: 0; visibility: hidden; } }
+
+/* telas de menu numa altura pequena (celular deitado): menu em duas colunas */
+@media (max-height: 520px) {
+  .screen { gap: 12px; padding: 10px 16px; justify-content: center; }
+  .logo-img { max-height: 30vh; }
+  #title .menu { display: grid; grid-template-columns: 1fr 1fr; width: min(560px, 92vw); gap: 8px; }
+  #title .menu .primary { grid-column: span 2; }
+  .btn { min-height: 42px; padding: 10px 14px; font-size: 15px; }
+  .foot { position: static; font-size: 11px; line-height: 1.35; padding: 0; }
+  .card { max-height: 94vh; padding: 14px 16px; gap: 10px; }
+  .card h2 { font-size: 20px; }
+}

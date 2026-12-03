@@ -11,7 +11,7 @@ import { storage } from "../platform/storage";
 import { type DeviceInfo, detectDevice } from "../platform/capabilities";
 import { Input } from "../platform/input/Input";
 import { createEngine } from "../render/createEngine";
-import { PROFILES, type QualityProfile, pickDefaultQuality } from "../render/quality";
+import { PROFILES, type QualityProfile, minRenderScaleFor, pickDefaultQuality, pixelRatioCap } from "../render/quality";
 import { Environment } from "../render/Environment";
 import { PostFx } from "../render/PostFx";
 import { Climate } from "../render/Climate";
@@ -237,7 +237,7 @@ export class Game {
     this.applyPost();
     this.climate.onWet = (wet) => this.post.setWet(wet);
     this.syncDaylight();
-    this.dynRes = new DynamicResolution(this.profile.targetFps, this.profile.minRenderScale, 1);
+    this.dynRes = new DynamicResolution(this.profile.targetFps, minRenderScaleFor(this.profile, this.device.isMobile), 1);
     this.applyRenderScale();
 
     this.loadTimer.mark("personagem e efeitos");
@@ -601,7 +601,7 @@ export class Game {
       this.env.applyQuality(profile);
       this.applyPost();
       this.syncDaylight();
-      this.dynRes = new DynamicResolution(profile.targetFps, profile.minRenderScale, 1);
+      this.dynRes = new DynamicResolution(profile.targetFps, minRenderScaleFor(profile, this.device.isMobile), 1);
     }
     if (!this.settings.dynamicResolution) this.dynRes.scale = 1;
     this.applyRenderScale();
@@ -609,7 +609,7 @@ export class Game {
   }
 
   private applyRenderScale(): void {
-    const dpr = Math.min(window.devicePixelRatio || 1, this.profile.maxPixelRatio);
+    const dpr = Math.min(window.devicePixelRatio || 1, pixelRatioCap(this.profile, this.device.isMobile));
     this.renderScale = this.settings.renderScale * (this.settings.dynamicResolution ? this.dynRes.scale : 1);
     this.engine.setHardwareScalingLevel(1 / (dpr * this.renderScale));
   }
@@ -637,7 +637,9 @@ export class Game {
 
   private applyPost(): void {
     const sky = this.env.sky;
-    this.post.apply(this.profile, sky.sunDisc, [sky.clouds, sky.stars, sky.skybox, sky.overcast, sky.cityGlow, sky.moon]);
+    // no celular a imagem é ampliada pela tela densa: um pouco de nitidez compensa
+    const profile = this.device.isMobile && !this.profile.sharpen ? { ...this.profile, sharpen: true, sharpenAmount: 0.28 } : this.profile;
+    this.post.apply(profile, sky.sunDisc, [sky.clouds, sky.stars, sky.skybox, sky.overcast, sky.cityGlow, sky.moon]);
     if (this.climate) this.post.setWet(this.climate.params.wet);
   }
 

@@ -61,6 +61,7 @@ export class Ui {
         <canvas class="minimap hidden" width="180" height="180"></canvas>
         <div class="speedo hidden"><div class="spd"><b>0</b><span>km/h</span></div><div class="meta"><em class="gear">1</em><small class="car-name"></small></div><div class="rpm"><i></i></div></div>
         <div class="hint hidden"></div>
+        <div class="rotate-tip">Deite o celular para jogar melhor ↻</div>
       </div>
       <div id="pause" class="screen dim hidden">
         <div class="card">
@@ -148,10 +149,14 @@ export class Ui {
     game.bus.on("time:changed", ({ hour, weather }) => this.setClock(hour, weather));
     game.bus.on("player:down", ({ reason, cost }) => this.showDown(reason, cost));
     // relógio e clima aparecem desde o início; dinheiro, vida e arma quando os personagens chegam
-    game.bus.on("characters:ready", () => {
+    const showVitals = () => {
       this.$(".status .vitals").classList.remove("hidden");
       this.$(".minimap").classList.remove("hidden");
-    });
+    };
+    game.bus.on("characters:ready", showVitals);
+    // com a abertura em vídeo os personagens podem terminar de carregar antes
+    // desta ligação: aí o aviso já passou e é preciso mostrar agora
+    if (game.characters) showVitals();
     window.setInterval(() => this.drawMinimap(game), 100);
     game.bus.on("camera:mode", ({ mode }) => this.$(".crosshair").classList.toggle("hidden", mode !== "first"));
     game.bus.on("settings:changed", ({ settings }) => this.$(".fps").classList.toggle("hidden", !settings.showFps));
@@ -193,9 +198,12 @@ export class Ui {
     if (!game) return;
     switch (act) {
       case "play":
+        // no celular: tela cheia e deitado (some a barra do navegador, sobra espaço)
+        if (this.touch) void enterFullscreenLandscape();
         game.play();
         break;
       case "resume":
+        if (this.touch) void enterFullscreenLandscape();
         game.resume();
         break;
       case "settings":
@@ -484,3 +492,22 @@ export class Ui {
 }
 
 const fmtHour = (h: number) => `${String(Math.floor(h)).padStart(2, "0")}:${String(Math.round((h % 1) * 60)).padStart(2, "0")}`;
+
+/**
+ * Tela cheia e orientação deitada no celular. Só funciona dentro de um toque
+ * do jogador; onde o navegador não deixa (iPhone, por exemplo), não faz nada.
+ */
+async function enterFullscreenLandscape(): Promise<void> {
+  try {
+    const el = document.documentElement as HTMLElement & { webkitRequestFullscreen?: () => Promise<void> };
+    if (!document.fullscreenElement) {
+      if (el.requestFullscreen) await el.requestFullscreen({ navigationUI: "hide" });
+      else if (el.webkitRequestFullscreen) await el.webkitRequestFullscreen();
+    }
+    const o = screen.orientation as ScreenOrientation & { lock?: (o: string) => Promise<void> };
+    await o?.lock?.("landscape");
+  } catch {
+    // sem tela cheia ou sem travar a orientação: segue normal
+  }
+}
+
