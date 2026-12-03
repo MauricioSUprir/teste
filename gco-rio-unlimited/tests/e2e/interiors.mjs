@@ -180,10 +180,13 @@ await page.mouse.move(480, 270);
 await page.mouse.down({ button: "right" });
 const t0 = Date.now();
 let robbed = false;
-while (Date.now() - t0 < 60_000) {
+let progress = 0;
+// 3,5 s de jogo com a mira no atendente; sem placa de vídeo isso leva dezenas de quadros
+while (Date.now() - t0 < 120_000) {
   const c = await gco((id) => window.__gco.clerk(id), target.id);
   if (c) await gco((q) => window.__gco.aimAt(q.x, q.y + 1.1, q.z), c);
   const d = await gco(() => window.__gco.commerce());
+  progress = Math.max(progress, d.robbing);
   if (d.closed.includes(target.id)) {
     robbed = true;
     break;
@@ -193,7 +196,7 @@ while (Date.now() - t0 < 60_000) {
 await page.mouse.up({ button: "right" });
 const after = await gco(() => window.__gco.city());
 const tcAfter = await gco((id) => window.__gco.clerk(id), target.id);
-check("assalto: atendente se abaixa e entrega o dinheiro", !!tc && robbed && !!tcAfter && tcAfter.cower > 0, tc ? `animação ${tcAfter?.anim}, cower ${tcAfter?.cower?.toFixed(1)}` : "sem atendente");
+check("assalto: atendente se abaixa e entrega o dinheiro", !!tc && robbed && !!tcAfter && tcAfter.cower > 0, tc ? `animação ${tcAfter?.anim}, cower ${tcAfter?.cower?.toFixed(1)}, mira ${robbed ? "completa" : `${progress.toFixed(1)} de 3,5 s`} em ${((Date.now() - t0) / 1000).toFixed(0)} s` : "sem atendente");
 check("assalto sobe o alerta da polícia", after.wanted >= 2, `alerta ${after.wanted}`);
 await shot("assalto");
 const prompt = await gco(() => document.querySelector(".prompt span")?.textContent ?? "");

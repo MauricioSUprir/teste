@@ -47,6 +47,29 @@ export class CameraRig {
     this.pitch = clamp(this.pitch - amount, TP_PITCH.min, TP_PITCH.max);
   }
 
+  private portrait = false;
+
+  /**
+   * Aponta a mira para `target` (testes e capturas). Em terceira pessoa a
+   * câmera fica atrás do ombro, e o ombro gira junto com o yaw: a direção
+   * certa sai do ombro (a distância da câmera é ao longo da própria direção e
+   * não muda a mira), resolvida por iteração. Em primeira pessoa, do olho.
+   */
+  aimAt(target: Vector3): void {
+    for (let i = 0; i < 12; i++) {
+      let from: Vector3;
+      if (this.firstPersonAmount > 0.5) from = this.camera.position;
+      else {
+        const right = new Vector3(Math.cos(this.yaw), 0, -Math.sin(this.yaw));
+        const side = lerp(this.portrait ? 0 : TP_SHOULDER, 0.62, this.aim);
+        from = this.pivot.add(right.scale(side)).add(new Vector3(0, this.aim * 0.12, 0));
+      }
+      const d = target.subtract(from);
+      this.yaw = Math.atan2(d.x, d.z);
+      this.pitch = -Math.atan2(d.y, Math.hypot(d.x, d.z));
+    }
+  }
+
   /** Motor de física para o raio anticolisão (definido quando a física termina de carregar). */
   physics: PhysicsEngine | null = null;
 
@@ -156,6 +179,7 @@ export class CameraRig {
 
     // celular em pé (retrato): campo de visão fixo na horizontal e câmera mais afastada
     const portrait = this.camera.getEngine().getAspectRatio(this.camera) < 1;
+    this.portrait = portrait;
     this.camera.fovMode = portrait ? Camera.FOVMODE_HORIZONTAL_FIXED : Camera.FOVMODE_VERTICAL_FIXED;
     this.aim += (this.aimTarget - this.aim) * Math.min(1, dt * 10);
     const baseDistance = lerp(portrait ? TP_DISTANCE * 1.25 : TP_DISTANCE, 1.75, this.aim);

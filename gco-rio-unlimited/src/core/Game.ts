@@ -951,13 +951,7 @@ export class Game {
         if (pc.armed !== on) pc.nextWeapon();
       },
       /** Mira (botão direito) e dispara (esquerdo) na direção de um ponto. */
-      aimAt: (x: number, y: number, z: number) => {
-        const cam = this.rig.camera.position;
-        const dx = x - cam.x;
-        const dz = z - cam.z;
-        this.rig.yaw = Math.atan2(dx, dz);
-        this.rig.pitch = -Math.atan2(y - cam.y, Math.hypot(dx, dz));
-      },
+      aimAt: (x: number, y: number, z: number) => this.rig.aimAt(new Vector3(x, y, z)),
       personPos: (id: string) => {
         const p = this.city.people?.people.find((q) => q.id === id);
         return p ? { x: p.feet.x, y: p.feet.y, z: p.feet.z, alive: p.alive } : null;
