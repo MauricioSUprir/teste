@@ -1323,6 +1323,54 @@ Fotos de referência (`tests/e2e/dano-fotos.mjs`, qualidade alta):
   na entrega do comércio nos bairros, v0.13.0).
 - Não conferido num celular de verdade.
 
+#### Correção: a viatura empurrava o carro do jogador parado (04/12/2026)
+
+O teste de ponta a ponta da perseguição (`chase`) falhou no CI do PR na
+v0.11.1 e já tinha falhado uma vez na v0.10.0, sempre no mesmo passo:
+segurando S, o carro do jogador não chegava a menos de 1 m/s em 120 s. Na
+v0.10.1 isso foi tratado como defeito só do teste (a leitura da velocidade
+pulava de +2 para −2 entre dois quadros) e a espera foi corrigida. A falha
+voltou, então essa explicação estava incompleta.
+
+**Causa.** Perto do jogador, a viatura sempre queria andar "a velocidade
+dele + 4 m/s" (`src/police/pursuit.ts`). Quando o jogador freava, ela
+encostava na traseira e ficava empurrando o carro freado. Empurrado acima de
+2,5 m/s, o jogador nunca contava como parado, então os policiais também não
+desciam.
+
+**Correção.** Com o jogador a menos de 30 m e abaixo de 5 m/s, a viatura
+passa a parar atrás dele: quer no máximo 0,7 × (distância − 7 m) e freia se
+passar disso. Ela para com uns 2,5 m entre os para-choques (`STOP_GAP`).
+Acima de 5 m/s nada muda: ela continua acompanhando e encostando na quina
+para rodar o carro.
+
+**Verificação.**
+- Dois testes novos em `tests/unit/pursuit.test.ts`:
+  - a viatura encostada não acelera em cima do jogador freando;
+  - vindo a 54 km/h de 30 m atrás, ela para atrás dele sem encostar.
+- Com o motorista antigo, os dois testes falham: encostada, ela acelera
+  tudo; e no segundo ainda está a 28 km/h no fim (o carro desses testes não
+  bate, passa por dentro; no jogo, ela empurraria o jogador).
+- O carro simplificado desses testes ganhou o freio motor do carro do jogo
+  (`Vehicle.ts`: 6% da frenagem máxima sem pedal, 25% abaixo de 0,4 m/s).
+  Sem ele, o carro do teste andava para sempre no embalo a 2 km/h.
+- 282 testes de unidade passando; tipos sem erro.
+- O teste `chase` ganhou uma verificação nesse passo, que diz a velocidade
+  do carro e onde está a viatura, em vez de só "tempo esgotado". Aqui,
+  16/16: o jogador vinha a 115 km/h com a viatura a 19 m; segurando S, o
+  carro parou (0 km/h, 4 rodas no chão), a viatura parou a 5 m dele sem
+  empurrar e os policiais desceram e prenderam.
+
+**Teste do guia no CI.** Na mesma rodada, o teste `guia` falhou ao tocar no
+minimapa no modo celular: o toque passou dos 30 s. A causa era o próprio
+teste, que abria um segundo jogo (o do celular) com o primeiro ainda
+rodando, e a máquina do CI não dava conta dos dois. Agora o teste fecha o
+primeiro jogo antes e dá 120 s às ações, como o teste da abertura. Aqui,
+19/19.
+
+Sem regressão nas outras suítes com polícia: `city` 23/23 e `dano` 19/19
+aqui.
+
 ### Próximas entregas: pedidos de 04/12/2026
 
 Pedidos do proprietário em 04/12: guia de missão e mapa interativo (feitos na

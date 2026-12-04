@@ -171,6 +171,8 @@ export interface PursuitCommand {
 
 /** Distância (m) em que a viatura parte para encostar na traseira do jogador. */
 export const RAM_RANGE = 14;
+/** Com o jogador parando, a viatura para a esta distância dele (centro a centro, m): uns 2,5 m entre os para-choques. */
+export const STOP_GAP = 7;
 
 /**
  * Motorista da viatura: mira onde o carro do jogador vai estar (um pouco à
@@ -231,7 +233,13 @@ export class PursuitDriver {
     // perto: acompanha o jogador um pouco mais rápido que ele (para encostar);
     // com ele parado, chega devagar
     if (d < 30) want = Math.min(want, tSpeed + 4 + d * 0.35);
+    // jogador parando: a viatura para atrás dele, sem encostar. Antes ela queria
+    // sempre "a velocidade dele + 4 m/s" e ficava empurrando o carro freado; acima
+    // de 2,5 m/s o jogador nunca contava como parado e os policiais não desciam
+    const stopping = d < 30 && tSpeed < 5;
+    if (stopping) want = Math.min(want, Math.max(0, (d - STOP_GAP) * 0.7));
     let throttle = s.speed < want - 1 ? 1 : s.speed > want + 2 ? -1 : 0.35;
+    if (stopping) throttle = s.speed > want + 0.8 ? -1 : s.speed < want - 1 ? 1 : 0;
     // jogador atrás e perto, a viatura quase parada: manobra de ré
     if (turn > 2.2 && d < 18 && Math.abs(s.speed) < 4) {
       this.reversing = 1.1;

@@ -103,8 +103,12 @@ await page.screenshot({ path: path.join(OUT, "perseguicao-fuga.png") });
 // a velocidade pode pular de +2 para −2 entre duas leituras, então basta
 // ter parado ou começado a dar ré)
 await page.keyboard.down("KeyS");
-await until(() => window.__gco.car().speed < 1, null, 120_000);
+const braked = await ok(until(() => window.__gco.car().speed < 1, null, 120_000));
 await page.keyboard.up("KeyS");
+// v0.11.1: antes a viatura encostava e empurrava o carro freado (CI vermelho
+// só com "Timeout"); agora diz como ficaram o carro e a viatura
+const atStop = await car();
+check("segurando S, o carro para (a viatura não empurra)", braked, `carro ${(atStop.speed * 3.6).toFixed(0)} km/h, ${atStop.contacts} rodas no chão; ${fmt(await police())}`);
 const down = await ok(until(() => window.__gco.police().some((c) => c.mode === "parada" && c.officers > 0), null, 180_000));
 list = await police();
 const stopped = list.find((c) => c.mode === "parada");

@@ -9,6 +9,7 @@ import {
   PursuitDriver,
   type PursuitSense,
   RAM_RANGE,
+  STOP_GAP,
   STOP_TIME,
   catchUp,
   chooseChaseEdge,
@@ -143,7 +144,7 @@ describe("perseguição: rota pelas ruas", () => {
   });
 });
 
-/** Carro simples (bicicleta) para testar o motorista: aceleração, freio e curva. */
+/** Carro simples (bicicleta) para testar o motorista: aceleração, freio, freio motor e curva. */
 function simulate(driver: PursuitDriver, start: { x: number; z: number; yaw: number; speed: number }, target: (t: number) => { x: number; z: number; vx: number; vz: number }, seconds: number, maxSpeed = 42) {
   const car = { ...start };
   const dt = 1 / 30;
@@ -163,7 +164,10 @@ function simulate(driver: PursuitDriver, start: { x: number; z: number; yaw: num
       right: Infinity,
       maxSpeed,
     });
-    const acc = cmd.throttle > 0 ? 7 * cmd.throttle : cmd.throttle * (car.speed > 0.5 ? 11 : 4);
+    // sem acelerar nem frear, perde velocidade como o carro do jogo (Vehicle.ts):
+    // freio motor 0,06 da frenagem máxima e, abaixo de 0,4 m/s, freio de 0,25
+    const coast = car.speed > 0 ? -Math.min(car.speed / dt, 9.3 * (car.speed < 0.4 ? 0.25 : 0.06)) : 0;
+    const acc = cmd.throttle > 0 ? 7 * cmd.throttle : cmd.throttle < 0 ? cmd.throttle * (car.speed > 0.5 ? 11 : 4) : coast;
     car.speed = Math.min(maxSpeed, car.speed + acc * dt);
     const steerAngle = cmd.steer * (0.58 / (1 + Math.abs(car.speed) / 9));
     car.yaw += (car.speed * Math.tan(steerAngle)) / 2.7 * dt;
@@ -237,6 +241,27 @@ describe("perseguição: motorista da viatura", () => {
     expect(r.closeAt).toBeGreaterThan(0);
     expect(r.closeAt).toBeLessThan(15);
     expect(r.minD).toBeLessThan(4);
+  });
+
+  it("jogador parando: a viatura não empurra o carro dele (encostada, freia)", () => {
+    // encostada atrás (4,5 m de centro a centro), o jogador quase parado ou sendo empurrado a 3 m/s
+    for (const [speed, tv] of [[1, 0.5], [3, 3], [0.3, 0]] as const) {
+      const c = new PursuitDriver().update(1 / 30, sense({ pos: { x: 0, z: -4.5 }, speed, target: { x: 0, z: 0 }, targetVel: { x: 0, z: tv } }));
+      expect(c.throttle).toBeLessThanOrEqual(0);
+    }
+  });
+
+  it("jogador parando na frente: a viatura chega e para atrás dele, sem encostar", () => {
+    // jogador já devagar (4 m/s) parando em 2 s; viatura 30 m atrás a 54 km/h
+    // (a simulação não tem batida: o que se confere é onde a viatura para)
+    const pos = (t: number) => (t < 2 ? 4 * t - t * t : 4);
+    const vel = (t: number) => Math.max(0, 4 - 2 * t);
+    const r = simulate(new PursuitDriver(), { x: 0, z: -30, yaw: 0, speed: 15 }, (t) => ({ x: 0, z: pos(t), vx: 0, vz: vel(t) }), 15);
+    const gap = 4 - r.car.z;
+    // abaixo de 0,8 m/s ela só solta o acelerador (no jogo, o freio motor termina de parar)
+    expect(Math.abs(r.car.speed)).toBeLessThan(0.85);
+    expect(r.minD).toBeGreaterThan(STOP_GAP - 2.5);
+    expect(gap).toBeLessThan(STOP_GAP + 4);
   });
 
   it("acompanha uma curva longa do jogador sem perder o rastro", () => {

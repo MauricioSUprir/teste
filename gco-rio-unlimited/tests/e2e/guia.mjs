@@ -181,8 +181,12 @@ check("a rota da missão aparece no minimapa (amarela)", yellow > 30, `${yellow}
 await page.screenshot({ path: path.join(OUT, "guia-missao.png") });
 
 // ---- 7. celular: tocar no minimapa abre o mapa
+// fecha o jogo do computador antes: com dois jogos rodando juntos, a máquina do
+// CI não dava conta e o toque no minimapa passava dos 30 s
+await page.close();
 const ctx = await browser.newContext({ viewport: { width: 844, height: 390 }, deviceScaleFactor: 1, isMobile: true, hasTouch: true });
 const mp = await ctx.newPage();
+mp.setDefaultTimeout(120_000);
 mp.on("pageerror", (e) => errors.push(e.message));
 await mp.goto(`http://localhost:${PORT}/?test=1&autostart=1&dynres=0&quality=low&touch=1`);
 await mp.waitForFunction(() => window.__gco?.state() === "playing" && window.__gco.cityReady() && !document.querySelector(".minimap").classList.contains("hidden"), null, { timeout: 300_000, polling: 250 });
