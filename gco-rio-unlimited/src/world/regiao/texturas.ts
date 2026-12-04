@@ -1,4 +1,6 @@
 import type { DynamicTexture } from "@babylonjs/core/Materials/Textures/dynamicTexture";
+import { RawTexture } from "@babylonjs/core/Materials/Textures/rawTexture";
+import { Texture } from "@babylonjs/core/Materials/Textures/texture";
 import type { Scene } from "@babylonjs/core/scene";
 import { createRng } from "../../core/math";
 import { canvasTexture, fill, hash2, normalFromHeight, valueNoise } from "../orla/textures";
@@ -110,28 +112,40 @@ export function gradilTexture(scene: Scene): DynamicTexture {
 }
 
 /**
- * Alambrado (tela de arame em losangos) para a cerca do aeroporto: um ladrilho
- * = 1 m de largura por 1 m de altura, fundo transparente.
+ * Alambrado (tela de arame em losangos) para a cerca do aeroporto, em dados
+ * RGBA: um ladrilho = 1 m × 1 m, 16 losangos de ~6 cm. A cor é a do arame em
+ * todos os pixels (só o alfa muda): de longe os mipmaps viram um véu cinza
+ * fraco, e não uma faixa preta (o fundo transparente do canvas é preto).
  */
-export function alambradoTexture(scene: Scene): DynamicTexture {
-  const S = 128;
-  const { tex, ctx } = canvasTexture(scene, "alambrado", S, S, false, true);
-  ctx.clearRect(0, 0, S, S);
-  ctx.strokeStyle = "rgb(150,154,156)";
-  ctx.lineWidth = 2.2;
-  // losangos de ~6 cm: 16 por ladrilho, desenhados também nas bordas (emenda sem corte)
+export function alambradoData(S = 256): Uint8Array {
+  const out = new Uint8Array(S * S * 4);
   const n = 16;
   const c = S / n;
-  for (let i = -n; i <= 2 * n; i++) {
-    ctx.beginPath();
-    ctx.moveTo(i * c, 0);
-    ctx.lineTo(i * c + S, S);
-    ctx.stroke();
-    ctx.beginPath();
-    ctx.moveTo(i * c, 0);
-    ctx.lineTo(i * c - S, S);
-    ctx.stroke();
+  const half = S * 0.0012; // meia espessura do arame (px): arame de ~2 mm
+  for (let y = 0; y < S; y++) {
+    for (let x = 0; x < S; x++) {
+      // distância (px, na horizontal) até a diagonal mais próxima de cada família
+      const a = ((((x + 0.5 + y + 0.5) % c) + c) % c);
+      const b = ((((x + 0.5 - y - 0.5) % c) + c) % c);
+      const d = Math.min(a, c - a, b, c - b) / Math.SQRT2;
+      const alpha = Math.max(0, Math.min(1, half + 0.5 - d));
+      const i = (y * S + x) * 4;
+      out[i] = 196;
+      out[i + 1] = 200;
+      out[i + 2] = 202;
+      out[i + 3] = Math.round(alpha * 255);
+    }
   }
-  tex.update(false);
+  return out;
+}
+
+export function alambradoTexture(scene: Scene): RawTexture {
+  const S = 256;
+  const tex = RawTexture.CreateRGBATexture(alambradoData(S), S, S, scene, true, false, Texture.TRILINEAR_SAMPLINGMODE);
+  tex.name = "alambrado";
+  tex.hasAlpha = true;
+  tex.wrapU = Texture.WRAP_ADDRESSMODE;
+  tex.wrapV = Texture.WRAP_ADDRESSMODE;
+  tex.anisotropicFilteringLevel = 8;
   return tex;
 }

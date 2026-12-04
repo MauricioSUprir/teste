@@ -13,6 +13,7 @@ import * as T from "../orla/textures";
 import type { Lot } from "./bairros";
 import type { Region } from "./regiao";
 import { buildAero } from "./buildAero";
+import { buildAeroporto } from "./buildAeroporto";
 import { buildLagoa } from "./buildLagoa";
 import { type OesteCtx, buildOeste } from "./buildOeste";
 import { DISTRICTS, LARGOS, districtY } from "./plano";
@@ -724,6 +725,8 @@ export function buildBairros(kit: OrlaKit, region: Region, lots: readonly Lot[])
   const lagoa = net.roads.some((q) => q.plan.id === "lagoa") ? buildLagoa(oesteCtx, matPedra, matConcreto) : null;
   // aeródromo provisório (v0.15.0): pista, pátio, hangar, torre, biruta e o acesso
   buildAero(oesteCtx);
+  // aeroporto internacional (v0.15.0): pista de 1,8 km, pistas de táxi, pátio, luzes e cerca
+  buildAeroporto(oesteCtx);
 
   // ------------------------------------------- cais, pátio, contêineres, guindastes
   const cais = net.roads.find((q) => q.plan.id === "cais");

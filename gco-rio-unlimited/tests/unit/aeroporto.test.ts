@@ -5,6 +5,7 @@ import { createOrlaLayout } from "../../src/world/orla/layout";
 import { AEROPORTO, AEROPORTO_RUNWAY_LENGTH, airsideRects, onAirside } from "../../src/world/regiao/aeroporto";
 import { MAP_LIMITS, airfieldDistance } from "../../src/world/regiao/plano";
 import { createRegion } from "../../src/world/regiao/regiao";
+import { alambradoData } from "../../src/world/regiao/texturas";
 
 const layout = createOrlaLayout(2026);
 const region = createRegion(layout);
@@ -105,4 +106,25 @@ describe("aeroporto internacional", () => {
     expect(near).toEqual([]);
     expect(airfieldDistance((A.x0 + A.x1) / 2, (A.z0 + A.z1) / 2)).toBe(0);
   });
+
+  it("o alambrado é tela fina: cor do arame em tudo, furos maiores que o arame", () => {
+    const S = 256;
+    const d = alambradoData(S);
+    let cover = 0;
+    for (let i = 0; i < S * S; i++) {
+      // a cor não muda (os mipmaps não escurecem a cerca de longe)
+      expect([d[i * 4], d[i * 4 + 1], d[i * 4 + 2]]).toEqual([196, 200, 202]);
+      cover += d[i * 4 + 3]! / 255;
+    }
+    cover /= S * S;
+    expect(cover).toBeGreaterThan(0.12);
+    expect(cover).toBeLessThan(0.4);
+    // emenda: o desenho repete a cada losango, então a borda do ladrilho casa com a vizinha
+    const c = S / 16;
+    for (let y = 0; y < S; y++) {
+      expect(d[(y * S) * 4 + 3]).toBe(d[(y * S + c) * 4 + 3]);
+      expect(d[y * 4 + 3]).toBe(d[(c * S + y) * 4 + 3]);
+    }
+  });
 });
+

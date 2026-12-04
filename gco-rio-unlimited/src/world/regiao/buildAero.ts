@@ -34,8 +34,11 @@ export function buildAero(ctx: OesteCtx): { lights: number; triangles: number } 
 
   // ------------------------------------------------------------ materiais
   const asfalto = textures.surface("asfalto", { tile: 6, env: 0.3, tint: new Color3(0.58, 0.58, 0.6), bump: 0.6 });
+  // nomes próprios: os acumuladores são por bairro e nome do material
+  asfalto.name = "aero-asfalto";
   addWet(asfalto, { puddles: 0.5, darken: 0.6 });
   const concreto = textures.surface("asfalto", { tile: 6, env: 0.3, tint: new Color3(0.92, 0.91, 0.88), bump: 0.4 });
+  concreto.name = "aero-concreto";
   addWet(concreto, { puddles: 0.6, darken: 0.65 });
   const tinta = kit.pbr("pintura-pista", Color3.White(), 0.7);
   tinta.zOffset = -2;

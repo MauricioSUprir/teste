@@ -3,6 +3,7 @@
  * becos das comunidades, litoral e nomes dos lugares. Montado uma vez.
  */
 import type { Game } from "../core/Game";
+import { AEROPORTO } from "../world/regiao/aeroporto";
 import { AERO, COAST_EAST, COAST_WEST, DISTRICTS, MAP_LIMITS, PEDRA_DO_FAROL, lagoaAt } from "../world/regiao/plano";
 
 export type P = readonly [number, number];
@@ -94,6 +95,29 @@ export function mapGeometry(game: Game): MapGeometry {
     { w: AERO.driveWidth, pts: drive, box: box(drive) },
   ];
   areas.push({ x0: AERO.apron.x0, x1: AERO.apron.x1, z0: AERO.apron.z0, z1: AERO.apron.z1, tint: "rgba(200,200,196,0.35)" });
+  // aeroporto internacional: pista de 1,8 km, pista de táxi com as ligações, pátio e terminal
+  const AR = AEROPORTO.runway;
+  const AT = AEROPORTO.taxiway;
+  const lines: P[][] = [
+    [
+      [AR.x0, AR.z],
+      [AR.x1, AR.z],
+    ],
+    [
+      [AT.x0, AT.z],
+      [AT.x1, AT.z],
+    ],
+    ...AEROPORTO.links.map((x): P[] => [
+      [x, AR.z],
+      [x, AT.z],
+    ]),
+  ];
+  lines.forEach((pts, i) => aero.push({ w: i === 0 ? AR.w : AT.w, pts, box: box(pts) }));
+  const AA = AEROPORTO.apron;
+  const TT = AEROPORTO.terminal;
+  areas.push({ x0: AA.x0, x1: AA.x1, z0: AA.z0, z1: AA.z1, tint: "rgba(200,200,196,0.35)" });
+  areas.push({ x0: TT.x0, x1: TT.x1, z0: TT.z0, z1: TT.z1, tint: "rgba(236,236,232,0.75)" });
+  labels.push({ x: (TT.x0 + TT.x1) / 2, z: TT.z1 + 18, text: "Terminal", kind: "marco" });
   for (const sd of fav.sides) {
     const all = sd.paths.flatMap((p) => p.pts);
     if (!all.length) continue;

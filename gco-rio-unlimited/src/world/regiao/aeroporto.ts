@@ -54,8 +54,10 @@ export const AEROPORTO = {
   parking: { x0: -2620, x1: -2180, z0: 514, z1: 610 },
   /** Eixo da Avenida do Aeroporto em frente ao terminal. */
   avenueZ: 505,
+  /** Pista de táxi do pátio (atrás das caudas dos aviões nos portões) e as duas entradas dela. */
+  taxilane: { x0: -2740, x1: -1920, z: 300, entries: [-2700, -1950] as readonly number[] },
   /** Vaga do jatinho do jogador (no pátio, a leste dos portões, nariz para o sul). */
-  playerStand: { x: -2050, z: 300, yaw: Math.PI },
+  playerStand: { x: -2000, z: 352, yaw: Math.PI },
   /**
    * Cerca do lado ar: trechos (linhas quebradas). O terminal fecha o vão do
    * meio; o portão de serviço (cancela) fica entre os dois trechos do leste.
