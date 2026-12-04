@@ -36,6 +36,9 @@ const BASE = `http://localhost:${PORT}/?test=1&dynres=0&quality=low&prologo=1`;
 try {
   const ctx = await browser.newContext({ viewport: { width: 1280, height: 720 }, deviceScaleFactor: 1 });
   const page = await ctx.newPage();
+  // cliques e capturas esperam tanto quanto o resto do teste: no CI a tela de
+  // título pode passar mais de 30 s sem desenhar um quadro (falhou assim na e850b0f)
+  page.setDefaultTimeout(120_000);
   const errors = [];
   page.on("pageerror", (e) => errors.push(e.message));
   page.on("console", (m) => {
