@@ -109,10 +109,24 @@ if (!heard && near) {
 const snd = await page.evaluate(() => window.__gco.audio());
 check("motor dos carros do trânsito soando perto do jogador", snd.ctx !== "none" && snd.traffic >= 1, `áudio ${snd.ctx}, ${snd.traffic} vozes, carro mais perto a ${near ? near.d.toFixed(0) : "?"} m`);
 
-// combate: chega perto do pedestre mais próximo, mira e atira até ele cair
+// combate: chega perto do pedestre mais próximo, num lugar com a linha de tiro
+// livre, mira e atira até ele cair. Antes o jogador ia sempre para 5 m a oeste
+// do pedestre, sem olhar o que havia no meio: no CI do commit bed4e50, com um
+// pedestre andando na calçada, as 14 balas bateram em algo antes dele
 const target = await page.evaluate(() => window.__gco.nearestPerson());
-await page.evaluate((t) => window.__gco.teleport(t.x - 5, t.z, Math.PI / 2), target);
-await page.waitForTimeout(600);
+let shotSpot = null;
+for (const [ox, oz] of [[-5, 0], [5, 0], [0, -5], [0, 5], [-3.5, -3.5], [3.5, -3.5], [-3.5, 3.5], [3.5, 3.5]]) {
+  const tp = await page.evaluate((id) => window.__gco.personPos(id), target.id);
+  if (!tp?.alive) break;
+  await page.evaluate(([x, z, yaw]) => window.__gco.teleport(x, z, yaw), [tp.x + ox, tp.z + oz, Math.atan2(-ox, -oz)]);
+  const lof = await page.evaluate((id) => window.__gco.lineOfFire(id), target.id);
+  if (lof?.clear) {
+    shotSpot = { ox, oz };
+    break;
+  }
+  console.log(`   linha de tiro de (${ox}, ${oz}) bloqueada: ${JSON.stringify(lof)}`);
+}
+await page.evaluate(() => window.__gco.simTime()).then((t0) => until((t) => window.__gco.simTime() > t + 0.3, t0, 30_000));
 let shots = 0;
 check("jogador começa de mãos vazias", (await city()).weapon === "punhos", (await city()).weapon);
 await page.evaluate(() => window.__gco.setArmed(true));
@@ -134,7 +148,8 @@ for (; shots < 16; shots++) {
 await page.mouse.up({ button: "right" });
 c = await city();
 const dead = await page.evaluate((id) => window.__gco.personPos(id), target.id);
-check("tiro de pistola derruba um pedestre", !dead || !dead.alive, `${shots} disparos`);
+const lofEnd = dead?.alive ? await page.evaluate((id) => window.__gco.lineOfFire(id), target.id) : null;
+check("tiro de pistola derruba um pedestre", !dead || !dead.alive, `${shots} disparos, ${shotSpot ? `de (${shotSpot.ox}, ${shotSpot.oz}) m do alvo` : "nenhum lugar com a linha livre"}${lofEnd ? `; linha no fim: ${JSON.stringify(lofEnd)}` : ""}`);
 check("munição gasta", c.ammo + c.reserve < ammoBefore.ammo + ammoBefore.reserve, `${ammoBefore.ammo + ammoBefore.reserve} → ${c.ammo + c.reserve} balas`);
 check("crime aumenta o alerta da polícia", c.wanted >= 1, `alerta ${c.wanted}`);
 await page.screenshot({ path: path.join(OUT, "cidade-tiro.png"), timeout: 120_000 });

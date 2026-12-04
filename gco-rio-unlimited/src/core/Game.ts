@@ -23,7 +23,7 @@ import { WEATHER_KINDS, type WeatherKind, advanceHour } from "../world/sky-time"
 import { smoothstep } from "./math";
 import { DynamicResolution } from "../render/DynamicResolution";
 import { TextureLibrary } from "../render/TextureLibrary";
-import { FIXED_STEP, StaticCollision, initPhysics } from "../physics/Physics";
+import { FIXED_STEP, MASK, StaticCollision, initPhysics } from "../physics/Physics";
 import { createOrlaLayout, type OrlaLayout } from "../world/orla/layout";
 import { buildOrla, type BuiltOrla } from "../world/orla/buildOrla";
 import { PlayerController } from "../character/PlayerController";
@@ -1427,6 +1427,19 @@ export class Game {
         const to = p.feet.add(new Vector3(0, head ? p.height * 0.93 : p.height * 0.7, 0));
         const r = this.city.combat.fire(from, to.subtract(from).normalize(), { ...WEAPONS.pistola, damage: 20 }, { byPlayer: true, shooterId: "jogador", spread: 0, rnd: () => 0.5 });
         return { hit: r.target?.id ?? null, alive: p.alive, health: p.health, dist: r.distance, want: Vector3.Distance(from, to), from: from.asArray(), to: to.asArray() };
+      },
+      /** Testes: a linha de tiro do jogador até a pessoa está livre? Se não, a que distância bate em parede ou carro. */
+      lineOfFire: (id: string) => {
+        const p = this.city.people?.people.find((q) => q.id === id);
+        if (!p) return null;
+        const from = this.player.feet.add(new Vector3(0, 1.45, 0));
+        const to = p.feet.add(new Vector3(0, p.height * 0.7, 0));
+        const mask = { collideWith: MASK.world | MASK.vehicle };
+        const hit = this.physics.raycast(from, to, mask);
+        const blockedAt = hit.hasHit ? Vector3.Distance(from, hit.hitPointWorld) : null;
+        // de volta também: um raio que começa dentro de um prédio não acusa a parede
+        const back = this.physics.raycast(to, from, mask).hasHit;
+        return { clear: blockedAt === null && !back, blockedAt, back, dist: Vector3.Distance(from, to) };
       },
       setWanted: (n: number) => {
         this.city.wanted.level = Math.max(0, Math.min(5, n));

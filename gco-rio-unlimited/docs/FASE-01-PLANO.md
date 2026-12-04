@@ -1382,6 +1382,19 @@ relógio (25 min) fica só como trava, dentro dos 40 min do job. O teste
 também diz quantos segundos de jogo a subida levou. Aqui, 17/17: a subida
 levou 29 s de jogo, um quarto do limite.
 
+**Teste da cidade no CI.** No commit bed4e50, o `city` falhou no tiro: 14
+balas e nenhuma acertou o pedestre (nem sangue). O teste punha o jogador
+sempre 5 m a oeste do pedestre mais perto, sem olhar o que havia no meio.
+Aqui, o mais perto costumava ser um banhista na areia, em campo aberto; no
+CI era alguém andando na calçada. Medido com um gancho novo de teste
+(`lineOfFire`, que confere a linha nos dois sentidos, porque um raio que
+começa dentro de um prédio não acusa a parede): em duas medidas, 9 e 10
+de 40 pedestres da calçada tinham a linha a 5 m a oeste bloqueada, por um
+prédio a uns 3 m; dos banhistas, 0 de 15. Agora o teste procura em volta do
+pedestre um lugar com a linha livre antes de atirar, e diz de onde atirou.
+Nos 10 bloqueados da segunda medida, a procura achou lugar livre em todos
+(5 m a leste, do lado da rua). Aqui, 23/23.
+
 ### Próximas entregas: pedidos de 04/12/2026
 
 Pedidos do proprietário em 04/12: guia de missão e mapa interativo (feitos na
