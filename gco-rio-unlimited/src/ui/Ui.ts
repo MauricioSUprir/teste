@@ -63,6 +63,7 @@ export class Ui {
           <button class="btn" data-act="bench">Testar desempenho</button>
           <button class="btn" data-act="device">Meu aparelho</button>
         </nav>
+        <p class="aviso hidden" role="status"></p>
         <p class="foot">${GAME.franchise} · v${GAME.version} · ${GAME.milestone}<br>Protótipo: gráficos, corpo do personagem e sons provisórios.</p>
       </div>
       <div id="hud" class="hidden">
@@ -172,6 +173,11 @@ export class Ui {
       // no celular os avisos já começam com "Usar" (uma tecla apertada troca para "E")
       game.input.lastDevice = "touch";
       this.root.classList.add("touch-ui");
+    }
+    if (game.crashNotice) {
+      const aviso = this.$("#title .aviso");
+      aviso.textContent = game.crashNotice;
+      aviso.classList.remove("hidden");
     }
     game.bus.on("game:state", ({ state }) => this.onState(state));
     game.bus.on("game:ready", () => this.setPlayReady(true));
@@ -354,6 +360,7 @@ export class Ui {
     const form = this.$("#settings .form");
     form.innerHTML = `
       <label>Qualidade gráfica <select data-k="quality">${opt(q, s.quality)}</select></label>
+      ${g.device.isMobile ? `<p class="note">No celular, Ultra e Cinematográfico usam as sombras e o reflexo do Alto: com mais que isso o celular fica sem memória e fecha a página. Se a página fechar sozinha, ela volta numa qualidade mais leve.</p>` : ""}
       <label>Efeitos de imagem <select data-k="postFx">${opt([["completo", "Completos (brilho, nitidez, cor)"], ["simples", "Simples (só cor)"], ["desligado", "Desligados"]] as Array<[Settings["postFx"], string]>, s.postFx)}</select></label>
       <label>Escala de resolução <span class="val">${Math.round(s.renderScale * 100)}%</span>
         <input type="range" min="50" max="100" step="5" value="${s.renderScale * 100}" data-k="renderScale"></label>

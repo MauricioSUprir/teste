@@ -8,12 +8,13 @@ import type { AbstractEngine } from "@babylonjs/core/Engines/abstractEngine";
 import type { PhysicsEngine } from "@babylonjs/core/Physics/v2/physicsEngine";
 import { EventBus } from "./EventBus";
 import type { CameraMode, GameEvents, GameState } from "./events";
-import { type Settings, sanitizeSettings } from "./settings";
+import { DEFAULT_SETTINGS, type Settings, sanitizeSettings } from "./settings";
 import { storage } from "../platform/storage";
+import { downgradeAfterCrash, lastSessionCrashed, sessionClosed, sessionForget, sessionOpen } from "../platform/crashGuard";
 import { type DeviceInfo, detectDevice } from "../platform/capabilities";
 import { Input } from "../platform/input/Input";
 import { createEngine } from "../render/createEngine";
-import { PROFILES, type QualityProfile, minRenderScaleFor, pickDefaultQuality, pixelRatioCap } from "../render/quality";
+import { PROFILES, type QualityProfile, minRenderScaleFor, pickDefaultQuality, pixelRatioCap, profileFor } from "../render/quality";
 import { Environment } from "../render/Environment";
 import { PostFx } from "../render/PostFx";
 import { Climate } from "../render/Climate";
@@ -73,6 +74,10 @@ export class Game {
   settings: Settings;
   readonly device: DeviceInfo;
   readonly testMode: boolean;
+  /** Aviso da tela de início: a página tinha caído e a qualidade baixou (ou modo seguro). */
+  readonly crashNotice: string | null = null;
+  /** Marca a sessão como aberta/fechada (ver crashGuard). Desligado nos testes, a não ser com ?guarda=1. */
+  private readonly crashGuard: boolean;
 
   engine!: AbstractEngine;
   rendererKind = "";
@@ -145,6 +150,28 @@ export class Game {
     this.testMode = opts.params.get("test") === "1";
     this.settings = sanitizeSettings(storage.load("settings"));
     this.device = detectDevice();
+    this.crashGuard = !this.testMode || opts.params.get("guarda") === "1";
+    if (opts.params.get("seguro") === "1") {
+      // modo seguro (?seguro=1): configurações gráficas de fábrica, no Baixo
+      this.settings = { ...this.settings, quality: "low", postFx: DEFAULT_SETTINGS.postFx, renderScale: 1, dynamicResolution: true, renderer: "auto" };
+      storage.save("settings", this.settings);
+      sessionForget();
+      this.crashNotice = "Modo seguro: a qualidade gráfica voltou para Baixo. Dá para trocar em Configurações.";
+    } else if (this.crashGuard) {
+      const crash = lastSessionCrashed();
+      if (crash) {
+        const d = downgradeAfterCrash(crash.level, crash.postFx, pickDefaultQuality(this.device));
+        if (d) {
+          const fx = d.postFx !== this.settings.postFx;
+          this.settings = { ...this.settings, quality: d.quality, postFx: d.postFx };
+          storage.save("settings", this.settings);
+          this.crashNotice =
+            `O jogo fechou sozinho da última vez, provavelmente por falta de memória no ${PROFILES[crash.level].label}. ` +
+            `A qualidade voltou para ${PROFILES[d.level].label}${d.quality === "auto" ? " (automática)" : ""}${fx ? " e os efeitos de imagem ficaram mais leves" : ""}.`;
+        }
+        sessionForget();
+      }
+    }
     const q = opts.params.get("quality");
     if (q && q in PROFILES) this.settings.quality = q as Settings["quality"];
     const r = opts.params.get("renderer");
@@ -168,6 +195,12 @@ export class Game {
     watchEngineErrors(engine);
     this.loadTimer.mark("motor");
     this.profile = this.resolveProfile();
+    this.markSession();
+    if (this.crashGuard) {
+      // a página saiu da tela do jeito normal: não conta como queda
+      window.addEventListener("pagehide", () => sessionClosed());
+      document.addEventListener("visibilitychange", () => (document.hidden ? sessionClosed() : this.markSession()));
+    }
 
     const scene = new Scene(engine);
     scene.skipPointerMovePicking = true;
@@ -756,7 +789,12 @@ export class Game {
 
   private resolveProfile(): QualityProfile {
     const level = this.settings.quality === "auto" ? pickDefaultQuality(this.device) : this.settings.quality;
-    return PROFILES[level];
+    return profileFor(level, this.device.isMobile);
+  }
+
+  /** Marca a sessão como aberta com a qualidade atual (se a página cair, a próxima abre mais leve). */
+  private markSession(): void {
+    if (this.crashGuard && this.profile && !document.hidden) sessionOpen(this.profile.level, this.settings.postFx);
   }
 
   updateSettings(patch: Partial<Settings>): void {
@@ -780,6 +818,7 @@ export class Game {
       this.syncDaylight();
     }
     if (this.ready) this.watchdog.changed(this.renderSetup);
+    this.markSession();
     if (!this.settings.dynamicResolution) this.dynRes.scale = 1;
     this.applyRenderScale();
     this.bus.emit("settings:changed", { settings: this.settings });

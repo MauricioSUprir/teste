@@ -124,6 +124,46 @@ try {
     await ctx.close();
   }
 
+  // ---------- 7. página que caiu (falta de memória no Ultra): a próxima abre mais leve e avisa
+  {
+    const ctx = await phone();
+    const page = await ctx.newPage();
+    const title = () => page.waitForFunction(() => window.__gco && !document.querySelector("#title").classList.contains("hidden"), null, { timeout: 300_000 });
+    const notice = () => page.evaluate(() => { const e = document.querySelector("#title .aviso"); return e && !e.classList.contains("hidden") ? e.textContent : null; });
+    const stored = (k) => page.evaluate((key) => JSON.parse(localStorage.getItem(key) ?? "null"), k);
+    // como se a última vez tivesse caído no Ultra (sessão aberta, sem fechar)
+    await page.goto(`${BASE}nada`);
+    await page.evaluate(() => {
+      localStorage.setItem("gco.settings", JSON.stringify({ version: 1, quality: "ultra" }));
+      localStorage.setItem("gco.sessao", JSON.stringify({ open: true, level: "ultra", postFx: "completo" }));
+    });
+    await page.goto(`${BASE}?test=1&guarda=1&intro=0`);
+    await title();
+    const msg = await notice();
+    const q = (await stored("gco.settings"))?.quality;
+    const mark = await stored("gco.sessao");
+    await page.screenshot({ path: "tests/e2e/output/partida-caiu.png" });
+    check("caiu no Ultra: abre na qualidade automática e avisa na tela de início", q === "auto" && /fechou sozinho/.test(msg ?? "") && /Ultra/.test(msg ?? ""), `qualidade ${q}; aviso: ${msg}`);
+    check("sessão marcada como aberta com o nível em uso", mark?.open === true && mark?.level !== "ultra", JSON.stringify(mark));
+    // recarregar do jeito normal não conta como queda; Ultra no celular fica com as sombras do Alto
+    await page.goto(`${BASE}?test=1&guarda=1&intro=0&quality=ultra`);
+    await title();
+    const msg2 = await notice();
+    const sh = await page.evaluate(() => {
+      const sg = window.__gco.scene().lights.flatMap((l) => [...(l.getShadowGenerators?.()?.values() ?? [])]).find(Boolean);
+      return sg ? { size: sg.getShadowMap().getSize().width, cascades: sg.numCascades } : null;
+    });
+    check("recarregar normal não conta como queda", msg2 === null, `aviso: ${msg2}`);
+    check("Ultra no celular: sombras no máximo do Alto (2048, 3 cascatas)", sh?.size === 2048 && sh?.cascades === 3, JSON.stringify(sh));
+    // modo seguro pelo endereço
+    await page.goto(`${BASE}?seguro=1&test=1&guarda=1&intro=0`);
+    await title();
+    const msg3 = await notice();
+    const q3 = (await stored("gco.settings"))?.quality;
+    check("?seguro=1: qualidade Baixa guardada e aviso na tela de início", q3 === "low" && /Modo seguro/.test(msg3 ?? ""), `qualidade ${q3}; aviso: ${msg3}`);
+    await ctx.close();
+  }
+
   // ---------- 6. navegador sem WebGL: explica em vez de ficar preto
   {
     const nogl = await chromium.launch({ args: ["--disable-webgl", "--disable-webgl2", "--disable-3d-apis"] });

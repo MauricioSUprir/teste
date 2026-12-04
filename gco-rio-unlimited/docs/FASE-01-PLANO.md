@@ -740,6 +740,45 @@ longe e de lado: iguais, nada some no horizonte. No CI, no commit 6c69362,
   vistos de cima e a borda íngreme das comunidades) e sobre o miolo dos
   quarteirões dos bairros.
 
+### iPhone fechando no Ultra (v0.9.2, 04/12/2026)
+
+**Problema.** O proprietário trocou a qualidade para Ultra no iPhone e o jogo
+parou de abrir: o Safari mostrava "um problema ocorreu repetidamente". No
+Ultra, as sombras usam 4 mapas de 4096 × 4096 com 4 bytes por ponto
+(256 MB), e o reflexo do céu também é maior. O Safari fecha a página quando
+falta memória. Como a qualidade escolhida fica salva no aparelho, a página
+fechava de novo a cada abertura. Não havia jeito, dentro do jogo, de voltar
+atrás. O caminho pelos Ajustes do iPhone (Safari, Avançado, Dados dos Sites)
+pode estar bloqueado pelo código do Tempo de Uso.
+
+**O que mudou.**
+- No celular, Ultra e Cinematográfico usam no máximo as sombras (2048, 3
+  cascatas, uns 48 MB), o reflexo do céu e a distância de visão do Alto. O
+  resto do perfil (efeitos, nitidez) continua. A tela de Configurações avisa
+  isso no celular.
+- Proteção contra queda: enquanto o jogo está na tela, a sessão fica marcada
+  como aberta, com o nível em uso. Ao sair do jeito normal (fechar, trocar de
+  aba ou de app), ela é marcada como fechada. Se ao abrir a marca ainda está
+  aberta, a página caiu. Então a qualidade desce para a automática do
+  aparelho (no iPhone, Médio) ou um nível abaixo dela, e a tela de início
+  explica o que aconteceu. No Baixo, os efeitos de imagem ficam mais leves
+  até desligar. Quedas seguidas chegam ao mais leve em até 4 aberturas.
+- Modo seguro pelo endereço: `?seguro=1` volta a qualidade para Baixo e
+  guarda isso.
+
+**Verificação.** Testes de unidade em `tests/unit/crash-guard.test.ts`
+(limites no celular, marca de sessão, dados estragados, descida depois de
+cada queda). Novos cenários no teste da partida (`tests/e2e/boot.mjs`), num
+celular emulado: queda no Ultra abre na automática e avisa; recarregar do
+jeito normal não avisa; Ultra no celular fica com sombras 2048 em 3 cascatas;
+`?seguro=1` guarda Baixo e avisa.
+
+**Limitações.** Não temos um iPhone aqui: a memória exata em que o Safari
+fecha a página não foi medida, e o Alto pode cair num iPhone mais antigo.
+Nesse caso a proteção baixa a qualidade na abertura seguinte. Fechar o
+navegador à força com o jogo na tela também conta como queda, e a qualidade
+baixa uma vez (dá para subir de novo em Configurações).
+
 ## Etapa 1: gráfico, detalhes (02/12/2026)
 
 ### Etapa 1: o que mudou

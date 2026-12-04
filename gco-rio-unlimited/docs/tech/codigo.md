@@ -67,11 +67,12 @@ src/
     capabilities.ts       detecção do aparelho e classificação da GPU
     storage.ts            armazenamento local tolerante a falhas
     reload.ts             recarregar pedindo a versão nova ao servidor (uma vez só por minuto)
+    crashGuard.ts         página que caiu (falta de memória): marca a sessão aberta/fechada; ao abrir depois de uma queda, baixa a qualidade (puro e testado)
     errors.ts             registro dos erros depois de começar (página, laço do jogo, motor gráfico: efeito que não compila vira uma linha com o nome e o erro) para o relatório e o aviso na tela
     input/                ações abstratas, teclado/mouse, controle e toque
   render/
     createEngine.ts       WebGL2 (padrão) ou WebGPU (experimental)
-    quality.ts            perfis Baixo → Cinematográfico
+    quality.ts            perfis Baixo → Cinematográfico (no celular, Ultra e Cinematográfico com sombras e reflexo do Alto)
     DynamicResolution.ts  controlador de resolução dinâmica (puro)
     sun.ts                caminho do sol por hora do dia (puro, testado)
     Environment.ts        sol, luz ambiente, sombras (PCF/PCSS), reflexo do céu

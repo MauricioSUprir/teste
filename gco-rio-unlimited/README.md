@@ -28,6 +28,18 @@ Android e iOS com o mesmo código.
 
 ## Estado atual
 
+**v0.9.2 (04/12/2026), iPhone fechando no Ultra:** o proprietário escolheu a
+qualidade Ultra no iPhone e o jogo parou de abrir ("um problema ocorreu
+repetidamente"). No Ultra, só as sombras ocupavam uns 256 MB de memória de
+vídeo (4 mapas de 4096 × 4096), e o Safari fechava a página por falta de
+memória. Como a escolha fica salva, a página fechava de novo a cada vez que
+abria. Agora, no celular, Ultra e Cinematográfico usam as sombras, o reflexo
+do céu e a distância de visão do Alto (uns 48 MB de sombra). Se a página
+fechar sozinha mesmo assim, a próxima abertura baixa a qualidade (para a
+automática do aparelho ou um nível abaixo) e avisa na tela de início. O
+endereço https://gco-rio-unlimited.onrender.com/?seguro=1 volta a qualidade
+para Baixo.
+
 **v0.9.1 (03/12/2026), mapa novo, parte B:** a cidade deixou de ser um bloco de
 prédios iguais. Dos 281 prédios de apartamentos, ficaram 200 (3 viraram torres
 comerciais com mastro e 15 ganharam jardim na frente). No lugar dos outros

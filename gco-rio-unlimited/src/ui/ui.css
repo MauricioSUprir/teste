@@ -58,6 +58,7 @@ html, body { margin: 0; height: 100%; overflow: hidden; background: var(--black)
 .load-text, .note { color: var(--sand); margin: 0; font-size: 15px; }
 .foot { position: absolute; bottom: 14px; left: 0; right: 0; text-align: center; color: rgba(232, 213, 174, 0.8); font-size: 13px; margin: 0; padding: 0 16px; }
 
+#title .aviso { max-width: min(520px, 88vw); margin: 0; padding: 10px 14px; border-radius: 10px; background: var(--panel); border-left: 4px solid var(--tropical); color: var(--sand); font-size: 14px; line-height: 1.4; text-align: left; }
 .menu { display: flex; flex-direction: column; gap: 10px; width: min(320px, 82vw); }
 .btn { appearance: none; border: 2px solid rgba(232, 213, 174, 0.35); background: rgba(16, 21, 18, 0.6); color: var(--white);
   font: 700 17px/1 var(--font); padding: 14px 18px; border-radius: 12px; cursor: pointer; min-height: 48px; }
