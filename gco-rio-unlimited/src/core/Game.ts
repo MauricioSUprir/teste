@@ -49,6 +49,7 @@ import type { BeachActivity } from "../npc/beach";
 import { SEA_LIMIT_Z, seaSurfaceAt, waterDepthAt } from "../world/orla/sea";
 import { MAP_LIMITS, lagoaDepthAt, lagoaSurfaceAt } from "../world/regiao/plano";
 import { type Aircraft, AircraftSystem } from "../air/AircraftSystem";
+import { AirTraffic, type TrafficPhase, playerNearRunway } from "../air/AirTraffic";
 import { ALBATROZ, BEMTEVI, type FlightInput, type FlightWorld, parkedState } from "../air/flight";
 import { AEROPORTO, airsideRects } from "../world/regiao/aeroporto";
 import { CityLife, START_MONEY } from "../city/CityLife";
@@ -118,6 +119,8 @@ export class Game {
   vehicles!: VehicleSystem;
   /** Aviões pilotáveis do aeroporto (v0.15.0). */
   aircraft!: AircraftSystem;
+  /** Aviões da IA do aeroporto grande. */
+  traffic!: AirTraffic;
   /** Testes: comando do avião no lugar do teclado. */
   private flightOverride: FlightInput | null = null;
   /** Personagens (carregados em segundo plano depois da tela de título). */
@@ -310,6 +313,9 @@ export class Game {
       for (const m of this.aircraft.shadowCasters) this.env.addShadowCaster(m);
       for (const a of this.aircraft.planes) this.registerAircraft(a);
       this.aircraft.onCrash = (a, reason) => this.planeCrashed(a, reason);
+      // aviões da IA: saem dos portões, decolam, dão a volta pelo mar e pousam
+      this.traffic = new AirTraffic(scene);
+      for (const m of this.traffic.shadowCasters) this.env.addShadowCaster(m);
     }
     this.graph = buildRoadGraph(this.layout);
     addFavelaWalkways(this.graph, this.orla.favela);
@@ -555,6 +561,14 @@ export class Game {
     this.orla.places.update(dt, here, carNow ? carNow.position : null);
     this.post.setIndoor(this.orla.places.indoor);
     this.aircraft?.update(dt, here);
+    if (this.traffic) {
+      const who = this.aircraft.driven?.position ?? this.vehicles.driven?.position ?? this.player.feet;
+      this.traffic.update(dt, playerNearRunway(who.x, who.y, who.z));
+      // ronco do avião da IA mais perto (a 1,5 km já não se ouve)
+      const cam = this.rig.camera.position;
+      const n = this.state === "playing" && !this.photo ? this.traffic.nearest(cam.x, cam.y, cam.z) : null;
+      this.audio.updateAirTraffic(n ? Math.max(0, 1 - n.d / 1500) ** 1.5 : 0, n?.power ?? 0);
+    }
     this.env.update(dt);
     const strike = this.climate.update(dt, this.rig.camera, this.state === "playing" || this.state === "title");
     if (strike) this.audio.thunder(strike.distance);
@@ -1648,6 +1662,14 @@ export class Game {
         return this.aircraft.driven === a;
       },
       exitPlane: (force = false) => this.exitAircraft(force),
+      /** Aviões da IA: fase, posição e velocidade de cada um. */
+      traffic: () => this.traffic.info(),
+      /** Acelera o ciclo dos aviões da IA (testes). */
+      trafficSpeed: (k: number) => {
+        this.traffic.timeScale = k;
+      },
+      /** Leva o avião da IA `i` para uma fase (testes). */
+      trafficForce: (i: number, phase: TrafficPhase, s = 0) => this.traffic.force(i, phase, s),
       /** Leva o avião pilotado (parado) para (x, z), virado para `yaw`. */
       placePlane: (x: number, z: number, yaw: number) => {
         const a = this.aircraft.driven;

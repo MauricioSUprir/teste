@@ -1906,6 +1906,81 @@ vêm na próxima entrega.
 - Os aviões não batem um no outro nem nas árvores.
 - Na qualidade Baixa, a névoa esconde a cidade lá de cima.
 
+### Aviões da IA (v0.15.1, 04/12/2026)
+
+Resto do item 5 (a parte do jatinho saiu na v0.15.0). As rotas da pista
+provisória (`route.ts`) eram para o Aeródromo Serra-Mar; o circuito novo
+(`routeAeroporto.ts`) é do aeroporto grande e usa o mesmo construtor de rotas,
+que ganhou piso configurável e trechos de ré.
+
+**O que mudou para o jogador:**
+- Três jatinhos da IA, com pintura própria (vermelho, verde e grafite), nos
+  portões 3, 4 e 6. Ciclo: pushback de ré até a faixa de saída do pátio
+  (z 300, rumo oeste), entrada oeste do pátio, pista de táxi paralela,
+  ligação da cabeceira 09 e ponto de espera; entra na pista, corre 440 m,
+  decola rumo leste a ~223 km/h, sobe recolhendo o trem, curva de 180° à
+  direita por cima do mar, perna do vento rumo oeste a ~1 km da costa, curva
+  base de 180° descendo e reta final de 750 m pela planície do oeste (rampa de
+  3,5°); toca 150 m depois da cabeceira, freia, sai pela ligação do meio,
+  cruza a paralela, entra no pátio pela faixa de chegada (z 250, rumo leste) e
+  para de nariz no portão. Fica de 70 a 160 s parado e sai de novo.
+- Torre simples: um de cada vez na pista; quem está no ar tem preferência
+  (ninguém sai do ponto de espera com avião pousando, esperando no ar ou
+  chegando ao portão Q); quem chega com a pista ocupada dá uma volta de
+  espera sobre o mar; ninguém usa a pista com o jogador nela ou a até 40 m
+  dela, abaixo de 60 m de altura. No chão, quem tem outro avião da IA a menos
+  de 42 m à frente para (de frente, o de número menor passa).
+- Ronco da turbina do avião da IA mais perto (some a 1,5 km; de longe fica só
+  o ronco grave).
+- Ao começar o jogo, um avião já está no circuito e os outros dois saem do
+  portão em 20 s e em 150 s.
+
+**Como foi verificado:**
+- Tipos e unidade: 389/389. Testes novos das rotas
+  (`aeroporto-rotas.test.ts`): as rotas se emendam (portão, ponto de espera,
+  portão Q, portão); o pushback anda de ré com o nariz para o terminal; no
+  chão as rodas ficam no pavimento e as pontas das asas, a cauda e o nariz não
+  entram no terminal, nos hangares, nos bombeiros nem nos aviões parados nos
+  outros portões; as duas faixas do pátio; no ar acima de 1,1 vez o estol,
+  asa até 43° e pelo menos 30 m acima do chão longe da pista; decolagem e
+  toque dentro da pista; freada de no máximo 3 m/s²; trem recolhido antes da
+  curva sobre o mar.
+- `trafego.mjs` novo (no CI e no `test:e2e`): 11/11 aqui, duas vezes. Com o ciclo
+  acelerado 6 vezes, confere o pushback, a faixa de saída, o ponto de espera,
+  o avião parado no ponto de espera com o jogador na pista, a decolagem rumo
+  leste, a subida com o trem recolhido, a volta pelo mar, a reta final pelo
+  oeste e o toque no começo da pista, a faixa de chegada e a parada de nariz
+  no portão, dois aviões pousando com no máximo um na pista em todas as
+  amostras (a cada 0,1 s), a menor distância entre aviões no chão (63 m) e o
+  console sem erros.
+- `aviao.mjs` com os aviões da IA no jogo: na primeira rodada aqui, 16/17 (só
+  a curva, no limite da verificação; corrigida abaixo); no CI do commit 588a9e5
+  (v0.15.0), 17/17. `regiao.mjs` com a correção abaixo: 17/17 aqui (81 km/h).
+
+**Problemas achados (e corrigidos):**
+- O trem só terminava de recolher no fim da curva sobre o mar, a 227 m de
+  altura. Agora recolhe na subida reta, logo depois de sair do chão.
+- `regiao.mjs` falhava no CI desde o commit f613209 ("79 km/h" com mínimo de
+  mais de 79): o teste parava de acelerar ao passar de 22 m/s (79,2 km/h) e só
+  depois lia a velocidade, quando o carro já tinha perdido um pouco. Agora
+  guarda a velocidade no momento em que passa do alvo, e o alvo é 81 km/h,
+  para a verificação "passa de 80 km/h" ter folga.
+- `aviao.mjs`: a curva do piloto automático durava 9 s fixos e dava ~0,50 rad,
+  bem no limite da verificação (> 0,5); numa rodada aqui ficou logo abaixo
+  de 0,5 (aparece "0.50") e falhou.
+  Agora o piloto vira até 0,7 rad.
+
+Fotos tiradas pelo teste (qualidade Baixa, sem placa de vídeo) em
+`docs/imagens/v0151-*`: decolagem, depois do pouso e os portões.
+
+**Limites:**
+- Os aviões da IA não batem no avião do jogador nem desviam dele no ar.
+- No chão, param por outro avião da IA, mas não pelo jogador nem por carros
+  (a caixa de colisão empurra).
+- Não dá para entrar num avião da IA (roubar avião fica para a lista futura).
+- Sempre os mesmos três portões; os outros três ficam vazios.
+- O som é de um avião só (o mais perto).
+
 ### Próximas entregas: pedidos de 04/12/2026
 
 Pedidos do proprietário em 04/12: guia de missão e mapa interativo (feitos na
@@ -1942,7 +2017,7 @@ ordem "8, 7, 9, 5, 4, 3, 2, 10":
 | 1º | 8. Fonte própria: folha com 3 estilos (A placa de rua, B letreiro, C pichação) em `docs/design/fontes-escolha.jpg`, aguardando a escolha | 4 a 6 h |
 | feito | 7. Encher o mapa, oeste e meio: Distrito Industrial ao lado do Cais Velho, Vila Aurora, Lagoa das Garças, Sítios do Vale e Posto Gaivota (v0.13.0) | feito |
 | feito | 9. Roteiro baseado em crime: aprovado, capítulo 1 "Dívida" reescrito com abertura nova e 5 missões (v0.14.0) | feito |
-| em parte | 5. Jatinho (feito na v0.15.0, no aeroporto grande) e aviões da IA (próxima entrega, v0.15.1) | IA: 2 a 3 h |
+| feito | 5. Jatinho (v0.15.0) e aviões da IA no aeroporto grande (v0.15.1) | feito |
 | feito | 4. Avião pequeno para pilotar: Bem-te-vi 4 (v0.15.0) | feito |
 | 6º | 3. Furgão e ambulância | 2 a 3 h |
 | 7º | 2. Comércio nos bairros novos | 5 a 7 h |

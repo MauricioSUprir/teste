@@ -47,6 +47,28 @@ Android e iOS com o mesmo código.
 
 ## Estado atual
 
+**v0.15.1 (04/12/2026), aviões da IA no aeroporto:** o resto do item 5.
+- Três jatinhos com pintura própria (vermelho, verde e grafite), cada um com
+  seu portão. Eles saem de ré empurrados do portão, taxiam pelo pátio e pela
+  pista de táxi paralela, esperam antes da pista, decolam rumo leste,
+  recolhem o trem, fazem a curva por cima do mar, voltam pela perna do vento,
+  fazem a curva base e pousam vindos do oeste, saem da pista pela ligação do
+  meio e entram de nariz no portão. Ficam de 1 a 3 minutos parados e saem de
+  novo.
+- Regras de torre: um de cada vez na pista; quem chega no ar tem preferência
+  (quem vai decolar espera no ponto de espera, e quem chega com a pista
+  ocupada dá uma volta de espera sobre o mar); ninguém usa a pista com o
+  jogador nela, a pé, de carro ou de avião. No pátio, quem sai e quem chega
+  usam faixas diferentes, e quem tem outro avião logo à frente para.
+- Ronco da turbina do avião da IA mais perto, mais fraco com a distância.
+- **Limites:** os aviões da IA não batem no avião do jogador nem desviam
+  dele no ar; no chão, param por outro avião da IA, mas não pelo jogador nem
+  por carros (a caixa de colisão empurra). Não dá para entrar num avião da IA.
+  Os portões dos aviões da IA são sempre os mesmos três.
+
+![Avião da IA decolando](docs/imagens/v0151-3-decolagem.jpg)
+![Aviões da IA nos portões](docs/imagens/v0151-5-portao.jpg)
+
 **v0.15.0 (04/12/2026), aeroporto grande e dois aviões para pilotar:** pedidos
 do proprietário "a pista bem maior, e não tem a parte interna do aeroporto…
 o aeroporto bem maior" e "publica só com dois aviões".

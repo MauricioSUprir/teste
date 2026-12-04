@@ -112,6 +112,9 @@ describe("aeroporto grande: rotas dos aviões da IA", () => {
 
   it("decola e toca dentro da pista, com sobra, e freia sem passar do fim", () => {
     for (const r of tos) {
+      // trem recolhido na subida reta, antes da curva sobre o mar
+      const turn = r.pts.find((p) => !p.ground && Math.abs(p.roll) > 0.05)!;
+      expect(turn.gear).toBeLessThan(0.1);
       const lift = r.pts.find((p) => !p.ground)!;
       expect(lift.x).toBeGreaterThan(R.x0 + 300);
       expect(lift.x).toBeLessThan(R.x1 - 800);

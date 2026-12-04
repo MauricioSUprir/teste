@@ -90,8 +90,8 @@ export function apTakeoffRoute(index: number): Route {
   b.lineTo("z", R.z + 14, gnd(T.turn, 0.3)).arc(14, 90, -1, gnd(T.turn, 0.3));
   // corrida e rotação
   b.line(440, { v: T.liftoff, y: null, gear: 1, power: 1, rotate: true });
-  // sobe reto (~8°) e faz a curva de 180° à direita por cima do mar, recolhendo o trem
-  b.line(500, { v: T.climb, y: FLOOR + 500 * Math.tan((8 * Math.PI) / 180), gear: 1, power: 1 });
+  // sobe reto (~8°) recolhendo o trem e faz a curva de 180° à direita por cima do mar
+  b.line(500, { v: T.climb, y: FLOOR + 500 * Math.tan((8 * Math.PI) / 180), gear: 0, power: 1 });
   b.arc(AP_TURN, 180, 1, { v: T.cruise, y: FLOOR + 240, gear: 0, power: 0.85 });
   // perna do vento rumo oeste, descendo até a altura do portão Q
   b.lineTo("x", AP_GATE.x, { v: T.approach, y: AP_GATE.y, gear: 0, power: 0.45 });

@@ -7,7 +7,7 @@ import type { Mesh } from "@babylonjs/core/Meshes/mesh";
 import type { Scene } from "@babylonjs/core/scene";
 import { MASK } from "../physics/Physics";
 import { type AircraftSpec, type FlightEvent, type FlightInput, type FlightState, type FlightWorld, NO_INPUT, forward, parkedState, stepFlight, verticalSpeed } from "./flight";
-import { type PlaneModel, buildPlane } from "./planeModel";
+import { type Livery, type PlaneModel, buildPlane } from "./planeModel";
 
 /** Vaga de um avião pilotável (onde ele fica e para onde volta depois de destruído). */
 export interface AircraftSpot {
@@ -36,11 +36,11 @@ export class Aircraft {
   /** Último comando usado (som e testes). */
   input: FlightInput = NO_INPUT;
 
-  constructor(scene: Scene, spot: AircraftSpot, floorY: number) {
+  constructor(scene: Scene, spot: AircraftSpot, floorY: number, livery?: Livery) {
     this.spec = spot.spec;
     this.home = spot;
     this.state = parkedState(spot.x, floorY, spot.z, spot.yaw);
-    this.model = buildPlane(scene, spot.spec);
+    this.model = buildPlane(scene, spot.spec, livery);
     const root = this.model.root;
     root.rotationQuaternion = Quaternion.Identity();
     this.sync();

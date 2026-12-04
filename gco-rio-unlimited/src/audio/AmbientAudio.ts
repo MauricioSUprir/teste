@@ -149,6 +149,19 @@ export class AmbientAudio {
   }
 
   private jet: JetSound | null = null;
+  private trafficJet: JetSound | null = null;
+
+  /** Turbina do avião da IA mais perto (`level` 0 a 1 pela distância, `engine` 0 a 1). */
+  updateAirTraffic(level: number, engine: number): void {
+    const ctx = this.ctx;
+    if (!ctx || !this.master) return;
+    const on = level > 0.005;
+    if (!this.trafficJet) {
+      if (!on) return;
+      this.trafficJet = new JetSound(ctx, this.master);
+    }
+    this.trafficJet.update(on, engine, 0, level);
+  }
 
   /** Turbina do jatinho pilotado (`engine` 0 a 1, `speed` m/s). */
   updateJet(on: boolean, engine: number, speed: number): void {

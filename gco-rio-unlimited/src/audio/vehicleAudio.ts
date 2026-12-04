@@ -569,15 +569,20 @@ export class JetSound {
     loop(ctx, white, 0.7).connect(filter(ctx, "bandpass", 600, 0.5)).connect(this.wind).connect(dest);
   }
 
-  /** `engine` 0 a 1 (rotação), `speed` em m/s. */
-  update(on: boolean, engine: number, speed: number): void {
+  /**
+   * `engine` 0 a 1 (rotação), `speed` em m/s. `level` (0 a 1) baixa o volume
+   * de um avião longe; longe, o chiado agudo some antes do ronco.
+   */
+  update(on: boolean, engine: number, speed: number, level = 1): void {
     const t = this.ctx.currentTime;
     const e = on ? clamp(engine, 0, 1) : 0;
+    const k = clamp(level, 0, 1);
+    const high = k * k;
     this.whine.frequency.setTargetAtTime(900 + e * 2600, t, 0.4);
-    this.whineGain.gain.setTargetAtTime(on ? 0.025 + e * 0.05 : 0, t, 0.3);
+    this.whineGain.gain.setTargetAtTime(on ? (0.025 + e * 0.05) * high : 0, t, 0.3);
     this.hissFilter.frequency.setTargetAtTime(1800 + e * 2500, t, 0.4);
-    this.hiss.gain.setTargetAtTime(on ? 0.04 + e * 0.14 : 0, t, 0.3);
-    this.roar.gain.setTargetAtTime(on ? e * e * 0.55 : 0, t, 0.3);
-    this.wind.gain.setTargetAtTime(on ? clamp(speed / 120, 0, 1) ** 2 * 0.18 : 0, t, 0.4);
+    this.hiss.gain.setTargetAtTime(on ? (0.04 + e * 0.14) * high : 0, t, 0.3);
+    this.roar.gain.setTargetAtTime(on ? e * e * 0.55 * k : 0, t, 0.3);
+    this.wind.gain.setTargetAtTime(on ? clamp(speed / 120, 0, 1) ** 2 * 0.18 * k : 0, t, 0.4);
   }
 }

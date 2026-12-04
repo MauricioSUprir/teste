@@ -169,7 +169,9 @@ await gco(() => {
       }
     } else if (f === "curva") {
       set({ pitch: hold(0.06), roll: a.roll < 0.45 ? 0.6 : 0 });
-      if (t > 9) next("mar");
+      // vira até 0,7 rad (antes eram 9 s fixos, que davam ~0,50 rad: no limite da verificação)
+      const turned = Math.abs(Math.atan2(Math.sin(a.yaw - window.__yaw0), Math.cos(a.yaw - window.__yaw0)));
+      if (turned > 0.7 || t > 30) next("mar");
     } else if (f === "mar") {
       set({ pitch: hold(0.02) });
       if (a.z < -420) next("mergulho");

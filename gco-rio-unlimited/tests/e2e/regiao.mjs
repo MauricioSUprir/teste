@@ -146,13 +146,18 @@ const v0 = (await region(-700, 755)).at;
 }
 await until(() => { const c = window.__gco.car(); return c.contacts === 4 && Math.abs(c.speed) < 0.3; });
 let laneWorst = 0;
+// velocidade medida na hora em que passa do alvo (depois o piloto solta o
+// acelerador e o carro perde um pouco até a leitura seguinte; numa máquina
+// lenta essa perda já derrubava os 80 km/h)
+let topKmh = 0;
 await follow("via-oeste", (car, at) => {
   laneWorst = Math.max(laneWorst, Math.abs(at.d - LANE));
-  return car.speed > 22;
+  topKmh = Math.max(topKmh, car.kmh);
+  return car.speed > 22.5;
 }, 120, { speed: 30, lane: LANE });
 c = await car();
 r = await region(c.x, c.z);
-check("via expressa: passa de 80 km/h na faixa", c.kmh > 79 && r.at?.road === "via-oeste" && r.at.d > 1.3 && r.at.d < r.at.hw, `${Math.round(c.kmh)} km/h, ${r.at?.d.toFixed(1)} m do eixo, maior desvio da faixa ${laneWorst.toFixed(1)} m`);
+check("via expressa: passa de 80 km/h na faixa", topKmh > 80 && r.at?.road === "via-oeste" && r.at.d > 1.3 && r.at.d < r.at.hw, `${Math.round(topKmh)} km/h, ${r.at?.d.toFixed(1)} m do eixo, maior desvio da faixa ${laneWorst.toFixed(1)} m`);
 await page.keyboard.down("KeyS");
 // parou ou já começou a dar ré (com poucos quadros, a velocidade pula o zero)
 await until(() => window.__gco.car().speed < 1);
