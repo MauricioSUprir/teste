@@ -276,3 +276,8 @@
   - botão 🔺 Holograma na página de voz: o rosto 4 vezes em cruz, para uma pirâmide de plástico em cima do celular;
   - a conversa por voz continua; tem ajustes de tamanho, meio e inverter, e um guia "Como montar";
   - roda no aparelho, então funciona mesmo com o Supabase bloqueado.
+- **GIDEON PC 2.6: ponte local, Raio-X do PC e Minority Report (ideias 3 e 6, decisão 034):**
+  - o GIDEON PC abre uma porta só dentro do PC (127.0.0.1), aceita só o site do GIDEON e só depois do código de pareamento da janela dele;
+  - **Raio-X** (Core, tecla 0): o PC em 3D com CPU por núcleo, memória, disco, rede, programas e diagnóstico, ao vivo;
+  - **Minority Report:** a mão no ar mexe o mouse (clique, arrastar, clique direito, rolar), com janela flutuante. Cerca de 5 ms por comando, sem internet;
+  - testado com GIDEON PC de teste e Playwright; o servidor ganhou `raio_x_pc` e `minority_report` em `abrir_na_tela` (vai na v50).

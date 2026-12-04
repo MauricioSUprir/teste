@@ -9,7 +9,7 @@
 // MediaPipe tasks-vision 1.2.0 e o modelo de mãos ficam no próprio site (vendor/mediapipe/, ver vendor/LEIA.md)
 const MP = new URL("./vendor/mediapipe", import.meta.url).href;
 const MODELO = new URL("./vendor/mediapipe/hand_landmarker.task", import.meta.url).href;
-const LIGACOES = [[0, 1], [1, 2], [2, 3], [3, 4], [0, 5], [5, 6], [6, 7], [7, 8], [5, 9], [9, 10], [10, 11], [11, 12], [9, 13], [13, 14], [14, 15], [15, 16], [13, 17], [0, 17], [17, 18], [18, 19], [19, 20]];
+export const LIGACOES = [[0, 1], [1, 2], [2, 3], [3, 4], [0, 5], [5, 6], [6, 7], [7, 8], [5, 9], [9, 10], [10, 11], [11, 12], [9, 13], [13, 14], [14, 15], [15, 16], [13, 17], [0, 17], [17, 18], [18, 19], [19, 20]];
 const MENU = [
   { id: "comando", nome: "Comando", icone: "🎛️" }, { id: "gideon", nome: "GIDEON Lab", icone: "🧪" }, { id: "neural", nome: "Neural Lab", icone: "🧠" },
   { id: "world", nome: "World Lab", icone: "🌎" }, { id: "link:./", nome: "Voz", icone: "🎙️" }, { id: "link:nexus.html", nome: "Nexus", icone: "🖥️" },
@@ -30,7 +30,8 @@ export function interpretar(lm) {
   if (n === 4 && polegar && pincaD > 0.45) forma = "aberta";
   else if (n === 0 && !indLonge) forma = "punho";
   else if (ind && !med && !anel && !mini) forma = "aponta";
-  return { forma, pincaD, indLonge, tam, cursor: { x: 1 - lm[8].x, y: lm[8].y }, palma: { x: 1 - lm[9].x, y: lm[9].y } };
+  const pincaMed = dist(lm[4], lm[12]) / tam; // polegar com o dedo médio (o Minority Report usa para o clique direito)
+  return { forma, pincaD, pincaMed, indLonge, tam, dedos: { ind, med, anel, mini, polegar }, cursor: { x: 1 - lm[8].x, y: lm[8].y }, palma: { x: 1 - lm[9].x, y: lm[9].y } };
 }
 
 // ---------- estado ----------
@@ -85,17 +86,24 @@ export async function ligar(ctl) {
   if (!ativo) { fluxo.getTracks().forEach((t) => t.stop()); return; }
   video.srcObject = fluxo; await video.play().catch(() => {});
   avisar("carregando o leitor de mãos…");
-  if (!landmarker) {
+  await leitorMaos().catch((e) => { avisar("este navegador não conseguiu ler as mãos"); throw e; });
+  if (!ativo) return;
+  avisar("mostre a mão para a câmera");
+  requestAnimationFrame(laco);
+}
+// leitor de mãos (MediaPipe), criado uma vez e dividido com o Minority Report (core-pc.js)
+let criando = null;
+export function leitorMaos() {
+  if (landmarker) return Promise.resolve(landmarker);
+  criando ??= (async () => {
     const { FilesetResolver, HandLandmarker } = await import(`${MP}/vision_bundle.mjs`);
     const arquivos = await FilesetResolver.forVisionTasks(`${MP}/wasm`);
     const opcoes = (delegate) => ({ baseOptions: { modelAssetPath: MODELO, delegate }, runningMode: "VIDEO", numHands: 1,
       minHandDetectionConfidence: 0.6, minHandPresenceConfidence: 0.6, minTrackingConfidence: 0.5 });
-    landmarker = await HandLandmarker.createFromOptions(arquivos, opcoes("GPU")).catch(() => HandLandmarker.createFromOptions(arquivos, opcoes("CPU")))
-      .catch((e) => { avisar("este navegador não conseguiu ler as mãos"); throw e; });
-  }
-  if (!ativo) return;
-  avisar("mostre a mão para a câmera");
-  requestAnimationFrame(laco);
+    landmarker = await HandLandmarker.createFromOptions(arquivos, opcoes("GPU")).catch(() => HandLandmarker.createFromOptions(arquivos, opcoes("CPU")));
+    return landmarker;
+  })().finally(() => { criando = null; });
+  return criando;
 }
 export function desligar() {
   ativo = false;

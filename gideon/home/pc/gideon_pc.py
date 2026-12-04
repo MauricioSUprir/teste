@@ -2,6 +2,8 @@
 # =====================================================================================================
 # GIDEON PC (versão Python) - o programa que deixa a GIDEON mexer no seu computador, com segurança.
 #  - Só faz pedidos PARA FORA (busca ordens na GIDEON); nada no seu PC fica aberto na internet.
+#  - Ponte local (2.6): uma porta SÓ dentro deste PC (127.0.0.1), para o Raio-X e o Minority Report do GIDEON Core.
+#    Só atende o site do GIDEON e só depois do pareamento com o código desta janela. Lê números do PC e mexe o MOUSE; nada mais.
 #  - Só ALTERA arquivos dentro da "pasta liberada" (padrão: C:\Users\<você>\GIDEON).
 #    Fora dela só LÊ (Documentos, Downloads, Área de Trabalho).
 #  - Apagar vai para a lixeira da GIDEON (.lixeira-gideon) e dá para desfazer.
@@ -15,9 +17,9 @@
 # Para fechar: feche esta janela. Para trocar a chave ou a pasta: apague o arquivo .gideon-pc.json da sua pasta de usuário.
 # Até a versão 1.2 era um script de PowerShell; o antivírus do Windows bloqueava (decisão 014).
 # =====================================================================================================
-import base64, datetime, fnmatch, io, json, os, re, shutil, subprocess, sys, time, urllib.error, urllib.request
+import base64, datetime, fnmatch, hashlib, hmac, io, json, os, re, secrets, shutil, subprocess, sys, threading, time, urllib.error, urllib.request
 
-VERSAO = "2.5"
+VERSAO = "2.6"
 URL = os.environ.get("GIDEON_PC_URL") or "https://ntgsrfqmlaocxjelvnef.supabase.co/functions/v1/gideon"
 WINDOWS = os.name == "nt"
 CASA = os.path.expanduser("~")
@@ -1044,6 +1046,302 @@ def ia_local(a):  # pergunta respondida pela IA do próprio PC; nada vai para o 
             "descricao": f"IA local ({modelo}) respondeu"}
 
 
+# ---------------- ponte local: Raio-X e Minority Report ----------------
+# Servidor SÓ deste computador (127.0.0.1): nada fica aberto na rede de casa nem na internet, e o Windows nem pergunta do firewall.
+# Só atende páginas do GIDEON Home (o navegador manda a origem e ela é conferida) e só depois do pareamento com o código
+# que aparece nesta janela. Pela ponte dá para: ler os números do PC (Raio-X: uso de CPU, memória, disco, rede e nomes dos
+# programas abertos; nada de arquivos) e mexer o MOUSE (Minority Report). Teclado, arquivos e comandos NÃO passam por aqui.
+PONTE_PORTA = int(os.environ.get("GIDEON_PC_PONTE_PORTA") or 47322)
+PONTE_ORIGENS = {"https://gideon-home.onrender.com"} | {o for o in (os.environ.get("GIDEON_PC_ORIGENS") or "").split(";") if o}
+ARQ_PONTE = os.environ.get("GIDEON_PC_PONTE_ARQ") or os.path.join(CASA, ".gideon-pc-ponte.json")
+TRAVA_PONTE = threading.Lock()
+ponte = {"ligada": False, "codigo": "", "erros": 0, "mao_ate": 0.0, "parado": False, "apertado": False, "ultimo_mao": 0.0, "tela_ocupada": False, "cache": None, "anterior": None}
+
+
+def novo_codigo(motivo=None):
+    ponte["codigo"], ponte["erros"] = f"{secrets.randbelow(10**6):06d}", 0
+    if motivo:
+        escrever(f"   {agora()}  Ponte: {motivo}", "amarelo")
+    escrever(f"   Código para parear o Raio-X / Minority Report: {ponte['codigo'][:3]} {ponte['codigo'][3:]}", "ciano")
+
+
+def tokens_ponte():
+    try:
+        with open(ARQ_PONTE, encoding="utf-8") as f:
+            return list(json.load(f).get("tokens") or [])
+    except Exception:
+        return []
+
+
+def token_ok(t):
+    if not t or len(t) < 20:
+        return False
+    h = hashlib.sha256(t.encode()).hexdigest()
+    return any(hmac.compare_digest(h, x.get("hash", "")) for x in tokens_ponte())
+
+
+def guardar_token(t, navegador):  # guarda só o "resumo" (hash) do token; no máximo 5 aparelhos
+    lista = tokens_ponte()[-4:] + [{"hash": hashlib.sha256(t.encode()).hexdigest(), "quando": datetime.datetime.now().isoformat(timespec="seconds"), "navegador": navegador[:120]}]
+    with open(ARQ_PONTE, "w", encoding="utf-8") as f:
+        json.dump({"tokens": lista}, f, ensure_ascii=False, indent=2)
+
+
+def preparar_raiox():  # números do PC: biblioteca psutil (instala uma vez)
+    try:
+        import psutil  # noqa: F401
+        return True
+    except ImportError:
+        pass
+    if not WINDOWS:
+        return False
+    escrever("   Instalando a peça do Raio-X (só desta vez, uns segundos)...", "amarelo")
+    subprocess.run([sys.executable, "-m", "pip", "install", "--user", "--quiet", "psutil"], timeout=300)
+    try:
+        import importlib, site
+        importlib.invalidate_caches()
+        if site.getusersitepackages() not in sys.path:
+            sys.path.append(site.getusersitepackages())
+        import psutil  # noqa: F401
+        return True
+    except Exception:
+        return False
+
+
+def raiox():  # uma "foto" dos números do PC; as taxas (disco e rede por segundo) vêm da diferença para a foto anterior
+    with TRAVA_PONTE:
+        c = ponte["cache"]
+        if c and time.time() - c["t"] < 0.8:  # duas abas pedindo ao mesmo tempo: a mesma foto
+            return c["dados"]
+    if not preparar_raiox():
+        return {"erro": "falta a peça do Raio-X (psutil)"}
+    import psutil
+    t = time.time()
+    nucleos = psutil.cpu_percent(interval=None, percpu=True)
+    freq = psutil.cpu_freq() if hasattr(psutil, "cpu_freq") else None
+    mem, troca = psutil.virtual_memory(), psutil.swap_memory()
+    discos = []
+    for p in psutil.disk_partitions(all=False):
+        if (WINDOWS and ("cdrom" in p.opts or not p.fstype)) or (not WINDOWS and p.fstype not in ("ext4", "xfs", "btrfs", "ntfs", "apfs", "vfat", "exfat", "overlay")):
+            continue
+        try:
+            u = psutil.disk_usage(p.mountpoint)
+        except Exception:
+            continue
+        discos.append({"nome": p.device.rstrip("\\") if WINDOWS else p.mountpoint, "total_gb": round(u.total / 2**30, 1), "usado_pct": round(u.percent, 1)})
+        if len(discos) >= 6:
+            break
+    io_, rede = psutil.disk_io_counters(), psutil.net_io_counters()
+    ant, taxa = ponte["anterior"], {"disco_leitura": 0, "disco_escrita": 0, "rede_desce": 0, "rede_sobe": 0}
+    if ant and t - ant["t"] > 0.2:
+        dt = t - ant["t"]
+        if io_ and ant["io"]:
+            taxa["disco_leitura"], taxa["disco_escrita"] = max(0, int((io_.read_bytes - ant["io"].read_bytes) / dt)), max(0, int((io_.write_bytes - ant["io"].write_bytes) / dt))
+        if rede and ant["rede"]:
+            taxa["rede_desce"], taxa["rede_sobe"] = max(0, int((rede.bytes_recv - ant["rede"].bytes_recv) / dt)), max(0, int((rede.bytes_sent - ant["rede"].bytes_sent) / dt))
+    ponte["anterior"] = {"t": t, "io": io_, "rede": rede}
+    n_cpu = psutil.cpu_count() or 1
+    procs = []
+    for pr in psutil.process_iter(["name", "memory_info"]):  # só o NOME do programa: nada da linha de comando (pode ter senha)
+        try:
+            if pr.pid == 0:
+                continue
+            procs.append({"nome": (pr.info.get("name") or "?")[:40], "cpu": round(pr.cpu_percent(None) / n_cpu, 1), "mem_mb": round((pr.info.get("memory_info").rss if pr.info.get("memory_info") else 0) / 2**20)})
+        except Exception:
+            continue
+    procs.sort(key=lambda x: (x["cpu"], x["mem_mb"]), reverse=True)
+    bat = psutil.sensors_battery() if hasattr(psutil, "sensors_battery") else None
+    dados = {"versao": VERSAO, "hora": datetime.datetime.now().isoformat(timespec="seconds"), "computador": os.environ.get("COMPUTERNAME") or os.uname().nodename,
+             "cpu": {"total": round(sum(nucleos) / max(1, len(nucleos)), 1), "nucleos": [round(x, 1) for x in nucleos], "mhz": round(freq.current) if freq else None},
+             "memoria": {"total_gb": round(mem.total / 2**30, 1), "usada_gb": round((mem.total - mem.available) / 2**30, 1), "pct": round(mem.percent, 1), "troca_pct": round(troca.percent, 1)},
+             "discos": discos, "taxas": taxa, "processos": procs[:12], "n_processos": len(procs),
+             "bateria": {"pct": round(bat.percent), "na_tomada": bool(bat.power_plugged)} if bat else None, "ligado_ha_s": int(t - psutil.boot_time())}
+    with TRAVA_PONTE:
+        ponte["cache"] = {"t": t, "dados": dados}
+    return dados
+
+
+def soltar_se_preso():  # botão do mouse ficou apertado (arrastar interrompido): solta
+    if not ponte["apertado"]:
+        return
+    ponte["apertado"] = False
+    if WINDOWS and preparar_controle():
+        import pyautogui
+        try:
+            pyautogui.FAILSAFE = False  # soltar mesmo com o mouse no canto
+            pyautogui.mouseUp(_pause=False)
+        finally:
+            pyautogui.FAILSAFE = True
+
+
+def mexer_mouse(a):  # Minority Report: só o mouse (mover, clicar, arrastar, rolar); posição de 0 a 1 na tela principal
+    acao = str(a.get("acao") or "")
+    if acao not in ("mover", "clicar", "apertar", "soltar", "rolar"):
+        raise Recusa("ação de mão desconhecida")
+    ponte["ultimo_mao"] = time.time()
+    if acao in ("apertar", "soltar"):
+        ponte["apertado"] = acao == "apertar"
+    if not WINDOWS:  # teste fora do Windows: só anota
+        if acao != "mover":
+            escrever(f"   {agora()}  (teste) mão: {acao} {a.get('botao') or ''} x={a.get('x')} y={a.get('y')} {a.get('quantidade') or ''}", "magenta")
+        return {"ok": True, "teste": True}
+    if not preparar_controle():
+        raise Recusa("falta a peça do mouse e teclado (pyautogui)")
+    import pyautogui
+    pyautogui.FAILSAFE = True
+    w, h = pyautogui.size()
+    x = min(max(int(float(a.get("x") if a.get("x") is not None else 0.5) * w), 2), w - 3)  # nunca no canto: lá é o botão de parar
+    y = min(max(int(float(a.get("y") if a.get("y") is not None else 0.5) * h), 2), h - 3)
+    try:
+        if acao == "mover":
+            pyautogui.moveTo(x, y, _pause=False)
+        elif acao == "clicar":
+            pyautogui.click(x, y, button="right" if a.get("botao") == "direito" else "left", _pause=False)
+        elif acao == "apertar":
+            pyautogui.mouseDown(x, y, _pause=False)
+        elif acao == "soltar":
+            pyautogui.mouseUp(x, y, _pause=False)
+        else:
+            pyautogui.scroll(max(-15, min(15, int(float(a.get("quantidade") or 0)))) * 120, _pause=False)
+    except pyautogui.FailSafeException:
+        ponte["mao_ate"], ponte["parado"] = 0, True  # a página não religa sozinha: só com o botão
+        soltar_se_preso()
+        escrever("   Minority Report PARADO por você (mouse no canto).", "vermelho")
+        anotar("minority report parado (mouse no canto)")
+        return {"ok": False, "parado": True, "erro": "parado: o mouse foi ao canto de cima, à esquerda"}
+    return {"ok": True}
+
+
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer  # noqa: E402
+
+
+class Ponte(BaseHTTPRequestHandler):
+    server_version, sys_version = "GIDEON-PC", ""
+
+    def log_message(self, *_a):  # nada de registro de cada pedido (o mouse manda dezenas por segundo)
+        pass
+
+    def origem(self):
+        o = self.headers.get("Origin") or ""
+        host = (self.headers.get("Host") or "").rsplit(":", 1)[0]
+        return o if o in PONTE_ORIGENS and host in ("127.0.0.1", "localhost") else None  # o Host barra o truque de DNS apontando para cá
+
+    def cors(self, o):
+        for k, v in (("Access-Control-Allow-Origin", o), ("Vary", "Origin"), ("Access-Control-Allow-Headers", "content-type, x-gideon-ponte"),
+                     ("Access-Control-Allow-Methods", "GET, POST, OPTIONS"), ("Access-Control-Allow-Private-Network", "true"),
+                     ("Access-Control-Max-Age", "600"), ("Cache-Control", "no-store")):
+            self.send_header(k, v)
+
+    def responder(self, cod, corpo, o=None):
+        dados = json.dumps(corpo, ensure_ascii=False).encode("utf-8")
+        self.send_response(cod)
+        if o:
+            self.cors(o)
+        self.send_header("Content-Type", "application/json; charset=utf-8")
+        self.send_header("Content-Length", str(len(dados)))
+        self.end_headers()
+        self.wfile.write(dados)
+
+    def do_OPTIONS(self):
+        o = self.origem()
+        if not o:
+            return self.responder(403, {"erro": "origem não permitida"})
+        self.send_response(204)
+        self.cors(o)
+        self.send_header("Content-Length", "0")
+        self.end_headers()
+
+    def do_GET(self):
+        self.tratar("GET")
+
+    def do_POST(self):
+        self.tratar("POST")
+
+    def tratar(self, metodo):
+        o = self.origem()
+        if not o:
+            return self.responder(403, {"erro": "origem não permitida"})
+        rota, corpo = self.path.split("?")[0].strip("/"), {}
+        if metodo == "POST":
+            n = int(self.headers.get("Content-Length") or 0)
+            if n > 8000:
+                return self.responder(413, {"erro": "pedido grande demais"}, o)
+            try:
+                corpo = json.loads(self.rfile.read(n) or b"{}")
+            except Exception:
+                return self.responder(400, {"erro": "pedido inválido"}, o)
+        try:
+            if rota == "estado":
+                return self.responder(200, {"gideon_pc": True, "versao": VERSAO, "pareado": token_ok(self.headers.get("x-gideon-ponte"))}, o)
+            if rota == "parear" and metodo == "POST":
+                cod = re.sub(r"\D", "", str(corpo.get("codigo") or ""))
+                with TRAVA_PONTE:
+                    certo = bool(ponte["codigo"]) and hmac.compare_digest(cod, ponte["codigo"])
+                    if not certo:
+                        ponte["erros"] += 1
+                        trocar = ponte["erros"] >= 5
+                if not certo:
+                    if trocar:
+                        novo_codigo("5 tentativas erradas, troquei o código")
+                    time.sleep(1)  # devagar para quem tenta adivinhar
+                    return self.responder(403, {"erro": "código errado"}, o)
+                t = secrets.token_urlsafe(32)
+                guardar_token(t, self.headers.get("User-Agent") or "")
+                escrever(f"   {agora()}  Ponte: aparelho pareado (Raio-X e Minority Report liberados nele).", "verde")
+                anotar(f"ponte: aparelho pareado ({o})")
+                novo_codigo()  # cada código vale uma vez
+                return self.responder(200, {"token": t, "versao": VERSAO}, o)
+            if not token_ok(self.headers.get("x-gideon-ponte")):
+                return self.responder(401, {"erro": "não pareado"}, o)
+            if rota == "raiox":
+                return self.responder(200, raiox(), o)
+            if rota == "mao" and metodo == "POST":
+                acao = str(corpo.get("acao") or "")
+                if acao == "ligar":
+                    ponte["mao_ate"], ponte["parado"] = time.time() + 120, False
+                    escrever(f"   {agora()}  Minority Report LIGADO: sua mão mexe o mouse. Para parar: mouse no canto de cima, à esquerda.", "magenta")
+                    anotar("minority report ligado")
+                    return self.responder(200, {"ok": True}, o)
+                if acao == "desligar":
+                    soltar_se_preso()
+                    if ponte["mao_ate"]:
+                        escrever(f"   {agora()}  Minority Report desligado.", "cinza")
+                    ponte["mao_ate"] = 0
+                    return self.responder(200, {"ok": True}, o)
+                if time.time() > ponte["mao_ate"]:  # desliga sozinho depois de 2 min sem nada
+                    return self.responder(409, {"erro": "Minority Report desligado", "desligado": True, "parado": ponte["parado"]}, o)
+                if ponte["tela_ocupada"]:
+                    return self.responder(409, {"erro": "a GIDEON está usando a tela agora"}, o)
+                ponte["mao_ate"] = time.time() + 120
+                return self.responder(200, mexer_mouse(corpo), o)
+            return self.responder(404, {"erro": "rota desconhecida"}, o)
+        except Recusa as e:
+            return self.responder(400, {"erro": str(e)}, o)
+        except Exception as e:
+            return self.responder(500, {"erro": str(e) or e.__class__.__name__}, o)
+
+
+def iniciar_ponte():
+    try:
+        srv = ThreadingHTTPServer(("127.0.0.1", PONTE_PORTA), Ponte)
+    except OSError as e:
+        escrever(f"   Ponte local desligada (porta {PONTE_PORTA} ocupada: {e}). O resto funciona normal.", "laranja")
+        return False
+    srv.daemon_threads = True
+    threading.Thread(target=srv.serve_forever, name="ponte", daemon=True).start()
+
+    def vigia():  # a página caiu no meio de um "arrastar" (15 s sem notícia): solta o botão do mouse
+        while True:
+            time.sleep(2)
+            if ponte["apertado"] and time.time() - ponte["ultimo_mao"] > 15:
+                soltar_se_preso()
+                escrever(f"   {agora()}  Minority Report: soltei o botão do mouse (a página parou de mandar).", "amarelo")
+    threading.Thread(target=vigia, name="vigia-mao", daemon=True).start()
+    ponte["ligada"] = True
+    escrever("   Ponte local ligada (só neste PC): Raio-X e Minority Report no GIDEON Core, aba Computador.")
+    novo_codigo()
+    return True
+
+
 ACOES = {"pc_listar": listar, "pc_procurar": procurar, "pc_ler_arquivo": ler_arquivo, "pc_organizar": organizar, "pc_apagar": apagar,
          "pc_desfazer": desfazer, "pc_escrever_arquivo": escrever_arquivo, "pc_criar_projeto": criar_projeto, "pc_comando": comando,
          "pc_abrir": abrir, "pc_fechar": fechar, "pc_ver_tela": ver_tela, "pc_acao_tela": acao_tela, "pc_ia_local": ia_local,
@@ -1079,6 +1377,7 @@ def principal():
     escrever("   A GIDEON só altera arquivos dentro dessa pasta. Apagar, organizar e instalar pedem seu OK.")
     escrever("   Deixe esta janela aberta (pode minimizar). Para desligar, feche a janela.")
     escrever("   Quando a GIDEON estiver usando o mouse e o teclado, para PARAR leve o mouse ao canto de cima, à esquerda.")
+    info["ponte"] = iniciar_ponte() if os.environ.get("GIDEON_PC_SEM_PONTE") != "1" else False  # Raio-X e Minority Report (só neste PC)
     escrever("")
     anotar(f"ligado (versão {VERSAO}, pasta {BASE})")
     falhas = 0
@@ -1098,7 +1397,11 @@ def principal():
                 fazer = ACOES.get(str(o.get("acao")))
                 if not fazer:
                     raise Recusa(f"ação desconhecida: {o.get('acao')}")
-                res, ok = fazer(a), True
+                ponte["tela_ocupada"] = str(o.get("acao")) in ("pc_acao_tela", "pc_controlar_local")  # a mão espera a GIDEON terminar
+                try:
+                    res, ok = fazer(a), True
+                finally:
+                    ponte["tela_ocupada"] = False
             except Exception as e:
                 res, ok = {"erro": str(e) or e.__class__.__name__}, False
             txt = ("ERRO: " + res["erro"]) if not ok else ("esperando seu OK: " + res["resumo"]["descricao"]) if res.get("precisa_confirmacao") else res.get("descricao") or "ok"
@@ -1146,6 +1449,7 @@ if __name__ == "__main__":
         if WINDOWS:
             preparar_controle()  # mouse e teclado (antes do print, para os dois usarem a mesma escala da tela)
             preparar_tela()  # deixa o print pronto já na primeira vez
+            preparar_raiox()  # números do PC para o Raio-X
         principal()
     except Exception as e:
         escrever(f"\n   ERRO: {e}", "vermelho")

@@ -527,6 +527,14 @@ async function abrirBancada() {
   try { bancadaMod ??= await import("./core-bancada.js"); bancadaMod.abrirBancada({ pausar: (p) => { cenaPausada = p; }, nexus }); }
   catch (e) { console.warn("bancada:", e); }
 }
+// PC ao vivo (ideias 3 e 6, decisão 034): core-pc.js — Raio-X do PC e Minority Report pela ponte local do GIDEON PC 2.6
+let pcMod = null;
+async function abrirPC(aba) {
+  if (!chave) { semAcesso(); return; }
+  fechar();
+  try { pcMod ??= await import("./core-pc.js"); pcMod.abrirPC({ pausar: (p) => { cenaPausada = p; }, aba, pararGestos: () => { if (gestos?.ligado()) alternarGestos(); } }); }
+  catch (e) { console.warn("pc ao vivo:", e); }
+}
 function clicar(x, y) {
   ponto.set((x / innerWidth) * 2 - 1, -(y / innerHeight) * 2 + 1);
   raio.setFromCamera(ponto, camera);
@@ -544,6 +552,7 @@ addEventListener("keydown", (e) => {
   else if (e.key === "7") abrirRobo();
   else if (e.key === "8") abrirInvencao();
   else if (e.key === "9") abrirBancada();
+  else if (e.key === "0") abrirPC();
   else if (e.key === "ArrowLeft") vista.alvoYaw += 0.25;
   else if (e.key === "ArrowRight") vista.alvoYaw -= 0.25;
   else if (e.key === "ArrowUp") vista.alvoPitch = Math.min(1.1, vista.alvoPitch + 0.12);
@@ -633,6 +642,7 @@ function abrir(id) {
   if (roboMod?.roboAberto()) roboMod.fecharRobo();
   if (invMod?.invencaoAberta()) invMod.fecharInvencao();
   if (bancadaMod?.bancadaAberta()) bancadaMod.fecharBancada();
+  if (pcMod?.pcAberto()) pcMod.fecharPC();
   aberto = id; clearInterval(atualizar); atualizar = null;
   const [txt, destaque] = TITULOS[id] || [id, ""];
   $("tituloPainel").replaceChildren(txt, el("em", { textContent: destaque }));
@@ -653,6 +663,7 @@ function fechar() {
   if (roboMod?.roboAberto()) { roboMod.fecharRobo(); return; }
   if (invMod?.invencaoAberta()) { invMod.fecharInvencao(); return; }
   if (bancadaMod?.bancadaAberta()) { bancadaMod.fecharBancada(); return; }
+  if (pcMod?.pcAberto()) { pcMod.fecharPC(); return; }
   aberto = null; foco = null; clearInterval(atualizar); atualizar = null;
   const p = $("painel"); p.classList.remove("aberto"); p.setAttribute("aria-hidden", "true");
   document.body.classList.remove("com-painel");
@@ -724,14 +735,18 @@ async function painelComando(c) {
     ];
   };
   const computador = () => {
-    const d = dados, uso = d.pc.uso, velho = d.pc.versao && Number(d.pc.versao) < 2.5;
+    const d = dados, uso = d.pc.uso, velho = d.pc.versao && Number(d.pc.versao) < 2.6;
     const pc = d.pc.ligado ? `${d.pc.computador ?? "PC"} · versão ${d.pc.versao ?? "?"}` : d.pc.versao ? `visto ${tempoDesde(d.pc.visto_ha_segundos)} · versão ${d.pc.versao}` : "não instalado";
     return [
       bloco("GIDEON PC",
         linha("🖥️ Situação", d.pc.ligado ? "ligado" : "desligado", pc),
         linha("CPU · RAM · GPU", uso ? `${uso.cpu ?? "—"}% · ${uso.ram_gb ?? "—"} GB · ${uso.gpu ?? "—"}%` : "—", uso ? null : "aparece quando o GIDEON PC mandar o uso"),
-        velho ? el("p", { className: "aviso" }, ["Atualize para a versão 2.5 (Modo Turbo, bem mais rápido no mouse e teclado): abra ", el("a", { href: "pc/", textContent: "a página de download" }),
+        velho ? el("p", { className: "aviso" }, ["Atualize para a versão 2.6 (Modo Turbo, bem mais rápido no mouse e teclado, mais o Raio-X e o Minority Report): abra ", el("a", { href: "pc/", textContent: "a página de download" }),
           ", baixe, salve por cima do arquivo antigo e abra de novo. A chave e a pasta continuam guardadas."]) : null),
+      bloco("PC ao vivo (no navegador do próprio PC)",
+        el("p", { className: "suave", textContent: "Raio-X: o PC em 3D com CPU, memória, disco, rede e os programas que mais gastam. Minority Report: sua mão no ar vira o mouse, pela câmera do PC. Os dois falam direto com o GIDEON PC 2.6, sem internet." }),
+        el("div", { className: "acoes" }, [el("button", { className: "btn", textContent: "🩻 Raio-X do PC", onclick: () => abrirPC("raiox") }),
+          el("button", { className: "btn", textContent: "🖐️ Minority Report", onclick: () => abrirPC("mr") })])),
       bloco("O que pedir (na conversa ou por voz)",
         el("ul", { className: "lista-pedidos" }, ["abre o bloco de notas no PC", "o que tem na minha tela?", "no PC, abre o Chrome e pesquisa o clima em São Paulo",
           "organiza a pasta GIDEON (pede OK)", "abre o centro de comando no PC"].map((t) => el("li", { textContent: `"${t}"` }))),
@@ -1031,6 +1046,7 @@ function obedecer(p) {
   else if (p.alvo === "robo") abrirRobo();
   else if (p.alvo === "invencao") abrirInvencao(p.assunto || undefined);
   else if (p.alvo === "bancada") abrirBancada();
+  else if (p.alvo === "raiox" || p.alvo === "minority") abrirPC(p.alvo === "minority" ? "mr" : "raiox");
   else if (["comando", "gideon", "neural", "world", "missao"].includes(p.alvo)) abrir(p.alvo);
 }
 setTimeout(() => obedecer(pedidoAbrir), 400);
