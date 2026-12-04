@@ -39,6 +39,7 @@ import { PoliceSystem } from "../police/Police";
 import { PlayerCombat } from "../player/PlayerCombat";
 import { PlayerAvatar, playerLook } from "../player/PlayerAvatar";
 import type { PlacesWorld } from "../world/places/buildPlaces";
+import { TerminalCrowd } from "./TerminalCrowd";
 import { Commerce } from "./Commerce";
 import type { HapticEvent } from "../platform/haptics";
 
@@ -122,6 +123,8 @@ export class CityLife {
   readonly wanted = new Wanted();
   readonly playerCombat: PlayerCombat;
   readonly commerce: Commerce;
+  /** Gente no terminal do aeroporto. */
+  readonly terminalCrowd: TerminalCrowd;
   /** Fumaça, fogo e explosão dos carros (v0.11.1). */
   readonly carFx: CarFx;
   people: PeopleSystem | null = null;
@@ -194,6 +197,7 @@ export class CityLife {
       dropMoney: (at, amount) => this.dropMoney(at, amount),
       currentPlace: () => host.places.current,
     });
+    this.terminalCrowd = new TerminalCrowd(() => this.playerPos(), host.profileLevel);
   }
 
   /** Troca a roupa do protagonista (loja de roupas): novo corpo com a mesma pose. */
@@ -265,6 +269,7 @@ export class CityLife {
       h.profileLevel,
     );
     this.commerce.attachPeople(this.people);
+    this.terminalCrowd.attachPeople(this.people);
     this.traffic = new TrafficSystem(h.graph, h.vehicles, h.profileLevel, {
       playerPos: () => (h.vehicles.driven ? h.vehicles.driven.position : h.player.feet),
       obstacles: () => this.obstacles(),
@@ -791,6 +796,7 @@ export class CityLife {
     this.fuelStop(dt);
     this.updatePickups(dt);
     this.commerce.update(dt);
+    this.terminalCrowd.update(dt);
     // carro do jogador bateu num carro do trânsito: a IA larga e a física assume.
     // Moto do trânsito atingida (pelo jogador ou por uma viatura perseguindo):
     // o piloto vai ao chão (senão a moto, movida pela IA, seria um muro na rua)

@@ -14,6 +14,8 @@ import type { Lot } from "./bairros";
 import type { Region } from "./regiao";
 import { buildAero } from "./buildAero";
 import { buildAeroporto } from "./buildAeroporto";
+import { buildApoio } from "./buildApoio";
+import { buildTerminal } from "./buildTerminal";
 import { buildLagoa } from "./buildLagoa";
 import { type OesteCtx, buildOeste } from "./buildOeste";
 import { DISTRICTS, LARGOS, districtY } from "./plano";
@@ -727,6 +729,8 @@ export function buildBairros(kit: OrlaKit, region: Region, lots: readonly Lot[])
   buildAero(oesteCtx);
   // aeroporto internacional (v0.15.0): pista de 1,8 km, pistas de táxi, pátio, luzes e cerca
   buildAeroporto(oesteCtx);
+  buildTerminal(oesteCtx);
+  buildApoio(oesteCtx);
 
   // ------------------------------------------- cais, pátio, contêineres, guindastes
   const cais = net.roads.find((q) => q.plan.id === "cais");

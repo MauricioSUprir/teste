@@ -135,6 +135,11 @@ export class PostFx {
       ssao.samples = profile.level === "high" ? 12 : 16;
       ssao.maxZ = 250;
       ssao.expensiveBlur = profile.level !== "high";
+      // vidro, alambrado, nuvens e chuva fora do G-buffer: senão o AO trata a
+      // vidraça como parede (de dentro do terminal ela ficava preta) e escurece
+      // o alambrado visto de longe
+      const gb = this.scene.geometryBufferRenderer;
+      if (gb) gb.renderTransparentMeshes = false;
       this.ssao = ssao;
     }
 

@@ -32,7 +32,7 @@ export const AEROPORTO = {
   /** Ligações entre a pista e a pista de táxi (x de cada uma). */
   links: [-3400, -2980, -2520, -2080, -1600] as readonly number[],
   /** Pátio de aeronaves, em frente ao terminal (vai até a frente dos hangares). */
-  apron: { x0: -2760, x1: -1620, z0: 200, z1: 392 },
+  apron: { x0: -2760, x1: -1620, z0: 200, z1: 396 },
   /** Terminal de passageiros: lado ar (sul, z0) dá no pátio; lado terra (norte, z1) dá no meio-fio. */
   terminal: { x0: -2600, x1: -2200, z0: 396, z1: 466, h: 17 },
   /** Portões com ponte de embarque: x do eixo da vaga (o avião estaciona de nariz para o terminal). */

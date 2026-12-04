@@ -118,6 +118,18 @@ export function mapGeometry(game: Game): MapGeometry {
   areas.push({ x0: AA.x0, x1: AA.x1, z0: AA.z0, z1: AA.z1, tint: "rgba(200,200,196,0.35)" });
   areas.push({ x0: TT.x0, x1: TT.x1, z0: TT.z0, z1: TT.z1, tint: "rgba(236,236,232,0.75)" });
   labels.push({ x: (TT.x0 + TT.x1) / 2, z: TT.z1 + 18, text: "Terminal", kind: "marco" });
+  // estacionamento, hangares, quartel dos bombeiros e torre
+  const PK = AEROPORTO.parking;
+  areas.push({ x0: PK.x0, x1: PK.x1, z0: PK.z0, z1: PK.z1, tint: "rgba(120,124,130,0.35)" });
+  for (const h of AEROPORTO.hangars) areas.push({ x0: h.x0, x1: h.x1, z0: h.z0, z1: h.z1, tint: "rgba(214,222,232,0.7)" });
+  const FB = AEROPORTO.fire;
+  areas.push({ x0: FB.x0, x1: FB.x1, z0: FB.z0, z1: FB.z1, tint: "rgba(222,96,84,0.6)" });
+  const TW = AEROPORTO.tower;
+  areas.push({ x0: TW.x - 14, x1: TW.x + 14, z0: TW.z - 12, z1: TW.z + 12, tint: "rgba(236,236,232,0.75)" });
+  labels.push({ x: (PK.x0 + PK.x1) / 2, z: (PK.z0 + PK.z1) / 2, text: "Estacionamento", kind: "marco" });
+  labels.push({ x: (AEROPORTO.hangars[0]!.x0 + AEROPORTO.hangars[AEROPORTO.hangars.length - 1]!.x1) / 2, z: AEROPORTO.hangars[0]!.z1 + 14, text: "Hangares", kind: "marco" });
+  labels.push({ x: (FB.x0 + FB.x1) / 2, z: FB.z1 + 14, text: "Bombeiros", kind: "marco" });
+  labels.push({ x: TW.x, z: TW.z + 22, text: "Torre", kind: "marco" });
   for (const sd of fav.sides) {
     const all = sd.paths.flatMap((p) => p.pts);
     if (!all.length) continue;

@@ -1566,6 +1566,8 @@ export class Game {
         p.feet.z = z;
         return true;
       },
+      /** Pessoas que apareceram no terminal do aeroporto. */
+      terminalCrowd: () => this.city.terminalCrowd.count,
       /** Banhistas por atividade, toalhas na areia e cadeiras ocupadas. */
       beach: () => this.city.people?.beachStats() ?? null,
       /** Testes: banhista fazendo uma atividade perto do jogador (deitado, cadeira, nadando...). */

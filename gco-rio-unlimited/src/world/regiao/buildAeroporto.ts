@@ -399,7 +399,7 @@ export function buildAeroporto(ctx: OesteCtx): { lights: number } {
   windsock(ctx, d, R.x1 - 150, R.z + hw + 40, Y);
   const masts = [A.x0 + 12, -2540, -2400, -2260, A.x1 - 12];
   for (const x of masts) {
-    const z = A.z1 - 4;
+    const z = A.z1 - 8;
     met.prism(x, Y - 0.2, z, 0.45, 25, 8, [0.5, 0.52, 0.54, 1], true, 0.25);
     met.box(x, Y + 24.6, z - 0.2, 4.2, 0.3, 1.2, 0, [0.35, 0.36, 0.38, 1]);
     for (let k = -1; k <= 1; k++) lens.b.box(x + k * 1.3, Y + 24.2, z - 0.7, 1, 0.45, 0.25, 0);
