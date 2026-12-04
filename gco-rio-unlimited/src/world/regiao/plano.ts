@@ -23,7 +23,7 @@ import type { P2 } from "./spline";
  */
 
 export interface DistrictSpec {
-  id: "porto" | "centro" | "jardim" | "industria" | "lagoa" | "sitios" | "vila";
+  id: "porto" | "centro" | "jardim" | "industria" | "lagoa" | "sitios" | "vila" | "aero";
   name: string;
   x0: number;
   x1: number;
@@ -45,6 +45,8 @@ export const DISTRICTS: readonly DistrictSpec[] = [
   { id: "lagoa", name: "Lagoa das Garças", x0: -850, x1: -515, z0: 806, z1: 962, y0: 39, y1: 39, margin: 60 },
   { id: "sitios", name: "Sítios do Vale", x0: -505, x1: -262, z0: 838, z1: 935, y0: 39.3, y1: 44.7, margin: 60 },
   { id: "vila", name: "Vila Aurora", x0: -510, x1: -200, z0: 550, z1: 722, y0: 86, y1: 86, margin: 70 },
+  // pista provisória (v0.15.0): vale aplainado no noroeste, na altura do fundo do Jardim do Alto
+  { id: "aero", name: "Aeródromo Serra-Mar", x0: -1300, x1: -330, z0: 1040, z1: 1130, y0: 52.5, y1: 52.5, margin: 70 },
 ];
 
 /**
@@ -108,6 +110,48 @@ export const LAGOA_PISTA = { e0: 1.1, e1: 1.15 } as const;
 export const districtY = (d: DistrictSpec, z: number): number => d.y0 + ((d.y1 - d.y0) * (z - d.z0)) / (d.z1 - d.z0);
 
 /** Limites da área jogável (paredes invisíveis por fora). */
+/**
+ * Aeródromo Serra-Mar (v0.15.0): pista provisória de 920 × 30 m num vale
+ * aplainado no noroeste, com pátio e hangar na ponta leste. A serra fica a
+ * oeste e ao norte: os aviões da IA decolam e pousam rumo ao oeste (cabeceira
+ * 27) e viram para o sul logo depois de sair do chão.
+ */
+export const AERO = {
+  /** Piso da pista e do pátio (o chão do bairro fica 0,35 abaixo do plano; o piso, 4 cm acima do chão). */
+  floor: 52.5 - 0.35 + 0.04,
+  runway: { x0: -1280, x1: -360, z: 1092, w: 30 },
+  /** Área de giro na cabeceira oeste: a pista alarga para os aviões darem a volta. */
+  pad: { x0: -1280, x1: -1244, w: 50 },
+  apron: { x0: -515, x1: -340, z0: 1044, z1: 1077 },
+  /** Hangar aberto para o leste, na ponta oeste do pátio. */
+  hangar: { x0: -515, x1: -482, z0: 1046, z1: 1074 },
+  /** Vaga do jatinho do jogador (nariz para a pista, rumo norte). */
+  playerStand: { x: -362, z: 1062, yaw: 0 },
+  /** Vagas dos aviões da IA (nariz para o oeste, saem pela direita e entram pela esquerda). */
+  aiStands: [
+    { x: -400, z: 1062, yaw: -Math.PI / 2 },
+    { x: -450, z: 1062, yaw: -Math.PI / 2 },
+  ],
+  /** Acesso de carro: da ponta oeste da Rua das Acácias até o pátio (desvia da casa da esquina). */
+  drive: [
+    [-214, 1055],
+    [-228, 1063],
+    [-256, 1068],
+    [-300, 1068],
+    [-342, 1064],
+  ] as ReadonlyArray<P2>,
+  driveWidth: 8,
+} as const;
+
+/** Ponto dentro da pista (com a área de giro) ou do pátio, com folga `pad` m. */
+export function onAirfield(x: number, z: number, pad = 0): boolean {
+  const R = AERO.runway;
+  const hw = (x <= AERO.pad.x1 ? AERO.pad.w : R.w) / 2 + pad;
+  if (x >= R.x0 - pad && x <= R.x1 + pad && Math.abs(z - R.z) <= hw) return true;
+  const A = AERO.apron;
+  return x >= A.x0 - pad && x <= A.x1 + pad && z >= A.z0 - pad && z <= A.z1 + pad;
+}
+
 export const MAP_LIMITS = { x0: -1350, x1: 1350, z1: 1150 } as const;
 
 /** Onde o mar encontra a terra fora da praia (pontos x, z da linha d'água). */

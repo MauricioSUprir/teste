@@ -1,6 +1,6 @@
 import { smoothstep } from "../../core/math";
 import { ORLA_HALF_LENGTH, SAND_PROFILE, sandHeightAt } from "../orla/layout";
-import { COAST_EAST, COAST_WEST, DISTRICTS, type DistrictSpec, LAGOA, LAGOA_BANK, PEDRA_DO_FAROL, ROAD_PLANS, districtY, lagoaDist, lagoaE } from "./plano";
+import { AERO, COAST_EAST, COAST_WEST, DISTRICTS, type DistrictSpec, LAGOA, LAGOA_BANK, PEDRA_DO_FAROL, ROAD_PLANS, districtY, lagoaDist, lagoaE } from "./plano";
 import { createNoise2, fbm } from "./ruido";
 import { type P2, smoothLine } from "./spline";
 
@@ -91,6 +91,34 @@ export function distanceField(
 }
 
 /** Distância (m) de um ponto até o retângulo (0 dentro). */
+/** Distância de (x, z) à linha quebrada `pts`. */
+function polyDist(x: number, z: number, pts: readonly P2[]): number {
+  let best = Infinity;
+  for (let i = 0; i + 1 < pts.length; i++) {
+    const [ax, az] = pts[i]!;
+    const [bx, bz] = pts[i + 1]!;
+    const dx = bx - ax;
+    const dz = bz - az;
+    const t = Math.max(0, Math.min(1, ((x - ax) * dx + (z - az) * dz) / (dx * dx + dz * dz || 1)));
+    best = Math.min(best, Math.hypot(x - ax - dx * t, z - az - dz * t));
+  }
+  return best;
+}
+
+/**
+ * Corte do acesso ao aeródromo: entre o Jardim do Alto e o vale da pista sobra
+ * um morrote; na faixa do acesso o chão desce até o piso da pista (só fora do
+ * Jardim, que já está nessa altura).
+ */
+function aeroDriveCut(x: number, z: number, h: number): number {
+  if (x > -246 || x < -360 || z < 1030 || z > 1100) return h;
+  const d = polyDist(x, z, AERO.drive);
+  const hw = AERO.driveWidth / 2 + 3;
+  const w = (1 - smoothstep(hw, hw + 25, d)) * smoothstep(-246, -256, x);
+  const y = AERO.floor - 0.04;
+  return w > 0 && h > y ? h + (y - h) * w : h;
+}
+
 const rectDist = (x: number, z: number, r: { x0: number; x1: number; z0: number; z1: number }) =>
   Math.hypot(Math.max(r.x0 - x, 0, x - r.x1), Math.max(r.z0 - z, 0, z - r.z1));
 
@@ -210,6 +238,7 @@ export function createRegionTerrain(hill: (x: number, z: number) => number, seed
       const y = districtY(d, Math.min(d.z1, Math.max(d.z0, z))) - 0.35;
       h = h + (y - h) * w;
     }
+    h = aeroDriveCut(x, z, h);
     // bacia da Lagoa das Garças: o chão do parque desce até a margem e o fundo
     // fica `depth` m abaixo da água (mais fundo no meio)
     // (o barranco tem a mesma largura em metros em toda a volta)
