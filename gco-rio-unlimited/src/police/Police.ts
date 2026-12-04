@@ -365,9 +365,10 @@ export class PoliceSystem {
   }
 
   /** Estado das viaturas (testes). */
-  debug(): Array<{ mode: PoliceMode; d: number; speed: number; officers: number; dynamic: boolean; aim: XZ; unseen: number; los: boolean | null; block: string; x: number; z: number }> {
+  debug(): Array<{ id: string; mode: PoliceMode; d: number; speed: number; officers: number; dynamic: boolean; aim: XZ; unseen: number; los: boolean | null; block: string; x: number; z: number }> {
     const p = this.ctx.playerPos();
     return this.cars.map((c) => ({
+      id: c.v.id,
       mode: c.mode,
       d: Math.hypot(c.v.position.x - p.x, c.v.position.z - p.z),
       speed: c.tc ? c.tc.speed : c.v.speed,
@@ -413,6 +414,16 @@ export class PoliceSystem {
           if (c.tc) this.traffic.release(v);
           this.cars.splice(i, 1);
         } else this.cars.splice(i, 1);
+        continue;
+      }
+      // viatura pegando fogo ou destruída: os policiais largam (fica como cenário, sem giroflex)
+      if (v.state === "fogo" || v.state === "destruido") {
+        v.pilot = null;
+        if (c.tc) this.traffic.release(v);
+        v.letGo();
+        c.lights[0].isVisible = false;
+        c.lights[1].isVisible = false;
+        this.cars.splice(i, 1);
         continue;
       }
       const d = Math.hypot(v.position.x - p.x, v.position.z - p.z);

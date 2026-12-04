@@ -188,6 +188,19 @@ kbd { display: inline-block; min-width: 26px; padding: 3px 7px; border-radius: 6
 .speedo .car-name { font-size: 12px; opacity: .8; }
 .speedo .rpm { height: 4px; background: rgba(255,255,255,.15); border-radius: 2px; margin-top: 8px; overflow: hidden; }
 .speedo .rpm i { display: block; height: 100%; width: 0; background: linear-gradient(90deg, var(--tropical), #f2b134 75%, #e5533d); transition: width .08s linear; }
+/* gasolina e lataria (v0.11.1) */
+.speedo .carro-estado { display: flex; gap: 10px; margin-top: 8px; }
+.speedo .carro-estado span { flex: 1; display: flex; flex-direction: column; gap: 3px; }
+.speedo .carro-estado em { font-style: normal; font-size: 10px; letter-spacing: .6px; text-transform: uppercase; opacity: .7; }
+.speedo .carro-estado i { display: block; height: 5px; background: rgba(255,255,255,.15); border-radius: 3px; overflow: hidden; }
+.speedo .carro-estado b { display: block; height: 100%; width: 100%; transition: width .3s; }
+.speedo .gas b { background: #f2b134; }
+.speedo .gas.baixo b { background: #e5533d; animation: pisca 0.9s steps(2) infinite; }
+.speedo .gas.baixo em { color: #ff8a70; opacity: 1; }
+.speedo .lataria b { background: #39b879; }
+.speedo .lataria[data-nivel="amassado"] b { background: #f2b134; }
+.speedo .lataria[data-nivel="ruim"] b { background: #e5533d; }
+.touch-ui .speedo .carro-estado { margin-top: 5px; gap: 6px; }
 .touch-ui .speedo { right: auto; left: 50%; transform: translateX(-50%); top: 12px; bottom: auto; min-width: 120px; padding: 6px 10px 8px; }
 .touch-ui .speedo .spd b { font-size: 28px; }
 #touch.driving [data-a="crouch"], #touch.driving [data-a="sprint"], #touch.driving [data-a="camera"] { display: none; }

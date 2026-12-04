@@ -119,6 +119,7 @@ export const PLACE_ICON: Record<string, [string, string]> = {
   hospital: ["H", "#ff6b6b"],
   delegacia: ["D", "#6f9bff"],
   presidio: ["#", "#b8b8b8"],
+  posto: ["C", "#9be15d"],
 };
 
 /** Nome de cada tipo, para a legenda do mapa grande. */
@@ -136,6 +137,7 @@ export const PLACE_NAME: Record<string, string> = {
   hospital: "Hospital",
   delegacia: "Delegacia",
   presidio: "Presídio",
+  posto: "Posto (combustível)",
 };
 
 /** Cor do traço do guia para cada tipo de destino. */

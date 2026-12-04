@@ -50,7 +50,8 @@ export interface GameEvents {
   /** Faixa grande no meio da tela: missão começou, terminou, falhou ou capítulo concluído. */
   "story:banner": { kind: "inicio" | "concluida" | "falhou" | "capitulo"; title: string; detail: string } | null;
   /** Dirigindo: nome do carro, velocidade e marcha (null = a pé). */
-  "vehicle:state": { driving: false } | { driving: true; name: string; kmh: number; gear: number; rpm: number };
+  /** Painel do carro. `fuel` de 0 a 1; `health` (lataria e motor) de 0 a 100. */
+  "vehicle:state": { driving: false } | { driving: true; name: string; kmh: number; gear: number; rpm: number; fuel: number; health: number };
 }
 
 export type GameState = "loading" | "title" | "playing" | "paused" | "benchmark";

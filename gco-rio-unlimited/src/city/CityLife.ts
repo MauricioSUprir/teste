@@ -25,6 +25,10 @@ import type { VehicleSystem } from "../vehicles/VehicleSystem";
 import type { Vehicle } from "../vehicles/Vehicle";
 import type { CharacterLibrary } from "../characters/CharacterLibrary";
 import { CombatEffects } from "../combat/effects";
+import { CarFx } from "../vehicles/carFx";
+import { refuel } from "../vehicles/condition";
+import type { PostoSpec } from "../world/orla/variedade";
+import { canopyRect, postoAt } from "../world/orla/postoArea";
 import { CombatSystem } from "../combat/CombatSystem";
 import { PeopleSystem, type MovingCar } from "../npc/People";
 import { TrafficSystem, type Obstacle } from "../traffic/Traffic";
@@ -64,7 +68,18 @@ export interface CityHost {
   civic: readonly CivicSite[];
   /** Hora do relógio do jogo (0–24). */
   hour(): number;
+  /** Postos de gasolina da cidade (v0.11.1): parado embaixo da cobertura, abastece. */
+  postos: readonly PostoSpec[];
 }
+
+/** Explosão de carro: até onde fere quem está a pé (m). */
+const BLAST_HURT = 7;
+/** Dano no centro da explosão (o jogador tem 100 de vida). */
+const BLAST_DAMAGE = 130;
+/** Pontos de lataria que cada bala tira. */
+const BULLET_DAMAGE = 3.5;
+/** Parado embaixo da cobertura por este tempo (s), o frentista enche o tanque. */
+const PUMP_WAIT = 1.2;
 
 interface Pickup {
   mesh: Mesh;
@@ -104,6 +119,8 @@ export class CityLife {
   readonly wanted = new Wanted();
   readonly playerCombat: PlayerCombat;
   readonly commerce: Commerce;
+  /** Fumaça, fogo e explosão dos carros (v0.11.1). */
+  readonly carFx: CarFx;
   people: PeopleSystem | null = null;
   private lib: CharacterLibrary | null = null;
   traffic: TrafficSystem | null = null;
@@ -132,6 +149,10 @@ export class CityLife {
   private spots: Record<"hospital" | "preso", Spot> | null = null;
   /** Para onde vai (ou foi) o jogador desta vez. */
   private trip: DownTrip | null = null;
+  private crashCool = 0;
+  private pumpTimer = 0;
+  /** Posto onde já abasteceu nesta parada (só abastece de novo depois de sair da cobertura). */
+  private pumped: PostoSpec | null = null;
   /** Última ida ao hospital, à delegacia ou ao presídio (testes). */
   get lastTrip(): DownTrip | null {
     return this.trip;
@@ -146,6 +167,8 @@ export class CityLife {
     this.playerCombat.onDown = (r) => this.goDown(r);
     this.combat.add(this.playerCombat);
     this.wireCrimes();
+    this.carFx = new CarFx(host.scene, host.profileLevel);
+    this.wireCars();
     this.commerce = new Commerce({
       bus: host.bus,
       interaction: host.interaction,
@@ -329,6 +352,107 @@ export class CityLife {
       else if (dead) this.crime(weapon === "carro" ? "atropelar" : "matar", w);
       else this.crime("ferir", w);
     });
+  }
+
+  // ---- carros estragados (v0.11.1) ----
+
+  private wireCars(): void {
+    const h = this.host;
+    const ev = h.vehicles.events;
+    const toast = (message: string) => h.bus.emit("ui:toast", { message });
+    // bala no carro: amassa e, com muitos tiros, pega fogo
+    this.combat.onBodyHit = (body, _point, byPlayer) => {
+      const v = h.vehicles.byBody(body);
+      if (!v) return;
+      if (byPlayer) v.byPlayer = true;
+      v.hurt(BULLET_DAMAGE);
+    };
+    ev.hit = (v, jolt) => {
+      if (jolt < 3.5) return;
+      if (this.crashCool <= 0) {
+        // as duas pontas da batida avisam: um som só
+        this.crashCool = 0.15;
+        h.audio.crash(jolt, Vector3.Distance(v.position, h.rig.camera.position));
+      }
+      // quem o jogador acertou dirigindo também conta como estrago dele
+      if (v === h.vehicles.driven) {
+        for (const o of h.vehicles.vehicles) if (o !== v && Vector3.Distance(o.position, v.position) < (o.spec.length + v.spec.length) / 2 + 1.2) o.byPlayer = true;
+      }
+    };
+    ev.state = (v) => {
+      // pegando fogo: o motorista do trânsito larga o carro e sai correndo
+      if ((v.state === "fogo" || v.state === "destruido") && this.traffic?.isTraffic(v)) {
+        this.traffic.release(v);
+        v.letGo();
+        if (v.state === "fogo" && this.people) {
+          const side = v.spec.width / 2 + 0.8;
+          const at = v.position.add(new Vector3(Math.cos(v.yaw) * side, 0.1, -Math.sin(v.yaw) * side));
+          this.people.spawn("pedestre", at, v.yaw).scare(v.position);
+        }
+      }
+      if (v !== h.vehicles.driven) return;
+      if (v.state === "fumaca") toast("O motor está soltando fumaça: leve o carro a uma oficina (O no mapa)");
+      else if (v.state === "fogo") toast("O carro pegou fogo! Saia antes que exploda");
+    };
+    ev.empty = (v) => {
+      if (v === h.vehicles.driven) toast("Acabou a gasolina. Procure um posto (C no mapa)");
+    };
+    ev.exploded = (v) => this.carExploded(v);
+  }
+
+  /** Um carro explodiu: fogo, som, tranco na câmera e quem estiver perto se fere. */
+  private carExploded(v: Vehicle): void {
+    const h = this.host;
+    this.carFx.explode(v.position);
+    this.carFx.wrecked(v);
+    const heard = Vector3.Distance(v.position, h.rig.camera.position);
+    h.audio.explosion(heard);
+    if (heard < 45) h.rig.kick(0.06 * (1 - heard / 45));
+    const pc = this.playerCombat;
+    if (v.driven) {
+      // dentro do carro: não tem como escapar
+      h.exitVehicle(true);
+      pc.damage(500);
+    } else if (!h.vehicles.driven && pc.alive) {
+      const d = Vector3.Distance(h.player.feet, v.position);
+      if (d < BLAST_HURT) pc.damage(BLAST_DAMAGE * (1 - d / BLAST_HURT) + 8);
+    }
+    for (const t of this.combat.targets.values()) {
+      if (t === pc || !t.alive) continue;
+      const d = Vector3.Distance(t.feet, v.position);
+      if (d < BLAST_HURT) t.damage(BLAST_DAMAGE * (1 - d / BLAST_HURT) + 8, v.position, { head: false, byPlayer: v.byPlayer, weapon: "explosao" });
+    }
+    if (v.byPlayer) this.crime("explodir", this.witnessed(v.position, 60));
+  }
+
+  /** Parado embaixo da cobertura de um posto: enche o tanque e cobra. */
+  private fuelStop(dt: number): void {
+    const h = this.host;
+    const car = h.vehicles.driven;
+    const p = car ? postoAt(h.postos, car.position.x, car.position.z) : null;
+    if (!car || !p) {
+      this.pumpTimer = 0;
+      this.pumped = null;
+      return;
+    }
+    if (this.pumped === p) return;
+    if (Math.abs(car.speed) > 0.8) {
+      this.pumpTimer = 0;
+      return;
+    }
+    this.pumpTimer += dt;
+    if (this.pumpTimer < PUMP_WAIT) return;
+    this.pumped = p;
+    if (car.cond.wrecked || car.state === "fogo") return;
+    const pc = this.playerCombat;
+    const r = refuel(car.cond, pc.money);
+    let message: string;
+    if (r.liters > 0) {
+      pc.money -= r.paid;
+      const full = car.cond.fuel >= car.cond.tank - 0.05;
+      message = `${p.name}: ${r.liters.toFixed(1).replace(".", ",")} L por R$ ${r.paid}${full ? " · tanque cheio" : " · o dinheiro só deu para isso"}`;
+    } else message = car.cond.fuel >= car.cond.tank - 0.05 ? `${p.name}: o tanque já está cheio` : `${p.name}: sem dinheiro para abastecer`;
+    h.bus.emit("ui:toast", { message });
   }
 
   // ---- mundo para as IAs ----
@@ -618,6 +742,9 @@ export class CityLife {
     this.police?.update(dt);
     this.trafficAudio(dt);
     this.effects.update(dt);
+    this.crashCool -= dt;
+    this.carFx.update(dt, h.vehicles.vehicles, h.rig.camera.position);
+    this.fuelStop(dt);
     this.updatePickups(dt);
     this.commerce.update(dt);
     // carro do jogador bateu num carro do trânsito: a IA larga e a física assume
@@ -652,7 +779,14 @@ export class CityLife {
   minimap(): { police: Array<{ x: number; z: number }>; cars: Array<{ x: number; z: number }>; places: Array<{ x: number; z: number; kind: string }> } {
     return {
       // lojas e, junto, os prédios públicos (hospital, delegacia, presídio) na porta
-      places: (this.markers ??= [...this.commerce.markers(), ...this.host.civic.map((c) => ({ x: c.exit.x, z: c.exit.z, kind: c.kind }))]),
+      places: (this.markers ??= [
+        ...this.commerce.markers(),
+        ...this.host.civic.map((c) => ({ x: c.exit.x, z: c.exit.z, kind: c.kind })),
+        ...this.host.postos.map((p) => {
+          const c = canopyRect(p);
+          return { x: c.cx, z: c.cz, kind: "posto" };
+        }),
+      ]),
       police: [...(this.police?.cars.map((c) => ({ x: c.v.position.x, z: c.v.position.z })) ?? []), ...(this.people?.people.filter((p) => p.role === "policial" && p.alive).map((p) => ({ x: p.feet.x, z: p.feet.z })) ?? [])],
       cars: this.traffic?.all.map((v) => ({ x: v.position.x, z: v.position.z })) ?? [],
     };

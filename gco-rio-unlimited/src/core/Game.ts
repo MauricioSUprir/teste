@@ -39,9 +39,11 @@ import { errorLines, logError, watchEngineErrors } from "../platform/errors";
 import { RenderWatchdog, describeSetup, frameLooksBlank, type RenderSetup } from "../render/RenderWatchdog";
 import { LoadTimer } from "./LoadTimer";
 import { VehicleSystem } from "../vehicles/VehicleSystem";
+import { enginePower } from "../vehicles/condition";
 import { Vehicle } from "../vehicles/Vehicle";
 import { addFavelaWalkways, buildRoadGraph, parkingSpots, type RoadGraph } from "../world/roads";
 import { WEAPONS } from "../combat/ballistics";
+import { canopyRect } from "../world/orla/postoArea";
 import type { BeachActivity } from "../npc/beach";
 import { seaSurfaceAt, waterDepthAt } from "../world/orla/sea";
 import { CityLife, START_MONEY } from "../city/CityLife";
@@ -155,7 +157,7 @@ export class Game {
   private headlight: SpotLight | null = null;
   private stepDist = 0;
   /** Câmera fixa usada só pelos testes para fotografar o cenário. */
-  private photo: { pos: Vector3; target: Vector3 } | null = null;
+  private photo: { pos: Vector3; target: Vector3; live: boolean } | null = null;
 
   private constructor(private readonly opts: GameOptions) {
     this.testMode = opts.params.get("test") === "1";
@@ -330,6 +332,7 @@ export class Game {
       setAvatar: (a) => this.swapAvatar(a),
       places: this.orla.places,
       civic: this.orla.civic,
+      postos: this.orla.variety.postos,
       registerVehicle: (v) => this.registerVehicle(v),
       hour: () => this.clockHour,
     });
@@ -490,6 +493,10 @@ export class Game {
     }
 
     if (this.photo) {
+      if (this.photo.live) {
+        this.vehicles.update(dt);
+        if (this.state === "playing") this.city.update(dt);
+      }
       const cam = this.rig.camera;
       cam.position.copyFrom(this.photo.pos);
       const dir = this.photo.target.subtract(this.photo.pos).normalize();
@@ -654,14 +661,15 @@ export class Game {
     this.vehicleHudAt -= dt;
     if (this.vehicleHudAt <= 0) {
       this.vehicleHudAt = 1 / 15;
-      this.bus.emit("vehicle:state", { driving: true, name: s.name, kmh: car.kmh, gear: car.gear, rpm: car.rpm });
+      this.bus.emit("vehicle:state", { driving: true, name: s.name, kmh: car.kmh, gear: car.gear, rpm: car.rpm, fuel: car.cond.fuel / car.cond.tank, health: car.cond.health });
     }
     if (playing && this.input.consumePressed("interact") && !this.story.skipLine()) this.exitVehicle();
     if (playing && this.input.consumePressed("camera")) this.bus.emit("ui:toast", { message: "Dirigindo, a câmera fica atrás do carro" });
     const cam = this.rig.camera.position;
     this.audio.setListener(cam.x, cam.z, this.rig.yaw);
     this.audio.update(dt, Math.max(0, car.position.z - this.layout.strips.waterEdge), 1);
-    this.audio.updateEngine(playing, car.rpm, car.input.throttle, car.speed, car.skid);
+    // motor morto (sem gasolina, pegando fogo, destruído): sem ronco
+    this.audio.updateEngine(playing && enginePower(car.cond) > 0, car.rpm, car.input.throttle, car.speed, car.skid);
     if (playing) this.natureAudio(car.position.z);
     // farol: na frente do carro, apontando um pouco para baixo
     const h = this.headlight;
@@ -729,8 +737,10 @@ export class Game {
       id: `carro-${v.id}`,
       position: v.position,
       radius: 3.2,
-      getPrompt: () => (this.vehicles.driven ? null : `Entrar no ${v.spec.name}`),
+      // carro queimado é só cenário
+      getPrompt: () => (this.vehicles.driven || v.cond.wrecked ? null : `Entrar no ${v.spec.name}`),
       interact: () => {
+        if (v.cond.wrecked) return "";
         this.enterVehicle(v);
         return `${v.spec.name}: W/S acelera e freia, A/D vira, Espaço freio de mão, E sai`;
       },
@@ -744,7 +754,7 @@ export class Game {
     this.interaction.update({ x: 0, y: -999, z: 0 }, { x: 0, z: 1 });
     this.lastPrompt = null;
     this.bus.emit("interaction:focus", { prompt: null });
-    this.bus.emit("vehicle:state", { driving: true, name: v.spec.name, kmh: 0, gear: 1, rpm: 850 });
+    this.bus.emit("vehicle:state", { driving: true, name: v.spec.name, kmh: 0, gear: 1, rpm: 850, fuel: v.cond.fuel / v.cond.tank, health: v.cond.health });
   }
 
   /** Sai pelo lado do motorista (esquerdo); se estiver bloqueado, pelo outro lado. */
@@ -1175,8 +1185,9 @@ export class Game {
         };
       },
       setYaw: (yaw: number) => (this.rig.yaw = yaw),
-      photo: (pos: number[] | null, target?: number[]) => {
-        this.photo = pos && target ? { pos: Vector3.FromArray(pos), target: Vector3.FromArray(target) } : null;
+      // live: a cidade e os carros continuam andando com a câmera parada (fogo, fumaça)
+      photo: (pos: number[] | null, target?: number[], live = false) => {
+        this.photo = pos && target ? { pos: Vector3.FromArray(pos), target: Vector3.FromArray(target), live } : null;
       },
       setHour: (h: number) => this.setHour(h),
       clock: () => this.clockHour,
@@ -1332,6 +1343,7 @@ export class Game {
       /** Carros do trânsito: posição, altura do chão embaixo, via e velocidade (testes da região). */
       trafficCars: () =>
         (this.city.traffic?.cars ?? []).map((c) => ({
+          id: c.v.id,
           x: c.v.position.x,
           y: c.v.position.y,
           z: c.v.position.z,
@@ -1400,6 +1412,8 @@ export class Game {
       playerHealth: () => this.city.playerCombat.health,
       /** Lojas, banco, garagens e oficina (testes). */
       commerce: () => this.city.commerce.debug(),
+      /** Carro guardado na garagem `placeId` (id, para `carCond`). */
+      garageCar: (placeId: string) => this.city.commerce.garageCarId(placeId),
       panelChoose: (i: number) => this.city.commerce.choose(i),
       clerk: (id: string) => this.city.commerce.clerkOf(id),
       setMoney: (n: number) => (this.city.playerCombat.money = n),
@@ -1433,6 +1447,45 @@ export class Game {
       arrestPlayer: () => this.city.forceDown("preso"),
       /** Última ida ao hospital, à delegacia ou ao presídio. */
       lastTrip: () => this.city.lastTrip,
+      // ---- carro estragado e gasolina (v0.11.1) ----
+      /** Estado de um carro (o dirigido, ou pelo id). */
+      carCond: (id?: string) => {
+        const v = id ? this.vehicles.vehicles.find((c) => c.id === id) : this.vehicles.driven;
+        if (!v) return null;
+        const c = v.cond;
+        return { id: v.id, state: v.state, health: c.health, fuel: c.fuel, tank: c.tank, burning: c.burning, wrecked: c.wrecked, byPlayer: v.byPlayer, dynamic: v.dynamic, ai: v.ai, speed: v.speed, present: this.vehicles.vehicles.includes(v), x: v.position.x, y: v.position.y, z: v.position.z, lastImpact: v.lastImpact };
+      },
+      /** Muda a lataria (0–100) e a gasolina (0–1 do tanque) de um carro. */
+      setCar: (o: { id?: string; health?: number; fuel?: number }) => {
+        const v = o.id ? this.vehicles.vehicles.find((c) => c.id === o.id) : this.vehicles.driven;
+        if (!v) return false;
+        if (typeof o.health === "number") v.cond.health = o.health;
+        if (typeof o.fuel === "number") v.cond.fuel = o.fuel * v.cond.tank;
+        v.syncState();
+        return true;
+      },
+      /** Põe o carro dirigido andando para a frente a `speed` m/s (batidas nos testes). */
+      pushCar: (speed: number) => {
+        const v = this.vehicles.driven;
+        if (v) v.setForwardSpeed(speed);
+        return !!v;
+      },
+      /** Explode um carro agora. */
+      explodeCar: (id?: string) => {
+        const v = id ? this.vehicles.vehicles.find((c) => c.id === id) : this.vehicles.driven;
+        if (v) this.vehicles.explode(v);
+        return !!v;
+      },
+      /** Tiro de pistola do jogador de um ponto para outro (acerta o que estiver no caminho). */
+      shootAt: (from: [number, number, number], to: [number, number, number]) => {
+        const a = Vector3.FromArray(from);
+        const r = this.city.combat.fire(a, Vector3.FromArray(to).subtract(a).normalize(), WEAPONS.pistola, { byPlayer: true, shooterId: "jogador", spread: 0, rnd: () => 0.5 });
+        return { target: r.target?.id ?? null, dist: r.distance, point: r.point.asArray() };
+      },
+      /** Partículas vivas de fumaça, fogo e explosão. */
+      carFx: () => this.city.carFx.counts(),
+      /** Postos: nome e a cobertura onde abastece. */
+      postos: () => this.orla.variety.postos.map((p) => ({ id: p.id, name: p.name, ...canopyRect(p) })),
       /** Hospitais, delegacias e o presídio: nome, tipo, centro, frente e saída. */
       civic: () => this.orla.civic.map((c) => ({ id: c.id, kind: c.kind, name: c.name, district: c.district, x: c.x, z: c.z, y: c.y, yaw: c.yaw, w: c.w, d: c.d, yard: c.yard, exit: c.exit })),
       /** Distância (m) do jogador até a parede de prédio mais perto (0 = dentro de um prédio). */

@@ -12,6 +12,7 @@ import { LIGHT_COLORS } from "./cityLights";
 import type { OrlaKit } from "./kit";
 import { canvasTexture } from "./textures";
 import { POSTO_NAMES, type PostoSpec } from "./variedade";
+import { canopyRect } from "./postoArea";
 
 /**
  * Postos de gasolina nas esquinas (v0.9.1): piso de concreto, cobertura alta
@@ -156,9 +157,8 @@ export function buildPostos(kit: OrlaKit, postos: readonly PostoSpec[]): number 
     box(matPiso, W, 0.05, D, (x0 + x1) / 2, g, (z0 + z1) / 2, false, true);
 
     // ---- cobertura sobre as bombas ----
-    const Wc = Math.min(W * 0.55, 16);
-    const Dc = Math.min(D * 0.6, 11);
-    const [ccx, ccz] = at(2.2 + Wc / 2, 1.6 + Dc / 2);
+    // mesma conta de `canopyRect` (onde o carro abastece)
+    const { w: Wc, d: Dc, cx: ccx, cz: ccz } = canopyRect(p);
     const hUnder = 5.4;
     const hBand = 1.2;
     const top = g + hUnder;

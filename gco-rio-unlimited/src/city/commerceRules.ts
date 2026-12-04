@@ -163,6 +163,9 @@ export function newPaint(current: readonly number[], palette: ReadonlyArray<read
 export interface StoredCar {
   spec: string;
   color: [number, number, number];
+  /** Gasolina (0 a 1) e lataria (0 a 100) quando foi guardado (v0.11.1; antes disso, tanque cheio e inteiro). */
+  fuel?: number;
+  health?: number;
 }
 
 /** O carro está dentro da vaga (retângulo da garagem, em coordenadas locais)? */

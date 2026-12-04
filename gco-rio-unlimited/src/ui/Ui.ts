@@ -78,7 +78,7 @@ export class Ui {
         <div class="down hidden"><h2></h2><p></p></div>
         <canvas class="minimap hidden" width="180" height="180" title="Abrir o mapa (M)"></canvas>
         <div class="guia-marca hidden" aria-hidden="true"><i class="seta"></i><i class="ic"></i><small></small><b></b></div>
-        <div class="speedo hidden"><div class="spd"><b>0</b><span>km/h</span></div><div class="meta"><em class="gear">1</em><small class="car-name"></small></div><div class="rpm"><i></i></div></div>
+        <div class="speedo hidden"><div class="spd"><b>0</b><span>km/h</span></div><div class="meta"><em class="gear">1</em><small class="car-name"></small></div><div class="rpm"><i></i></div><div class="carro-estado"><span class="gas" title="Gasolina"><em>Gasolina</em><i><b></b></i></span><span class="lataria" title="Lataria"><em>Lataria</em><i><b></b></i></span></div></div>
         <div class="hint hidden"></div>
         <div class="objetivo hidden"><small></small><span></span><b class="timer hidden"></b></div>
         <div class="legenda hidden"><b></b><span></span><kbd class="hidden">E</kbd></div>
@@ -793,6 +793,12 @@ export class Ui {
     el.querySelector(".gear")!.textContent = v.gear < 0 ? "R" : String(v.gear);
     el.querySelector(".car-name")!.textContent = v.name;
     (el.querySelector(".rpm i") as HTMLElement).style.width = `${Math.min(100, (v.rpm / 6500) * 100).toFixed(0)}%`;
+    const gas = el.querySelector(".gas") as HTMLElement;
+    (gas.querySelector("b") as HTMLElement).style.width = `${Math.round(v.fuel * 100)}%`;
+    gas.classList.toggle("baixo", v.fuel < 0.15);
+    const lat = el.querySelector(".lataria") as HTMLElement;
+    (lat.querySelector("b") as HTMLElement).style.width = `${Math.round(v.health)}%`;
+    lat.dataset.nivel = v.health >= 70 ? "ok" : v.health >= 35 ? "amassado" : "ruim";
   }
 
   private setPrompt(prompt: string | null): void {

@@ -31,6 +31,8 @@ export interface CarMasters {
   body: Mesh[];
   /** Pintura: recebe a cor de cada carro. */
   paint: Mesh;
+  /** A mesma pintura amassada (frente e traseira afundadas, mossas nas laterais): carro batido. */
+  paintDent: Mesh;
   tire: Mesh;
   rim: Mesh;
   /** Brilho dos faróis e lanternas (só no carro dirigido, à noite ou ao frear). */
@@ -323,6 +325,10 @@ export function buildCarMasters(scene: Scene, spec: CarSpec, mats: CarMaterials,
   paint.material = mats.paint;
   paint.registerInstancedBuffer(VertexBuffer.ColorKind, 4);
   paint.instancedBuffers.color = new Color4(1, 1, 1, 1);
+  const paintDent = dentedCopy(paint, spec);
+  paintDent.material = mats.paint;
+  paintDent.registerInstancedBuffer(VertexBuffer.ColorKind, 4);
+  paintDent.instancedBuffers.color = new Color4(1, 1, 1, 1);
   const glass = meshFrom(`carro-${spec.id}-vidros`, greenParts.get("vidro")!, scene);
   glass.material = mats.glass;
   const trimList = [...trimParts, bodyParts.get("fundo")!];
@@ -382,12 +388,54 @@ export function buildCarMasters(scene: Scene, spec: CarSpec, mats: CarMaterials,
   rim.material = mats.alloy;
 
   const body = [paint, glass, trim, head, tail, plates];
-  for (const m of [...body, tire, rim, headGlow, tailGlow]) {
+  for (const m of [...body, paintDent, tire, rim, headGlow, tailGlow]) {
     m.isPickable = false;
     // o molde não aparece; só as instâncias
     m.isVisible = false;
   }
-  return { spec, body, paint, tire, rim, headGlow, tailGlow };
+  return { spec, body, paint, paintDent, tire, rim, headGlow, tailGlow };
+}
+
+/**
+ * Cópia amassada da pintura: a frente afunda até 16 cm (e o capô cai um pouco),
+ * a traseira até 10 cm, e as laterais ganham mossas. A deformação depende só
+ * da posição de cada vértice, então as quinas continuam fechadas (vértices
+ * repetidos na mesma posição andam juntos).
+ */
+function dentedCopy(paint: Mesh, spec: CarSpec): Mesh {
+  const pos = paint.getVerticesData(VertexBuffer.PositionKind)!.slice();
+  const idx = paint.getIndices()!.slice();
+  const uvs = paint.getVerticesData(VertexBuffer.UVKind);
+  const half = spec.length / 2;
+  const hw = spec.width / 2;
+  for (let i = 0; i < pos.length; i += 3) {
+    const x = pos[i]!;
+    const y = pos[i + 1]!;
+    const z = pos[i + 2]!;
+    const wob = Math.sin(x * 9.1 + y * 4.7) * Math.sin(z * 6.3 - y * 3.1);
+    const front = Math.max(0, Math.min(1, (z - (half - 0.75)) / 0.75));
+    const rear = Math.max(0, Math.min(1, (-half + 0.55 - z) / 0.55));
+    const dz = -front * front * (0.16 + 0.04 * wob) + rear * rear * (0.1 + 0.03 * wob);
+    const dy = -front * 0.05 * (0.6 + 0.4 * wob);
+    let dx = 0;
+    // mossas nas portas e para-lamas
+    const side = Math.max(0, (Math.abs(x) - (hw - 0.18)) / 0.18);
+    if (side > 0) dx = -Math.sign(x) * side * 0.035 * Math.max(0, Math.sin(z * 3.7 + 1.3) * Math.sin(y * 5.9 + 0.4));
+    dx -= Math.sign(x) * (front + rear) * 0.03 * Math.abs(wob);
+    pos[i] = x + dx;
+    pos[i + 1] = y + dy;
+    pos[i + 2] = z + dz;
+  }
+  const normals: number[] = [];
+  VertexData.ComputeNormals(pos, idx, normals);
+  const vd = new VertexData();
+  vd.positions = pos;
+  vd.indices = idx;
+  vd.normals = normals;
+  if (uvs) vd.uvs = uvs;
+  const m = new Mesh(`${paint.name}-amassada`, paint.getScene());
+  vd.applyToMesh(m);
+  return m;
 }
 
 /** Altura do chão ao centro da roda com a suspensão em repouso. */

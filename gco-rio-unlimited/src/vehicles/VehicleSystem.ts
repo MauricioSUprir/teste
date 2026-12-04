@@ -6,6 +6,7 @@ import { createRng } from "../core/math";
 import type { QualityProfile } from "../render/quality";
 import type { ParkingSpot } from "../world/roads";
 import { type CarMasters, buildCarMasters, createCarMaterials } from "./carModel";
+import { type CarState, burnStep } from "./condition";
 import { CAR_COLORS, CAR_SPECS } from "./specs";
 import { type DriveInput, Vehicle } from "./Vehicle";
 
@@ -13,6 +14,16 @@ import { type DriveInput, Vehicle } from "./Vehicle";
 const PARKED_BY_PROFILE: Record<QualityProfile["level"], number> = { low: 14, medium: 22, high: 32, ultra: 40, cinematic: 40 };
 /** Carros parados num raio deste tamanho em volta do carro do jogador viram dinâmicos (podem ser empurrados). */
 const WAKE_RADIUS = 32;
+/** Explosão: raio (m) em que empurra e estraga os carros em volta. */
+export const BLAST_RADIUS = 8;
+
+/** Avisos da frota para o jogo (som, efeitos, painel, dano em quem está perto). */
+export interface FleetEvents {
+  hit?(v: Vehicle, jolt: number): void;
+  state?(v: Vehicle, from: CarState): void;
+  exploded?(v: Vehicle): void;
+  empty?(v: Vehicle): void;
+}
 
 /**
  * Frota da cidade: modelos, carros estacionados, o carro dirigido pelo
@@ -22,6 +33,8 @@ export class VehicleSystem {
   readonly vehicles: Vehicle[] = [];
   readonly masters: CarMasters[];
   driven: Vehicle | null = null;
+  /** Quem quer saber de batidas, fogo, explosões e tanque vazio. */
+  events: FleetEvents = {};
   private headlights = false;
   /** Próximo número de carro novo (os nomes não se repetem mesmo depois de tirar carros). */
   private seq = 1000;
@@ -47,13 +60,14 @@ export class VehicleSystem {
     chosen.forEach((spot, i) => {
       const masters = this.masters[rng.int(0, this.masters.length - 1)]!;
       const color = CAR_COLORS[rng.int(0, CAR_COLORS.length - 1)]!;
-      this.vehicles.push(new Vehicle(`v${i}`, scene, masters, color, new Vector3(spot.x, 0, spot.z), spot.yaw));
+      // carro parado na rua: de um quarto a quase cheio
+      this.track(new Vehicle(`v${i}`, scene, masters, color, new Vector3(spot.x, 0, spot.z), spot.yaw, 0.25 + rng.next() * 0.6));
     });
   }
 
   /** Moldes que projetam sombra (as instâncias entram junto). */
   get shadowCasters(): AbstractMesh[] {
-    return this.masters.flatMap((m) => [m.paint, ...m.body.filter((b) => b !== m.paint), m.tire, m.rim]);
+    return this.masters.flatMap((m) => [m.paint, m.paintDent, ...m.body.filter((b) => b !== m.paint), m.tire, m.rim]);
   }
 
   /** Coloca um carro novo (ex.: perto do jogador para testes). */
@@ -68,8 +82,48 @@ export class VehicleSystem {
   spawn(specIndex: number, color: number | readonly [number, number, number], position: Vector3, yaw: number): Vehicle {
     const rgb = typeof color === "number" ? CAR_COLORS[color % CAR_COLORS.length]! : color;
     const v = new Vehicle(`v${this.seq++}`, this.scene, this.masters[specIndex % this.masters.length]!, rgb, position, yaw);
+    return this.track(v);
+  }
+
+  /** Entra na frota e passa os avisos do carro adiante. */
+  private track(v: Vehicle): Vehicle {
+    v.onHit = (c, j) => this.events.hit?.(c, j);
+    v.onState = (c, from) => this.events.state?.(c, from);
+    v.onEmpty = (c) => this.events.empty?.(c);
     this.vehicles.push(v);
     return v;
+  }
+
+  /**
+   * Explosão de um carro: ele pula, os carros em volta são empurrados e se
+   * estragam (quanto mais perto, mais), e pode haver explosão em cadeia.
+   */
+  explode(v: Vehicle): void {
+    v.cond.health = 0;
+    v.cond.wrecked = true;
+    v.syncState();
+    if (!v.dynamic && !v.ai) v.setDynamic(true);
+    if (v.dynamic) v.body.applyImpulse(new Vector3(0, v.spec.mass * 5.5, 0), v.position.add(new Vector3(0.3, 0.2, 0.4)));
+    for (const o of this.vehicles) {
+      if (o === v) continue;
+      const dx = o.position.x - v.position.x;
+      const dz = o.position.z - v.position.z;
+      const d = Math.hypot(dx, dz);
+      if (d > BLAST_RADIUS) continue;
+      const k = 1 - d / BLAST_RADIUS;
+      if (o.dynamic) {
+        const n = d > 0.1 ? 1 / d : 0;
+        o.body.applyImpulse(new Vector3(dx * n * 4, 2.5, dz * n * 4).scaleInPlace(o.spec.mass * k), o.position);
+      }
+      o.damage(6 + 14 * k);
+    }
+    this.events.exploded?.(v);
+  }
+
+  /** O carro dono de um corpo físico (tiro que acertou), se for de um carro. */
+  byBody(body: unknown): Vehicle | null {
+    for (const v of this.vehicles) if (v.body === body) return v;
+    return null;
   }
 
   /** Carro mais próximo de um ponto (para entrar), dentro do raio. */
@@ -123,6 +177,11 @@ export class VehicleSystem {
   /** Passo fixo: acorda/estaciona carros perto do jogador e simula os dinâmicos. */
   fixedStep(dt: number, playerPos: Vector3): void {
     const focus = this.driven?.position ?? playerPos;
+    // fogo: conta até explodir (carros parados longe também queimam)
+    for (let i = this.vehicles.length - 1; i >= 0; i--) {
+      const v = this.vehicles[i]!;
+      if (v.cond.health <= 0 && !v.cond.wrecked && burnStep(v.cond, dt)) this.explode(v);
+    }
     for (const v of this.vehicles) {
       if (v === this.driven || v.pilot) {
         // viatura perseguindo: a IA dirige pela física, sempre simulada

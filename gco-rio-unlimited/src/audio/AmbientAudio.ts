@@ -211,6 +211,42 @@ export class AmbientAudio {
     this.burst(0.6 * k, 0.18, 140, "lowpass", 0.6);
   }
 
+  /**
+   * Batida de carro: pancada grave e o barulho da lataria, mais fortes com o
+   * tranco (m/s) e mais baixos de longe.
+   */
+  crash(jolt: number, distance: number): void {
+    const k = Math.min(1, jolt / 14) / (1 + distance / 25);
+    if (k < 0.04) return;
+    this.burst(0.9 * k, 0.22 + 0.25 * k, 260, "lowpass", 0.7);
+    this.burst(0.45 * k, 0.35 + 0.2 * k, 2300, "bandpass", 1.25);
+    if (jolt > 9) this.burst(0.3 * k, 0.6, 4200, "highpass", 0.9); // vidro e peças soltas
+  }
+
+  /** Explosão de carro: estalo, estrondo e um ronco grave que some em uns 2 s. */
+  explosion(distance: number): void {
+    const ctx = this.ctx;
+    if (!ctx || !this.master) return;
+    const k = 1 / (1 + distance / 45);
+    this.burst(1.1 * k, 0.5, 1600, "lowpass", 1);
+    this.burst(1.2 * k, 1.4, 180, "lowpass", 0.45);
+    const t = ctx.currentTime + Math.min(0.5, distance / 343);
+    const src = ctx.createBufferSource();
+    this.thunderBuf ??= this.brownNoise(ctx, 7);
+    src.buffer = this.thunderBuf;
+    src.playbackRate.value = 0.9;
+    const lp = ctx.createBiquadFilter();
+    lp.type = "lowpass";
+    lp.frequency.setValueAtTime(500, t);
+    lp.frequency.exponentialRampToValueAtTime(90, t + 2.2);
+    const g = ctx.createGain();
+    g.gain.setValueAtTime(0.9 * k, t);
+    g.gain.setTargetAtTime(0, t + 0.3, 0.6);
+    src.connect(lp).connect(g).connect(this.master);
+    src.start(t);
+    src.stop(t + 3);
+  }
+
   /** Soco acertando. */
   punch(): void {
     this.burst(0.5, 0.12, 380, "lowpass", 0.8);

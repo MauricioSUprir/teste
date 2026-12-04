@@ -1191,6 +1191,138 @@ paradas são carros comuns da frota, quatro a mais na cidade.
 - A bandeira é uma placa parada (não balança com o vento).
 - Não conferido num celular de verdade.
 
+### Carro estragado, gasolina e postos (v0.11.1, 04/12/2026)
+
+**Pedido.** Em 04/12 o proprietário escreveu: "o carro não destrói, e nem tem
+gasolina, não existem bancos, postos, mercados". Os bancos e mercados já
+existiam na cidade (v0.7.0); os postos eram só cenário.
+
+**O que mudou.**
+- **Lataria de 0 a 100** (`src/vehicles/condition.ts`, lógica pura):
+  - batidas: o carro mede o tranco (quanto a velocidade muda de um passo da
+    física para o outro). Até 3 m/s não estraga; acima disso, tira
+    `1,1 × (tranco − 3)^1,5` pontos, então uma batida forte estraga mais que
+    duas fracas. No teste, bater a 100 km/h num carro parado tirou 31
+    pontos do carro do jogador e 43 do outro;
+  - tiros: cada bala que acerta um carro tira 3,5 pontos;
+  - explosão de outro carro a até 8 m: empurra e estraga (mais perto, mais).
+- **Estados, cada um com cara própria:**
+  - abaixo de 70, **amassado**: a lataria troca por uma versão deformada (frente
+    e traseira afundadas, capô baixo, laterais com mossa);
+  - abaixo de 35, **soltando fumaça** cinza do capô, e o motor perde força (até
+    55%);
+  - em 0, **pegando fogo**: chamas e fumaça preta, o motor morre, e em 8
+    segundos o carro **explode** (bola de fogo, estrondo, o carro pula e a câmera
+    treme);
+  - **queimado**: fica preto, sem luz, soltando fumaça por uns 45 segundos, e
+    fica na rua como cenário (não dá para entrar).
+- **Explosão fere** quem está a pé a até 7 m: até 138 pontos colado no
+  carro, uns 8 na borda (a vida cheia é 100). Quem fica dentro do carro vai para o hospital. Explodir um carro na
+  frente de alguém é crime (2 estrelas).
+- **Polícia e trânsito:** viatura pegando fogo sai da perseguição e fica parada
+  na rua; carro do trânsito pegando fogo é largado, e o motorista desce e foge.
+- **Gasolina:** tanque de 45 L (hatch), 50 L (sedã) ou 60 L (SUV). Só o carro
+  do jogador gasta: pouco parado, mais acelerando forte; um tanque cheio dura
+  uns 20 minutos dirigindo. Sem gasolina, o motor morre e o carro anda no
+  embalo. Os carros estacionados da cidade têm de 25% a 85% do tanque.
+- **Postos funcionando:** parou embaixo da cobertura das bombas, em pouco mais
+  de 1 s o tanque enche e o dinheiro sai (R$ 6,20 o litro). Sem dinheiro
+  bastante, põe o que dá. O posto aparece no minimapa e no mapa grande (C
+  verde, "Posto (combustível)").
+- **Oficina conserta:** com um carro amassado no elevador, o balcão oferece
+  "Consertar" (R$ 4 por ponto, mínimo R$ 60), que deixa a lataria e o motor
+  novos. Carro inteiro: "Pintar", como antes. Carro queimado não tem conserto.
+- **Garagem lembra** a gasolina e a lataria do carro guardado.
+- **Painel:** duas barras novas embaixo do velocímetro, gasolina (amarela,
+  vermelha piscando abaixo de 15%) e lataria (verde, amarela, vermelha).
+  Avisos na tela para fumaça, fogo e tanque vazio.
+- **Som:** batida (pancada e lata, mais forte quanto maior o tranco) e
+  explosão (estalo, estrondo grave e o ronco do fogo); o motor para de roncar
+  quando morre.
+- Tela de Controles: duas linhas novas no Carro (painel, posto e oficina).
+
+**Como funciona por dentro.** A fumaça, o fogo e a explosão são cinco sistemas
+de partículas para a cidade inteira (uma chamada de desenho cada); as
+partículas nascem no capô dos até 6 carros estragados mais perto da câmera
+(até 140 m). Na qualidade baixa, 60% das partículas; na média, 80%. As partículas
+andam no tempo do jogo: num aparelho travando, o Babylon contaria o tempo real
+do quadro e as chamas morreriam no mesmo quadro em que nascem. A lataria
+amassada é uma segunda malha de cada modelo (deformada uma vez, ao carregar),
+com a mesma cor por carro: amassar só troca a cópia, sem custo por quadro.
+
+**Verificação.**
+Testes de unidade: 280/280 (novos: `condition`, com batida, amassado,
+fumaça, fogo e explosão, força do motor, consumo, tanque vazio, abastecer e
+conserto; e `postos`, que confere a
+cobertura das bombas dentro do lote, a 1,6 m do meio-fio e a 2,2 m da
+esquina, o carro embaixo dela e na rua, as coberturas sem se encostar e o
+crime "explodir" com e sem testemunha).
+
+Novo `dano.mjs`, 19/19 aqui:
+- painel com gasolina e lataria cheias;
+- batida a 100 km/h num carro parado: o carro do jogador foi a 69 (amassado,
+  tranco de 12,2 m/s) e o outro, de 100 a 57, contando como estrago do
+  jogador;
+- lataria abaixo de 35: fumaça e aviso; em 0: fogo, aviso e o carro parado
+  com o acelerador no fundo;
+- uns segundos depois, explode; quem ficou dentro acorda no Hospital da Orla,
+  e a carcaça fica na rua, sem "Entrar", soltando fumaça preta;
+- explosão a 4 m de quem está a pé: vida de 100 para 36;
+- 10 tiros: lataria de 100 para 65; 30 tiros: fogo, explosão e alerta 2;
+- tanque vazio: aviso, e o carro perde velocidade com o pé no acelerador
+  (10,3 para 8,5 km/h); a barra fica em 0% piscando;
+- Auto Posto Brisa: de 5 para 50 L, R$ 280; com R$ 31, põe 5 L e cobra R$ 31;
+- oficina: "Consertar o Brisa (R$ 240)", lataria 100, e depois "Pintar";
+- viatura pegando fogo sai da perseguição e fica na rua; carro do trânsito
+  pegando fogo é largado e continua rolando (13,7 para 8,9 m/s);
+- posto no mapa grande; a garagem devolve o carro com a gasolina e a lataria
+  de quando foi guardado; sem erros no console.
+
+Na primeira rodada, 17/18: o carro do trânsito pegando fogo continuava com a
+IA. Ao ser largado, a física assumia com a velocidade zerada e o carro era
+estacionado de novo. Corrigido com `Vehicle.letGo()`, que solta o carro sem
+perder a velocidade (usado também na viatura). A verificação da garagem
+entrou depois, e a segunda rodada passou inteira (19/19).
+
+Regressão de ponta a ponta com a v0.11.1, todas sem falha: smoke 10/10,
+ui 20/20, drive 11/11, chase 15/15, city 23/23, sea 12/12, weather 18/18,
+interiors 21/21, story 47/47, abertura 21/21, boot 13/13, render 7/7,
+regiao 17/17, guia 19/19, civico 21/21 e dano 19/19. A suíte `dano` entrou
+no CI (17 tarefas).
+
+Nas fotos de referência, a bola de fogo da explosão quase não aparecia: as
+partículas saíam rápidas demais (4 a 9 m/s) e sumiam antes de formar a bola.
+Ela foi refeita mais densa (110 partículas na qualidade alta), mais lenta,
+subindo e durando até
+1,5 s, clara no começo e depois laranja e vermelho-escuro. Com isso, o
+`dano.mjs` rodou de novo e passou inteiro (19/19).
+
+Para as fotos, o modo de foto dos testes (`photo`) ganhou a opção de deixar
+a cidade e os carros andando com a câmera parada: antes, com a câmera de
+foto, o fogo e a fumaça ficavam parados.
+
+Fotos de referência (`tests/e2e/dano-fotos.mjs`, qualidade alta):
+
+![Três carros iguais na avenida: soltando fumaça (na frente), amassado e inteiro (atrás)](imagens/v0111-90-inteiro-amassado-fumaca.jpg)
+![Carro amassado de perto: frente afundada, capô baixo e para-choque caído](imagens/v0111-91-amassado.jpg)
+![Carro pegando fogo no capô, com fumaça preta subindo](imagens/v0111-92-fogo.jpg)
+![Explosão: bola de fogo e o carro jogado para cima](imagens/v0111-93-explosao.jpg)
+![Carcaça queimada e capotada na rua; um pedestre foge](imagens/v0111-94-carcaca.jpg)
+![Carro parado embaixo da cobertura do posto: o tanque encheu e o dinheiro saiu](imagens/v0111-95-posto.jpg)
+![Painel com pouca gasolina (barra vermelha) e lataria em 45 (amarela)](imagens/v0111-96-painel.jpg)
+![Carro pegando fogo à noite, embaixo da cobertura de um posto](imagens/v0111-97-fogo-noite.jpg)
+
+**Limitações.**
+- Não há peças soltando (para-choque, porta) nem vidro quebrando: o amassado
+  é uma malha só, igual em todo carro do mesmo modelo, e não depende de onde
+  foi a batida.
+- Pneu não fura com tiro.
+- Os carros da IA (trânsito e polícia) não gastam gasolina.
+- O frentista não aparece: o tanque enche sozinho.
+- Só os postos da cidade funcionam; os bairros novos ainda não têm posto (vem
+  na entrega do comércio nos bairros, v0.13.0).
+- Não conferido num celular de verdade.
+
 ### Próximas entregas: pedidos de 04/12/2026
 
 Pedidos do proprietário em 04/12: guia de missão e mapa interativo (feitos na
@@ -1207,7 +1339,7 @@ errado (corrigida na v0.10.1).
 |---------|------------|------------|
 | v0.10.1: guia e mapa | Feito: rota pelas ruas, marcador na tela, mapa grande com destino marcado; hospital e delegacia fora dos prédios; ninguém atravessa ninguém | feito |
 | v0.11.0: hospitais, delegacias e presídio | Feito: 4 hospitais, 4 delegacias e o presídio, com fachada, letreiro, viatura parada nas delegacias, muralha e guaritas no presídio; ícones no mapa; volta no mais perto; com 3 estrelas ou mais, presídio. Ficaram de fora: ambulância (precisa de um modelo de furgão, vai junto com a moto) e viaturas saindo da delegacia (ver limitações) | feito |
-| v0.11.1: carro e gasolina | Carro amassa, solta fumaça, pega fogo e explode; a oficina conserta; marcador de gasolina, postos funcionando (parar, abastecer, pagar) | ~6 a 8 h |
+| v0.11.1: carro e gasolina | Feito: carro amassa, solta fumaça, pega fogo e explode; a oficina conserta; barras de gasolina e lataria no painel; postos funcionando (parar, abastecer, pagar). Ficaram de fora: peças soltando, vidro quebrando e pneu furado (ver limitações) | feito |
 | v0.12.0: moto | Moto com física própria (inclina na curva, cai em batida forte), dois modelos, motos estacionadas e no trânsito; furgão e ambulância parada nos hospitais | ~9 a 11 h |
 | v0.12.1: 15 estilos de bonecos | Mais corpos (alturas e biotipos), roupas, cabelos e acessórios montados em 15 estilos (praia, trabalho, social, esporte, idosos, polícia e outros), para pedestres, contatos e protagonista | ~8 a 12 h |
 | v0.13.0: comércio nos bairros novos | Bancos, mercados, postos e lojas nos bairros novos, caixas eletrônicos e ambulantes | ~4 a 6 h |

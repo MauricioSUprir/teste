@@ -8,7 +8,9 @@ export type Crime =
   | "roubo"
   | "assalto"
   | "assalto_banco"
-  | "atropelar";
+  | "atropelar"
+  /** Explodir um carro (v0.11.1). */
+  | "explodir";
 
 /**
  * Nível de alerta da polícia (0 a 5). Lógica pura: crimes com testemunha
@@ -46,6 +48,7 @@ export class Wanted {
         break;
       case "ferir_policial":
       case "assalto":
+      case "explodir":
         atLeast(2);
         break;
       case "assalto_banco":

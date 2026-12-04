@@ -137,6 +137,8 @@ export const CONTROLS_HELP: readonly HelpSection[] = [
       { keys: ["Mouse"], text: "olhar em volta" },
       { keys: ["Controle"], text: "RT / R2 acelera, LT / L2 freia e dá ré, analógico esquerdo vira, A / ✕ freio de mão" },
       { keys: ["Celular"], text: "o analógico acelera e vira; botões Freio e Sair" },
+      { keys: [], text: "No painel: gasolina e lataria. Batida e tiro amassam; com a lataria baixa sai fumaça e, zerada, o carro pega fogo e explode em segundos: saia logo." },
+      { keys: [], text: "Posto (C no mapa): pare embaixo da cobertura e o tanque enche sozinho. Oficina (O): carro amassado no elevador, o balcão conserta." },
     ],
   },
   {

@@ -4,6 +4,7 @@ import type { GameEvents } from "../core/events";
 import { createRng } from "../core/math";
 import type { InteractionSystem } from "../interaction/Interaction";
 import type { Person, PeopleSystem } from "../npc/People";
+import { repair, repairPrice } from "../vehicles/condition";
 import { storage } from "../platform/storage";
 import type { Wanted } from "../police/Wanted";
 import type { PlayerCombat } from "../player/PlayerCombat";
@@ -118,6 +119,12 @@ export class Commerce {
       const [x, z] = toWorld(p, p.carSpot.u, p.carSpot.v);
       // de frente para a porta: é só entrar e sair dirigindo
       const v = host.vehicles.spawn(spec, car.color, new Vector3(x, FLOOR_Y, z), worldYaw(p, Math.PI));
+      // volta com a gasolina e a lataria de quando foi guardado
+      if (typeof car.fuel === "number") v.cond.fuel = Math.min(1, Math.max(0, car.fuel)) * v.cond.tank;
+      if (typeof car.health === "number" && car.health > 0) {
+        v.cond.health = Math.min(100, car.health);
+        v.syncState();
+      }
       this.garages.set(p.id, v);
     }
   }
@@ -188,9 +195,13 @@ export class Commerce {
           const closed = this.closedPrompt(p);
           if (closed) return closed;
           const car = this.carOnLift(p);
-          return car ? `Pintar o ${car.spec.name} (${brl(PAINT_PRICE)})` : "Oficina: deixe um carro no elevador para pintar";
+          if (!car) return "Oficina: deixe um carro no elevador para consertar ou pintar";
+          // estragado: primeiro o conserto; inteiro: pintura
+          const fix = repairPrice(car.cond);
+          if (fix === null) return `O ${car.spec.name} queimou: não tem conserto`;
+          return fix > 0 ? `Consertar o ${car.spec.name} (${brl(fix)})` : `Pintar o ${car.spec.name} (${brl(PAINT_PRICE)})`;
         },
-        interact: () => this.closedMessage(p) ?? this.paint(p),
+        interact: () => this.closedMessage(p) ?? this.service(p),
       });
       return;
     }
@@ -365,6 +376,22 @@ export class Commerce {
     return this.carIn(p, 0.9);
   }
 
+  /** Balcão da oficina: conserta o carro estragado ou, inteiro, pinta. */
+  private service(p: PlaceSpec): string {
+    const car = this.carOnLift(p);
+    if (!car) return "Traga um carro até o elevador da oficina e saia dele.";
+    const fix = repairPrice(car.cond);
+    if (fix === null) return `O ${car.spec.name} queimou: não tem conserto`;
+    if (fix === 0) return this.paint(p);
+    const pc = this.host.wallet;
+    if (pc.money < fix) return `Dinheiro insuficiente: faltam ${brl(fix - pc.money)}`;
+    pc.money -= fix;
+    repair(car.cond);
+    car.syncState();
+    this.garageTimer = 0;
+    return `${car.spec.name} consertado (lataria e motor): −${brl(fix)}`;
+  }
+
   private paint(p: PlaceSpec): string {
     const car = this.carOnLift(p);
     if (!car) return "Traga um carro até o elevador da oficina e saia dele.";
@@ -393,7 +420,7 @@ export class Commerce {
       } else if (!inside && stored && !this.storedStillThere(p, stored)) {
         this.garages.delete(p.id);
         changed = true;
-      } else if (stored && this.savedColor.get(p.id) !== stored.color.join(",")) {
+      } else if (stored && this.savedColor.get(p.id) !== savedSig(stored)) {
         changed = true;
       }
     }
@@ -407,14 +434,15 @@ export class Commerce {
     return !!p.carSpot && insideSpot(u, vv, p.carSpot, 0.7);
   }
 
+  /** O que foi gravado de cada carro guardado (cor e lataria): pintou ou consertou, grava de novo. */
   private readonly savedColor = new Map<string, string>();
 
   private save(): void {
     const garages: Record<string, StoredCar | null> = {};
     this.savedColor.clear();
     for (const [id, v] of this.garages) {
-      garages[id] = { spec: v.spec.id, color: v.color };
-      this.savedColor.set(id, v.color.join(","));
+      garages[id] = { spec: v.spec.id, color: v.color, fuel: Math.round((v.cond.fuel / v.cond.tank) * 1000) / 1000, health: Math.round(v.cond.health) };
+      this.savedColor.set(id, savedSig(v));
     }
     storage.save(SAVE_KEY, { bank: this.bank.balance, outfit: this.outfit, garages } satisfies SavedCommerce);
   }
@@ -594,6 +622,11 @@ export class Commerce {
   }
 
   /** Estado para testes e diagnóstico. */
+  /** Id do carro guardado numa garagem (testes). */
+  garageCarId(placeId: string): string | null {
+    return this.garages.get(placeId)?.id ?? null;
+  }
+
   debug(): { bank: number; outfit: number; garages: Record<string, string>; closed: string[]; staff: Record<string, { clerk: boolean; customers: number; pending: number }>; panel: string | null; robbing: number } {
     const garages: Record<string, string> = {};
     for (const [id, v] of this.garages) garages[id] = `${v.spec.id} ${v.color.map((c) => c.toFixed(2)).join(",")}`;
@@ -631,4 +664,9 @@ function seatHeight(p: PlaceSpec, spot: Spot): number {
     if (d < 1.2 && (!best || d < best.d)) best = { h, d };
   }
   return best?.h ?? 0.46;
+}
+
+/** Cor e lataria de um carro guardado (para saber se mudou desde a última gravação). */
+function savedSig(v: Vehicle): string {
+  return `${v.color.join(",")}|${Math.round(v.cond.health)}`;
 }

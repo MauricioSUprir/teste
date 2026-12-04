@@ -5,6 +5,9 @@ aberto 3D, ambientado numa cidade fictícia inspirada no Rio de Janeiro.
 Feito para a web (TypeScript + Babylon.js + Havok) e preparado para Windows,
 Android e iOS com o mesmo código.
 
+![Carro pegando fogo na avenida (v0.11.1)](docs/imagens/v0111-92-fogo.jpg)
+![Explosão: bola de fogo e o carro jogado para cima (v0.11.1)](docs/imagens/v0111-93-explosao.jpg)
+![Abastecendo no posto: tanque cheio e barras de gasolina e lataria no painel (v0.11.1)](docs/imagens/v0111-95-posto.jpg)
 ![Hospital do Centro Antigo, com a cruz no telhado e a marquise do pronto-socorro (v0.11.0)](docs/imagens/v0110-90-hospital-centro-antigo.jpg)
 ![Delegacia do Jardim com a viatura parada no pátio (v0.11.0)](docs/imagens/v0110-91-delegacia-do-jardim.jpg)
 ![Presídio do Cais Velho: muralha, guaritas e pavilhões (v0.11.0)](docs/imagens/v0110-92-presidio.jpg)
@@ -35,6 +38,19 @@ Android e iOS com o mesmo código.
 `claude/tender-cerf-30guoq`).
 
 ## Estado atual
+
+**v0.11.1 (04/12/2026), carro estragado, gasolina e postos:** o carro agora
+se estraga. Batida forte, tiro e explosão por perto tiram pontos da lataria
+(0 a 100). Abaixo de 70 o carro fica amassado; abaixo de 35 solta fumaça do
+capô e perde força; em 0 pega fogo, o motor morre e, uns segundos depois, ele
+explode e fica queimado na rua (não dá para entrar). A explosão fere quem
+está perto a pé, e quem fica dentro vai para o hospital. A viatura pegando
+fogo sai da perseguição, e o motorista do trânsito larga o carro e foge. O
+carro do jogador gasta gasolina: sem gasolina, o motor morre. Os postos
+funcionam: parado embaixo da cobertura das bombas, o tanque enche e o
+dinheiro sai (R$ 6,20 o litro). A oficina conserta o carro amassado (R$ 4 por
+ponto). Embaixo do velocímetro, duas barras novas: gasolina e lataria. Os
+postos aparecem no minimapa e no mapa grande (C verde).
 
 **v0.11.0 (04/12/2026), hospitais, delegacias e presídio:** a cidade agora
 tem prédios públicos de verdade, vários pelo mapa: quatro hospitais (Hospital

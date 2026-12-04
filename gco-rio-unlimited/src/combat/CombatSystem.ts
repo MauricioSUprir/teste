@@ -1,6 +1,7 @@
 import { Vector3 } from "@babylonjs/core/Maths/math.vector";
 import type { PhysicsEngine } from "@babylonjs/core/Physics/v2/physicsEngine";
 import { PhysicsRaycastResult } from "@babylonjs/core/Physics/physicsRaycastResult";
+import type { PhysicsBody } from "@babylonjs/core/Physics/v2/physicsBody";
 import type { EventBus } from "../core/EventBus";
 import type { GameEvents } from "../core/events";
 import { MASK } from "../physics/Physics";
@@ -19,7 +20,7 @@ export interface Target {
   readonly height: number;
   readonly radius: number;
   readonly alive: boolean;
-  damage(amount: number, from: Vector3, info: { head: boolean; byPlayer: boolean; weapon: WeaponSpec["id"] | "carro" }): void;
+  damage(amount: number, from: Vector3, info: { head: boolean; byPlayer: boolean; weapon: WeaponSpec["id"] | "carro" | "explosao" }): void;
 }
 
 export interface ShotResult {
@@ -37,6 +38,8 @@ export interface ShotResult {
 export class CombatSystem {
   readonly targets = new Map<string, Target>();
   private readonly ray = new PhysicsRaycastResult();
+  /** Bala que acertou um corpo do cenário ou um carro (a cidade estraga a lataria). */
+  onBodyHit: ((body: PhysicsBody, point: Vector3, byPlayer: boolean) => void) | null = null;
 
   constructor(
     private readonly physics: PhysicsEngine,
@@ -75,7 +78,10 @@ export class CombatSystem {
     if (target) target.damage(damageAt(w, best, head), origin, { head, byPlayer: opts.byPlayer, weapon: w.id });
     this.effects.shot(opts.muzzle ?? origin, point);
     if (target) this.effects.blood.wound(point, aim, target.feet.y, head ? 1.25 : 1);
-    else if (this.ray.hasHit) this.effects.impact(point);
+    else if (this.ray.hasHit) {
+      this.effects.impact(point);
+      if (this.ray.body) this.onBodyHit?.(this.ray.body, point, opts.byPlayer);
+    }
     this.audio.gunshot(Vector3.Distance(this.listener(), origin));
     this.bus.emit("combat:shot", { x: origin.x, y: origin.y, z: origin.z, byPlayer: opts.byPlayer });
     return { target, point, distance: best, head };

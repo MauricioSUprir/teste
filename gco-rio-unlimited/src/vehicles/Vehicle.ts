@@ -12,6 +12,7 @@ import type { Scene } from "@babylonjs/core/scene";
 import { MASK } from "../physics/Physics";
 import { profileAt, type CarSpec } from "./specs";
 import { type CarMasters, wheelMounts } from "./carModel";
+import { type CarCondition, type CarState, TANK, applyImpact, burnFuel, carState, enginePower, newCondition } from "./condition";
 import {
   type SuspensionParams,
   dragForce,
@@ -34,6 +35,12 @@ export interface DriveInput {
 }
 
 const NO_INPUT: Readonly<DriveInput> = { throttle: 0, steer: 0, handbrake: false };
+/** Mudança de velocidade num passo (m/s) a partir da qual o passo conta como parte de uma batida. */
+const JOLT_STEP = 0.9;
+/** Uma batida termina depois deste tempo sem trancos (s); os trancos de uma batida somam. */
+const JOLT_GAP = 0.08;
+/** Cor da lataria queimada (carro que explodiu). */
+const SCORCHED: readonly [number, number, number] = [0.07, 0.065, 0.06];
 
 interface Wheel {
   mount: Vector3; // espaço do carro, no topo do curso da suspensão
@@ -92,6 +99,24 @@ export class Vehicle {
   rpm = 850;
   /** pneus escorregando (0 a 1): cantada de pneu e marcas */
   skid = 0;
+  /** Lataria, motor e gasolina (v0.11.1). */
+  readonly cond: CarCondition;
+  /** Estado visível: inteiro, amassado, soltando fumaça, pegando fogo ou destruído. */
+  state: CarState = "inteiro";
+  /** Tranco da última batida (m/s), para testes e para o som. */
+  lastImpact = 0;
+  /** O jogador estragou este carro (tiro ou batida): quem a explosão ferir conta como crime dele. */
+  byPlayer = false;
+  /** Avisos para quem cuida do carro (som, efeitos, painel): batida e troca de estado. */
+  onHit: ((v: Vehicle, jolt: number) => void) | null = null;
+  onState: ((v: Vehicle, from: CarState) => void) | null = null;
+  /** O tanque acabou com o jogador dirigindo (o painel avisa uma vez). */
+  onEmpty: ((v: Vehicle) => void) | null = null;
+  private readonly prevLin = new Vector3();
+  private hasPrev = false;
+  private hitSum = 0;
+  private hitGap = 0;
+  private readonly masters: CarMasters;
   /** Só para testes: desliga as forças dos pneus / registra as forças de cada roda. */
   debugNoTires = false;
   debugEnabled = false;
@@ -119,10 +144,14 @@ export class Vehicle {
     color: readonly [number, number, number],
     position: Vector3,
     yaw: number,
+    /** Fração do tanque com gasolina (os carros parados na rua vêm com um pouco menos). */
+    fuel = 1,
   ) {
     const spec = masters.spec;
     this.spec = spec;
+    this.masters = masters;
     this.paintColor = [color[0], color[1], color[2]];
+    this.cond = newCondition(TANK[spec.body], fuel);
     this.susp = suspensionFor(spec);
     this.root = new TransformNode(`carro-${id}`, scene);
     this.root.position.copyFrom(position);
@@ -228,7 +257,57 @@ export class Vehicle {
 
   setColor(c: readonly [number, number, number]): void {
     this.paintColor = [c[0], c[1], c[2]];
+    this.applyPaintColor();
+  }
+
+  private applyPaintColor(): void {
+    const c = this.cond.wrecked ? SCORCHED : this.paintColor;
     if (this.paintInst) this.paintInst.instancedBuffers.color = new Color4(c[0], c[1], c[2], 1);
+  }
+
+  /** Batida (ou tiro) vinda de fora: estraga a lataria como um tranco de `jolt` m/s. */
+  damage(jolt: number): void {
+    this.lastImpact = jolt;
+    applyImpact(this.cond, jolt);
+    this.onHit?.(this, jolt);
+    this.syncState();
+  }
+
+  /** Tira pontos da lataria direto (tiros). */
+  hurt(points: number): void {
+    if (this.cond.wrecked || this.cond.health <= 0) return;
+    this.cond.health = Math.max(0, this.cond.health - points);
+    this.syncState();
+  }
+
+  /** Confere o estado depois de mexer na condição (batida, fogo, explosão, conserto) e troca o visual. */
+  syncState(): void {
+    const next = carState(this.cond);
+    if (next === this.state) return;
+    const from = this.state;
+    this.state = next;
+    this.refreshLook();
+    this.onState?.(this, from);
+  }
+
+  /** Lataria amassada (a partir de "amassado") e queimada (destruído); luzes apagadas no destruído. */
+  private refreshLook(): void {
+    const dented = this.state !== "inteiro";
+    const want = dented ? this.masters.paintDent : this.masters.paint;
+    if (this.paintInst && this.paintInst.sourceMesh !== want) {
+      const old = this.paintInst;
+      const inst = want.createInstance(`${want.name}-${this.id}`);
+      inst.parent = this.root;
+      inst.isPickable = false;
+      this.instances[this.instances.indexOf(old)] = inst;
+      old.dispose();
+      this.paintInst = inst;
+    }
+    this.applyPaintColor();
+    if (this.cond.wrecked) {
+      this.headGlow.setEnabled(false);
+      this.tailGlow.setEnabled(false);
+    }
   }
   private paintInst: InstancedMesh | null = null;
   private paintColor: [number, number, number];
@@ -250,6 +329,7 @@ export class Vehicle {
     this.dynamic = on;
     this.body.disablePreStep = on;
     this.body.setMotionType(on ? PhysicsMotionType.DYNAMIC : PhysicsMotionType.ANIMATED);
+    this.hasPrev = false;
     if (on) {
       // o Havok não guarda massa e inércia ao passar de cinemático para dinâmico
       this.body.setMassProperties(this.massProps);
@@ -258,17 +338,26 @@ export class Vehicle {
     }
   }
 
+  /** A IA largou o carro (pegando fogo): a física assume com a velocidade que ele tinha (segue no embalo). */
+  letGo(): void {
+    if (this.dynamic) return;
+    const sp = this.speed;
+    this.setDynamic(true);
+    if (Math.abs(sp) > 0.3) this.setForwardSpeed(sp);
+  }
+
   /** Põe o carro (já dinâmico) andando para a frente a `speed` m/s (a IA passa o volante para a física). */
   setForwardSpeed(speed: number): void {
     const f = new Vector3(0, 0, 1).applyRotationQuaternionInPlace(this.root.rotationQuaternion!);
     this.body.setLinearVelocity(f.scaleInPlace(speed));
     this.speed = speed;
+    this.hasPrev = false;
   }
 
   /** Luzes do carro dirigido: faróis à noite e lanternas mais fortes ao frear. */
   setLights(headlights: boolean): void {
     // carro com alguém dirigindo (jogador ou trânsito) acende os faróis à noite
-    const occupied = this.driven || this.ai || !!this.pilot;
+    const occupied = (this.driven || this.ai || !!this.pilot) && !this.cond.wrecked;
     this.headGlow.setEnabled(occupied && headlights);
     this.tailGlow.setEnabled(occupied && (headlights || this.braking));
   }
@@ -287,6 +376,7 @@ export class Vehicle {
     // o nó manda a nova pose para a física no próximo passo; depois a física volta a mandar
     this.poseSteps = 2;
     this.flippedFor = 0;
+    this.hasPrev = false;
   }
   private poseSteps = 0;
 
@@ -300,6 +390,7 @@ export class Vehicle {
     this.body.setLinearVelocity(Vector3.Zero());
     this.body.setAngularVelocity(Vector3.Zero());
     this.poseSteps = 2;
+    this.hasPrev = false;
   }
 
   /** Um passo de física (antes do passo do Havok). */
@@ -321,10 +412,14 @@ export class Vehicle {
     } else this.flippedFor = 0;
     body.getObjectCenterWorldToRef(this.com);
     this.speed = Vector3.Dot(lin, this.fwd);
+    this.measureJolt(lin, dt);
 
     // ---- comandos: acelerar, frear, ré ----
     const ctl = this.driven || !!this.pilot;
     const inp = this.driven ? this.input : (this.pilot ?? NO_INPUT);
+    // gasolina: só o carro do jogador gasta (o trânsito e a polícia andam sempre)
+    if (this.driven && burnFuel(this.cond, Math.max(0, inp.throttle), this.rpm, dt)) this.onEmpty?.(this);
+    const motor = enginePower(this.cond, !this.driven);
     let drive = 0;
     let brake = 0;
     this.braking = false;
@@ -332,7 +427,7 @@ export class Vehicle {
       if (this.speed < -0.8) {
         brake = inp.throttle; // indo de ré e acelerou: freia primeiro
         this.braking = true;
-      } else drive = engineForce(this.spec, inp.throttle, this.speed, this.power, this.top);
+      } else drive = engineForce(this.spec, inp.throttle, this.speed, this.power, this.top) * motor;
       this.reversing = false;
     } else if (inp.throttle < -0.05) {
       if (this.speed > 0.8 && !this.reversing) {
@@ -340,10 +435,12 @@ export class Vehicle {
         this.braking = true;
       } else {
         this.reversing = true;
-        drive = reverseForce(this.spec, -inp.throttle, this.speed);
+        drive = reverseForce(this.spec, -inp.throttle, this.speed) * motor;
       }
     } else if (!ctl || Math.abs(this.speed) < 0.4) {
       brake = ctl ? 0.25 : 1; // carro sem motorista: freio de estacionamento
+    } else if (motor === 0) {
+      brake = 0.02; // motor morto (sem gasolina, fogo): anda no embalo
     } else {
       brake = 0.06; // freio motor: sem acelerar, o carro perde velocidade aos poucos
     }
@@ -435,6 +532,30 @@ export class Vehicle {
     this.skid += (Math.min(1, Math.max(0, slip)) - this.skid) * Math.min(1, dt * 12);
     // ar
     body.applyForce(this.fwd.scale(dragForce(this.speed)), this.com);
+  }
+
+  /**
+   * Batidas: a mudança de velocidade entre dois passos. Num passo normal ela é
+   * pequena (frear forte muda uns 0,15 m/s); numa batida, vários m/s em poucos
+   * passos. Os trancos seguidos somam numa batida só.
+   */
+  private measureJolt(lin: Vector3, dt: number): void {
+    if (this.hasPrev && this.poseSteps === 0) {
+      const dv = Math.hypot(lin.x - this.prevLin.x, lin.y - this.prevLin.y, lin.z - this.prevLin.z);
+      if (dv > JOLT_STEP) {
+        this.hitSum += dv;
+        this.hitGap = JOLT_GAP;
+      } else if (this.hitGap > 0) {
+        this.hitGap -= dt;
+        if (this.hitGap <= 0) {
+          const jolt = this.hitSum;
+          this.hitSum = 0;
+          this.damage(jolt);
+        }
+      }
+    }
+    this.prevLin.copyFrom(lin);
+    this.hasPrev = true;
   }
 
   /**
