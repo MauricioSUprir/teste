@@ -160,11 +160,15 @@ check("tiro faz sangrar: gotas e manchas no chão, sem o quadrado vermelho", blo
 await until(() => window.__gco.blood().pools >= 1, null, 120_000).catch(() => null);
 check("poça de sangue debaixo de quem morreu", (await page.evaluate(() => window.__gco.blood())).pools >= 1);
 
-// briga: soco num pedestre de sangue quente → ele vem e bate de volta
-await page.evaluate(() => window.__gco.setArmed(false));
+// briga: soco num pedestre de sangue quente → ele vem e bate de volta.
+// Antes, o alerta do tiro (2 estrelas) é zerado: com ele, os policiais atiram
+// no jogador, e tiro perto faz até quem está brigando fugir (é a regra do jogo).
+// Pelas mesmas regras, quem está deitado na toalha ou já ferido (vida 44 ou
+// menos, que cai abaixo de 30 com o soco) foge em vez de brigar: fica de fora.
+await page.evaluate(() => { window.__gco.setArmed(false); window.__gco.clearWanted(); });
 const fighter = await page.evaluate(() => {
   const pl = window.__gco.player();
-  return window.__gco.people().filter((p) => p.alive && (p.role === "pedestre" || p.role === "banhista") && p.temper < 0.6).map((p) => ({ ...p, d: Math.hypot(p.x - pl.x, p.z - pl.z) })).sort((a, b) => a.d - b.d)[0] ?? null;
+  return window.__gco.people().filter((p) => p.alive && (p.role === "pedestre" || p.role === "banhista") && p.temper < 0.6 && !p.lying && p.health > 44).map((p) => ({ ...p, d: Math.hypot(p.x - pl.x, p.z - pl.z) })).sort((a, b) => a.d - b.d)[0] ?? null;
 });
 if (fighter) {
   await page.evaluate((f) => window.__gco.teleport(f.x - 1.2, f.z, Math.PI / 2), fighter);
@@ -172,7 +176,8 @@ if (fighter) {
   await page.evaluate((id) => window.__gco.punchPerson(id), fighter.id);
   const hit = await until((h) => window.__gco.playerHealth() < h, hp0, 150_000).then(() => true, () => false);
   const st = await page.evaluate((id) => window.__gco.people().find((p) => p.id === id)?.state, fighter.id);
-  check("pessoa socada revida e machuca o jogador", hit, `estado ${st}, vida ${hp0} → ${await page.evaluate(() => window.__gco.playerHealth())}`);
+  const who = `${fighter.role} ${fighter.id} (estado ${fighter.state}, vida ${fighter.health}, gênio ${fighter.temper.toFixed(2)}, ${fighter.lying ? "deitado" : fighter.activity ?? "de pé"}, a ${fighter.d.toFixed(1)} m)`;
+  check("pessoa socada revida e machuca o jogador", hit, `${who}; estado ${st}, vida ${hp0} → ${await page.evaluate(() => window.__gco.playerHealth())}`);
   // jogador saca a arma: quem estava brigando foge. Se a briga já tinha acabado
   // (o navegador sem GPU é lento e a briga tem duração), soca de novo para recomeçar.
   const inFight = (id) => ["brigar", "atingido"].includes(window.__gco.people().find((p) => p.id === id)?.state);

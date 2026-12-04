@@ -335,7 +335,8 @@ export class Game {
       // numa cena de conversa o jogador não briga nem atira
       isPlaying: () => this.state === "playing" && !this.story?.inScene,
       enterVehicle: (v) => this.enterVehicle(v),
-      exitVehicle: (force) => this.exitVehicle(force),
+      // `thrown`: caiu da moto (antes ficava pelo caminho e o piloto saía de lado, como se descesse)
+      exitVehicle: (force, thrown) => this.exitVehicle(force, thrown),
       setAvatar: (a) => this.swapAvatar(a),
       places: this.orla.places,
       civic: this.orla.civic,
@@ -839,7 +840,8 @@ export class Game {
       const p = v.position.add(c);
       const from = v.position.add(new Vector3(0, 0.9, 0));
       const to = p.add(new Vector3(0, 0.9, 0));
-      const hit = this.physics.raycast(from, to, { collideWith: 1 });
+      // paredes e outros carros (sem isso, jogado da moto, o piloto ia parar dentro do carro da frente)
+      const hit = this.physics.raycast(from, to, { collideWith: MASK.world | MASK.vehicle, ignoreBody: v.body });
       if (!hit.hasHit) {
         spot = p;
         break;

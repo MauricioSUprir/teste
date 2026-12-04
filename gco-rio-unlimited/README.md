@@ -5,6 +5,10 @@ aberto 3D, ambientado numa cidade fictícia inspirada no Rio de Janeiro.
 Feito para a web (TypeScript + Babylon.js + Havok) e preparado para Windows,
 Android e iOS com o mesmo código.
 
+![Pilotando a Faísca na orla, deitada na curva (v0.12.0)](docs/imagens/v0120-91-curva.jpg)
+![Moto do trânsito com piloto de capacete (v0.12.0)](docs/imagens/v0120-92-transito.jpg)
+![Faísca e Ventania estacionadas, apoiadas no descanso (v0.12.0)](docs/imagens/v0120-90-paradas.jpg)
+![A Faísca bateu num carro parado: o piloto foi jogado e se levantou fora do carro (v0.12.0)](docs/imagens/v0120-93-queda.jpg)
 ![Carro pegando fogo na avenida (v0.11.1)](docs/imagens/v0111-92-fogo.jpg)
 ![Explosão: bola de fogo e o carro jogado para cima (v0.11.1)](docs/imagens/v0111-93-explosao.jpg)
 ![Abastecendo no posto: tanque cheio e barras de gasolina e lataria no painel (v0.11.1)](docs/imagens/v0111-95-posto.jpg)
@@ -47,9 +51,13 @@ os pés nas pedaleiras. Batida forte derruba: o piloto é jogado para a frente
 e se machuca conforme a pancada, e a moto fica deitada na rua (é só subir de
 novo, quem sobe levanta). Uma em cada quatro vagas tem moto, e uma em cada
 quatro no trânsito também, com piloto de capacete; parado perto de uma, dá
-para tirar o piloto e sair com ela. Cada moto tem o seu ronco. Correção que
-veio junto: tomar o carro de um motorista do trânsito agora funciona (o
-aviso nunca aparecia).
+para tirar o piloto e sair com ela. Cada moto tem o seu ronco. Correções que
+vieram junto:
+- tomar o carro de um motorista do trânsito agora funciona (o aviso nunca
+  aparecia);
+- desde a v0.11.1, às vezes, conforme a ordem em que os arquivos terminavam
+  de carregar, o boneco parado aparecia agachado no ar, e as animações das
+  pessoas da rua saíam tortas do mesmo jeito. Corrigido.
 
 **v0.11.1 (04/12/2026), carro estragado, gasolina e postos:** o carro agora
 se estraga. Batida forte, tiro e explosão por perto tiram pontos da lataria

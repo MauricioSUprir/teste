@@ -46,6 +46,14 @@ const simWait = async (s) => {
 };
 const f2 = (n) => (typeof n === "number" ? n.toFixed(2) : String(n));
 const dist = (a, b) => Math.hypot(a[0] - b[0], a[1] - b[1], a[2] - b[2]);
+// boneco a pé de pé: pés no chão e quadril na altura de quem está em pé
+// (com a pose de repouso torta, o parado aparecia agachado no ar: pés a 1,1 m)
+const standing = async () => {
+  const s = await gco(() => ({ r: window.__gco.rider(), p: window.__gco.player() }));
+  const feet = Math.max(s.r.feet[0][1], s.r.feet[1][1]) - s.p.y;
+  const hips = s.r.hips[1] - s.p.y;
+  return { ok: feet < 0.25 && hips > 0.7 && hips < 1.15, info: `pés a ${f2(feet)} m do chão, quadril a ${f2(hips)} m` };
+};
 
 await page.goto(`http://localhost:${PORT}/?test=1&autostart=1&dynres=0&quality=low`);
 await until(() => window.__gco?.state() === "playing" && window.__gco.cityReady(), null, 400_000);
@@ -61,7 +69,9 @@ check("há motos estacionadas na rua", parked > 0, `${parked}`);
 // 2. sobe na Faísca, na avenida, virada para −x
 const W = -Math.PI / 2;
 await gco((y) => window.__gco.teleport(194, 27.6, y), W);
-await simWait(0.5);
+await simWait(1.5);
+const st0 = await standing();
+check("a pé, parado: de pé, com os pés no chão", st0.ok, st0.info);
 const id = await gco(() => window.__gco.spawnMoto(0, 0, true));
 await simWait(1.2);
 let c = await car();
@@ -110,6 +120,8 @@ await gco(() => window.__gco.exitCar());
 await simWait(0.5);
 const off = await gco(() => ({ car: window.__gco.car(), r: window.__gco.rider() }));
 check("desce da moto", !off.car && !off.r.seated && off.r.visible);
+const st1 = await standing();
+check("depois de descer, de pé no chão (não fica na pose de piloto)", st1.ok, st1.info);
 const parkedLean = (await veh(id)).lean;
 check("parada sem piloto, apoia no descanso (inclina para a esquerda)", parkedLean < -0.1, `${f2(parkedLean)} rad`);
 
@@ -135,6 +147,8 @@ check("o piloto se machuca e o aviso aparece", hp1 < hp0 && /caiu da moto/i.test
 await simWait(2.5);
 m = await veh(id2);
 check("a moto fica deitada no chão", m.upY < 0.75, `upY ${f2(m.upY)}`);
+const st2 = await standing();
+check("o piloto jogado fica de pé no chão, fora do carro", st2.ok, st2.info);
 await shot("4-deitada");
 
 // 7. sobe de novo: quem sobe levanta a moto

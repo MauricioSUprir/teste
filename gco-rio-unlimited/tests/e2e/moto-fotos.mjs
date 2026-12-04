@@ -89,10 +89,16 @@ await simWait(0.4);
 await gco(() => window.__gco.spawnMoto(0, 2, true));
 await simWait(0.8);
 await page.keyboard.down("KeyW");
-await ok(until(() => !window.__gco.car(), null, 120_000));
+// no perfil Alto o navegador sem placa de vídeo é bem mais lento: espera mais
+const fell = await ok(until(() => !window.__gco.car(), null, 600_000));
 await page.keyboard.up("KeyW");
-await simWait(0.5);
-await shot("queda");
+await simWait(1.5);
+if (fell) {
+  const p = await gco(() => window.__gco.player());
+  await gco((o) => window.__gco.photo([o.x + 3.2, o.y + 1.8, o.z + 4.2], [o.x, o.y + 0.4, o.z], false), p);
+  await simWait(0.15);
+  await shot("queda");
+} else console.log("a moto não bateu: sem foto da queda");
 await browser.close();
 server.close();
 console.log("capturas em", OUT);

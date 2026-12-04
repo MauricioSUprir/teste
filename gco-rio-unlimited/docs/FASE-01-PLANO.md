@@ -1459,11 +1459,12 @@ do pneu, equilíbrio com a gravidade puxando, queda, dano no piloto e som;
 e `contact`, que confere quando um carro encosta numa moto e quando só passa
 do lado).
 
-Novo `moto.mjs`, 18/18 aqui:
+Novo `moto.mjs`, 21/21 aqui (na versão final, com as três verificações de
+boneco de pé descritas abaixo):
 - há motos estacionadas; subir na Faísca; piloto sentado, mãos no guidão e
   pés nas pedaleiras; parada, de pé no descanso com as duas rodas no chão;
-- acelera a 46 km/h de pé; numa curva curta para a esquerda deita 0,46 rad
-  (26°) para a esquerda, girando a 0,66 rad/s, e o corpo físico continua de
+- acelera a 45 km/h de pé; numa curva curta para a esquerda deita 0,53 rad
+  (30°) para a esquerda, girando a 0,68 rad/s, e o corpo físico continua de
   pé; endireita, freia e para de pé (numa curva mais longa, de uns 0,8 s, ela
   chega a 0,70 rad, 40°);
 - desce, e a moto apoia no descanso (−0,16 rad);
@@ -1496,6 +1497,55 @@ estacionado do mesmo jeito (ver limitações). Junto, viatura perseguindo que
 bate numa moto do trânsito derruba o piloto, em vez de parar nela como num
 muro; o contato com a moto é conferido com as medidas dos dois (passar do
 lado, na outra faixa, não derruba).
+
+No CI do segundo envio, todas as suítes passaram, menos o `city`. A falha foi
+"pessoa socada revida": a pessoa fugiu em vez de brigar, e o jogador ficou
+com vida 100. A causa não ficou confirmada. As capturas do CI não puderam ser
+baixadas daqui, e o teste não dizia quem foi escolhido. Aqui, o `city` passou
+23/23. Pelas regras do jogo, há três jeitos de quem leva um soco fugir, e o
+teste não evitava nenhum:
+- o tiro de antes deixa o alerta em 2 estrelas, os policiais atiram no
+  jogador, e tiro perto faz até quem está brigando fugir;
+- quem está deitado na toalha levanta e foge;
+- quem já estava ferido (vida 44 ou menos) foge.
+
+Agora o teste zera o alerta antes da briga. Também escolhe só quem pode
+brigar e diz quem escolheu (papel, estado, vida, gênio e distância). Com
+essa mudança, o `city` passou 23/23 aqui.
+
+**Boneco agachado no ar (defeito da v0.11.1, corrigido).** Nas fotos da
+queda, o jogador aparecia ao lado do carro, agachado e flutuando, e assim
+ficava. Medido, o jogador estava no chão para a física. Era o desenho:
+- parado, a pé, com a animação de ficar parado tocando inteira, o quadril
+  ficava a 1,58 m do chão e os pés a 1,1 m (o certo: quadril a 0,91 m e pés
+  a 0,1 m);
+- acontecia antes de subir na moto também, e as capturas de teste da v0.11.1
+  já mostravam isso; a foto da v0.11.0 não.
+
+Montei a v0.11.0 e a v0.11.1 à parte, na mesma cena: na v0.11.0 o boneco
+ficava de pé, e na v0.11.1 agachado no ar. A diferença estava nos próprios
+dados das animações: o primeiro quadro do clipe "parado" punha o quadril
+noutro lugar.
+
+A causa: ao carregar o arquivo de animações, o carregador do glTF começa a
+tocar sozinho o primeiro clipe do arquivo. Se a cena desenha um quadro antes
+de o jogo ler a pose de repouso desse arquivo (enquanto os outros arquivos de
+personagem ainda carregam), a "pose de repouso" sai num quadro desse clipe.
+Todas as animações redirecionadas para os corpos herdam o erro, do jogador e
+das pessoas da rua. Depende de qual arquivo termina de baixar primeiro, por
+isso a v0.11.0 escapou e a v0.11.1 não.
+
+Agora nenhum clipe começa sozinho no carregamento: o boneco parado voltou a
+ficar de pé, com os mesmos números da v0.11.0. Como depende do tempo de
+carregamento, o defeito pode ter aparecido também no aparelho do proprietário
+desde a v0.11.1 (ou antes, por acaso). O `moto.mjs` ganhou três verificações:
+de pé com os pés no chão antes de subir, depois de descer e depois da queda.
+
+**Queda: o piloto não era jogado para a frente.** A distância da queda se
+perdia no caminho entre a cidade e o jogo, e o piloto saía de lado, como quem
+desce. Agora ela chega. Junto, a saída do veículo passou a desviar de outros
+carros além das paredes; antes, jogado para a frente, o piloto iria parar
+dentro do carro da frente.
 
 ### Próximas entregas: pedidos de 04/12/2026
 

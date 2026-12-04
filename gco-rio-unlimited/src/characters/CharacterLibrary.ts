@@ -64,7 +64,7 @@ export class CharacterLibrary {
   private constructor(private readonly scene: Scene) {}
 
   static async load(scene: Scene): Promise<CharacterLibrary> {
-    const [{ LoadAssetContainerAsync }] = await Promise.all([
+    const [{ LoadAssetContainerAsync }, { GLTFLoaderAnimationStartMode }] = await Promise.all([
       import("@babylonjs/core/Loading/sceneLoader"),
       import("@babylonjs/loaders/glTF/glTFFileLoader"),
       import("@babylonjs/loaders/glTF/2.0/glTFLoader"),
@@ -72,7 +72,16 @@ export class CharacterLibrary {
     const { registerBuiltInGLTFExtensions } = await import("@babylonjs/loaders/glTF/2.0/Extensions/dynamic");
     registerBuiltInGLTFExtensions();
     const lib = new CharacterLibrary(scene);
-    const load = (file: string) => LoadAssetContainerAsync(assetUrl(`personagens/${file}`), scene, { pluginExtension: ".glb" });
+    // nenhuma animação começa sozinha: o carregador do glTF tocava a primeira
+    // do arquivo, e se a cena desenhasse um quadro antes de ler a pose de
+    // repouso (os outros arquivos ainda carregando), a "pose de repouso" saía
+    // num quadro dessa animação e todos os clipes redirecionados ficavam tortos
+    // (o boneco parado aparecia agachado no ar; v0.11.1 e v0.12.0)
+    const load = (file: string) =>
+      LoadAssetContainerAsync(assetUrl(`personagens/${file}`), scene, {
+        pluginExtension: ".glb",
+        pluginOptions: { gltf: { animationStartMode: GLTFLoaderAnimationStartMode.NONE } },
+      });
     const [homem, mulher, cabelos, anim] = await Promise.all([load("homem.glb"), load("mulher.glb"), load("cabelos.glb"), load("animacoes.glb")]);
     lib.hair = cabelos;
     lib.animSource = anim;
