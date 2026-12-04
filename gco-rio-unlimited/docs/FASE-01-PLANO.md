@@ -1371,6 +1371,17 @@ primeiro jogo antes e dá 120 s às ações, como o teste da abertura. Aqui,
 Sem regressão nas outras suítes com polícia: `city` 23/23 e `dano` 19/19
 aqui.
 
+**Teste da região no CI.** No commit 99b8b89, o `regiao` falhou na subida
+do Mirante: o carro subiu só 9,7 m e parou em 198 m da estrada, antes do
+cotovelo (330 m). Na rodada seguinte, sem mudança no jogo, passou (334 m).
+A causa era o limite do piloto do teste: 8 minutos de relógio. A máquina do
+CI que falhou rodou o jogo umas 2,4 vezes mais devagar (198 m em 480 s,
+contra 334 m em 334 s), e o tempo acabou no meio da subida. Agora o limite é
+em tempo de jogo (120 s), que não depende da velocidade da máquina; o
+relógio (25 min) fica só como trava, dentro dos 40 min do job. O teste
+também diz quantos segundos de jogo a subida levou. Aqui, 17/17: a subida
+levou 29 s de jogo, um quarto do limite.
+
 ### Próximas entregas: pedidos de 04/12/2026
 
 Pedidos do proprietário em 04/12: guia de missão e mapa interativo (feitos na

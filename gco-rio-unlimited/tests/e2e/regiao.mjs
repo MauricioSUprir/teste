@@ -67,8 +67,12 @@ check("carro assenta nas 4 rodas na estrada", c.contacts === 4 && c.upY > 0.95, 
 // piloto simples: mira num ponto à frente na própria via (no eixo ou deslocado
 // `lane` m para a direita, na faixa) e segura a velocidade `speed` (m/s)
 // segue a via até `stop` ou até acabar o tempo (no CI lento o jogo anda a ~1
-// quadro por segundo: um número fixo de passos acabava antes do cotovelo)
-const follow = async (road, stop, maxMs = 480_000, { speed = 11, lane = 0 } = {}) => {
+// quadro por segundo: um número fixo de passos acabava antes do cotovelo).
+// O limite é em tempo de jogo (`maxSim` s): um limite de relógio (8 min)
+// acabava antes do cotovelo quando a máquina do CI era mais lenta (no commit
+// 99b8b89, 198 m em 480 s; na rodada seguinte, 334 m em 334 s). O relógio
+// (25 min) fica só como trava, dentro dos 40 min do job.
+const follow = async (road, stop, maxSim = 120, { speed = 11, lane = 0 } = {}) => {
   let held = null;
   const hold = async (key) => {
     if (held === key) return;
@@ -77,15 +81,16 @@ const follow = async (road, stop, maxMs = 480_000, { speed = 11, lane = 0 } = {}
     held = key;
   };
   let gas = false;
-  const deadline = Date.now() + maxMs;
+  const deadline = Date.now() + 25 * 60_000;
+  const t0 = await page.evaluate(() => window.__gco.simTime());
   while (Date.now() < deadline) {
     const st = await page.evaluate((id) => {
       const c = window.__gco.car();
       // olha mais longe quanto mais rápido (a 80 km/h, ~27 m)
       const r = window.__gco.region(c.x, c.z, Math.max(14, Math.abs(c.speed) * 1.2));
-      return { c, r: r.at && r.at.road === id ? r.at : null };
+      return { c, r: r.at && r.at.road === id ? r.at : null, t: window.__gco.simTime() };
     }, road);
-    if (!st.r || stop(st.c, st.r)) break;
+    if (!st.r || stop(st.c, st.r) || st.t - t0 > maxSim) break;
     // direita de quem anda no sentido da via: (dz, -dx)
     const dx = st.r.ahead.x - st.r.axis.x;
     const dz = st.r.ahead.z - st.r.axis.z;
@@ -106,6 +111,7 @@ const follow = async (road, stop, maxMs = 480_000, { speed = 11, lane = 0 } = {}
   }
   await hold(null);
   if (gas) await page.keyboard.up("KeyW");
+  return (await page.evaluate(() => window.__gco.simTime())) - t0;
 };
 let off = 0;
 const watchOff = setInterval(async () => {
@@ -115,11 +121,11 @@ const watchOff = setInterval(async () => {
   } catch {}
 }, 250);
 // até o primeiro cotovelo (curva fechada de 18 m de raio) e um pouco depois dele
-await follow("mirante", (car, at) => at.s > 330);
+const climbSim = await follow("mirante", (car, at) => at.s > 330);
 clearInterval(watchOff);
 c = await car();
 r = await region(c.x, c.z);
-check("sobe o Mirante pelo asfalto, fazendo as curvas e o primeiro cotovelo", c.y > y0 + 4 && r.at?.road === "mirante" && r.at.s > 300 && c.upY > 0.9, `subiu ${(c.y - y0).toFixed(1)} m, s=${r.at?.s.toFixed(0)} m, maior saída da pista ${Math.max(0, off).toFixed(1)} m`);
+check("sobe o Mirante pelo asfalto, fazendo as curvas e o primeiro cotovelo", c.y > y0 + 4 && r.at?.road === "mirante" && r.at.s > 300 && c.upY > 0.9, `subiu ${(c.y - y0).toFixed(1)} m, s=${r.at?.s.toFixed(0)} m, maior saída da pista ${Math.max(0, off).toFixed(1)} m, ${climbSim.toFixed(0)} s de jogo`);
 await page.keyboard.down("KeyS");
 // parou ou já começou a dar ré (com poucos quadros, a velocidade pula o zero)
 await until(() => window.__gco.car().speed < 1);
@@ -143,7 +149,7 @@ let laneWorst = 0;
 await follow("via-oeste", (car, at) => {
   laneWorst = Math.max(laneWorst, Math.abs(at.d - LANE));
   return car.speed > 22;
-}, 480_000, { speed: 30, lane: LANE });
+}, 120, { speed: 30, lane: LANE });
 c = await car();
 r = await region(c.x, c.z);
 check("via expressa: passa de 80 km/h na faixa", c.kmh > 79 && r.at?.road === "via-oeste" && r.at.d > 1.3 && r.at.d < r.at.hw, `${Math.round(c.kmh)} km/h, ${r.at?.d.toFixed(1)} m do eixo, maior desvio da faixa ${laneWorst.toFixed(1)} m`);
