@@ -14,6 +14,7 @@ import {
 import dadosHub from "./dados-hub.json";
 import { aplicarAjustesProduto, lerAjustes, obterProdutoLocal } from "./ajustes";
 import { registrarSkusDoHub } from "./estoque-vivo";
+import { ehCategoriaML, normalizarCategorias } from "./categorias-ml";
 import { normalizar as normalizarBusca, pesquisar, type FonteBusca, type ResultadoBusca } from "./busca";
 import { LOJA, ajustarPrecoLoja } from "@/lib/loja";
 import { comBase } from "@/lib/caminho";
@@ -92,6 +93,13 @@ if (BLOQUEADAS.size || TERMOS_BLOQUEADOS.length) {
 
 const usaHub = hub.produtos.length > 0;
 if (usaHub) expandirCatalogo(hub);
+
+// categorias com código do Mercado Livre ("mlb-…") viram a categoria da loja
+// no produto e saem da lista (menu, home, /categorias, sitemap)
+if (usaHub) {
+  for (const p of hub.produtos) p.categorias = normalizarCategorias(p.categorias);
+  hub.categorias = hub.categorias.filter((c) => !ehCategoriaML(c.slug));
+}
 
 // dados-hub.json guarda o preço do Hub (tabela profissional). A política de
 // preço de cada loja entra AQUI, num ponto único: BeautyNow ×1,7 e
