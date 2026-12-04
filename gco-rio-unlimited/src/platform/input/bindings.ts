@@ -23,6 +23,7 @@ export const KEY_ACTIONS: Readonly<Record<string, Action>> = {
   Escape: "pause",
   KeyR: "reload",
   KeyQ: "weapon",
+  KeyK: "fire",
   KeyM: "map",
 };
 

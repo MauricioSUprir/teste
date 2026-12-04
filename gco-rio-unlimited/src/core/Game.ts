@@ -442,6 +442,7 @@ export class Game {
       }
     });
     engine.runRenderLoop(() => {
+      this.fitCanvas();
       // até os gráficos ficarem prontos não desenhamos a cena: desenhar ao
       // mesmo tempo que compila os efeitos atrasa as duas coisas
       if (!this.ready) return;
@@ -453,7 +454,9 @@ export class Game {
         logError("desenho do quadro", e, true);
       }
     });
-    window.addEventListener("resize", () => engine.resize());
+    window.addEventListener("resize", () => this.fitCanvas(true));
+    window.addEventListener("orientationchange", () => this.fitCanvas(true));
+    window.visualViewport?.addEventListener("resize", () => this.fitCanvas(true));
     document.addEventListener("pointerlockchange", () => {
       if (document.pointerLockElement !== canvas && this.state === "playing" && !this.device.isTouch) this.pause();
     });
@@ -1063,6 +1066,25 @@ export class Game {
     this.bus.emit("settings:changed", { settings: this.settings });
   }
 
+  /**
+   * Celular virando (em pé ↔ deitado): o aviso de "resize" às vezes chega
+   * antes de a tela assumir o tamanho novo (iPhone e Android), e a imagem
+   * ficava achatada até a próxima mudança. Conferir o tamanho do canvas a
+   * cada quadro acerta em qualquer ordem de eventos; ler o tamanho é barato.
+   */
+  private fitCanvas(force = false): void {
+    const c = this.engine.getRenderingCanvas();
+    if (!c) return;
+    const w = c.clientWidth;
+    const h = c.clientHeight;
+    if (!force && w === this.canvasCss.w && h === this.canvasCss.h) return;
+    this.canvasCss = { w, h };
+    this.engine.resize();
+    // mudança que o navegador não avisou: avisa as outras telas (mapa grande)
+    if (!force) window.dispatchEvent(new Event("resize"));
+  }
+  private canvasCss = { w: 0, h: 0 };
+
   private applyRenderScale(): void {
     const dpr = Math.min(window.devicePixelRatio || 1, pixelRatioCap(this.profile, this.device.isMobile));
     this.renderScale = this.settings.renderScale * (this.settings.dynamicResolution ? this.dynRes.scale : 1);
@@ -1625,6 +1647,8 @@ export class Game {
       postos: () => this.orla.variety.postos.map((p) => ({ id: p.id, name: p.name, ...canopyRect(p) })),
       /** Hospitais, delegacias e o presídio: nome, tipo, centro, frente e saída. */
       /** Lotes dos bairros novos (galpões, sítios, padaria...), de um tipo ou todos. */
+      /** Tamanho do canvas na página e da imagem desenhada (para ver se ficou achatada). */
+      screen: () => ({ cssW: this.engine.getRenderingCanvas()!.clientWidth, cssH: this.engine.getRenderingCanvas()!.clientHeight, renderW: this.engine.getRenderWidth(), renderH: this.engine.getRenderHeight() }),
       lots: (kind?: string) => this.orla.districtLots.filter((l) => !kind || l.kind === kind).map((l) => ({ kind: l.kind, district: l.district, x: l.x, z: l.z, yaw: l.yaw, w: l.w, d: l.d, y: l.y, name: l.site?.name ?? null })),
       civic: () => this.orla.civic.map((c) => ({ id: c.id, kind: c.kind, name: c.name, district: c.district, x: c.x, z: c.z, y: c.y, yaw: c.yaw, w: c.w, d: c.d, yard: c.yard, exit: c.exit })),
       /** Distância (m) do jogador até a parede de prédio mais perto (0 = dentro de um prédio). */

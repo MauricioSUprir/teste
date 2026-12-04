@@ -83,7 +83,7 @@ export const CONTROLS_HELP: readonly HelpSection[] = [
     device: "teclado",
     rows: [
       { keys: ["Q"], text: "trocar de arma (punhos ou pistola)", actions: ["weapon"] },
-      { keys: ["Clique esquerdo"], text: "socar ou atirar", actions: ["fire"] },
+      { keys: ["K", "Clique esquerdo"], text: "socar ou atirar", actions: ["fire"] },
       { keys: ["Botão direito"], text: "mirar (segure)", actions: ["aim"] },
       { keys: ["R"], text: "recarregar (quando a munição acaba, recarrega sozinha)", actions: ["reload"] },
     ],
@@ -166,7 +166,7 @@ export function startHint(device: HelpDevice): string {
   if (device === "controle") {
     return "Analógicos: andar e olhar · X usar · RT socar/atirar · LT mirar · LB trocar arma · R3 recarregar · Back mapa · Start pausa";
   }
-  return "WASD andar · Mouse olhar · Shift correr · Espaço pular · E usar · Clique socar/atirar · Botão direito mirar · Q arma · R recarregar · M mapa · Esc pausa";
+  return "WASD andar · Mouse olhar · Shift correr · Espaço pular · E usar · K ou clique socar/atirar · Botão direito mirar · Q arma · R recarregar · M mapa · Esc pausa";
 }
 
 const esc = (s: string) => s.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
