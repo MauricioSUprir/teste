@@ -82,32 +82,7 @@ export function buildAero(ctx: OesteCtx): { lights: number; triangles: number } 
   };
   piano(R.x1 - 36, R.x1 - 6);
   piano(P.x1 + 4, P.x1 + 34);
-  // números em 7 segmentos (6 × 12 m): "up" é a frente do piloto, "right" a direita dele
-  const SEG: Record<string, string> = { "0": "abcdef", "2": "abged", "7": "abc", "9": "abcdfg" };
-  const number = (text: string, cx: number, cz: number, ux: number, uz: number) => {
-    const rx = uz; // direita do rumo (ux, uz): (cos h, −sen h) = (uz, −ux)
-    const rz = -ux;
-    const w = 6;
-    const h = 12;
-    const t = 1.3;
-    const total = text.length * w + (text.length - 1) * 2.5;
-    [...text].forEach((ch, i) => {
-      const r0 = -total / 2 + i * (w + 2.5);
-      const seg = (a0: number, a1: number, u0: number, u1: number) => {
-        const p = (r: number, u: number): V3 => [cx + rx * (r0 + r) + ux * (u - h / 2), PY, cz + rz * (r0 + r) + uz * (u - h / 2)];
-        paint.quad(p(a0, u0), p(a1, u0), p(a1, u1), p(a0, u1), up, [0, 0, 1, 0, 1, 1, 0, 1], white);
-      };
-      for (const sname of SEG[ch] ?? "") {
-        if (sname === "a") seg(0, w, h - t, h);
-        else if (sname === "b") seg(w - t, w, h / 2, h);
-        else if (sname === "c") seg(w - t, w, 0, h / 2);
-        else if (sname === "d") seg(0, w, 0, t);
-        else if (sname === "e") seg(0, t, 0, h / 2);
-        else if (sname === "f") seg(0, t, h / 2, h);
-        else if (sname === "g") seg(0, w, h / 2 - t / 2, h / 2 + t / 2);
-      }
-    });
-  };
+  const number = (text: string, cx: number, cz: number, ux: number, uz: number) => paintDigits(paint, text, cx, cz, ux, uz, PY, { w: 6, h: 12, t: 1.3 }, white);
   // 27: lido por quem vem do leste rumo oeste; 09: por quem sai do oeste rumo leste
   number("27", R.x1 - 50, R.z, -1, 0);
   number("09", P.x1 + 48, R.z, 1, 0);
@@ -232,58 +207,7 @@ export function buildAero(ctx: OesteCtx): { lights: number; triangles: number } 
   collision.addCylinder(new Vector3(T.x + 2, Y + 5.9, T.z - 1.4), 5, 0.1);
 
   // ------------------------------------------------------------ biruta
-  const B = { x: -335, z: 1114 };
-  const pole = G(d, mats.metal, true);
-  pole.prism(B.x, Y - 0.04, B.z, 0.07, 6.5, 8, [0.9, 0.9, 0.9, 1]);
-  pole.prism(B.x, Y - 0.04, B.z, 0.9, 0.2, 10, [0.6, 0.6, 0.6, 1]);
-  collision.addCylinder(new Vector3(B.x, Y, B.z), 6.5, 0.12);
-  const sock = new Geo();
-  const bands: RGBA[] = [
-    [1, 0.38, 0.06, 1],
-    [1, 1, 1, 1],
-    [1, 0.38, 0.06, 1],
-    [1, 1, 1, 1],
-    [1, 0.38, 0.06, 1],
-  ];
-  const sl = 3.6;
-  for (let k = 0; k < bands.length; k++) {
-    const x0 = (k / bands.length) * sl;
-    const x1 = ((k + 1) / bands.length) * sl;
-    const r0 = 0.42 - 0.24 * (x0 / sl);
-    const r1 = 0.42 - 0.24 * (x1 / sl);
-    const sides = 10;
-    for (let i = 0; i < sides; i++) {
-      const a0 = (i / sides) * Math.PI * 2;
-      const a1 = ((i + 1) / sides) * Math.PI * 2;
-      const am = (a0 + a1) / 2;
-      const n: V3 = [0.07, Math.cos(am), Math.sin(am)];
-      const quad = (sgn: number) =>
-        sock.quad(
-          [x0, r0 * Math.cos(a0), r0 * Math.sin(a0)],
-          [x1, r1 * Math.cos(a0), r1 * Math.sin(a0)],
-          [x1, r1 * Math.cos(a1), r1 * Math.sin(a1)],
-          [x0, r0 * Math.cos(a1), r0 * Math.sin(a1)],
-          [n[0] * sgn, n[1] * sgn, n[2] * sgn],
-          [0, 0, 1, 0, 1, 1, 0, 1],
-          bands[k]!,
-        );
-      quad(1);
-      quad(-1);
-    }
-  }
-  const sockMesh = sock.toMesh("biruta", scene, true);
-  if (sockMesh) {
-    sockMesh.material = kit.pbr("biruta-tecido", Color3.White(), 0.85);
-    sockMesh.position.set(B.x, Y + 6.2, B.z);
-    kit.register(sockMesh, { far: kit.ranges.fogCut });
-    // o vento balança a biruta (rumo e caída mudam devagar)
-    kit.updaters.push((_dt, t) => {
-      // (as malhas fixas são congeladas no fim da montagem: esta se mexe)
-      sockMesh.unfreezeWorldMatrix();
-      sockMesh.rotation.y = 0.35 + 0.25 * Math.sin(t * 0.13) + 0.06 * Math.sin(t * 1.7);
-      sockMesh.rotation.z = -0.25 - 0.12 * Math.sin(t * 0.21) - 0.05 * Math.sin(t * 2.3);
-    });
-  }
+  windsock(ctx, d, -335, 1114, Y);
 
   // ------------------------------------------------------------ acesso de carro
   const acesso = new Geo();
@@ -338,6 +262,98 @@ export function buildAero(ctx: OesteCtx): { lights: number; triangles: number } 
     kit.cityLights.add({ position: new Vector3(x, Y + 11.5, z + 0.6), direction: new Vector3(0, -0.8, 0.6).normalize(), color: new Color3(1, 0.93, 0.8), intensity: 1400, range: 55, angle: 1.5, inner: 0.9 });
   }
   return { lights, triangles: acesso.indices.length / 3 };
+}
+
+/** Segmentos de cada algarismo (a em cima, b/c à direita, d embaixo, e/f à esquerda, g no meio). */
+const SEG: Record<string, string> = { "0": "abcdef", "1": "bc", "2": "abged", "3": "abgcd", "4": "fgbc", "5": "afgcd", "6": "afgedc", "7": "abc", "8": "abcdefg", "9": "abcdfg" };
+
+/**
+ * Números pintados no chão em 7 segmentos (os da cabeceira da pista). `(ux,
+ * uz)` é a frente de quem lê (o rumo do piloto); o texto fica centrado em
+ * (cx, cz).
+ */
+export function paintDigits(g: Geo, text: string, cx: number, cz: number, ux: number, uz: number, y: number, o: { w: number; h: number; t: number }, color: RGBA): void {
+  const up: V3 = [0, 1, 0];
+  // direita do rumo (ux, uz): (uz, −ux)
+  const rx = uz;
+  const rz = -ux;
+  const { w, h, t } = o;
+  const gap = w * 0.42;
+  const total = text.length * w + (text.length - 1) * gap;
+  [...text].forEach((ch, i) => {
+    const r0 = -total / 2 + i * (w + gap);
+    const seg = (a0: number, a1: number, u0: number, u1: number) => {
+      const p = (r: number, u: number): V3 => [cx + rx * (r0 + r) + ux * (u - h / 2), y, cz + rz * (r0 + r) + uz * (u - h / 2)];
+      g.quad(p(a0, u0), p(a1, u0), p(a1, u1), p(a0, u1), up, [0, 0, 1, 0, 1, 1, 0, 1], color);
+    };
+    for (const sname of SEG[ch] ?? "") {
+      if (sname === "a") seg(0, w, h - t, h);
+      else if (sname === "b") seg(w - t, w, h / 2, h);
+      else if (sname === "c") seg(w - t, w, 0, h / 2);
+      else if (sname === "d") seg(0, w, 0, t);
+      else if (sname === "e") seg(0, t, 0, h / 2);
+      else if (sname === "f") seg(0, t, h / 2, h);
+      else if (sname === "g") seg(0, w, h / 2 - t / 2, h / 2 + t / 2);
+    }
+  });
+}
+
+/** Biruta (mastro e a manga listrada que o vento balança) em (x, z), chão em y. */
+export function windsock(ctx: OesteCtx, d: string, x: number, z: number, Y: number): void {
+  const { kit, G, mats } = ctx;
+  const { scene, collision } = kit;
+  const B = { x, z };
+  const pole = G(d, mats.metal, true);
+  pole.prism(B.x, Y - 0.04, B.z, 0.07, 6.5, 8, [0.9, 0.9, 0.9, 1]);
+  pole.prism(B.x, Y - 0.04, B.z, 0.9, 0.2, 10, [0.6, 0.6, 0.6, 1]);
+  collision.addCylinder(new Vector3(B.x, Y, B.z), 6.5, 0.12);
+  const sock = new Geo();
+  const bands: RGBA[] = [
+    [1, 0.38, 0.06, 1],
+    [1, 1, 1, 1],
+    [1, 0.38, 0.06, 1],
+    [1, 1, 1, 1],
+    [1, 0.38, 0.06, 1],
+  ];
+  const sl = 3.6;
+  for (let k = 0; k < bands.length; k++) {
+    const x0 = (k / bands.length) * sl;
+    const x1 = ((k + 1) / bands.length) * sl;
+    const r0 = 0.42 - 0.24 * (x0 / sl);
+    const r1 = 0.42 - 0.24 * (x1 / sl);
+    const sides = 10;
+    for (let i = 0; i < sides; i++) {
+      const a0 = (i / sides) * Math.PI * 2;
+      const a1 = ((i + 1) / sides) * Math.PI * 2;
+      const am = (a0 + a1) / 2;
+      const n: V3 = [0.07, Math.cos(am), Math.sin(am)];
+      const quad = (sgn: number) =>
+        sock.quad(
+          [x0, r0 * Math.cos(a0), r0 * Math.sin(a0)],
+          [x1, r1 * Math.cos(a0), r1 * Math.sin(a0)],
+          [x1, r1 * Math.cos(a1), r1 * Math.sin(a1)],
+          [x0, r0 * Math.cos(a1), r0 * Math.sin(a1)],
+          [n[0] * sgn, n[1] * sgn, n[2] * sgn],
+          [0, 0, 1, 0, 1, 1, 0, 1],
+          bands[k]!,
+        );
+      quad(1);
+      quad(-1);
+    }
+  }
+  const sockMesh = sock.toMesh(`biruta-${Math.round(x)}`, scene, true);
+  if (!sockMesh) return;
+  sockMesh.material = kit.pbr("biruta-tecido", Color3.White(), 0.85);
+  sockMesh.position.set(B.x, Y + 6.2, B.z);
+  kit.register(sockMesh, { far: kit.ranges.fogCut });
+  // o vento balança a biruta (rumo e caída mudam devagar)
+  const ph = x * 0.013;
+  kit.updaters.push((_dt, t) => {
+    // (as malhas fixas são congeladas no fim da montagem: esta se mexe)
+    sockMesh.unfreezeWorldMatrix();
+    sockMesh.rotation.y = 0.35 + 0.25 * Math.sin(t * 0.13 + ph) + 0.06 * Math.sin(t * 1.7 + ph);
+    sockMesh.rotation.z = -0.25 - 0.12 * Math.sin(t * 0.21 + ph) - 0.05 * Math.sin(t * 2.3 + ph);
+  });
 }
 
 /** Caixa em coordenadas do mundo (sem giro), base em y. */

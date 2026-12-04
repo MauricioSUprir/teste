@@ -959,7 +959,7 @@ export function buildBairros(kit: OrlaKit, region: Region, lots: readonly Lot[])
   // quintais: árvores no miolo das quadras, atrás dos sobrados e das casas
   for (const d of DISTRICTS) {
     // porto e indústria: pátios; lagoa: o parque tem as suas; aeródromo: pista e pátio
-    if (d.id === "porto" || d.id === "industria" || d.id === "lagoa" || d.id === "aero") continue;
+    if (d.id === "porto" || d.id === "industria" || d.id === "lagoa" || d.id === "aero" || d.id === "aeroporto") continue;
     const deep = d.id === "centro" ? 19 : 17;
     for (let x = d.x0 + 8; x < d.x1 - 8; x += 9) {
       for (let z = d.z0 + 8; z < d.z1 - 8; z += 9) {

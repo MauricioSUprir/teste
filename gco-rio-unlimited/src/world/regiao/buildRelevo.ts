@@ -24,8 +24,13 @@ import type { Region } from "./regiao";
 
 /** Área com a grade fina (m). Fora dela os vértices vão se espaçando. */
 const FINE = { x0: -1400, x1: 1400, z0: TERRAIN_GRID.z0 - 340, z1: 1200 } as const;
-/** Até onde vai o relevo (horizonte). */
-const FAR = { x: 3200, z: 3400 } as const;
+/** Até onde vai o relevo (horizonte). No oeste vai mais longe: o aeroporto fica lá. */
+const FAR = { x: 3200, xWest: 5600, z: 3400 } as const;
+/**
+ * Planície do aeroporto (v0.15.0): de `x0` até a grade fina, vértices a cada
+ * `step` m (o chão ali é quase todo plano; a grade fina custaria o dobro).
+ */
+const WEST = { x0: -3760, step: 20 } as const;
 /** A areia da praia cobre |x| ≤ 420 e z ≤ 0: ali não tem relevo. */
 const SAND_HALF = 420;
 const TILE = 600;
@@ -73,7 +78,10 @@ export function buildRelief(kit: OrlaKit, region: Region, fav: FavelaLayout): Bu
   const { scene, textures, collision } = kit;
   // fav.height = relevo da região fora das comunidades (createFavelaLayout recebe region.height)
   const height = fav.height;
-  const xs = axis(FINE.x0, FINE.x1, TERRAIN_GRID.step, -FAR.x, FAR.x);
+  const west: number[] = [];
+  for (let x = WEST.x0; x < FINE.x0 - 1e-6; x += WEST.step) west.push(x);
+  const fineXs = axis(FINE.x0, FINE.x1, TERRAIN_GRID.step, FINE.x0, FAR.x);
+  const xs = [...axis(WEST.x0, WEST.x0, WEST.step, -FAR.xWest, WEST.x0).slice(0, -1), ...west, ...fineXs];
   const zs = axis(FINE.z0, FINE.z1, TERRAIN_GRID.step, FINE.z0, FAR.z);
   const nx = xs.length;
   const nz = zs.length;
@@ -153,7 +161,7 @@ export function buildRelief(kit: OrlaKit, region: Region, fav: FavelaLayout): Bu
   }
   const tiles = new Map<number, Tile>();
   const tileOf = (x: number, z: number): Tile => {
-    const tx = Math.max(-3, Math.min(3, Math.floor(x / TILE + 0.5)));
+    const tx = Math.max(-9, Math.min(3, Math.floor(x / TILE + 0.5)));
     const tz = Math.max(-1, Math.min(3, Math.floor(z / TILE)));
     const key = tx * 100 + tz;
     let t = tiles.get(key);

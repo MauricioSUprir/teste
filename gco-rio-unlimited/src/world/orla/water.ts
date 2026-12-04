@@ -27,12 +27,15 @@ const SHORE_END_Z = -84;
 export function buildWater(kit: OrlaKit): void {
   const { scene } = kit;
   const W = 3200;
+  /** No oeste o mar vai até depois do aeroporto (v0.15.0), com colunas mais espaçadas. */
+  const WEST = 4600;
   const D = 1500;
   const zNear = SEA_START_Z;
   const zFar = SEA_START_Z - D;
   // colunas iguais nas duas malhas (a emenda acompanha as ondas sem fresta)
   const colStep = kit.high ? 4 : 8;
   const cols: number[] = [];
+  for (let x = -WEST; x < -W / 2 - 1e-6; x += colStep * 2) cols.push(x);
   for (let x = -W / 2; x <= W / 2 + 1e-6; x += colStep) cols.push(x);
   // faixa rasa: linhas a cada 1,5 m (2,5 m nos perfis leves)
   const shoreRows: number[] = [];
@@ -46,7 +49,7 @@ export function buildWater(kit: OrlaKit): void {
     deepRows.push(Math.max(zFar, deepRows[deepRows.length - 1]! - step));
     step = Math.min(40, step * 1.035);
   }
-  const uv = { x0: -W / 2, w: W, z0: zFar, d: D };
+  const uv = { x0: -WEST, w: WEST + W / 2, z0: zFar, d: D };
   // largura da faixa rasa: a da areia, arredondada para casar com as colunas
   const half = Math.floor((ORLA_HALF_LENGTH + 120) / 8) * 8;
   const deep = seaGrid(kit, "mar", cols, deepRows, uv, false);
@@ -61,7 +64,7 @@ export function buildWater(kit: OrlaKit): void {
   // 256 px bastam (a textura se repete a cada 14 m e 5 m); 512 custava 4× mais para gerar
   const size = 256;
   const n1 = waterNormalTexture(scene, 0, size);
-  n1.uScale = W / 14;
+  n1.uScale = uv.w / 14;
   n1.vScale = D / 14;
   n1.level = 0.5;
   const mat = new PBRMaterial("agua", scene);
@@ -75,7 +78,7 @@ export function buildWater(kit: OrlaKit): void {
   const n2 = waterNormalTexture(scene, 1, size);
   if (kit.high) {
     const det = packDetailFromNormal(n2);
-    det.uScale = W / 5;
+    det.uScale = uv.w / 5;
     det.vScale = D / 5;
     mat.detailMap.texture = det;
     mat.detailMap.isEnabled = true;

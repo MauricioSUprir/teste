@@ -1,3 +1,4 @@
+import { AEROPORTO, airportDistance } from "./aeroporto";
 import type { P2 } from "./spline";
 
 /**
@@ -23,7 +24,7 @@ import type { P2 } from "./spline";
  */
 
 export interface DistrictSpec {
-  id: "porto" | "centro" | "jardim" | "industria" | "lagoa" | "sitios" | "vila" | "aero";
+  id: "porto" | "centro" | "jardim" | "industria" | "lagoa" | "sitios" | "vila" | "aero" | "aeroporto";
   name: string;
   x0: number;
   x1: number;
@@ -45,8 +46,20 @@ export const DISTRICTS: readonly DistrictSpec[] = [
   { id: "lagoa", name: "Lagoa das Garças", x0: -850, x1: -515, z0: 806, z1: 962, y0: 39, y1: 39, margin: 60 },
   { id: "sitios", name: "Sítios do Vale", x0: -505, x1: -262, z0: 838, z1: 935, y0: 39.3, y1: 44.7, margin: 60 },
   { id: "vila", name: "Vila Aurora", x0: -510, x1: -200, z0: 550, z1: 722, y0: 86, y1: 86, margin: 70 },
-  // pista provisória (v0.15.0): vale aplainado no noroeste, na altura do fundo do Jardim do Alto
-  { id: "aero", name: "Aeródromo Serra-Mar", x0: -1300, x1: -330, z0: 1040, z1: 1130, y0: 52.5, y1: 52.5, margin: 70 },
+  // aeroclube (v0.15.0, era a pista provisória): vale aplainado no noroeste, na altura do fundo do Jardim do Alto
+  { id: "aero", name: "Aeroclube Serra-Mar", x0: -1300, x1: -330, z0: 1040, z1: 1130, y0: 52.5, y1: 52.5, margin: 70 },
+  // aeroporto internacional (v0.15.0): planície do litoral oeste, no nível do mar (aeroporto.ts)
+  {
+    id: "aeroporto",
+    name: AEROPORTO.name,
+    x0: AEROPORTO.area.x0,
+    x1: AEROPORTO.area.x1,
+    z0: AEROPORTO.area.z0,
+    z1: AEROPORTO.area.z1,
+    y0: AEROPORTO.area.y,
+    y1: AEROPORTO.area.y,
+    margin: AEROPORTO.area.margin,
+  },
 ];
 
 /**
@@ -161,7 +174,7 @@ export function airfieldDistance(x: number, z: number): number {
   const R = AERO.runway;
   const A = AERO.apron;
   const rect = (x0: number, x1: number, z0: number, z1: number) => Math.hypot(Math.max(x0 - x, 0, x - x1), Math.max(z0 - z, 0, z - z1));
-  return Math.min(rect(R.x0, R.x1, R.z - AERO.pad.w / 2, R.z + AERO.pad.w / 2), rect(A.x0, A.x1, A.z0, A.z1));
+  return Math.min(rect(R.x0, R.x1, R.z - AERO.pad.w / 2, R.z + AERO.pad.w / 2), rect(A.x0, A.x1, A.z0, A.z1), airportDistance(x, z));
 }
 
 /** Distância (m) até o eixo do acesso de carro do aeródromo. */
@@ -182,12 +195,14 @@ export function airfieldDriveDistance(x: number, z: number): number {
 /** Largura da faixa limpa em volta do aeródromo (m), sem contar o acesso. */
 export const AIRFIELD_CLEAR = 110;
 
-export const MAP_LIMITS = { x0: -1350, x1: 1350, z1: 1150 } as const;
+/** Área jogável: no oeste vai até depois do aeroporto internacional (v0.15.0). */
+export const MAP_LIMITS = { x0: -3560, x1: 1350, z1: 1150 } as const;
 
 /** Onde o mar encontra a terra fora da praia (pontos x, z da linha d'água). */
 export const COAST_WEST: readonly P2[] = [
   [-412, -60], [-460, -92], [-530, -122], [-600, -96], [-660, -58], [-720, -66], [-780, -48], [-815, -40],
-  [-1325, -40], [-1380, -62], [-1460, -110], [-1600, -150], [-1800, -170],
+  // depois do Cais Velho, a costa segue reta pela planície do aeroporto (v0.15.0)
+  [-1325, -40], [-1400, -50], [-1500, -60], [-1700, -64], [-2300, -68], [-2900, -66], [-3500, -64], [-3800, -70], [-4300, -100], [-5000, -150],
 ];
 export const COAST_EAST: readonly P2[] = [
   [412, -60], [470, -100], [540, -150], [610, -176], [690, -158], [740, -86], [785, -50], [815, -40],
@@ -384,6 +399,15 @@ export const ROAD_PLANS: readonly RoadPlan[] = [
   { id: "fundicao", name: "Rua da Fundição", cls: "rua", district: "industria", start: { on: "industrial" }, end: { on: "caldeiras" }, ctrl: [[-1300, 470], [-1300, 531], [-1300, 592]] },
   { id: "gasometro", name: "Rua do Gasômetro", cls: "rua", district: "industria", start: { on: "industrial" }, end: { on: "caldeiras" }, ctrl: [[-1150, 470], [-1150, 531], [-1150, 592]] },
   // sai da Rua da Alfândega (Cais Velho) e sobe até a Avenida da Indústria
+  // aeroporto internacional (v0.15.0): sai da ponta oeste da Avenida da Indústria e passa em frente ao terminal
+  {
+    id: "aeroporto",
+    name: "Avenida do Aeroporto",
+    cls: "rua",
+    start: { on: "industrial" },
+    ctrl: [[-1300, 470], [-1360, 476], [-1440, 492], [-1540, AEROPORTO.avenueZ], [-1700, AEROPORTO.avenueZ], [-1900, AEROPORTO.avenueZ], [-2100, AEROPORTO.avenueZ], [-2300, AEROPORTO.avenueZ], [-2500, AEROPORTO.avenueZ], [-2700, AEROPORTO.avenueZ], [-2860, AEROPORTO.avenueZ]],
+  },
+  { id: "aeroporto-servico", name: "Acesso de Serviço", cls: "rua", start: { on: "aeroporto" }, ctrl: [...AEROPORTO.serviceRoad] },
   { id: "usina", name: "Rua da Usina", cls: "rua", start: { on: "alfandega" }, end: { on: "industrial" }, ctrl: [[-1150, 322], [-1150, 396], [-1150, 470]] },
 
   // ---- Lagoa das Garças: avenida em volta do parque, mão única ----

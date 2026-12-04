@@ -108,3 +108,30 @@ export function gradilTexture(scene: Scene): DynamicTexture {
   tex.update(false);
   return tex;
 }
+
+/**
+ * Alambrado (tela de arame em losangos) para a cerca do aeroporto: um ladrilho
+ * = 1 m de largura por 1 m de altura, fundo transparente.
+ */
+export function alambradoTexture(scene: Scene): DynamicTexture {
+  const S = 128;
+  const { tex, ctx } = canvasTexture(scene, "alambrado", S, S, false, true);
+  ctx.clearRect(0, 0, S, S);
+  ctx.strokeStyle = "rgb(150,154,156)";
+  ctx.lineWidth = 2.2;
+  // losangos de ~6 cm: 16 por ladrilho, desenhados também nas bordas (emenda sem corte)
+  const n = 16;
+  const c = S / n;
+  for (let i = -n; i <= 2 * n; i++) {
+    ctx.beginPath();
+    ctx.moveTo(i * c, 0);
+    ctx.lineTo(i * c + S, S);
+    ctx.stroke();
+    ctx.beginPath();
+    ctx.moveTo(i * c, 0);
+    ctx.lineTo(i * c - S, S);
+    ctx.stroke();
+  }
+  tex.update(false);
+  return tex;
+}

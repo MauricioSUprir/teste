@@ -1,6 +1,7 @@
 import { smoothstep } from "../../core/math";
 import { ORLA_HALF_LENGTH, SAND_PROFILE, sandHeightAt } from "../orla/layout";
 import { AERO, COAST_EAST, COAST_WEST, DISTRICTS, type DistrictSpec, LAGOA, LAGOA_BANK, PEDRA_DO_FAROL, ROAD_PLANS, districtY, lagoaDist, lagoaE } from "./plano";
+import { AEROPORTO } from "./aeroporto";
 import { createNoise2, fbm } from "./ruido";
 import { type P2, smoothLine } from "./spline";
 
@@ -117,6 +118,19 @@ function aeroDriveCut(x: number, z: number, h: number): number {
   const w = (1 - smoothstep(hw, hw + 25, d)) * smoothstep(-246, -256, x);
   const y = AERO.floor - 0.04;
   return w > 0 && h > y ? h + (y - h) * w : h;
+}
+
+/**
+ * Planície baixa a oeste do aeroporto (restinga): os aviões que pousam na 09
+ * chegam por ela, baixos. O chão só desce (nunca sobe) e vai subindo devagar
+ * para longe da cabeceira (~8 m por km).
+ */
+function westPlain(x: number, z: number, h: number): number {
+  const A = AEROPORTO.area;
+  if (x > A.x0 + 200 || z > A.z1 + 160) return h;
+  const w = smoothstep(A.x0 + 200, A.x0, x) * (1 - smoothstep(A.z1 - 60, A.z1 + 160, z));
+  const y = A.y - 0.35 + Math.max(0, A.x0 - x) * 0.008;
+  return h > y ? h + (y - h) * w : h;
 }
 
 const rectDist = (x: number, z: number, r: { x0: number; x1: number; z0: number; z1: number }) =>
@@ -239,6 +253,7 @@ export function createRegionTerrain(hill: (x: number, z: number) => number, seed
       h = h + (y - h) * w;
     }
     h = aeroDriveCut(x, z, h);
+    h = westPlain(x, z, h);
     // bacia da Lagoa das Garças: o chão do parque desce até a margem e o fundo
     // fica `depth` m abaixo da água (mais fundo no meio)
     // (o barranco tem a mesma largura em metros em toda a volta)

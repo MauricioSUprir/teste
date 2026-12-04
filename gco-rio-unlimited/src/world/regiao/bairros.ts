@@ -132,6 +132,7 @@ function rowKind(district: DistrictSpec["id"], rng: { chance(p: number): boolean
       return "sitio";
     case "lagoa":
     case "aero":
+    case "aeroporto":
       return null;
   }
 }
