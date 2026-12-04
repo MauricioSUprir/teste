@@ -624,8 +624,12 @@ const ESTOQUE_INTERVALO_MS = 2 * 3600_000;
  * 2 h, o robô quase sempre já encontra uma pronta e não corre contra o relógio.
  */
 const COLETA_FRESCA_MS = 3 * 3600_000;
-/** menos produtos que isto = a coleta veio pela metade: não vira estoque */
-const MIN_PRODUTOS_COLETA = 900;
+/**
+ * menos produtos que isto = a coleta veio pela metade: não vira estoque.
+ * A listagem do Hub só traz o que tem estoque: em 04/12 eram 744 (+156 de
+ * marcas extras), então a antiga trava de 900 congelava o estoque ao vivo.
+ */
+const MIN_PRODUTOS_COLETA = 500;
 // volta do banco no boot (o /tmp some a cada publicação); vazio até a 1ª coleta
 let estoqueAtual = (() => {
   const salvo = doBanco("estoque-atual");
