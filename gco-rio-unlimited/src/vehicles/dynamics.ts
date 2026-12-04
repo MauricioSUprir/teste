@@ -1,4 +1,4 @@
-import type { CarSpec } from "./specs";
+import type { DriveSpec } from "./specs";
 
 /**
  * Física do carro em funções puras (testáveis sem motor gráfico): suspensão,
@@ -24,8 +24,9 @@ export interface SuspensionParams {
   antiRoll: number;
 }
 
-export function suspensionFor(spec: CarSpec): SuspensionParams {
-  const m = spec.mass / 4;
+/** Suspensão de cada roda; `wheels` é 4 no carro e 2 na moto (cada roda leva metade do peso). */
+export function suspensionFor(spec: Pick<DriveSpec, "mass">, wheels = 4): SuspensionParams {
+  const m = spec.mass / wheels;
   const w = 2 * Math.PI * SUSPENSION_HZ;
   const k = m * w * w;
   const c = 2 * DAMPING_RATIO * Math.sqrt(k * m);
@@ -91,21 +92,25 @@ export function tireForces(t: TireInput): { fx: number; fy: number } {
   return { fx, fy };
 }
 
+/** Fração do peso que as rodas com tração conseguem usar para acelerar. */
+const TRACTION: Record<DriveSpec["drive"], number> = { front: 0.62, all: 0.95, rear: 0.75 };
+
 /**
  * Força total de tração pedida ao motor (N), limitada pela potência e pela
  * velocidade máxima. `powerMul`/`topMul` reforçam o motor (viatura perseguindo).
  */
-export function engineForce(spec: CarSpec, throttle: number, speed: number, powerMul = 1, topMul = 1): number {
+export function engineForce(spec: DriveSpec, throttle: number, speed: number, powerMul = 1, topMul = 1): number {
   if (throttle <= 0) return 0;
   const v = Math.abs(speed);
-  const maxTraction = spec.mass * G * (spec.drive === "all" ? 0.95 : 0.62);
+  // tração: 4x4 usa o peso todo; a roda de trás da moto leva a maior parte do peso ao acelerar
+  const maxTraction = spec.mass * G * TRACTION[spec.drive];
   const byPower = (spec.power * 0.86 * powerMul) / Math.max(v, 4);
   const taper = Math.max(0, Math.min(1, (spec.topSpeed * topMul - v) / 3));
   return throttle * Math.min(maxTraction, byPower) * taper;
 }
 
 /** Força de ré (N): fraca e limitada a ~30 km/h. */
-export function reverseForce(spec: CarSpec, amount: number, speed: number): number {
+export function reverseForce(spec: Pick<DriveSpec, "mass">, amount: number, speed: number): number {
   const taper = Math.max(0, Math.min(1, (8.5 - Math.abs(speed)) / 2));
   return -amount * spec.mass * G * 0.32 * taper;
 }
@@ -121,7 +126,7 @@ export function maxSteer(speed: number): number {
 const GEAR_TOP_SPEED = [0, 0.22, 0.38, 0.56, 0.76, 1.0]; // fração da velocidade máxima em cada marcha
 
 /** Marcha e rotação simuladas (para o painel e o som do motor). */
-export function gearAndRpm(spec: CarSpec, speed: number): { gear: number; rpm: number } {
+export function gearAndRpm(spec: Pick<DriveSpec, "topSpeed">, speed: number): { gear: number; rpm: number } {
   const v = Math.abs(speed);
   if (speed < -0.3) return { gear: -1, rpm: 900 + (v / 8.5) * 4200 };
   const frac = v / spec.topSpeed;

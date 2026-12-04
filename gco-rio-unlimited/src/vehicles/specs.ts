@@ -1,28 +1,39 @@
 /**
- * Modelos de carro fictícios da cidade. Medidas em metros, massa em kg,
- * potência em watts. Os nomes são próprios do jogo (nenhuma marca real).
+ * Modelos de carro e de moto fictícios da cidade. Medidas em metros, massa em
+ * kg, potência em watts. Os nomes são próprios do jogo (nenhuma marca real).
  */
 export type BodyType = "hatch" | "sedan" | "suv";
+export type MotoStyle = "rua" | "esporte";
 
-export interface CarSpec {
-  id: string;
-  /** Nome do modelo mostrado no jogo. */
-  name: string;
-  body: BodyType;
-  length: number;
-  width: number;
-  height: number;
-  wheelbase: number;
-  /** Distância entre os centros das rodas de um mesmo eixo. */
-  track: number;
-  wheelRadius: number;
-  wheelWidth: number;
-  /** Altura da carroceria em relação ao chão (vão livre). */
-  clearance: number;
+/** O que motor, câmbio e suspensão precisam saber de qualquer veículo. */
+export interface DriveSpec {
   mass: number;
   power: number;
   /** Velocidade máxima (m/s). */
   topSpeed: number;
+  drive: "front" | "all" | "rear";
+}
+
+/** Medidas comuns a carros e motos. */
+interface BaseSpec extends DriveSpec {
+  id: string;
+  /** Nome do modelo mostrado no jogo. */
+  name: string;
+  length: number;
+  width: number;
+  height: number;
+  wheelbase: number;
+  wheelRadius: number;
+  wheelWidth: number;
+  /** Altura da carroceria (ou do quadro) em relação ao chão (vão livre). */
+  clearance: number;
+}
+
+export interface CarSpec extends BaseSpec {
+  kind: "car";
+  body: BodyType;
+  /** Distância entre os centros das rodas de um mesmo eixo. */
+  track: number;
   drive: "front" | "all";
   /** Perfil vertical da carroceria (alturas em m ao longo do comprimento, de trás para a frente). */
   profile: {
@@ -35,8 +46,24 @@ export interface CarSpec {
   };
 }
 
+/** Moto (v0.12.0): duas rodas no meio, tração atrás; `width` é a largura do guidão. */
+export interface MotoSpec extends BaseSpec {
+  kind: "moto";
+  style: MotoStyle;
+  drive: "rear";
+  /** Altura do banco (onde o piloto senta). */
+  seatHeight: number;
+  /** Ponto do banco onde o piloto senta (z, no espaço da moto). */
+  seatZ: number;
+}
+
+export type VehicleSpec = CarSpec | MotoSpec;
+
+export const isMoto = (s: VehicleSpec): s is MotoSpec => s.kind === "moto";
+
 export const CAR_SPECS: readonly CarSpec[] = [
   {
+    kind: "car",
     id: "brisa",
     name: "Brisa",
     body: "hatch",
@@ -59,6 +86,7 @@ export const CAR_SPECS: readonly CarSpec[] = [
     },
   },
   {
+    kind: "car",
     id: "sereno",
     name: "Sereno",
     body: "sedan",
@@ -81,6 +109,7 @@ export const CAR_SPECS: readonly CarSpec[] = [
     },
   },
   {
+    kind: "car",
     id: "trilha",
     name: "Trilha",
     body: "suv",
@@ -102,6 +131,63 @@ export const CAR_SPECS: readonly CarSpec[] = [
       roofPanel: [0.07, 0.6],
     },
   },
+];
+
+/**
+ * Motos: a Faísca é a moto pequena de entrega e de trabalho (a mais comum na
+ * rua); a Ventania é a esportiva, rápida e pesada. A massa é a da moto sem o
+ * piloto (a física soma o piloto).
+ */
+export const MOTO_SPECS: readonly MotoSpec[] = [
+  {
+    kind: "moto",
+    id: "faisca",
+    name: "Faísca",
+    style: "rua",
+    length: 2.02,
+    width: 0.74,
+    height: 1.08,
+    wheelbase: 1.3,
+    wheelRadius: 0.3,
+    wheelWidth: 0.09,
+    clearance: 0.17,
+    mass: 140,
+    power: 10_000,
+    topSpeed: 31,
+    drive: "rear",
+    seatHeight: 0.8,
+    seatZ: -0.16,
+  },
+  {
+    kind: "moto",
+    id: "ventania",
+    name: "Ventania",
+    style: "esporte",
+    length: 2.08,
+    width: 0.7,
+    height: 1.12,
+    wheelbase: 1.4,
+    wheelRadius: 0.31,
+    wheelWidth: 0.15,
+    clearance: 0.14,
+    mass: 175,
+    power: 28_000,
+    topSpeed: 44,
+    drive: "rear",
+    seatHeight: 0.83,
+    seatZ: -0.24,
+  },
+];
+
+/** Cores de moto comuns (vermelho, preto, branco, azul, amarelo, verde, prata). */
+export const MOTO_COLORS: ReadonlyArray<[number, number, number]> = [
+  [0.6, 0.03, 0.03],
+  [0.04, 0.04, 0.045],
+  [0.9, 0.9, 0.88],
+  [0.06, 0.2, 0.55],
+  [0.85, 0.62, 0.05],
+  [0.1, 0.4, 0.16],
+  [0.62, 0.64, 0.66],
 ];
 
 /** Cores de carro comuns nas ruas (prata, branco, preto, cinza, vermelho, azul, verde, areia). */
@@ -132,3 +218,6 @@ export function profileAt(points: ReadonlyArray<readonly [number, number]>, t: n
 }
 
 export const specById = (id: string): CarSpec => CAR_SPECS.find((s) => s.id === id) ?? CAR_SPECS[0]!;
+
+/** Qualquer modelo (carro ou moto) pelo id, para a garagem e o salvamento. */
+export const vehicleSpecById = (id: string): VehicleSpec | undefined => CAR_SPECS.find((s) => s.id === id) ?? MOTO_SPECS.find((s) => s.id === id);
