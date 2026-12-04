@@ -190,11 +190,12 @@ await page.evaluate(() => window.__gco.hurtPlayer(500));
 await until(() => window.__gco.city().health === 100 && window.__gco.city().wanted === 0, null, 120_000);
 c = await city();
 const pos = await page.evaluate(() => window.__gco.player());
-const spots = await page.evaluate(() => window.__gco.respawnSpots());
-check("morto: volta no hospital com vida cheia, alerta zerado e conta paga", c.money <= before && Math.hypot(pos.x - spots.hospital.x, pos.z - spots.hospital.z) < 3, `R$ ${before} → ${c.money}`);
-// v0.10.1: o ponto de volta é na calçada, fora dos prédios, e dá para sair andando
+const trip = await page.evaluate(() => window.__gco.lastTrip());
+const spot = trip?.exit ?? { x: NaN, z: NaN };
+check("morto: volta no hospital com vida cheia, alerta zerado e conta paga", c.money <= before && trip?.kind === "hospital" && Math.hypot(pos.x - spot.x, pos.z - spot.z) < 3, `${trip?.name ?? "?"}: R$ ${before} → ${c.money}`);
+// v0.11.0: na cidade é o Hospital da Orla; a saída é na calçada, fora dos prédios, e dá para sair andando
 const wall = await page.evaluate(() => window.__gco.wallGap());
-check("depois do hospital, o jogador está na calçada, fora dos prédios", wall >= 1.2 && Math.hypot(spots.hospital.x + 40, spots.hospital.z - 131) < 40, `a ${wall.toFixed(1)} m da parede, em (${pos.x.toFixed(0)}, ${pos.z.toFixed(0)})`);
+check("depois do hospital, o jogador está na calçada em frente ao Hospital da Orla", wall >= 1.2 && trip?.name === "Hospital da Orla", `a ${wall.toFixed(1)} m da parede, em (${pos.x.toFixed(0)}, ${pos.z.toFixed(0)})`);
 await page.keyboard.down("KeyW");
 await page.evaluate(() => window.__gco.simTime()).then((t0) => until((t) => window.__gco.simTime() > t + 2, t0, 60_000));
 await page.keyboard.up("KeyW");

@@ -14,7 +14,20 @@ import { spans } from "./rotas";
  *   fica livre para o pátio de contêineres, os guindastes e o cais.
  */
 
-export type LotKind = "sobrado" | "igreja" | "casa" | "armazem" | "escritorio";
+export type LotKind = "sobrado" | "igreja" | "casa" | "armazem" | "escritorio" | CivicKind;
+
+/** Prédios públicos (v0.11.0): montados à parte, em buildCivico.ts. */
+export type CivicKind = "hospital" | "delegacia" | "presidio";
+
+/** Onde o jogador aparece quando sai de um prédio público (alta do hospital, fiança). */
+export interface CivicExit {
+  x: number;
+  z: number;
+  /** Altura do piso ali. */
+  y: number;
+  /** Para onde olha: de costas para a porta, de frente para a rua. */
+  yaw: number;
+}
 
 export interface Lot {
   id: number;
@@ -37,6 +50,8 @@ export interface Lot {
   /** Índice de cor (cada tipo tem a sua paleta). */
   color: number;
   seed: number;
+  /** Só nos prédios públicos: nome e o ponto de saída na frente da porta. */
+  civic?: { name: string; exit: CivicExit; yard: number };
 }
 
 interface KindRule {
@@ -50,7 +65,7 @@ interface KindRule {
   colors: number;
 }
 
-const RULES: Record<Exclude<LotKind, "igreja">, KindRule> = {
+const RULES: Record<Exclude<LotKind, "igreja" | CivicKind>, KindRule> = {
   sobrado: { w: [7, 11], d: [12, 16], setback: 0, gap: [0, 0], floors: [2, 3], colors: 9 },
   casa: { w: [10, 14], d: [10, 13], setback: 5, gap: [3, 7], floors: [1, 2], colors: 8 },
   armazem: { w: [26, 40], d: [20, 28], setback: 3, gap: [4, 9], floors: [1, 1], colors: 5 },
@@ -61,6 +76,39 @@ const RULES: Record<Exclude<LotKind, "igreja">, KindRule> = {
 const ROAD_CLEAR = 0.3;
 /** Distância livre dos encontros, além do recuo do asfalto (esquinas). */
 const CORNER = 2;
+
+export interface CivicPlan {
+  kind: CivicKind;
+  name: string;
+  /** Via da frente. */
+  road: string;
+  /** Centro aproximado do prédio: escolhe o trecho da via e o lado dela. */
+  near: readonly [number, number];
+  /** Frente (largura) e fundo do prédio (m). */
+  w: number;
+  d: number;
+  /** Pátio entre a calçada e a fachada (entrada, ambulância, viaturas). */
+  setback: number;
+  floors: number;
+}
+
+/**
+ * Hospitais, delegacias e o presídio dos bairros novos (v0.11.0). Nomes
+ * fictícios. A cidade da orla ganha o seu hospital e a sua delegacia em
+ * variedade.ts.
+ */
+export const CIVIC_PLANS: readonly CivicPlan[] = [
+  // Cais Velho: o presídio antigo do porto, uma delegacia e um hospital
+  { kind: "presidio", name: "Presídio do Cais Velho", road: "armazens", near: [-1150, 250], w: 92, d: 78, setback: 7, floors: 3 },
+  { kind: "delegacia", name: "Delegacia do Porto", road: "estiva", near: [-1035, 132], w: 22, d: 17, setback: 5, floors: 2 },
+  { kind: "hospital", name: "Hospital do Cais", road: "trapiche", near: [-905, 258], w: 34, d: 22, setback: 6, floors: 4 },
+  // Centro Antigo
+  { kind: "hospital", name: "Hospital do Centro Antigo", road: "flores", near: [992, 375], w: 40, d: 24, setback: 6, floors: 5 },
+  { kind: "delegacia", name: "Delegacia Central", road: "beira-mar", near: [985, 70], w: 22, d: 16, setback: 5, floors: 3 },
+  // Jardim do Alto
+  { kind: "hospital", name: "Pronto-Socorro do Alto", road: "ipes", near: [-130, 975], w: 30, d: 20, setback: 6, floors: 3 },
+  { kind: "delegacia", name: "Delegacia do Jardim", road: "acacias", near: [120, 1015], w: 20, d: 15, setback: 5, floors: 2 },
+];
 
 /** Ponto dentro de um polígono (par-ímpar). */
 function inside(poly: ReadonlyArray<readonly [number, number]>, x: number, z: number): boolean {
@@ -108,6 +156,13 @@ export function lotsOverlap(a: Lot, b: Lot, tol = 0.05): boolean {
   return true;
 }
 
+/** Planta do prédio público com o pátio da frente (os outros lotes não entram nele). */
+export function withYard(l: Lot): Lot {
+  const y = l.civic?.yard ?? 0;
+  if (!y) return l;
+  return { ...l, x: l.x + Math.sin(l.yaw) * (y / 2), z: l.z + Math.cos(l.yaw) * (y / 2), d: l.d + y };
+}
+
 export function createDistrictLots(net: RegionNetwork, seed: number): Lot[] {
   const lots: Lot[] = [];
   const rng = createRng(seed + 707);
@@ -129,7 +184,7 @@ export function createDistrictLots(net: RegionNetwork, seed: number): Lot[] {
       if (praça && d.id === "centro" && l.kind !== "igreja" && inside(praça, x, z)) return false;
     }
     // sobrados são colados: nas curvas os fundos podem se encostar um pouco
-    return !lots.some((o) => lotsOverlap(l, o, l.kind === "sobrado" && o.kind === "sobrado" ? 0.8 : 0.05));
+    return !lots.some((o) => lotsOverlap(l, withYard(o), l.kind === "sobrado" && o.kind === "sobrado" ? 0.8 : 0.05));
   };
 
   const make = (d: DistrictSpec, kind: LotKind, x: number, z: number, yaw: number, w: number, dd: number, y: number, floors: number, color: number): Lot => ({
@@ -161,6 +216,53 @@ export function createDistrictLots(net: RegionNetwork, seed: number): Lot[] {
     if (fits(l, d)) lots.push(l);
   }
 
+  // ---- prédios públicos: antes dos lotes comuns (que se ajeitam em volta) ----
+  const crng = createRng(seed + 911);
+  for (const c of CIVIC_PLANS) {
+    const road = net.roads.find((r) => r.plan.id === c.road);
+    const d = road?.district;
+    if (!road || !d) continue;
+    // ponto da via mais perto do centro pedido, e o lado da via em que ele fica
+    let sBest = 0;
+    let dBest = Infinity;
+    road.pts.forEach((q, i) => {
+      const dd = Math.hypot(q[0] - c.near[0], q[1] - c.near[1]);
+      if (dd < dBest) {
+        dBest = dd;
+        sBest = road.s[i]!;
+      }
+    });
+    const p = roadFramer(road)(sBest);
+    let nx = p.tz;
+    let nz = -p.tx;
+    if (nx * (c.near[0] - p.x) + nz * (c.near[1] - p.z) < 0) {
+      nx = -nx;
+      nz = -nz;
+    }
+    const yaw = Math.atan2(-nx, -nz);
+    const off = road.hw + road.sidewalk + c.setback + c.d / 2;
+    const ex = road.hw + road.sidewalk + c.setback * 0.5;
+    const y = p.y + 0.15;
+    const l: Lot = {
+      id: lots.length,
+      district: d.id,
+      kind: c.kind,
+      x: p.x + nx * off,
+      z: p.z + nz * off,
+      yaw,
+      w: c.w,
+      d: c.d,
+      y,
+      ground: districtY(d, Math.min(d.z1, Math.max(d.z0, p.z + nz * off))) - 0.35,
+      floors: c.floors,
+      color: 0,
+      seed: crng.int(0, 1e6),
+      civic: { name: c.name, exit: { x: p.x + nx * ex, z: p.z + nz * ex, y, yaw }, yard: c.setback },
+    };
+    // o pátio da frente também precisa estar livre (testa o prédio esticado até a calçada)
+    if (fits(withYard(l), d)) lots.push(l);
+  }
+
   // ---- lotes ao longo das ruas de cada bairro ----
   net.roads.forEach((road) => {
     const d = road.district;
@@ -175,7 +277,7 @@ export function createDistrictLots(net: RegionNetwork, seed: number): Lot[] {
       for (const side of [1, -1]) {
         let s = s0 + (d.id === "centro" ? 0 : rng.range(0, 4));
         while (s < s1 - 6) {
-          let kind: Exclude<LotKind, "igreja">;
+          let kind: Exclude<LotKind, "igreja" | CivicKind>;
           if (d.id === "centro") kind = "sobrado";
           else if (d.id === "jardim") kind = "casa";
           else kind = rng.chance(0.22) ? "escritorio" : "armazem";

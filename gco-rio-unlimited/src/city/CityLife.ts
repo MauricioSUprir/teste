@@ -17,8 +17,10 @@ import type { TrafficSource } from "../audio/vehicleAudio";
 import { gearAndRpm } from "../vehicles/dynamics";
 import type { InteractionSystem } from "../interaction/Interaction";
 import type { OrlaLayout } from "../world/orla/layout";
-import type { RoadGraph } from "../world/roads";
+import { type RoadGraph, parkingSpots } from "../world/roads";
 import { type Spot, safeSpot } from "./respawn";
+import { CIVIC_COST, type CivicSite, arrestKind, nearestCivic, stationCarSpot } from "../world/civico/civico";
+import { WEAPONS } from "../combat/ballistics";
 import type { VehicleSystem } from "../vehicles/VehicleSystem";
 import type { Vehicle } from "../vehicles/Vehicle";
 import type { CharacterLibrary } from "../characters/CharacterLibrary";
@@ -52,10 +54,14 @@ export interface CityHost {
   addShadow(m: AbstractMesh): void;
   isPlaying(): boolean;
   enterVehicle(v: Vehicle): void;
+  /** Deixa entrar num carro posto depois (as viaturas paradas nas delegacias). */
+  registerVehicle(v: Vehicle): void;
   exitVehicle(force?: boolean): void;
   setAvatar(a: PlayerAvatar): void;
   /** Lojas, bancos, garagens e oficinas. */
   places: PlacesWorld;
+  /** Hospitais, delegacias e o presídio (v0.11.0). */
+  civic: readonly CivicSite[];
   /** Hora do relógio do jogo (0–24). */
   hour(): number;
 }
@@ -67,12 +73,19 @@ interface Pickup {
 }
 
 /**
- * Onde o jogador volta depois de hospitalizado ou preso: a calçada livre mais
- * perto destes pontos (ver `respawn.ts`; os pontos fixos de antes caíam
- * dentro de prédios).
+ * Sem prédios públicos (não deveria acontecer): a calçada livre mais perto
+ * dos pontos da v0.10 (ver `respawn.ts`).
  */
-const HOSPITAL = { x: -40, z: 131, name: "Hospital da Orla", cost: 100 };
-const DELEGACIA = { x: 150, z: 206, name: "Delegacia do Bairro", cost: 150 };
+const FALLBACK = { hospital: { x: -40, z: 131 }, preso: { x: 150, z: 206 } } as const;
+
+/** Para onde o jogador foi levado da última vez (hospital, delegacia ou presídio). */
+export interface DownTrip {
+  reason: "hospital" | "preso";
+  kind: CivicSite["kind"] | null;
+  name: string;
+  cost: number;
+  exit: { x: number; y: number; z: number; yaw: number };
+}
 
 /**
  * A cidade viva: liga pessoas, trânsito, polícia e o combate do jogador, e
@@ -113,9 +126,16 @@ export class CityLife {
   private lastWanted = -1;
   private lastSeen = false;
   private moneySaved = 0;
-  private markers: ReturnType<Commerce["markers"]> | null = null;
-  /** Calçada onde o jogador reaparece (calculada na primeira vez). */
+  private markers: Array<{ x: number; z: number; kind: string }> | null = null;
+  private readonly stationCars: Array<{ site: string; v: Vehicle }> = [];
+  /** Calçada de reserva (sem prédios públicos), calculada na primeira vez. */
   private spots: Record<"hospital" | "preso", Spot> | null = null;
+  /** Para onde vai (ou foi) o jogador desta vez. */
+  private trip: DownTrip | null = null;
+  /** Última ida ao hospital, à delegacia ou ao presídio (testes). */
+  get lastTrip(): DownTrip | null {
+    return this.trip;
+  }
 
   constructor(private readonly host: CityHost) {
     this.effects = new CombatEffects(host.scene, host.profileLevel);
@@ -235,6 +255,7 @@ export class CityLife {
       arrestProgress: (a) => (this.arrest = Math.min(1, this.arrest + a)),
       toast: (message) => h.bus.emit("ui:toast", { message }),
     });
+    this.parkStationCars();
     // tomar o carro de um motorista do trânsito
     const nearestTraffic = (): Vehicle | null => {
       if (!this.traffic || h.vehicles.driven) return null;
@@ -408,39 +429,96 @@ export class CityLife {
     if (this.downReason) return;
     this.downReason = reason;
     this.down = 3.2;
-    const cost = reason === "hospital" ? HOSPITAL.cost : DELEGACIA.cost;
+    // o hospital mais perto de onde caiu; preso, a delegacia mais perto ou,
+    // com alerta alto, o presídio
+    this.trip = this.planTrip(reason, this.host.player.feet.x, this.host.player.feet.z, this.wanted.level);
     if (reason === "hospital") this.avatar?.die();
-    this.host.bus.emit("player:down", { reason, cost: Math.min(cost, this.playerCombat.money) });
+    this.host.bus.emit("player:down", { reason, cost: Math.min(this.trip.cost, this.playerCombat.money), place: this.trip.name, kind: this.trip.kind ?? (reason === "hospital" ? "hospital" : "delegacia") });
+  }
+
+  /**
+   * Uma viatura parada em cada delegacia: no pátio da frente (bairros) ou na
+   * vaga livre da rua em frente (cidade).
+   */
+  private parkStationCars(): void {
+    const h = this.host;
+    if (!this.police) return;
+    const curb = parkingSpots(h.layout);
+    for (const s of h.civic) {
+      if (s.kind !== "delegacia") continue;
+      let at = stationCarSpot(s);
+      if (!at) {
+        const free = curb
+          .filter((p) => Math.abs(p.z - s.exit.z) < 7 && Math.abs(p.x - s.exit.x) < s.w / 2 + 4)
+          .sort((a, b) => Math.abs(a.x - s.exit.x) - Math.abs(b.x - s.exit.x))
+          .find((p) => h.vehicles.vehicles.every((v) => Math.hypot(v.position.x - p.x, v.position.z - p.z) > 5.5));
+        at = free ? { x: free.x, y: 0, z: free.z, yaw: free.yaw } : null;
+      }
+      if (!at) continue;
+      const v = this.police.parked(new Vector3(at.x, at.y, at.z), at.yaw);
+      h.registerVehicle(v);
+      this.stationCars.push({ site: s.name, v });
+    }
+  }
+
+  /** Viaturas paradas nas delegacias (testes). */
+  get parkedPolice(): Array<{ site: string; x: number; y: number; z: number; driven: boolean; present: boolean }> {
+    return this.stationCars.map((c) => ({ site: c.site, x: c.v.position.x, y: c.v.position.y, z: c.v.position.z, driven: c.v.driven, present: this.host.vehicles.vehicles.includes(c.v) }));
+  }
+
+  /** Testes: derruba o jogador agora (como se a vida zerasse ou a polícia o prendesse). */
+  forceDown(reason: "hospital" | "preso"): void {
+    this.goDown(reason);
+  }
+
+  /** Para onde vai quem cai ferido ou é preso em (x, z) com `stars` estrelas. */
+  planTrip(reason: "hospital" | "preso", x: number, z: number, stars: number): DownTrip {
+    const kind = reason === "hospital" ? "hospital" : arrestKind(stars);
+    const site = nearestCivic(this.host.civic, kind, x, z);
+    if (site) return { reason, kind: site.kind, name: site.name, cost: CIVIC_COST[site.kind], exit: { ...site.exit } };
+    const at = this.respawnSpot(reason);
+    return { reason, kind: null, name: reason === "hospital" ? "Hospital" : "Delegacia", cost: CIVIC_COST[reason === "hospital" ? "hospital" : "delegacia"], exit: { x: at.x, y: 0.15, z: at.z, yaw: at.yaw } };
   }
 
   private finishDown(): void {
     const h = this.host;
     const reason = this.downReason!;
-    const spot = reason === "hospital" ? HOSPITAL : DELEGACIA;
-    const at = this.respawnSpot(reason);
+    const trip = this.trip ?? this.planTrip(reason, h.player.feet.x, h.player.feet.z, 0);
+    const at = trip.exit;
     if (h.vehicles.driven) h.exitVehicle(true);
     const pc = this.playerCombat;
-    pc.money = Math.max(0, pc.money - spot.cost);
-    if (reason === "preso") {
-      // preso: perde a munição de reserva
+    pc.money = Math.max(0, pc.money - trip.cost);
+    if (trip.kind === "presidio") {
+      // presídio: toda a munição fica apreendida (a pistola fica sem bala até comprar mais no clube de tiro)
+      pc.reserve = 0;
+      pc.ammo = 0;
+      pc.weapon = WEAPONS.punhos;
+    } else if (reason === "preso") {
+      // delegacia: perde a munição de reserva
       pc.reserve = 0;
       pc.ammo = Math.min(pc.ammo, 6);
     }
     pc.respawn();
     this.wanted.clear();
     this.arrest = 0;
-    h.player.teleport(new Vector3(at.x, 0.2, at.z), at.yaw);
+    h.player.teleport(new Vector3(at.x, at.y + 0.05, at.z), at.yaw);
     h.rig.yaw = at.yaw;
     this.avatar?.revive();
     this.downReason = null;
-    h.bus.emit("ui:toast", { message: reason === "hospital" ? `${HOSPITAL.name}: conta de R$ ${spot.cost}` : `${DELEGACIA.name}: fiança de R$ ${spot.cost} e munição apreendida` });
+    const msg =
+      trip.kind === "presidio"
+        ? `${trip.name}: advogado de R$ ${trip.cost} e toda a munição apreendida`
+        : reason === "hospital"
+          ? `${trip.name}: conta de R$ ${trip.cost}`
+          : `${trip.name}: fiança de R$ ${trip.cost} e munição de reserva apreendida`;
+    h.bus.emit("ui:toast", { message: msg });
   }
 
-  /** Calçada livre onde o jogador reaparece depois do hospital ou da delegacia. */
+  /** Calçada livre de reserva perto dos pontos da v0.10 (sem prédios públicos). */
   respawnSpot(reason: "hospital" | "preso"): Spot {
     if (!this.spots) {
       const blocked = this.host.layout.buildings.map((b) => b.rect);
-      this.spots = { hospital: safeSpot(this.host.graph, blocked, HOSPITAL.x, HOSPITAL.z), preso: safeSpot(this.host.graph, blocked, DELEGACIA.x, DELEGACIA.z) };
+      this.spots = { hospital: safeSpot(this.host.graph, blocked, FALLBACK.hospital.x, FALLBACK.hospital.z), preso: safeSpot(this.host.graph, blocked, FALLBACK.preso.x, FALLBACK.preso.z) };
     }
     return this.spots[reason];
   }
@@ -571,9 +649,10 @@ export class CityLife {
   }
 
   /** Dados do minimapa. */
-  minimap(): { police: Array<{ x: number; z: number }>; cars: Array<{ x: number; z: number }>; places: ReturnType<Commerce["markers"]> } {
+  minimap(): { police: Array<{ x: number; z: number }>; cars: Array<{ x: number; z: number }>; places: Array<{ x: number; z: number; kind: string }> } {
     return {
-      places: this.markers ??= this.commerce.markers(),
+      // lojas e, junto, os prédios públicos (hospital, delegacia, presídio) na porta
+      places: (this.markers ??= [...this.commerce.markers(), ...this.host.civic.map((c) => ({ x: c.exit.x, z: c.exit.z, kind: c.kind }))]),
       police: [...(this.police?.cars.map((c) => ({ x: c.v.position.x, z: c.v.position.z })) ?? []), ...(this.people?.people.filter((p) => p.role === "policial" && p.alive).map((p) => ({ x: p.feet.x, z: p.feet.z })) ?? [])],
       cars: this.traffic?.all.map((v) => ({ x: v.position.x, z: v.position.z })) ?? [],
     };

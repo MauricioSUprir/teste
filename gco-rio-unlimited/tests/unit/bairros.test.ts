@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import { createOrlaLayout } from "../../src/world/orla/layout";
 import { createRegion } from "../../src/world/regiao/regiao";
 import { DISTRICTS } from "../../src/world/regiao/plano";
-import { createDistrictLots, lotCorners, lotsOverlap } from "../../src/world/regiao/bairros";
+import { CIVIC_PLANS, createDistrictLots, lotCorners, lotsOverlap, withYard } from "../../src/world/regiao/bairros";
 import { PATIO } from "../../src/world/regiao/buildBairros";
 
 describe("lotes dos bairros novos", () => {
@@ -17,9 +17,40 @@ describe("lotes dos bairros novos", () => {
     expect(count("jardim", "casa")).toBeGreaterThan(70);
     expect(count("porto", "armazem")).toBeGreaterThan(30);
     expect(count("porto", "escritorio")).toBeGreaterThan(5);
-    // sem mistura: casa só no Jardim, armazém só no porto
-    expect(lots.every((l) => (l.kind === "casa") === (l.district === "jardim"))).toBe(true);
-    expect(lots.every((l) => (l.kind === "armazem" || l.kind === "escritorio") === (l.district === "porto"))).toBe(true);
+    // sem mistura: casa só no Jardim, armazém só no porto (os prédios públicos ficam à parte)
+    const common = lots.filter((l) => !l.civic);
+    expect(common.every((l) => (l.kind === "casa") === (l.district === "jardim"))).toBe(true);
+    expect(common.every((l) => (l.kind === "armazem" || l.kind === "escritorio") === (l.district === "porto"))).toBe(true);
+  });
+
+  it("hospitais, delegacias e o presídio (v0.11.0): todos no lugar, com pátio livre e saída na calçada", () => {
+    const civic = lots.filter((l) => l.civic);
+    expect(civic.map((l) => l.civic!.name).sort()).toEqual(CIVIC_PLANS.map((c) => c.name).sort());
+    // um de cada tipo em cada bairro, e o presídio no porto
+    for (const d of ["porto", "centro", "jardim"]) {
+      expect(civic.some((l) => l.district === d && l.kind === "hospital"), `hospital no ${d}`).toBe(true);
+      expect(civic.some((l) => l.district === d && l.kind === "delegacia"), `delegacia no ${d}`).toBe(true);
+    }
+    expect(civic.filter((l) => l.kind === "presidio").map((l) => l.district)).toEqual(["porto"]);
+    for (const l of civic) {
+      const e = l.civic!.exit;
+      // a saída fica fora da planta, na frente (no pátio, entre a calçada e a fachada)
+      const dx = e.x - l.x;
+      const dz = e.z - l.z;
+      const ahead = dx * Math.sin(l.yaw) + dz * Math.cos(l.yaw);
+      const side = dx * Math.cos(l.yaw) - dz * Math.sin(l.yaw);
+      expect(ahead, l.civic!.name).toBeGreaterThan(l.d / 2 + 0.5);
+      expect(ahead, l.civic!.name).toBeLessThan(l.d / 2 + l.civic!.yard + 0.01);
+      expect(Math.abs(side), l.civic!.name).toBeLessThan(0.01);
+      // longe da pista (não acorda no meio dos carros) e na altura da calçada
+      const q = region.net.roadAt(e.x, e.z, 30)!;
+      const road = region.net.roads[q.r]!;
+      expect(q.d, l.civic!.name).toBeGreaterThan(road.hw + 0.5);
+      expect(Math.abs(e.y - (q.y + 0.15)), l.civic!.name).toBeLessThan(0.6);
+      expect(e.yaw).toBe(l.yaw);
+      // o pátio da frente não pega outro prédio
+      for (const o of lots) if (o !== l) expect(lotsOverlap(withYard(l), o, 0.05), `${l.civic!.name} × ${o.kind} ${o.id}`).toBe(false);
+    }
   });
 
   it("nenhum prédio em cima de rua, calçada ou de outro prédio, nem fora do bairro", () => {

@@ -13,6 +13,7 @@ const occupants: Array<{ id: string; rect: Rect; facing: -1 | 1 }> = [
   ...V.buildings.map((b) => ({ id: b.id, rect: b.rect, facing: b.facing })),
   ...V.lots.map((l) => ({ id: l.id, rect: l.rect, facing: l.facing })),
   ...V.postos.map((p) => ({ id: p.id, rect: p.rect, facing: p.facing })),
+  ...V.civic.map((c) => ({ id: c.id, rect: c.rect, facing: c.facing })),
 ];
 const inBlock = (r: Rect, b: Rect) => r.x0 >= b.x0 - 1e-6 && r.x1 <= b.x1 + 1e-6 && r.z0 >= b.z0 - 1e-6 && r.z1 <= b.z1 + 1e-6;
 
@@ -32,7 +33,7 @@ describe("variedade dos prédios da cidade (v0.9.1)", () => {
       expect(now).toEqual(orig);
     }
     for (const p of places) {
-      for (const o of [...V.lots, ...V.postos]) expect(rectsOverlap(o.rect, p.building)).toBe(false);
+      for (const o of [...V.lots, ...V.postos, ...V.civic]) expect(rectsOverlap(o.rect, p.building)).toBe(false);
     }
   });
 
@@ -44,6 +45,8 @@ describe("variedade dos prédios da cidade (v0.9.1)", () => {
     expect(V.counts.posto).toBeGreaterThanOrEqual(2);
     expect(V.counts.igreja).toBe(1);
     expect(V.counts.jardim).toBeGreaterThanOrEqual(8);
+    // v0.11.0: o hospital e a delegacia da cidade
+    expect(V.civic.map((c) => c.kind).sort()).toEqual(["delegacia", "hospital"]);
     expect(V.lots.filter((l) => l.kind !== "igreja").length + V.counts.igreja).toBe(V.lots.length);
   });
 

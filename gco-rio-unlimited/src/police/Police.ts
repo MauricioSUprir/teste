@@ -338,6 +338,16 @@ export class PoliceSystem {
     return true;
   }
 
+  /**
+   * Viatura parada na frente de uma delegacia (v0.11.0): pintada, com o
+   * giroflex aceso e parado, sem policial. Dá para entrar e sair com ela.
+   */
+  parked(at: Vector3, yaw: number): Vehicle {
+    const v = this.vehicles.spawn(1, 1, at, yaw);
+    this.livery(v);
+    return v;
+  }
+
   /** Testes: tira todas as viaturas. */
   clear(): void {
     for (let i = this.cars.length - 1; i >= 0; i--) this.drop(i);

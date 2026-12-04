@@ -116,6 +116,9 @@ export const PLACE_ICON: Record<string, [string, string]> = {
   lanchonete: ["L", "#e8d5ae"],
   bar: ["B", "#e8d5ae"],
   mercado: ["M", "#e8d5ae"],
+  hospital: ["H", "#ff6b6b"],
+  delegacia: ["D", "#6f9bff"],
+  presidio: ["#", "#b8b8b8"],
 };
 
 /** Nome de cada tipo, para a legenda do mapa grande. */
@@ -130,6 +133,9 @@ export const PLACE_NAME: Record<string, string> = {
   lanchonete: "Lanchonete",
   bar: "Bar",
   mercado: "Mercado",
+  hospital: "Hospital",
+  delegacia: "Delegacia",
+  presidio: "Presídio",
 };
 
 /** Cor do traço do guia para cada tipo de destino. */

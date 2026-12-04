@@ -5,6 +5,10 @@ aberto 3D, ambientado numa cidade fictícia inspirada no Rio de Janeiro.
 Feito para a web (TypeScript + Babylon.js + Havok) e preparado para Windows,
 Android e iOS com o mesmo código.
 
+![Hospital do Centro Antigo, com a cruz no telhado e a marquise do pronto-socorro (v0.11.0)](docs/imagens/v0110-90-hospital-centro-antigo.jpg)
+![Delegacia do Jardim com a viatura parada no pátio (v0.11.0)](docs/imagens/v0110-91-delegacia-do-jardim.jpg)
+![Presídio do Cais Velho: muralha, guaritas e pavilhões (v0.11.0)](docs/imagens/v0110-92-presidio.jpg)
+![Mapa grande com hospitais, delegacias e o presídio na legenda (v0.11.0)](docs/imagens/v0110-98-mapa.jpg)
 ![Mapa grande com destino marcado e a rota pelas ruas (v0.10.1)](docs/imagens/v0101-92-mapa.jpg)
 ![Guia da missão: rota no minimapa e marcador na tela (v0.10.1)](docs/imagens/v0101-93-guia.jpg)
 ![Abertura da história: a orla vista do mar (v0.10.0)](docs/imagens/v0100-90-abertura-mar.jpg)
@@ -31,6 +35,29 @@ Android e iOS com o mesmo código.
 `claude/tender-cerf-30guoq`).
 
 ## Estado atual
+
+**v0.11.0 (04/12/2026), hospitais, delegacias e presídio:** a cidade agora
+tem prédios públicos de verdade, vários pelo mapa: quatro hospitais (Hospital
+da Orla, Hospital do Cais, Hospital do Centro Antigo e Pronto-Socorro do
+Alto), quatro delegacias (da Orla, do Porto, Central e do Jardim) e o
+Presídio do Cais Velho. Cada um tem fachada própria e o nome no letreiro, que
+acende à noite. Os hospitais têm faixa vermelha, a cruz no telhado, a
+marquise do pronto-socorro e heliponto nos mais altos. As delegacias têm
+faixa azul, brasão, luzes azuis na porta, mastros e uma viatura parada em
+frente (dá para pegar). O presídio tem muralha com cerca no alto, quatro
+guaritas com holofote, portaria com portão de chapa e três pavilhões. Quem
+cai ferido acorda no hospital mais perto de onde caiu. Quem é preso com até
+2 estrelas vai para a delegacia mais perto (fiança de R$ 150, perde a
+munição de reserva). Com 3 estrelas ou mais, vai para o presídio (advogado
+de R$ 400, perde toda a munição). A tela de aviso diz o nome do lugar, e a
+saída é sempre no pátio ou na calçada, fora do prédio. No minimapa e no mapa
+grande, H vermelho é hospital, D azul é delegacia e # é o presídio.
+
+**v0.10.1 (04/12/2026), guia da missão e mapa grande:** rota pelas ruas no
+minimapa até o objetivo, marcador na tela com o nome e quanto falta, e mapa
+grande (M ou toque no minimapa) para marcar um destino. Ninguém atravessa
+mais ninguém, e o hospital e a delegacia deixaram de devolver o jogador
+dentro de um prédio.
 
 **v0.10.0 (04/12/2026), abertura da história e conversas em cena:** um jogo
 novo começa com uma abertura: a câmera sobrevoa a cidade (mar, estrada da

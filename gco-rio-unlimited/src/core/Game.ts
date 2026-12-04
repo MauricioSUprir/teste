@@ -329,6 +329,8 @@ export class Game {
       exitVehicle: (force) => this.exitVehicle(force),
       setAvatar: (a) => this.swapAvatar(a),
       places: this.orla.places,
+      civic: this.orla.civic,
+      registerVehicle: (v) => this.registerVehicle(v),
       hour: () => this.clockHour,
     });
     // carros que a cidade pôs agora (os guardados na garagem) também dão para entrar
@@ -1219,7 +1221,7 @@ export class Game {
       load: () => ({ total: this.loadTimer.totalMs, phases: this.loadTimer.phases }),
       audio: () => this.audio.debugState,
       ready: () => this.ready,
-      stats: () => ({ ...this.orla.stats, renderer: this.rendererKind, quality: this.profile.level, ...this.frameStats.summary() }),
+      stats: () => ({ ...this.orla.stats, civic: this.orla.civicStats, renderer: this.rendererKind, quality: this.profile.level, ...this.frameStats.summary() }),
       cars: () => this.vehicles.vehicles.map((v) => ({ id: v.id, model: v.spec.name, x: v.position.x, y: v.position.y, z: v.position.z, dynamic: v.dynamic })),
       car: () => {
         const v = this.vehicles.driven;
@@ -1419,7 +1421,20 @@ export class Game {
       clearWanted: () => this.city.wanted.clear(),
       hurtPlayer: (n: number) => this.city.playerCombat.damage(n),
       /** Onde o jogador reaparece depois do hospital e da delegacia (calçada livre perto de cada um). */
-      respawnSpots: () => ({ hospital: this.city.respawnSpot("hospital"), preso: this.city.respawnSpot("preso") }),
+      respawnSpots: () => {
+        const f = this.player.feet;
+        return { hospital: this.city.planTrip("hospital", f.x, f.z, 0).exit, preso: this.city.planTrip("preso", f.x, f.z, 0).exit };
+      },
+      /** Para onde vai quem cai ferido ou é preso em (x, z) com `stars` estrelas (v0.11.0). */
+      planTrip: (reason: "hospital" | "preso", x: number, z: number, stars = 0) => this.city.planTrip(reason, x, z, stars),
+      /** Viaturas paradas nas delegacias: onde estão e se alguém pegou. */
+      parkedPolice: () => this.city.parkedPolice,
+      /** Testes: prende o jogador agora, com o alerta que ele tiver. */
+      arrestPlayer: () => this.city.forceDown("preso"),
+      /** Última ida ao hospital, à delegacia ou ao presídio. */
+      lastTrip: () => this.city.lastTrip,
+      /** Hospitais, delegacias e o presídio: nome, tipo, centro, frente e saída. */
+      civic: () => this.orla.civic.map((c) => ({ id: c.id, kind: c.kind, name: c.name, district: c.district, x: c.x, z: c.z, y: c.y, yaw: c.yaw, w: c.w, d: c.d, yard: c.yard, exit: c.exit })),
       /** Distância (m) do jogador até a parede de prédio mais perto (0 = dentro de um prédio). */
       wallGap: () => {
         const f = this.player.feet;
@@ -1427,6 +1442,14 @@ export class Game {
         for (const b of this.layout.buildings) {
           const r = b.rect;
           best = Math.min(best, Math.hypot(Math.max(r.x0 - f.x, 0, f.x - r.x1), Math.max(r.z0 - f.z, 0, f.z - r.z1)));
+        }
+        // prédios públicos dos bairros (plantas giradas)
+        for (const c of this.orla.civic) {
+          const dx = f.x - c.x;
+          const dz = f.z - c.z;
+          const lx = Math.cos(c.yaw) * dx - Math.sin(c.yaw) * dz;
+          const lz = Math.sin(c.yaw) * dx + Math.cos(c.yaw) * dz;
+          best = Math.min(best, Math.hypot(Math.max(Math.abs(lx) - c.w / 2, 0), Math.max(Math.abs(lz) - c.d / 2, 0)));
         }
         return best;
       },

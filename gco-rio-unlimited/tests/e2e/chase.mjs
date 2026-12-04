@@ -121,10 +121,11 @@ arrestMax = await page.evaluate(() => window.__gco.__arrestMax ?? 0);
 const st = await page.evaluate(() => ({ city: window.__gco.city(), car: window.__gco.car(), people: window.__gco.people().filter((p) => p.role === "policial") }));
 console.log(`   alerta ${st.city.wanted}, prisão máx ${arrestMax.toFixed(2)}, carro ${st.car ? `${st.car.speed.toFixed(1)} m/s` : "fora"}, policiais: ${st.people.map((p) => `${p.state} ${st.car ? Math.hypot(p.x - st.car.x, p.z - st.car.z).toFixed(0) : "?"} m`).join(", ")}`);
 const me = await page.evaluate(() => window.__gco.player());
-// volta na calçada livre perto da delegacia (v0.10.1: antes era dentro de um prédio)
-const jail = (await page.evaluate(() => window.__gco.respawnSpots())).preso;
+// v0.11.0: sai na porta da delegacia mais perto (ou do presídio, com 3 estrelas), fora do prédio
+const trip = await page.evaluate(() => window.__gco.lastTrip());
+const jail = trip?.exit ?? { x: NaN, z: NaN };
 const wallGap = await page.evaluate(() => window.__gco.wallGap());
-check("parado no carro com policial do lado: preso (vai para a delegacia)", arrested && Math.hypot(me.x - jail.x, me.z - jail.z) < 12 && wallGap >= 1, `em (${me.x.toFixed(0)}, ${me.z.toFixed(0)}), a ${wallGap.toFixed(1)} m da parede`);
+check("parado no carro com policial do lado: preso (sai na porta da delegacia ou do presídio)", arrested && trip?.reason === "preso" && (trip.kind === "delegacia" || trip.kind === "presidio") && Math.hypot(me.x - jail.x, me.z - jail.z) < 12 && wallGap >= 1, `${trip?.name ?? "?"}: em (${me.x.toFixed(0)}, ${me.z.toFixed(0)}), a ${wallGap.toFixed(1)} m da parede`);
 
 // ---- 5. alerta 3: bloqueio atravessado na rua à frente
 await page.evaluate(() => { window.__gco.clearWanted(); window.__gco.policeClear(); });
@@ -155,10 +156,16 @@ await page.evaluate(() => window.__gco.exitCar?.());
 await until(() => window.__gco.car() === null, null, 30_000);
 const foot = await page.evaluate(() => window.__gco.player());
 const placed2 = await page.evaluate((p) => window.__gco.policeAt(p.x + 20, p.z, -Math.PI / 2), foot);
-await page.evaluate(() => window.__gco.setWanted(1));
-const onFoot = await ok(until(() => { const p = window.__gco.player(); return Math.hypot(p.x - 150, p.z - 206) < 12; }, null, 240_000));
+// v0.11.0: a prisão é uma ida nova (lastTrip troca) e o jogador sai na porta dela
+await page.evaluate(() => { window.__gco.__tripBefore = window.__gco.lastTrip(); window.__gco.setWanted(1); });
+const onFoot = await ok(until(() => {
+  const t = window.__gco.lastTrip();
+  const p = window.__gco.player();
+  return t && t !== window.__gco.__tripBefore && t.reason === "preso" && Math.hypot(p.x - t.exit.x, p.z - t.exit.z) < 12 && window.__gco.city().wanted === 0;
+}, null, 240_000));
 const me3 = await page.evaluate(() => window.__gco.player());
-check("a pé e parado perto da viatura: os policiais descem e prendem", placed2 && onFoot, `em (${me3.x.toFixed(0)}, ${me3.z.toFixed(0)}), alerta ${(await page.evaluate(() => window.__gco.city().wanted))}`);
+const trip3 = await page.evaluate(() => window.__gco.lastTrip());
+check("a pé e parado perto da viatura: os policiais descem e prendem", placed2 && onFoot, `${trip3?.name ?? "?"}: em (${me3.x.toFixed(0)}, ${me3.z.toFixed(0)}), alerta ${(await page.evaluate(() => window.__gco.city().wanted))}`);
 
 check("sem erros no console", errors.length === 0, errors.slice(0, 3).join(" | "));
 await browser.close();

@@ -23,7 +23,9 @@ import { buildNature } from "./nature";
 import { buildBuildings } from "./buildings";
 import { type KioskAnchor, buildProps } from "./props";
 import { createPlaces } from "../places/places";
-import { type CityVariety, cityLotsAsDistrictLots, diversifyCity } from "./variedade";
+import { type CityVariety, cityCivicLots, cityLotsAsDistrictLots, diversifyCity } from "./variedade";
+import { type CivicSite, civicSites } from "../civico/civico";
+import { type BuiltCivico, buildCivico } from "../civico/buildCivico";
 import { buildPostos } from "./posto";
 import { type PlacesWorld, buildPlaces } from "../places/buildPlaces";
 
@@ -50,6 +52,9 @@ export interface BuiltOrla {
   bairros: BuiltBairros;
   /** Variedade dos prédios da cidade: torres, sobrados, casas, galpões, igreja, postos e jardins. */
   variety: CityVariety;
+  /** Hospitais, delegacias e o presídio (v0.11.0). */
+  civic: CivicSite[];
+  civicStats: BuiltCivico;
   /** Pedaços desenhados conforme a distância: quantos estão completos, simplificados e escondidos agora. */
   chunks(): { chunks: number; full: number; simple: number; hidden: number };
 }
@@ -89,6 +94,9 @@ export function buildOrla(scene: Scene, layout: OrlaLayout, collision: StaticCol
   const lots = t("bairros (dados)", () => createDistrictLots(region.net, layout.seed));
   // os sobrados, casas, galpões e a igreja da cidade usam os mesmos construtores dos bairros
   const bairros = t("bairros", () => buildBairros(kit, region, [...lots, ...cityLotsAsDistrictLots(variety.lots)]));
+  // hospitais, delegacias e o presídio: os dos bairros e os da cidade
+  const civic = civicSites([...lots, ...cityCivicLots(layout, variety.civic)]);
+  const civicStats = t("prédios públicos", () => buildCivico(kit, civic));
   t("luzes", () => kit.cityLights.build());
 
   // limites invisíveis da área jogável: só em volta da região inteira. A
@@ -112,7 +120,7 @@ export function buildOrla(scene: Scene, layout: OrlaLayout, collision: StaticCol
   return {
     kiosks,
     shadowCasters: kit.casters,
-    stats: { meshes: kit.statics.length, buildings: variety.buildings.length + variety.lots.length + variety.postos.length, colliders: collision.count },
+    stats: { meshes: kit.statics.length, buildings: variety.buildings.length + variety.lots.length + variety.postos.length + variety.civic.length, colliders: collision.count },
     lights: kit.cityLights,
     favela,
     favelaStats,
@@ -121,6 +129,8 @@ export function buildOrla(scene: Scene, layout: OrlaLayout, collision: StaticCol
     regionStats: { ...roads, reliefTriangles: kit.reliefStats.triangles, reliefMeshes: kit.reliefStats.meshes, roadLights: roadPoles.length },
     bairros,
     variety,
+    civic,
+    civicStats,
     chunks: () => kit.chunks.stats(),
     update(dt: number) {
       time += dt;

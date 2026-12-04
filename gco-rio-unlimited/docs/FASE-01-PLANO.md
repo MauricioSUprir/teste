@@ -63,7 +63,7 @@ conferidas, medição de carregamento e quadros, e publicação no link.
 | 2.4 Trânsito | **Pronto (primeira versão)**: carros da IA nas faixas (mão à direita), curvas suaves nos cruzamentos, um carro por vez no cruzamento, distância do carro da frente, param para pedestres e para o jogador, buzinam; o jogador pode tirar o motorista do carro (E); batida do jogador solta o carro para a física | testes de unidade das faixas e curvas; `city.mjs` (carros andando) |
 | 2.5 Combate | **Pronto (primeira versão)**: soco (direto/cruzado) e pistola (12 + 48 balas, recarga, mira por cima do ombro com zoom, coice, erro de mira, tiro na cabeça, perda de força à distância), clarão, rastro, impactos, som sintetizado; ajuda de mira no toque e no controle; vida, colete, dano com efeito vermelho; morte → hospital | testes de unidade da balística; `city.mjs` (tiro derruba pedestre, munição) |
 | 2.6 Polícia | **Pronto (primeira versão)**: nível de alerta 0–5 (crime precisa de testemunha; matar policial sobe mais; esfria quando a polícia perde o jogador de vista), viaturas próprias (branca, faixa turquesa, "POLÍCIA", giroflex) perseguindo pelas ruas, policiais descem, mandam parar e atiram; sirene; prisão → delegacia. **v0.9.3:** rota pelo caminho mais curto, viatura dirigida pela física perto do jogador, policiais só descem com o jogador parado, prisão dentro do carro, bloqueio a partir do alerta 3 | testes de unidade do alerta e da perseguição; `city.mjs` (viatura e policiais chegam); `chase.mjs` (perseguição, parada, prisão, bloqueio) |
-| 2.7 Laço de jogo | **Pronto (primeira versão)**: dinheiro (salvo no aparelho), dinheiro que cai de quem morre, HUD próprio (dinheiro, vida, colete, arma e munição, 5 "giroflex" de alerta), mira, minimapa com ruas/trânsito/polícia, hospital (R$ 100) e delegacia (fiança R$ 150 e munição apreendida) | `city.mjs` (hospital) |
+| 2.7 Laço de jogo | **Pronto (primeira versão)**: dinheiro (salvo no aparelho), dinheiro que cai de quem morre, HUD próprio (dinheiro, vida, colete, arma e munição, 5 "giroflex" de alerta), mira, minimapa com ruas/trânsito/polícia, hospital (R$ 100) e delegacia (fiança R$ 150 e munição apreendida). **v0.11.0:** 4 hospitais, 4 delegacias e o presídio pelo mapa; o jogador volta no mais perto; com 3 estrelas ou mais, presídio (R$ 400, toda a munição) | `city.mjs` (hospital); `civico.mjs` (hospital, delegacia e presídio mais perto, viaturas, ícones no mapa) |
 
 **Personagens chegam depois da tela de título:** os corpos, cabelos e
 animações (~2,6 MB) baixam em segundo plano quando o jogo já está pronto;
@@ -1062,6 +1062,127 @@ quadro; o mapa grande só desenha enquanto está aberto.
 - Não conferido num celular de verdade nem com controle físico (o controle
   foi testado só pelo código).
 
+### Hospitais, delegacias e presídio (v0.11.0, 04/12/2026)
+
+**Pedido.** Em 04/12 o proprietário pediu "várias delegacias, prisões,
+hospitais" e apontou que a hospitalização estava bugada (corrigida na
+v0.10.1: o jogador voltava dentro de um prédio). Até aqui o hospital e a
+delegacia eram só um ponto na calçada da orla, sem prédio.
+
+**O que mudou.**
+- **Nove prédios públicos, cada um com nome.** Na cidade: Hospital da Orla e
+  Delegacia da Orla. No Cais Velho: Hospital do Cais, Delegacia do Porto e o
+  Presídio do Cais Velho. No Centro Antigo: Hospital do Centro Antigo e
+  Delegacia Central. No Jardim do Alto: Pronto-Socorro do Alto e Delegacia do
+  Jardim. Nos bairros, cada um é um lote próprio, posto ao lado de uma via
+  antes dos lotes comuns (que se ajeitam em volta), com recuo e pátio na
+  frente. Na cidade, o hospital ocupa o lugar de dois prédios vizinhos numa
+  fileira comercial ou residencial, e a delegacia o de um. As lojas onde se
+  entra não mudaram de lugar.
+- **Cara de hospital.** Fachada branca com janelas em faixa, faixa vermelha
+  no alto, o nome no letreiro, a cruz vermelha numa placa no telhado,
+  heliponto nos de 5 andares ou mais, entrada de vidro e a marquise do
+  "PRONTO-SOCORRO 24 H" com colunas.
+- **Cara de delegacia.** Fachada clássica cinza-clara, faixa azul com o nome
+  e um brasão fictício, porta de vidro com a marquise "POLÍCIA", luzes azuis
+  dos dois lados da porta (acesas também de dia), mastros com bandeiras azul e
+  branca, e uma viatura parada: no pátio, nos bairros; na vaga da rua em
+  frente, na cidade. A viatura é um carro como os outros: dá para entrar e
+  sair com ela.
+- **Presídio.** Muralha de concreto de 6,5 m com cerca de grade no alto,
+  quatro guaritas nas quinas com holofote, portaria de dois andares com o
+  nome, portão de veículos de chapa e porta de vidro, e três pavilhões de
+  celas no pátio.
+- **À noite** acendem o nome no letreiro, a cruz do hospital, as marquises, a
+  porta de vidro e algumas janelas (como nos prédios em volta); no presídio,
+  os holofotes das guaritas e a portaria. Conferido nas capturas às 21 h.
+- **Para onde o jogador vai.** Ferido, acorda no hospital mais perto de onde
+  caiu (conta de R$ 100). Preso com até 2 estrelas, vai para a delegacia mais
+  perto (fiança de R$ 150, perde a munição de reserva e fica com no máximo 6
+  balas no pente). Preso com 3 estrelas ou mais, vai para o presídio
+  (advogado de R$ 400 e toda a munição apreendida; a pistola fica, sem bala,
+  até comprar mais no clube de tiro). A saída é no pátio da frente, nos
+  bairros, ou na calçada em frente à porta, na cidade, longe de árvores e
+  postes, de costas para o prédio. A tela de aviso diz o nome do lugar
+  ("Hospital do Centro Antigo · Conta do hospital: R$ 100").
+- **Mapa.** No minimapa e no mapa grande, H vermelho marca os hospitais, D
+  azul as delegacias e # o presídio, na porta de cada um; a legenda do mapa
+  grande tem os três.
+- **Pátio firme.** O piso do pátio dos prédios dos bairros ganhou colisão na
+  altura da calçada (antes era só desenho).
+
+**Verificação.** Testes de unidade: 269/269 e tipos sem erro. Novos: `civico.test.ts` (8:
+quatro hospitais, quatro delegacias e um presídio com nomes diferentes; a
+saída de cada um fora de todos os prédios da cidade e dos bairros; na
+cidade, a saída na calçada a 1,5 m da fachada e a 1,8 m ou mais de árvores e
+postes; a planta não passa da calçada; 3 estrelas levam ao presídio; vai para
+o mais perto; sem presídio, cai na delegacia; a vaga da viatura cabe no pátio,
+longe da porta e dos mastros), um teste novo em `bairros.test.ts` (todos os
+prédios públicos dos bairros no lugar, um hospital e uma delegacia em cada
+bairro, o presídio no porto, saída no pátio, fora da pista e na altura da
+calçada, pátio sem pegar outro prédio) e `variedade.test.ts` passou a contar
+o hospital e a delegacia da cidade na frente dos quarteirões.
+
+Novo teste de ponta a ponta `tests/e2e/civico.mjs`, 21/21 aqui:
+- os nove prédios públicos no jogo, com nome;
+- ferido no Centro Antigo, acorda no Hospital do Centro Antigo; a tela diz
+  "Hospital do Centro Antigo · Conta do hospital: R$ 100", o dinheiro cai de
+  R$ 500 para R$ 400, o jogador fica no pátio a 3,0 m da parede e sai andando
+  (8,3 m em 2 s);
+- preso com 1 estrela no Jardim do Alto, vai para a Delegacia do Jardim; a
+  tela diz "Fiança: R$ 150 · munição de reserva apreendida", fica com 6 balas
+  no pente e nenhuma de reserva, a pistola continua com ele, e ele sai no
+  pátio a 2,5 m da parede;
+- uma viatura parada em cada delegacia; a do Jardim no pátio, no chão (na
+  altura do piso), a 6,6 m da saída;
+- preso com 3 estrelas na orla, vai para o Presídio do Cais Velho, a 1,2 km
+  dali; a tela diz "Advogado: R$ 400 · toda a munição apreendida", fica de
+  mãos vazias e sem munição, e sai na frente da portaria a 3,5 m da muralha;
+- na orla, os mais perto são a Delegacia da Orla e o Hospital da Orla;
+- no mapa grande, a legenda tem os três tipos, e os ícones vermelho e azul
+  aparecem na porta do hospital e da delegacia;
+- sem erros no console.
+
+O `city.mjs` e o `chase.mjs` passaram a conferir o lugar pela última ida
+(`lastTrip`): o `city.mjs` confere que, caindo na orla, o jogador acorda no
+Hospital da Orla; o `chase.mjs`, que o preso sai na porta da delegacia ou do
+presídio (depende das estrelas no momento da prisão), fora do prédio. Na regressão,
+a última verificação do `chase.mjs` falhou (14/15): ela ainda esperava o
+jogador preso no ponto fixo antigo da delegacia, e ele saiu na porta da
+Delegacia da Orla, a mais perto. Era defeito do teste, que agora confere a
+última ida.
+
+Desempenho: os nove prédios somam 1.876 triângulos em 37 malhas (uma por
+material e por bairro, como os prédios dos bairros) e são montados em 47 ms,
+dentro dos 22,5 s da abertura no navegador de testes. As quatro viaturas
+paradas são carros comuns da frota, quatro a mais na cidade.
+
+![Hospital do Centro Antigo visto de cima: cruz no telhado, letreiro e a marquise do pronto-socorro](imagens/v0110-90-hospital-centro-antigo.jpg)
+![Delegacia do Jardim com a viatura no pátio, os mastros e a faixa azul](imagens/v0110-91-delegacia-do-jardim.jpg)
+![Presídio do Cais Velho: muralha com cerca, guaritas, portaria e três pavilhões](imagens/v0110-92-presidio.jpg)
+![Delegacia da Orla, na cidade, com a viatura na vaga em frente](imagens/v0110-93-delegacia-da-orla.jpg)
+![Hospital da Orla na esquina, com a marquise do pronto-socorro](imagens/v0110-94-hospital-da-orla.jpg)
+![Delegacia do Jardim às 21 h: letreiro, porta e luz acesos](imagens/v0110-95-delegacia-noite.jpg)
+![Hospital do Centro Antigo às 21 h: cruz e letreiro acesos](imagens/v0110-96-hospital-noite.jpg)
+![Presídio às 21 h: holofotes das guaritas e portaria acesos](imagens/v0110-97-presidio-noite.jpg)
+![Mapa grande: H, D e # nos bairros e na cidade, com a legenda](imagens/v0110-98-mapa.jpg)
+![Depois de cair ferido, o jogador acorda na frente do pronto-socorro](imagens/v0110-99-acorda-no-hospital.jpg)
+
+**Limitações.**
+- Hospital sem ambulância: o jogo só tem três modelos de carro de passeio, e
+  uma ambulância precisa de um modelo de furgão. Fica para a entrega da moto,
+  que já vai mexer nos modelos de veículo.
+- As viaturas da perseguição continuam surgindo nas ruas perto do jogador,
+  não saindo da delegacia mais perto: as delegacias ficam a até 1 km umas
+  das outras, e a polícia levaria minutos para chegar. As viaturas paradas são
+  só cenário (e carro para pegar); pegar uma não sobe o alerta.
+- Não dá para entrar nos prédios públicos: a porta é desenho. Interiores (a
+  recepção do hospital, o balcão da delegacia) ficam para depois.
+- O presídio não tem cela nem fuga: preso, o jogador sai pela portaria logo
+  depois da tela de aviso.
+- A bandeira é uma placa parada (não balança com o vento).
+- Não conferido num celular de verdade.
+
 ### Próximas entregas: pedidos de 04/12/2026
 
 Pedidos do proprietário em 04/12: guia de missão e mapa interativo (feitos na
@@ -1077,9 +1198,9 @@ errado (corrigida na v0.10.1).
 | Entrega | O que muda | Estimativa |
 |---------|------------|------------|
 | v0.10.1: guia e mapa | Feito: rota pelas ruas, marcador na tela, mapa grande com destino marcado; hospital e delegacia fora dos prédios; ninguém atravessa ninguém | feito |
-| v0.11.0: hospitais, delegacias e presídio | Prédios próprios e reconhecíveis (fachada, letreiro, ambulância e viaturas paradas, muro e guaritas no presídio), vários pela cidade (orla, Centro Antigo, Cais Velho, Jardim do Alto); ícones no mapa; o jogador volta no hospital ou na delegacia mais perto; preso com alerta alto vai para o presídio; viaturas saem da delegacia mais perto | ~6 a 8 h |
+| v0.11.0: hospitais, delegacias e presídio | Feito: 4 hospitais, 4 delegacias e o presídio, com fachada, letreiro, viatura parada nas delegacias, muralha e guaritas no presídio; ícones no mapa; volta no mais perto; com 3 estrelas ou mais, presídio. Ficaram de fora: ambulância (precisa de um modelo de furgão, vai junto com a moto) e viaturas saindo da delegacia (ver limitações) | feito |
 | v0.11.1: carro e gasolina | Carro amassa, solta fumaça, pega fogo e explode; a oficina conserta; marcador de gasolina, postos funcionando (parar, abastecer, pagar) | ~6 a 8 h |
-| v0.12.0: moto | Moto com física própria (inclina na curva, cai em batida forte), dois modelos, motos estacionadas e no trânsito | ~8 a 10 h |
+| v0.12.0: moto | Moto com física própria (inclina na curva, cai em batida forte), dois modelos, motos estacionadas e no trânsito; furgão e ambulância parada nos hospitais | ~9 a 11 h |
 | v0.12.1: 15 estilos de bonecos | Mais corpos (alturas e biotipos), roupas, cabelos e acessórios montados em 15 estilos (praia, trabalho, social, esporte, idosos, polícia e outros), para pedestres, contatos e protagonista | ~8 a 12 h |
 | v0.13.0: comércio nos bairros novos | Bancos, mercados, postos e lojas nos bairros novos, caixas eletrônicos e ambulantes | ~4 a 6 h |
 | v0.14.0: mapa maior e aeroporto | Área nova ligada pela via expressa: aeroporto completo (pista com cabeceiras e luzes, pista de táxi, pátio, terminal com saguão, torre, hangares, estacionamento, cerca), e outros lugares diferentes (marina com barcos, estádio, zona industrial) | ~12 a 16 h |

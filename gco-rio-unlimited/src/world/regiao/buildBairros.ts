@@ -107,7 +107,7 @@ const rgba = (c: RGB, k = 1): RGBA => [(c[0] / 255) * k, (c[1] / 255) * k, (c[2]
 export const PATIO = { x0: -1300, x1: -848, z0: -41.5, z1: 64.4 } as const;
 
 /** Referencial de um lote: x local para a direita de quem sai pela frente, z local para a frente. */
-class Frame {
+export class Frame {
   readonly c: number;
   readonly s: number;
   constructor(
@@ -144,7 +144,7 @@ function unit(a: V3): V3 {
  * Parede vertical de A até B (A fica à esquerda de quem olha de fora), de y0
  * a y1, com a UV [u0, v0, u1, v1].
  */
-function wall(g: Geo, F: Frame, ax: number, az: number, bx: number, bz: number, y0: number, y1: number, uv: readonly number[], color: RGBA = WHITE): void {
+export function wall(g: Geo, F: Frame, ax: number, az: number, bx: number, bz: number, y0: number, y1: number, uv: readonly number[], color: RGBA = WHITE): void {
   const n = F.dir(bz - az, -(bx - ax));
   const [u0, v0, u1, v1] = uv as [number, number, number, number];
   g.quad(F.p(ax, y0, az), F.p(bx, y0, bz), F.p(bx, y1, bz), F.p(ax, y1, az), n, [u0, v0, u1, v0, u1, v1, u0, v1], color);
@@ -161,7 +161,7 @@ function gable(g: Geo, F: Frame, ax: number, az: number, bx: number, bz: number,
  * Água de telhado (quadrilátero ou triângulo) com UV em metros/escala: u ao
  * longo do beiral (de a para b), v subindo a água. A normal aponta para cima.
  */
-function slope(g: Geo, pts: V3[], scale: number, color: RGBA = WHITE): void {
+export function slope(g: Geo, pts: V3[], scale: number, color: RGBA = WHITE): void {
   const [a, b] = [pts[0]!, pts[1]!];
   const along = unit(sub(b, a));
   let n = unit(cross(sub(pts[1]!, pts[0]!), sub(pts[pts.length - 1]!, pts[0]!)));
@@ -177,7 +177,7 @@ function slope(g: Geo, pts: V3[], scale: number, color: RGBA = WHITE): void {
 }
 
 /** Caixa no referencial do lote (centro local, base em y0). */
-function lbox(g: Geo, F: Frame, lx: number, y0: number, lz: number, w: number, h: number, d: number, color: RGBA = WHITE, faces?: { top?: boolean; bottom?: boolean; sides?: boolean }): void {
+export function lbox(g: Geo, F: Frame, lx: number, y0: number, lz: number, w: number, h: number, d: number, color: RGBA = WHITE, faces?: { top?: boolean; bottom?: boolean; sides?: boolean }): void {
   const c = F.p(lx, y0, lz);
   g.box(c[0], y0, c[2], w, h, d, F.yaw, color, faces);
 }
@@ -704,7 +704,8 @@ export function buildBairros(kit: OrlaKit, region: Region, lots: readonly Lot[])
     else if (l.kind === "igreja") igreja(l);
     else if (l.kind === "casa") casa(l);
     else if (l.kind === "armazem") armazem(l);
-    else escritorio(l);
+    else if (l.kind === "escritorio") escritorio(l);
+    // hospitais, delegacias e o presídio: buildCivico.ts
   }
 
   // ------------------------------------------- cais, pátio, contêineres, guindastes
@@ -917,8 +918,9 @@ export function buildBairros(kit: OrlaKit, region: Region, lots: readonly Lot[])
     const night = Math.max(0, 1 - day * 1.6);
     for (const m of emissive) m.emissiveIntensity = night * 1.7;
   });
-  const city = lots.filter((l) => l.district === "cidade").length;
-  return { buildings: lots.length - city, cityLots: city, triangles, meshes, containers, trees };
+  const common = lots.filter((l) => !l.civic);
+  const city = common.filter((l) => l.district === "cidade").length;
+  return { buildings: common.length - city, cityLots: city, triangles, meshes, containers, trees };
 }
 
 interface TreeSpot {

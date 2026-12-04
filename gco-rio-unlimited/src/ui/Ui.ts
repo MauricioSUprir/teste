@@ -213,7 +213,7 @@ export class Ui {
     game.bus.on("player:status", (st) => this.setStatus(st));
     game.bus.on("wanted:changed", ({ level, seen }) => this.setWanted(level, seen));
     game.bus.on("time:changed", ({ hour, weather }) => this.setClock(hour, weather));
-    game.bus.on("player:down", ({ reason, cost }) => this.showDown(reason, cost));
+    game.bus.on("player:down", ({ reason, cost, place, kind }) => this.showDown(reason, cost, place, kind));
     game.bus.on("story:objective", (o) => this.setObjective(o));
     game.bus.on("story:line", (l) => this.setLine(l));
     game.bus.on("story:talk", (t) => this.setTalk(t));
@@ -528,10 +528,16 @@ export class Ui {
     w.classList.toggle("active", level > 0);
   }
 
-  private showDown(reason: "hospital" | "preso", cost: number): void {
+  private showDown(reason: "hospital" | "preso", cost: number, place?: string, kind?: string): void {
     const d = this.$(".down");
     d.querySelector("h2")!.textContent = reason === "hospital" ? "HOSPITALIZADO" : "PRESO";
-    d.querySelector("p")!.textContent = reason === "hospital" ? `Conta do hospital: R$ ${cost}` : `Fiança: R$ ${cost} · munição apreendida`;
+    const where = place ? `${place} · ` : "";
+    d.querySelector("p")!.textContent =
+      kind === "presidio"
+        ? `${where}Advogado: R$ ${cost} · toda a munição apreendida`
+        : reason === "hospital"
+          ? `${where}Conta do hospital: R$ ${cost}`
+          : `${where}Fiança: R$ ${cost} · munição de reserva apreendida`;
     d.classList.remove("hidden");
     d.classList.toggle("preso", reason === "preso");
     window.setTimeout(() => d.classList.add("hidden"), 3300);

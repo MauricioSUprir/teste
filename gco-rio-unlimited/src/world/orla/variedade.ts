@@ -46,15 +46,32 @@ export interface PostoSpec {
   row: RowKind;
 }
 
-export type VarietyKind = "torre" | "jardim" | CityLotKind | "posto";
+export type VarietyKind = "torre" | "jardim" | CityLotKind | "posto" | "hospital" | "delegacia";
+
+/** Hospital ou delegacia da cidade (v0.11.0): um ou dois lotes juntos. */
+export interface CityCivic {
+  id: string;
+  kind: "hospital" | "delegacia";
+  name: string;
+  rect: Rect;
+  facing: -1 | 1;
+  row: RowKind;
+}
 
 export interface CityVariety {
   /** Prédios comuns que continuam (alguns viraram torre ou ganharam jardim). */
   buildings: BuildingSpec[];
   lots: CityLot[];
   postos: PostoSpec[];
+  civic: CityCivic[];
   counts: Record<VarietyKind, number>;
 }
+
+/** Prédios públicos da cidade: perto de onde ficavam o hospital e a delegacia antes (v0.10). */
+export const CITY_CIVIC = [
+  { kind: "hospital", name: "Hospital da Orla", near: [-40, 131], pair: true, w: [28, 46], d: 20 },
+  { kind: "delegacia", name: "Delegacia da Orla", near: [150, 206], pair: false, w: [14, 26], d: 15 },
+] as const;
 
 /** Nomes fictícios das bandeiras dos postos. */
 export const POSTO_NAMES = ["Auto Posto Brisa", "Posto Farol", "Posto Gaivota"] as const;
@@ -124,7 +141,7 @@ export function diversifyCity(layout: OrlaLayout, reserved: ReadonlySet<string>)
   const lots: CityLot[] = [];
   const postos: PostoSpec[] = [];
   const changed = new Map<string, BuildingSpec>();
-  const counts: Record<VarietyKind, number> = { torre: 0, jardim: 0, sobrado: 0, casa: 0, galpao: 0, igreja: 0, posto: 0 };
+  const counts: Record<VarietyKind, number> = { torre: 0, jardim: 0, sobrado: 0, casa: 0, galpao: 0, igreja: 0, posto: 0, hospital: 0, delegacia: 0 };
   const addLot = (kind: CityLotKind, rect: Rect, s: Side, floors: number, color: number) => {
     lots.push({ id: `${kind}-${lots.length}`, kind, rect, facing: s.facing, row: s.block.kind, floors, color, seed: rng.int(1, 1e9) });
     counts[kind]++;
@@ -254,8 +271,33 @@ export function diversifyCity(layout: OrlaLayout, reserved: ReadonlySet<string>)
     }
   }
 
+  // ---- prédios públicos (v0.11.0): por último, com o que sobrou livre (o resto da cidade fica igual) ----
+  const civic: CityCivic[] = [];
+  for (const c of CITY_CIVIC) {
+    let best: { s: Side; run: BuildingSpec[]; rect: Rect; dist: number } | null = null;
+    for (const s of sides) {
+      if (s.block.kind !== "comercial" && s.block.kind !== "residencial") continue;
+      for (let i = 0; i < s.items.length; i++) {
+        const run = c.pair ? [s.items[i], s.items[i + 1]] : [s.items[i]];
+        if (!run.every((b) => free(b) && !changed.has(b.id))) continue;
+        const bs = run as BuildingSpec[];
+        const rect = bs.length === 2 ? merge(bs[0]!, bs[1]!, s.facing) : { ...bs[0]!.rect };
+        if (width(rect) < c.w[0] || width(rect) > c.w[1] || depthOf(rect) < c.d) continue;
+        const dist = Math.hypot(cx(rect) - c.near[0], (rect.z0 + rect.z1) / 2 - c.near[1]);
+        if (!best || dist < best.dist) best = { s, run: bs, rect, dist };
+      }
+    }
+    if (!best) continue;
+    for (const b of best.run) {
+      used.add(b.id);
+      gone.add(b.id);
+    }
+    civic.push({ id: `${c.kind}-cidade`, kind: c.kind, name: c.name, rect: best.rect, facing: best.s.facing, row: best.s.block.kind });
+    counts[c.kind]++;
+  }
+
   const buildings = layout.buildings.filter((b) => !gone.has(b.id)).map((b) => changed.get(b.id) ?? b);
-  return { buildings, lots, postos, counts };
+  return { buildings, lots, postos, civic, counts };
 }
 
 /** Quarteirão que contém o retângulo (ou undefined). */
@@ -284,6 +326,44 @@ export function lotFootprint(l: CityLot): { x: number; z: number; w: number; d: 
 
 /** Altura do piso dos quarteirões (laje de 15 cm). */
 const BLOCK_TOP = 0.15;
+
+/**
+ * Hospital e delegacia da cidade no formato dos lotes dos bairros (para
+ * buildCivico). A saída fica na calçada em frente à porta, longe das árvores
+ * e dos postes da calçada.
+ */
+export function cityCivicLots(layout: OrlaLayout, civic: readonly CityCivic[], firstId = 200000): Lot[] {
+  const obstacles = [...layout.sidewalkTrees, ...layout.streetLights];
+  return civic.map((c, i) => {
+    const front = c.facing === -1 ? c.rect.z0 : c.rect.z1;
+    const yaw = c.facing === -1 ? Math.PI : 0;
+    const ez = front + c.facing * 1.5;
+    let ex = cx(c.rect);
+    for (const dx of [0, 2.5, -2.5, 5, -5, 7.5, -7.5]) {
+      const x = cx(c.rect) + dx;
+      if (obstacles.every((o) => Math.hypot(o.x - x, o.z - ez) >= 1.8)) {
+        ex = x;
+        break;
+      }
+    }
+    return {
+      id: firstId + i,
+      district: "cidade",
+      kind: c.kind,
+      x: cx(c.rect),
+      z: (c.rect.z0 + c.rect.z1) / 2,
+      yaw,
+      w: width(c.rect),
+      d: depthOf(c.rect),
+      y: BLOCK_TOP,
+      ground: BLOCK_TOP,
+      floors: c.kind === "hospital" ? 6 : 3,
+      color: 0,
+      seed: 7000 + i,
+      civic: { name: c.name, exit: { x: ex, z: ez, y: BLOCK_TOP, yaw }, yard: 0 },
+    };
+  });
+}
 
 /** Lotes da cidade no formato dos bairros, para os mesmos construtores (buildBairros). */
 export function cityLotsAsDistrictLots(lots: readonly CityLot[], firstId = 100000): Lot[] {
