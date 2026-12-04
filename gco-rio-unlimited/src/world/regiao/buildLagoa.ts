@@ -89,7 +89,13 @@ export function buildLagoa(ctx: OesteCtx, matPedra: PBRMaterial, matConcreto: PB
     const nx = -(ix0 + ix1 - 2 * cx) / 2 / (rx * rx);
     const nz = -(iz0 + iz1 - 2 * cz) / 2 / (rz * rz);
     const nl = Math.hypot(nx, nz) || 1;
-    borda.quad([ix0, water - 1.2, iz0], [ix1, water - 1.2, iz1], [ix1, top, iz1], [ix0, top, iz0], [nx / nl, 0, nz / nl], [s, water - 1.2, s + L, water - 1.2, s + L, top, s, top], stone);
+    // rampa de pedra entrando na água: começa 2 cm abaixo do fundo (sem quina) e sobe até o tampo
+    const [rx0, rz0] = lagoaAt(a0, LAGOA_BORDA.ramp);
+    const [rx1, rz1] = lagoaAt(a1, LAGOA_BORDA.ramp);
+    const ry0 = region.height(rx0, rz0) - 0.02;
+    const ry1 = region.height(rx1, rz1) - 0.02;
+    const RW = LAGOA_BORDA.d0 - LAGOA_BORDA.ramp;
+    borda.quad([rx0, ry0, rz0], [rx1, ry1, rz1], [ix1, top, iz1], [ix0, top, iz0], [0, 1, 0], [s, -RW, s + L, -RW, s + L, 0, s, 0], stone);
     // face de fora (entra no gramado: sem fresta entre a pedra e o chão)
     bordaFora.quad([ox0, oy0 - 0.6, oz0], [ox1, oy1 - 0.6, oz1], [ox1, oy1, oz1], [ox0, oy0, oz0], [-nx / nl, 0, -nz / nl], [s, oy0 - 0.6, s + L, oy1 - 0.6, s + L, oy1, s, oy0], stone);
     s += L;

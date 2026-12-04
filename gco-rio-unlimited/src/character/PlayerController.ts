@@ -125,7 +125,13 @@ export class PlayerController {
     const c0 = this.cc.getPosition();
     this.waterDepth = this.water ? this.water.depth(c0.x, c0.z) : 0;
     // com folga: entra nadando a 1,3 m e só volta a andar abaixo de 1,1 m
-    const swim = this.swimming ? this.waterDepth > SWIM_DEPTH - 0.2 : this.waterDepth > SWIM_DEPTH;
+    let swim = this.swimming ? this.waterDepth > SWIM_DEPTH - 0.2 : this.waterDepth > SWIM_DEPTH;
+    // no raso, com o pé já encostado no fundo, volta a andar: nadando ele não
+    // sobe a rampa do fundo (na lagoa ficava preso a ~9 m da beira)
+    if (swim && this.swimming && this.water && this.waterDepth < SWIM_DEPTH) {
+      const bottom = this.water.surface(c0.x, c0.z) - this.waterDepth;
+      if (c0.y - this.height / 2 - bottom < 0.25) swim = false;
+    }
     if (swim !== this.swimming) {
       this.swimming = swim;
       if (swim) this.setCrouched(false);
@@ -196,7 +202,12 @@ export class PlayerController {
     const feetY = c.y - this.height / 2;
     const cur = this.cc.getVelocity();
     const stroke = Math.min(1, Math.max(0, (Math.hypot(cur.x, cur.z) - 0.3) / 1));
-    const target = this.water!.surface(c.x, c.z) - (SWIM_DRAFT.idle + (SWIM_DRAFT.stroke - SWIM_DRAFT.idle) * stroke);
+    const surface = this.water!.surface(c.x, c.z);
+    // chegando no raso (entre 1,1 e 1,3 m) o pé já toca o fundo: o corpo sobe
+    // com o fundo em vez de ser empurrado contra ele (na lagoa ficava preso
+    // na rampa do fundo, sem conseguir sair nadando)
+    const bottom = surface - this.waterDepth;
+    const target = Math.max(surface - (SWIM_DRAFT.idle + (SWIM_DRAFT.stroke - SWIM_DRAFT.idle) * stroke), bottom + 0.05);
     const k = Math.min(1, dt * 2.2);
     const vx = cur.x + (this.desired.x - cur.x) * k;
     const vz = cur.z + (this.desired.z - cur.z) * k;

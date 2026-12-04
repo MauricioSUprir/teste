@@ -83,8 +83,13 @@ export function lagoaAt(a: number, d: number): [number, number] {
 
 /** Largura (m) do barranco gramado: da beira da água ao plano do parque. */
 export const LAGOA_BANK = 6;
-/** Borda de pedra: de `d0` (dentro da água) a `d1` m da margem; tampo `top` m acima da água. */
-export const LAGOA_BORDA = { d0: -0.25, d1: 3.4, top: 0.1 } as const;
+/**
+ * Borda de pedra: de `d0` (dentro da água) a `d1` m da margem; tampo `top` m
+ * acima da água. Por dentro ela desce em rampa até o fundo (de `d0` a
+ * `ramp`, ~15°): quem sai da água sobe andando. Com degraus (testados com
+ * 35 cm e com dois de 17 cm) o boneco ficava preso na beira; a rampa não prende.
+ */
+export const LAGOA_BORDA = { d0: -0.25, d1: 3.4, top: 0.1, ramp: -1.6 } as const;
 /** Até onde a água da lagoa chega (m além da margem): fica embaixo da borda de pedra. */
 export const LAGOA_EDGE = 0.5;
 

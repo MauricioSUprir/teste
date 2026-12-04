@@ -778,6 +778,10 @@ export class Game {
     const L = ORLA_HALF_LENGTH;
     if (Math.abs(x) <= L && z < this.layout.cityEnd) return z < 0 ? sandHeightAt(z) : 0.15;
     if (Math.abs(x) <= 420 && z < 0) return sandHeightAt(z);
+    // posto de estrada (v0.13.0): o pátio fica num platô acima do relevo
+    for (const p of this.orla.variety.postos) {
+      if (p.level && x >= p.rect.x0 && x <= p.rect.x1 && z >= p.rect.z0 && z <= p.rect.z1) return p.level.y;
+    }
     // região: em cima da estrada (ou da calçada), senão o relevo
     const reg = this.orla.region;
     const q = reg.net.roadAt(x, z, 20);

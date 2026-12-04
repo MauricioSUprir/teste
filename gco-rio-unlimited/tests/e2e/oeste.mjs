@@ -95,15 +95,20 @@ await sim(1.5);
 p = await player();
 // boiando = os pés ficam ~1,1–1,3 m abaixo da linha d'água (o peito na superfície)
 check("no meio da lagoa: fundo de mais de 2 m, boiando", p.swimming && p.waterDepth > 2 && p.sea - p.y > 0.8 && p.sea - p.y < 1.6, `fundura ${p.waterDepth.toFixed(2)} m, pés ${(p.sea - p.y).toFixed(2)} m abaixo da água`);
-// volta nadando para a margem sul e sobe pela borda de pedra
+// volta nadando para a margem sul e sobe pela borda de pedra (começa a ~15 m
+// da beira, ainda no fundo: atravessar a lagoa inteira demora no navegador de teste)
+await teleport(LAGOA.x + 40, LAGOA.z - LAGOA.rz * 0.55, Math.PI);
+await sim(1);
 await page.evaluate(() => window.__gco.setYaw(Math.PI));
+p = await player();
+const swimStart = p.swimming;
 await page.keyboard.down("KeyW");
 for (let i = 0; i < 160 && (p.swimming || lagoaE(p.x, p.z) < 1.06); i++) {
   await sim(0.25);
   p = await player();
 }
 await page.keyboard.up("KeyW");
-check("sai da lagoa pela borda de pedra (sem ficar preso na água)", !p.swimming && lagoaE(p.x, p.z) > 1.03 && p.y > LAGOA.water, `e ${lagoaE(p.x, p.z).toFixed(3)}, y ${p.y.toFixed(2)}`);
+check("sai da lagoa nadando e sobe pela borda de pedra (sem ficar preso no raso)", swimStart && !p.swimming && lagoaE(p.x, p.z) > 1.03 && p.y > LAGOA.water, `e ${lagoaE(p.x, p.z).toFixed(3)}, y ${p.y.toFixed(2)}`);
 
 // ---- 3. carro barrado na beira da lagoa
 await teleport(LAGOA.x - 40, LAGOA.z - LAGOA.rz * 1.45, 0);
@@ -128,10 +133,12 @@ if (po) {
   const filled = await ok(until(() => { const k = window.__gco.carCond(); return k && k.fuel > k.tank - 0.1; }, null, 60_000));
   const m1 = (await page.evaluate(() => window.__gco.city())).money;
   c = await car();
-  check(`${po.name} (zona industrial): enche o tanque e cobra`, filled && m1 < m0, `R$ ${m0} → ${m1} · carro em y ${c.y.toFixed(2)}`);
+  check(`${po.name} (zona industrial): enche o tanque e cobra`, filled && m1 < m0 && !!c, `R$ ${m0} → ${m1} · ${c ? `carro em y ${c.y.toFixed(2)}` : "sem carro"}`);
 }
-await page.evaluate(() => window.__gco.exitCar());
-await until(() => window.__gco.car() === null);
+if (await car()) {
+  await page.evaluate(() => window.__gco.exitCar());
+  await until(() => window.__gco.car() === null);
+}
 
 // ---- 5. paredes e cercas seguram quem anda contra elas
 const walkInto = async (l, fromFront, label) => {

@@ -60,7 +60,7 @@ try {
   await visible(page, "#pause");
   await page.screenshot({ path: path.join(OUT, "23-pausa.png") });
   const hint = await page.evaluate(() => document.querySelector(".hint")?.textContent ?? "");
-  check("dica do começo cita armas (clique, botão direito, Q, R)", /Clique socar\/atirar/.test(hint) && /Q arma/.test(hint) && /R recarregar/.test(hint), hint.slice(0, 80));
+  check("dica do começo cita armas (K ou clique, botão direito, Q, R)", /K ou clique socar\/atirar/.test(hint) && /Q arma/.test(hint) && /R recarregar/.test(hint), hint.slice(0, 80));
   // tela de Controles: começa pelo teclado e explica armas, compras e falas
   await page.click('#pause [data-act="controls"]');
   await visible(page, "#controls");
@@ -79,6 +79,20 @@ try {
   await page.click('#pause [data-act="resume"]');
   await page.waitForFunction(() => window.__gco.state() === "playing", null, { timeout: T });
   check("pausar e continuar", true);
+  // celular virando: a tela muda de tamanho e às vezes o aviso de "resize"
+  // não vem (ou vem antes). Muda o canvas sem aviso e espera a imagem acompanhar.
+  for (const [w, h] of [["40%", "100%"], ["100%", "45%"], ["100%", "100%"]]) {
+    await page.evaluate(([a, b]) => Object.assign(document.getElementById("game").style, { width: a, height: b }), [w, h]);
+    const fit = await page
+      .waitForFunction(() => {
+        const s = window.__gco.screen();
+        return Math.abs(s.renderW / s.renderH - s.cssW / s.cssH) < 0.02;
+      }, null, { timeout: 5000 })
+      .then(() => true)
+      .catch(() => false);
+    const s = await page.evaluate(() => window.__gco.screen());
+    check(`tela muda de tamanho sem aviso (${w} × ${h}): a imagem não fica achatada`, fit, `canvas ${s.cssW}×${s.cssH}, imagem ${s.renderW}×${s.renderH}`);
+  }
   check("sem erros de página", errors.length === 0, errors.slice(0, 2).join(" | "));
   await page.close();
 

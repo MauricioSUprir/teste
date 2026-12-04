@@ -43,6 +43,32 @@ Android e iOS com o mesmo código.
 
 ## Estado atual
 
+**v0.13.0 (04/12/2026), lado oeste e meio do mapa:** pedido do proprietário
+"olha esse mapa, tem muita pouca coisa pra muito espaço. adicione mais".
+- **Zona industrial**, ao lado do Cais Velho: 11 galpões (escritório na
+  esquina, portões de enrolar, telhado de dente de serra), 3 fábricas
+  (chaminé de tijolo, tanques e tubulação) e 2 depósitos de contêineres
+  com guarita, holofote e portão. Os nomes nas placas são inventados
+  (Metalúrgica Garça, Têxtil Alvorada, Transportes Cais Velho...).
+- **Vila Aurora**, bairro de casas no meio do mapa (66 lotes): capela no
+  largo, com coreto, bancos e árvores, e a Padaria Aurora com vitrine.
+- **Lagoa das Garças**: lagoa de 224 × 80 m com água calma e ondinhas. Dá
+  para entrar andando e nadar (3,5 m de fundura no meio) e sair por uma rampa
+  de pedra. Em volta: pista de caminhada vermelha, 24 bancos virados para a
+  água, árvores, píer de madeira com pedalinhos de cisne e um quiosque. O
+  carro não entra na água.
+- **Sítios do Vale**: 7 sítios cercados ao longo da estrada, com casa e
+  varanda, horta, caixa d'água e, em alguns, um paiol.
+- **Posto Gaivota** (posto de estrada, abastece e cobra como os outros) e uma
+  **borracharia**.
+- **Mapa e minimapa:** a lagoa aparece desenhada, com o nome dos bairros
+  novos e o posto com o ícone de combustível.
+- **Tecla K atira** (como o clique esquerdo), pedido do proprietário.
+- **Imagem achatada ao virar o celular:** corrigido. Ao girar entre em pé e
+  deitado, o aviso de mudança de tamanho às vezes chega antes de a tela
+  mudar, e a imagem ficava achatada. Agora o jogo confere o tamanho da tela
+  a cada quadro.
+
 **v0.12.1 (04/12/2026), vibração e lataria mais forte:**
 - **Vibração:** o celular ou o controle de videogame vibram quando o carro
   ou a moto batem e quando o jogador é atingido (soco, tiro, queda,
@@ -288,7 +314,7 @@ de rede (ex.: `http://192.168.0.10:5173`) com o celular no mesmo Wi-Fi.
 | Interagir / entrar e sair do carro | E | X / □ | Usar / Sair |
 | Escolher no painel da loja ou do banco | 1 a 9 ou clique (E fecha) | direcional + X | tocar no item |
 | Mirar | botão direito do mouse | LT / L2 | segurar Atirar |
-| Atirar / socar | botão esquerdo do mouse | RT / R2 | Atirar |
+| Atirar / socar | K ou botão esquerdo do mouse | RT / R2 | Atirar |
 | Recarregar | R | (automático) | (automático) |
 | Trocar arma | Q | LB / L1 | Arma |
 | Carro: acelerar / frear e ré | W / S | RT / LT | analógico |
