@@ -921,9 +921,25 @@ ponta `tests/e2e/abertura.mjs`, 21/21 aqui:
   "Jogar", que começa pela abertura, e "Pular abertura" funciona pela pausa;
 - sem erros no console.
 
-`tests/e2e/story.mjs` foi reescrito para as cenas (começo em cena, câmera, E que mostra a fala inteira e passa, escolhas por número e por toque, a escolha "Calma…" na Taxa de proteção, bate-papo com assuntos). Resultado: em andamento.
+`tests/e2e/story.mjs` foi reescrito para as cenas e passou 47/47 aqui:
+começo da missão em cena (faixa, faixas de cinema, narração, câmera mais
+alta), narração e faixa sem se cobrir e HUD escondido, E que mostra a fala
+inteira (de 9 para 72 de 72 letras) e outro E que passa, escolhas por número
+(a tecla 2 faz o jogador falar a segunda resposta), Seu Aníbal em cena no
+bar, "Calma…" na Taxa de proteção (um Tubarão vai embora, sobram dois), o
+bate-papo com assuntos que saem da lista e "Até mais" que devolve a câmera,
+e no celular o botão Usar e o toque numa resposta. Na primeira rodada deu
+46/47: com quatro testes rodando ao mesmo tempo, a fala já tinha aparecido
+inteira quando o E chegou. O defeito era do teste, que agora aperta E só com
+a fala ainda aparecendo.
 
-Demais testes de ponta a ponta nesta versão: `smoke` 10/10 e `interiors` 21/21 aqui; os outros em andamento.
+Demais testes de ponta a ponta nesta versão, aqui e sem regressão: `smoke`
+10/10, `ui` 20/20, `drive` 11/11, `city` 18/18, `sea` 12/12, `weather` 18/18,
+`interiors` 21/21, `boot` 13/13, `render` 7/7, `chase` 15/15 e `regiao`
+17/17. A primeira rodada do `drive` não chegou a começar: ele e o `ui` usam a
+mesma porta e o roteiro local rodou os dois juntos (no CI cada um roda
+separado); rodado de novo, passou. O `abertura.mjs` passou a usar uma porta só
+dele (dividia com o `regiao`).
 
 ![Abertura: a orla vista do mar, com a narração](imagens/v0100-90-abertura-mar.jpg)
 ![Conversa em cena: a Dona Zélia e as respostas para escolher](imagens/v0100-91-conversa-escolha.jpg)
