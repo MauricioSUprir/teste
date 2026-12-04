@@ -3,7 +3,7 @@
  * becos das comunidades, litoral e nomes dos lugares. Montado uma vez.
  */
 import type { Game } from "../core/Game";
-import { COAST_EAST, COAST_WEST, DISTRICTS, MAP_LIMITS, PEDRA_DO_FAROL, lagoaAt } from "../world/regiao/plano";
+import { AERO, COAST_EAST, COAST_WEST, DISTRICTS, MAP_LIMITS, PEDRA_DO_FAROL, lagoaAt } from "../world/regiao/plano";
 
 export type P = readonly [number, number];
 
@@ -82,6 +82,18 @@ export function mapGeometry(game: Game): MapGeometry {
     areas.push({ x0: d.x0, x1: d.x1, z0: d.z0, z1: d.z1, tint: "rgba(232,213,174,0.07)" });
     labels.push({ x: (d.x0 + d.x1) / 2, z: (d.z0 + d.z1) / 2, text: d.name, kind: "bairro" });
   }
+  // aeródromo (v0.15.0): pista, pátio e o acesso de carro (ficam fora da rede de ruas)
+  const R = AERO.runway;
+  const runway: P[] = [
+    [R.x0, R.z],
+    [R.x1, R.z],
+  ];
+  const drive: P[] = AERO.drive.map((q): P => [q[0], q[1]]);
+  const aero: MapRoad[] = [
+    { w: R.w, pts: runway, box: box(runway) },
+    { w: AERO.driveWidth, pts: drive, box: box(drive) },
+  ];
+  areas.push({ x0: AERO.apron.x0, x1: AERO.apron.x1, z0: AERO.apron.z0, z1: AERO.apron.z1, tint: "rgba(200,200,196,0.35)" });
   for (const sd of fav.sides) {
     const all = sd.paths.flatMap((p) => p.pts);
     if (!all.length) continue;
@@ -95,7 +107,7 @@ export function mapGeometry(game: Game): MapGeometry {
   const w = game.layout.strips.waterEdge;
   const sea: P[] = [...[...COAST_WEST].reverse(), [-ORLA_HALF, w], [ORLA_HALF, w], ...COAST_EAST, [1800, -4000], [-1800, -4000]];
   return {
-    roads: [...city, ...region],
+    roads: [...city, ...region, ...aero],
     paths,
     sea,
     lakes: game.orla.region.net.roads.some((r) => r.plan.id === "lagoa") ? [Array.from({ length: 48 }, (_, i): P => lagoaAt((i / 48) * Math.PI * 2, 0))] : [],
