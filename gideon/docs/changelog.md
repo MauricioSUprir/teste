@@ -264,3 +264,5 @@
     - o boot do servidor caiu de 16 MB para 47 kB;
     - as imagens vêm do `banners-enviados.json` do GitHub; só um banner mais novo que o backup é buscado no banco;
     - testado com banco e backup falsos: 1 leitura leve, banner igual vindo do GitHub, banner novo vindo do banco, apagado não aparece.
+  - **04/12: a transferência foi recusada.** O Supabase não transfere projeto enquanto a organização de origem está bloqueada. O dono criou a organização "Guilherme 2" (vazia) e decidiu **esperar o ciclo virar**, por volta de 11/12, já que a conta foi ligada à Vercel em 11/11/2025.
+  - **Lembrete marcado para 11/12 às 12h (Brasília):** conferir se o GIDEON voltou e, se sim, transferir para a "Guilherme 2", publicar a v50 (Bancada) e conferir as lojas.
