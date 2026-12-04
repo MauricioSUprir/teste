@@ -269,7 +269,15 @@ interface Parts {
   beacon: V3;
 }
 
-function albatrozParts(): Parts {
+/** Cores da pintura: faixa (e cauda) e filete. */
+export interface Livery {
+  stripe: RGBA;
+  accent: RGBA;
+}
+/** Pintura do Albatroz do jogador (azul-petróleo e dourado). */
+export const LIVERY_HOME: Livery = { stripe: [0.03, 0.22, 0.36, 1], accent: [0.85, 0.62, 0.18, 1] };
+
+function albatrozParts(livery: Livery = LIVERY_HOME): Parts {
   const body = new Geo();
   const glass = new Geo();
   const gear = new Geo();
@@ -287,8 +295,8 @@ function albatrozParts(): Parts {
     { z: -9.2, r: 0.1, cy: 2.62 },
   ].map((s) => ({ ...s, sx: 0.96 }));
   // faixa azul-petróleo nas laterais, barriga cinza, resto branco
-  const stripe: RGBA = [0.03, 0.22, 0.36, 1];
-  const gold: RGBA = [0.85, 0.62, 0.18, 1];
+  const stripe = livery.stripe;
+  const gold = livery.accent;
   const paint = (a: number, z: number): RGBA => {
     const s = Math.sin(a);
     if (s < -0.62) return BELLY;
@@ -467,10 +475,10 @@ function bemteviParts(): Parts {
 let serial = 0;
 
 /** Monta o avião do modelo `spec` (Albatroz 7 ou Bem-te-vi 4). */
-export function buildPlane(scene: Scene, spec: AircraftSpec): PlaneModel {
+export function buildPlane(scene: Scene, spec: AircraftSpec, livery?: Livery): PlaneModel {
   const id = `${spec.id}-${serial++}`;
   const mats = materials(scene);
-  const parts = spec.kind === "jato" ? albatrozParts() : bemteviParts();
+  const parts = spec.kind === "jato" ? albatrozParts(livery) : bemteviParts();
   const root = new TransformNode(`aviao-${id}`, scene);
   const meshes: Mesh[] = [];
   const add = (g: Geo, name: string, mat: PBRMaterial, colors: boolean): Mesh | null => {

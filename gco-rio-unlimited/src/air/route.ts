@@ -61,6 +61,8 @@ interface SegOpts {
   flare?: boolean;
   /** Levanta o nariz nos últimos metros (rotação da decolagem). */
   rotate?: boolean;
+  /** De ré (empurrado pelo trator): anda para trás, sem mudar o nariz de lado. */
+  reverse?: boolean;
 }
 
 interface Seg extends SegOpts {
@@ -89,6 +91,8 @@ export class RouteBuilder {
     yaw: number,
     private readonly startV: number,
     private readonly startY: number | null,
+    /** Piso da pista (altura das rodas no chão). */
+    private readonly floor: number = AERO.floor,
   ) {
     this.x = x;
     this.z = z;
@@ -101,6 +105,29 @@ export class RouteBuilder {
     this.segs.push({ ...o, kind: "line", len, r: 0, dir: 0, x0: this.x, z0: this.z, h0: this.h });
     this.x += Math.sin(this.h) * len;
     this.z += Math.cos(this.h) * len;
+    return this;
+  }
+
+  /** Ré em linha reta de `len` m (o nariz continua para onde estava). */
+  back(len: number, o: SegOpts): this {
+    if (len <= 0) return this;
+    this.segs.push({ ...o, reverse: true, kind: "line", len, r: 0, dir: 0, x0: this.x, z0: this.z, h0: this.h });
+    this.x -= Math.sin(this.h) * len;
+    this.z -= Math.cos(this.h) * len;
+    return this;
+  }
+
+  /**
+   * Ré fazendo curva: o nariz gira `deg` graus para a direita (dir 1) ou para a
+   * esquerda (−1) enquanto a cauda vai para o outro lado (o pushback do portão).
+   */
+  backArc(r: number, deg: number, dir: 1 | -1, o: SegOpts): this {
+    const a = (deg * Math.PI) / 180;
+    this.segs.push({ ...o, reverse: true, kind: "arc", len: r * a, r, dir, x0: this.x, z0: this.z, h0: this.h });
+    const p = arcPoint(this.x, this.z, this.h, r, -dir, -a);
+    this.x = p.x;
+    this.z = p.z;
+    this.h = p.h;
     return this;
   }
 
@@ -125,7 +152,7 @@ export class RouteBuilder {
 
   /** Amostra a rota: pontos a cada ROUTE_STEP m, com velocidade, altura, nariz e asa. */
   build(): Route {
-    const floor = AERO.floor;
+    const floor = this.floor;
     const raw: Array<{ s: number; x: number; z: number; h: number; k: number; v: number; y: number; ground: boolean; gear: number; power: number; rot: number }> = [];
     let s0 = 0;
     let v0 = this.startV;
@@ -138,7 +165,11 @@ export class RouteBuilder {
       for (let i = raw.length ? 1 : 0; i <= n; i++) {
         const t = i / n;
         const d = sg.len * t;
-        const p = sg.kind === "line" ? { x: sg.x0 + Math.sin(sg.h0) * d, z: sg.z0 + Math.cos(sg.h0) * d, h: sg.h0 } : arcPoint(sg.x0, sg.z0, sg.h0, sg.r, sg.dir, d / sg.r);
+        const back = sg.reverse ? -1 : 1;
+        const p =
+          sg.kind === "line"
+            ? { x: sg.x0 + back * Math.sin(sg.h0) * d, z: sg.z0 + back * Math.cos(sg.h0) * d, h: sg.h0 }
+            : arcPoint(sg.x0, sg.z0, sg.h0, sg.r, back * sg.dir, (back * d) / sg.r);
         // aceleração constante dentro do trecho: v² muda em linha reta
         const v = Math.sqrt(Math.max(0, v0 * v0 + (sg.v * sg.v - v0 * v0) * t));
         let y = y0 + (y1 - y0) * t;
