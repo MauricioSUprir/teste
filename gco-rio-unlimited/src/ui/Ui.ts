@@ -797,7 +797,9 @@ export class Ui {
     this.touch?.setDriving(v.driving);
     if (!v.driving) return;
     el.querySelector("b")!.textContent = String(Math.round(v.kmh));
-    el.querySelector(".gear")!.textContent = v.gear < 0 ? "R" : String(v.gear);
+    // avião: sem gasolina e lataria no painel (a marcha vira SOLO, TREM ou VOO)
+    el.classList.toggle("aviao", v.gearText !== undefined);
+    el.querySelector(".gear")!.textContent = v.gearText ?? (v.gear < 0 ? "R" : String(v.gear));
     el.querySelector(".car-name")!.textContent = v.name;
     (el.querySelector(".rpm i") as HTMLElement).style.width = `${Math.min(100, (v.rpm / 6500) * 100).toFixed(0)}%`;
     const gas = el.querySelector(".gas") as HTMLElement;

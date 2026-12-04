@@ -41,6 +41,8 @@ export interface AircraftSpec {
   yawRate: number;
   /** Tempo (s) para o motor acompanhar o manete. */
   spool: number;
+  /** Trem fixo (não recolhe). */
+  fixedGear?: boolean;
 }
 
 /** Albatroz 7: jatinho executivo fictício (dois motores na cauda). */
@@ -63,7 +65,28 @@ export const ALBATROZ: AircraftSpec = {
   spool: 1.6,
 };
 
-export const AIRCRAFT_SPECS: readonly AircraftSpec[] = [ALBATROZ];
+/** Bem-te-vi 4: monomotor de asa alta fictício, quatro lugares, trem fixo. */
+export const BEMTEVI: AircraftSpec = {
+  id: "bemtevi",
+  name: "Bem-te-vi 4",
+  kind: "monomotor",
+  length: 8.3,
+  span: 11,
+  height: 2.7,
+  belly: 0.55,
+  tail: 4.7,
+  tailHeight: 0.95,
+  stall: 26,
+  thrust: 2.7,
+  vmax: 64,
+  pitchRate: 0.85,
+  rollRate: 1.7,
+  yawRate: 0.32,
+  spool: 0.8,
+  fixedGear: true,
+};
+
+export const AIRCRAFT_SPECS: readonly AircraftSpec[] = [ALBATROZ, BEMTEVI];
 export const aircraftSpecById = (id: string): AircraftSpec | undefined => AIRCRAFT_SPECS.find((s) => s.id === id);
 
 export interface FlightState {
@@ -280,6 +303,7 @@ function airStep(s: FlightState, input: FlightInput, spec: AircraftSpec, w: Flig
   let gearWant: number | null = null;
   if (agl < 80 && (vy < -1 || s.speed < spec.stall * 1.5)) gearWant = 1;
   else if (agl > 25 && s.airTime > 1.5) gearWant = 0;
+  if (spec.fixedGear) gearWant = null;
   if (gearWant !== null) s.gear = clamp(s.gear + Math.sign(gearWant - s.gear) * dt * 0.9, 0, 1);
 
   // área de voo: fora dela, vira de volta para o meio; no teto, abaixa o nariz

@@ -76,6 +76,9 @@ export interface CityHost {
   postos: readonly PostoSpec[];
   /** Vibra o celular ou o controle (v0.12.1). */
   haptic(e: HapticEvent): void;
+  /** Pilotando um avião (v0.15.0): conta como dentro de um veículo. */
+  flying(): boolean;
+  exitAircraft(force?: boolean): void;
 }
 
 /** Explosão de carro: até onde fere quem está a pé (m). */
@@ -192,7 +195,7 @@ export class CityLife {
         return { pos: cam.position, dir: cam.getDirection(new Vector3(0, 0, 1)).normalize() };
       },
       hour: () => host.hour(),
-      onFoot: () => !host.vehicles.driven && !this.downReason && host.isPlaying() && this.playerCombat.alive,
+      onFoot: () => !host.vehicles.driven && !host.flying() && !this.downReason && host.isPlaying() && this.playerCombat.alive,
       setOutfit: (i) => this.setOutfit(i),
       dropMoney: (at, amount) => this.dropMoney(at, amount),
       currentPlace: () => host.places.current,
@@ -258,7 +261,7 @@ export class CityLife {
         addShadow: (m) => h.addShadow(m),
         playerFeet: () => this.playerPos(),
         playerDriving: () => !!h.vehicles.driven,
-        playerArmed: () => this.playerCombat.armed && !h.vehicles.driven,
+        playerArmed: () => this.playerCombat.armed && !h.vehicles.driven && !h.flying(),
         playerAlive: () => this.playerCombat.alive,
         movingCars: () => this.movingCars(),
         wantedLevel: () => this.wanted.level,
@@ -444,6 +447,26 @@ export class CityLife {
     ev.exploded = (v) => this.carExploded(v);
   }
 
+  /** Um avião caiu (v0.15.0): explosão, som, tranco; quem estava dentro não escapa e quem está perto se fere. */
+  planeCrash(at: Vector3, withPlayer: boolean): void {
+    const h = this.host;
+    this.carFx.explode(at);
+    const heard = Vector3.Distance(at, h.rig.camera.position);
+    h.audio.explosion(heard);
+    if (heard < 80) h.rig.kick(0.08 * (1 - heard / 80));
+    const pc = this.playerCombat;
+    if (withPlayer) pc.damage(500);
+    else if (!h.vehicles.driven && !h.flying() && pc.alive) {
+      const d = Vector3.Distance(h.player.feet, at);
+      if (d < BLAST_HURT * 2) pc.damage(BLAST_DAMAGE * (1 - d / (BLAST_HURT * 2)) + 8);
+    }
+    for (const t of this.combat.targets.values()) {
+      if (t === pc || !t.alive) continue;
+      const d = Vector3.Distance(t.feet, at);
+      if (d < BLAST_HURT * 2) t.damage(BLAST_DAMAGE * (1 - d / (BLAST_HURT * 2)) + 8, at, { head: false, byPlayer: withPlayer, weapon: "explosao" });
+    }
+  }
+
   /** Um carro explodiu: fogo, som, tranco na câmera e quem estiver perto se fere. */
   private carExploded(v: Vehicle): void {
     const h = this.host;
@@ -548,7 +571,7 @@ export class CityLife {
       if (v.ai && !v.pilot) continue;
       out.push({ x: v.position.x, z: v.position.z, y: v.position.y, gap: v.spec.length / 2 + 4.5, isPlayer: v.driven });
     }
-    if (!h.vehicles.driven) out.push({ x: h.player.feet.x, z: h.player.feet.z, y: h.player.feet.y, gap: 3.2, isPlayer: true });
+    if (!h.vehicles.driven && !h.flying()) out.push({ x: h.player.feet.x, z: h.player.feet.z, y: h.player.feet.y, gap: 3.2, isPlayer: true });
     // pedestres só contam no asfalto (na calçada, 15 cm acima, não): o trânsito compara a altura
     for (const p of this.people?.people ?? []) {
       if (p.alive) out.push({ x: p.feet.x, z: p.feet.z, y: p.feet.y, gap: 3.2, isPlayer: false, onRoad: true });
@@ -579,7 +602,7 @@ export class CityLife {
       p.life -= dt;
       p.mesh.rotation.y += dt * 2.5;
       p.mesh.position.y += Math.sin(performance.now() / 250) * 0.002;
-      const near = !this.host.vehicles.driven && Vector3.Distance(p.mesh.position, feet.add(new Vector3(0, 0.25, 0))) < 1.2;
+      const near = !this.host.vehicles.driven && !this.host.flying() && Vector3.Distance(p.mesh.position, feet.add(new Vector3(0, 0.25, 0))) < 1.2;
       if (near || p.life <= 0) {
         if (near) {
           this.playerCombat.money += p.amount;
@@ -654,6 +677,7 @@ export class CityLife {
     const trip = this.trip ?? this.planTrip(reason, h.player.feet.x, h.player.feet.z, 0);
     const at = trip.exit;
     if (h.vehicles.driven) h.exitVehicle(true);
+    if (h.flying()) h.exitAircraft(true);
     const pc = this.playerCombat;
     pc.money = Math.max(0, pc.money - trip.cost);
     if (trip.kind === "presidio") {
@@ -769,12 +793,12 @@ export class CityLife {
     const pc = this.playerCombat;
     pc.update(dt);
     // alvo do jogador: no carro, as balas acertam o carro
-    if (h.vehicles.driven) pc.feet.set(0, -500, 0);
+    if (h.vehicles.driven || h.flying()) pc.feet.set(0, -500, 0);
     else pc.feet.copyFrom(h.player.feet);
     if (this.downReason) {
       this.down -= dt;
       if (this.down <= 0) this.finishDown();
-    } else if (!h.vehicles.driven && h.isPlaying()) {
+    } else if (!h.vehicles.driven && !h.flying() && h.isPlaying()) {
       this.playerActions();
     } else {
       pc.aiming = false;

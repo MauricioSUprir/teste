@@ -197,6 +197,25 @@ export class Input {
     return { throttle, steer };
   }
 
+  /**
+   * Comandos do avião. Teclado: W/S manete, A/D inclina as asas, ↑/↓ nariz
+   * (↑ sobe), ←/→ leme. Controle: analógico esquerdo asas e nariz (para cima
+   * sobe), gatilhos manete. Toque: o direcional inclina as asas; para cima e
+   * para baixo é manete no chão e nariz no ar.
+   */
+  getFlight(onGround: boolean): { throttle: number; pitch: number; roll: number; yaw: number } {
+    if (!this.enabled) return { throttle: 0, pitch: 0, roll: 0, yaw: 0 };
+    const k = (code: string) => (this.keys.has(code) ? 1 : 0);
+    const clamp = (v: number) => Math.max(-1, Math.min(1, v));
+    const touchY = this.touchMove.y;
+    return {
+      throttle: clamp(k("KeyW") - k("KeyS") + this.padTriggers + (onGround ? touchY : 0)),
+      pitch: clamp(k("ArrowUp") - k("ArrowDown") + this.padMove.y + (onGround ? 0 : touchY)),
+      roll: clamp(k("KeyD") - k("KeyA") + this.padMove.x + this.touchMove.x),
+      yaw: clamp(k("ArrowRight") - k("ArrowLeft")),
+    };
+  }
+
   isHeld(action: Action): boolean {
     if (!this.enabled) return false;
     if (this.touchHeld.has(action) || this.padHeld.has(action) || this.mouseHeld.has(action)) return true;

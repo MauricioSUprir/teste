@@ -1,5 +1,5 @@
 import { clamp } from "../core/math";
-import { type Listener, PlayerCarSound, SirenVoice, TrafficSound, type TrafficSource, hornBlast, panFor } from "./vehicleAudio";
+import { type Listener, PlayerCarSound, SirenVoice, TrafficSound, type TrafficSource, hornBlast, panFor, JetSound } from "./vehicleAudio";
 
 /**
  * Som ambiente sintetizado (sem arquivos): mar com ondas quebrando e um
@@ -146,6 +146,19 @@ export class AmbientAudio {
       this.car = new PlayerCarSound(ctx, this.master);
     }
     this.car.update(on, { rpm, load: Math.abs(throttle), speed: Math.abs(speed) }, skid);
+  }
+
+  private jet: JetSound | null = null;
+
+  /** Turbina do jatinho pilotado (`engine` 0 a 1, `speed` m/s). */
+  updateJet(on: boolean, engine: number, speed: number): void {
+    const ctx = this.ctx;
+    if (!ctx || !this.master) return;
+    if (!this.jet) {
+      if (!on) return;
+      this.jet = new JetSound(ctx, this.master);
+    }
+    this.jet.update(on, engine, speed);
   }
 
   /**

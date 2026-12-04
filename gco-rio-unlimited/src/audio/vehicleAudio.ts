@@ -536,3 +536,48 @@ export function hornBlast(ctx: BaseAudioContext, dest: AudioNode, distance: numb
   }
   shaper.connect(body).connect(air).connect(g).connect(p).connect(dest);
 }
+
+/**
+ * Turbina do jatinho (v0.15.0): chiado agudo que sobe com a rotação, ronco
+ * grave do escape e vento pela velocidade. Tudo sintetizado.
+ */
+export class JetSound {
+  private readonly whine: OscillatorNode;
+  private readonly whineGain: GainNode;
+  private readonly hiss: GainNode;
+  private readonly hissFilter: BiquadFilterNode;
+  private readonly roar: GainNode;
+  private readonly wind: GainNode;
+
+  constructor(
+    private readonly ctx: BaseAudioContext,
+    dest: AudioNode,
+  ) {
+    const { white, brown } = noiseBuffers(ctx);
+    this.whine = ctx.createOscillator();
+    this.whine.type = "triangle";
+    this.whine.frequency.value = 900;
+    this.whineGain = gainNode(ctx, 0);
+    this.whine.connect(filter(ctx, "bandpass", 3000, 1.5)).connect(this.whineGain).connect(dest);
+    this.whine.start();
+    this.hissFilter = filter(ctx, "bandpass", 2500, 1.2);
+    this.hiss = gainNode(ctx, 0);
+    loop(ctx, white, 1).connect(this.hissFilter).connect(this.hiss).connect(dest);
+    this.roar = gainNode(ctx, 0);
+    loop(ctx, brown, 1).connect(filter(ctx, "lowpass", 260, 0.7)).connect(this.roar).connect(dest);
+    this.wind = gainNode(ctx, 0);
+    loop(ctx, white, 0.7).connect(filter(ctx, "bandpass", 600, 0.5)).connect(this.wind).connect(dest);
+  }
+
+  /** `engine` 0 a 1 (rotação), `speed` em m/s. */
+  update(on: boolean, engine: number, speed: number): void {
+    const t = this.ctx.currentTime;
+    const e = on ? clamp(engine, 0, 1) : 0;
+    this.whine.frequency.setTargetAtTime(900 + e * 2600, t, 0.4);
+    this.whineGain.gain.setTargetAtTime(on ? 0.025 + e * 0.05 : 0, t, 0.3);
+    this.hissFilter.frequency.setTargetAtTime(1800 + e * 2500, t, 0.4);
+    this.hiss.gain.setTargetAtTime(on ? 0.04 + e * 0.14 : 0, t, 0.3);
+    this.roar.gain.setTargetAtTime(on ? e * e * 0.55 : 0, t, 0.3);
+    this.wind.gain.setTargetAtTime(on ? clamp(speed / 120, 0, 1) ** 2 * 0.18 : 0, t, 0.4);
+  }
+}

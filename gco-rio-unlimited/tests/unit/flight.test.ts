@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import {
   ALBATROZ,
+  BEMTEVI,
   type FlightInput,
   type FlightState,
   type FlightWorld,
@@ -276,5 +277,33 @@ describe("voo: pouso e batida", () => {
     s.pitch = 0.1;
     s.sink = -2;
     expect(verticalSpeed(s)).toBeCloseTo(80 * Math.sin(0.1) - 2, 9);
+  });
+});
+
+describe("voo: monomotor Bem-te-vi 4", () => {
+  const b = BEMTEVI;
+  it("decola em bem menos pista que o jatinho e voa mais devagar", () => {
+    const t = parkedState(0, 0, 0, 0);
+    let liftoff = -1;
+    for (let i = 0; i < 60 * 40 && liftoff < 0; i++) {
+      const ev = stepFlight(t, { ...NO_INPUT, throttle: 1, pitch: t.speed > b.stall * 0.9 ? 1 : 0 }, b, flat, DT);
+      if (ev.some((e) => e.kind === "decolou")) liftoff = t.z;
+    }
+    expect(liftoff).toBeGreaterThan(40);
+    expect(liftoff).toBeLessThan(400);
+    expect(b.stall).toBeLessThan(ALBATROZ.stall / 1.5);
+    expect(b.vmax).toBeLessThan(ALBATROZ.vmax / 1.5);
+  });
+
+  it("o trem é fixo: fica baixado o voo inteiro", () => {
+    const s = parkedState(0, 0, 0, 0);
+    // decola e sobe com o nariz a ~7°
+    for (let i = 0; i < 60 * 40; i++) {
+      const pitch = s.onGround ? (s.speed > b.stall * 0.9 ? 1 : 0) : Math.max(-1, Math.min(1, (0.12 - s.pitch) * 4));
+      stepFlight(s, { ...NO_INPUT, throttle: 1, pitch }, b, flat, DT);
+    }
+    expect(s.onGround).toBe(false);
+    expect(s.y).toBeGreaterThan(60);
+    expect(s.gear).toBe(1);
   });
 });

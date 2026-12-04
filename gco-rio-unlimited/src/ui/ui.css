@@ -184,6 +184,7 @@ kbd { display: inline-block; min-width: 26px; padding: 3px 7px; border-radius: 6
 .speedo .spd b { font-size: 40px; line-height: 1; font-weight: 800; letter-spacing: -1px; }
 .speedo .spd span { font-size: 13px; opacity: .75; }
 .speedo .meta { display: flex; align-items: center; gap: 8px; margin-top: 4px; }
+.speedo.aviao .carro-estado { display: none; }
 .speedo .gear { font-style: normal; font-weight: 800; background: var(--turquoise); color: #062a2d; border-radius: 6px; padding: 0 7px; font-size: 14px; }
 .speedo .car-name { font-size: 12px; opacity: .8; }
 .speedo .rpm { height: 4px; background: rgba(255,255,255,.15); border-radius: 2px; margin-top: 8px; overflow: hidden; }

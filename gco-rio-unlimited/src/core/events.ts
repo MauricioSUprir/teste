@@ -53,7 +53,7 @@ export interface GameEvents {
   "story:banner": { kind: "inicio" | "concluida" | "falhou" | "capitulo"; title: string; detail: string } | null;
   /** Dirigindo: nome do carro, velocidade e marcha (null = a pé). */
   /** Painel do carro. `fuel` de 0 a 1; `health` (lataria e motor) de 0 a 100. */
-  "vehicle:state": { driving: false } | { driving: true; name: string; kmh: number; gear: number; rpm: number; fuel: number; health: number };
+  "vehicle:state": { driving: false } | { driving: true; name: string; kmh: number; gear: number; rpm: number; fuel: number; health: number; gearText?: string };
 }
 
 export type GameState = "loading" | "title" | "playing" | "paused" | "benchmark";

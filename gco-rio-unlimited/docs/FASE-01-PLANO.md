@@ -1823,6 +1823,89 @@ Bigode na laje e o caixa do mercado.
 - Um jogo salvo antes da v0.14.0 recomeça a história pela abertura.
 - Uma missão no meio não fica gravada: ao recarregar, recomeça do início.
 
+### Aeroporto grande e dois aviões (v0.15.0, 04/12/2026)
+
+Pedidos do proprietário: "a pista bem maior, e não tem a parte interna do
+aeroporto, só a pista; o aeroporto bem maior", "termina o aeroporto
+primeiro", "nao deixa ta otima" (sobre a pista de 1,8 km) e "publica so com
+dois avioes". Esta entrega junta os itens 6 (aeroporto completo) e 4 (avião
+pequeno) e a parte do jatinho do item 5. Os aviões da IA, o resto do item 5,
+vêm na próxima entrega.
+
+**O que mudou para o jogador:**
+- Aeroporto Internacional Baía Serena, numa planície nova no litoral oeste,
+  depois do Cais Velho, com a Avenida do Aeroporto: pista 09/27 de 1,8 km,
+  pista de táxi paralela com cinco ligações, pátio com seis portões, cerca,
+  terminal com saguão por dentro (check-in com fila, painéis, raio-x,
+  embarque, café, esteiras), torre, dois hangares, bombeiros, estacionamento
+  e pontes de embarque. A pista provisória da v0.14.x ficou como Aeródromo
+  Serra-Mar, no vale do noroeste.
+- Albatroz 7 (jatinho) no pátio e Bem-te-vi 4 (monomotor) na frente do
+  hangar 1. Perto deles, "Pilotar o…"; E entra. Parado no chão, E desce ao
+  lado da porta. Andando ou no ar, o jogo avisa "Pare o avião para sair".
+- Comandos no teclado (W/S manete, ↑/↓ nariz, A/D asas, ←/→ leme, Espaço
+  freio), no controle (gatilhos manete, analógico esquerdo) e no celular (no
+  chão o direcional acelera; no ar vira nariz e asas). Estão na tela de
+  Controles, seção Avião.
+- Painel de voo: nome e altitude, velocidade, rotação do motor e SOLO / TREM
+  / VOO no lugar da gasolina e da lataria. Câmera atrás do avião. Som de
+  turbina no jatinho e de motor a pistão no monomotor.
+- O jatinho recolhe o trem sozinho a mais de 25 m do chão e baixa abaixo de
+  80 m descendo ou devagar. O monomotor tem trem fixo e hélice que gira com o
+  motor. Luzes de navegação, farol que pisca com o motor ligado e estrobos no
+  ar.
+- Batida (pouso duro, asa no chão, sem trem, de bico, rápido demais, água ou
+  prédio): explosão, o jogador sai ferido e o avião some. Ele volta para a
+  vaga 25 s depois, se o jogador estiver a mais de 120 m dela.
+
+**Como funciona por dentro:**
+- `src/air/flight.ts` (da v0.14.x, com testes de unidade) faz o voo. O
+  `AircraftSystem` novo liga o voo ao jogo: passo fixo do avião pilotado,
+  caixa de colisão do avião parado (o jogador e os carros não atravessam) e
+  um raio do nariz entre dois passos para ver se o avião entrou num prédio, na
+  torre ou num hangar.
+- `planeModel.ts` monta os dois aviões com formas próprias (fuselagem
+  arredondada, janelas curvas, asa enflechada com winglets e motores na cauda
+  no jatinho; asa alta com montantes e hélice no monomotor).
+- O chão do voo é o piso do aeroporto dentro da área do pátio e da pista, a
+  água no mar e na lagoa e o terreno no resto.
+
+**Problemas achados no teste (e corrigidos):**
+- **O avião batia em pleno ar sobre o mar:** as paredes invisíveis do limite
+  do mapa (até 400 m de altura, feitas para quem anda e dirige) contavam como
+  prédio. Agora o raio do nariz ignora batidas junto do limite do mapa e do
+  limite do mar.
+- **Depois da queda no mar, o jogador ia parar no fundo:** a saída do avião
+  agora usa o chão do voo (a superfície da água).
+- **O chão da pista estava 4 cm abaixo do piso do aeroporto** no cálculo do
+  voo: dentro do aeroporto, o voo usa o piso.
+- Formas do modelo: o sombreado do nariz e da cauda estava invertido, e as
+  janelas planas afundavam na fuselagem redonda. Corrigidos.
+
+**Como foi verificado:**
+- Tipos e unidade: 382/382.
+- `aviao.mjs` novo (no CI e no `test:e2e`): 17/17 aqui. Confere os dois
+  aviões na vaga, o aviso, entrar pelo E com o painel de voo, W e S no
+  manete, E bloqueado andando, sair parado ao lado da porta, o monomotor
+  (motor, trem, sair) e um voo inteiro com um piloto automático dentro da
+  página: corrida na pista, decolagem, subida a 150 m com o trem recolhido e
+  "VOO" no painel, curva, passagem pelo limite do mar sem bater, mergulho e
+  queda na água (avião destruído, jogador ferido) e o avião de volta na vaga.
+- Fotos de voo tiradas à mão na qualidade Alta: decolagem a 183 km/h com
+  TREM, subida a 165 m com VOO, curva inclinada, queda no mar com a conta do
+  Hospital do Cais.
+- Desempenho voando na qualidade Baixa (perfil de testes, sem placa de vídeo):
+  cerca de 344 mil triângulos e 371 chamadas de desenho por quadro.
+
+**Limites:**
+- Os aviões da IA (taxiar, decolar, circuito e pousar) ainda não estão.
+- Batida no ar não deixa destroços caindo: o avião some na explosão.
+- No celular, no ar, o manete fica onde estava na decolagem (o botão Freio
+  reduz).
+- A câmera acompanha o rumo do avião, sem inclinar junto.
+- Os aviões não batem um no outro nem nas árvores.
+- Na qualidade Baixa, a névoa esconde a cidade lá de cima.
+
 ### Próximas entregas: pedidos de 04/12/2026
 
 Pedidos do proprietário em 04/12: guia de missão e mapa interativo (feitos na
@@ -1859,12 +1942,12 @@ ordem "8, 7, 9, 5, 4, 3, 2, 10":
 | 1º | 8. Fonte própria: folha com 3 estilos (A placa de rua, B letreiro, C pichação) em `docs/design/fontes-escolha.jpg`, aguardando a escolha | 4 a 6 h |
 | feito | 7. Encher o mapa, oeste e meio: Distrito Industrial ao lado do Cais Velho, Vila Aurora, Lagoa das Garças, Sítios do Vale e Posto Gaivota (v0.13.0) | feito |
 | feito | 9. Roteiro baseado em crime: aprovado, capítulo 1 "Dívida" reescrito com abertura nova e 5 missões (v0.14.0) | feito |
-| 4º | 5. Jatinho e aviões da IA (numa pista provisória, sem o aeroporto) | 4 a 6 h |
-| 5º | 4. Avião pequeno para pilotar | 4 a 6 h |
+| em parte | 5. Jatinho (feito na v0.15.0, no aeroporto grande) e aviões da IA (próxima entrega, v0.15.1) | IA: 2 a 3 h |
+| feito | 4. Avião pequeno para pilotar: Bem-te-vi 4 (v0.15.0) | feito |
 | 6º | 3. Furgão e ambulância | 2 a 3 h |
 | 7º | 2. Comércio nos bairros novos | 5 a 7 h |
 | 8º | 10. 15 estilos de bonecos | 8 a 12 h |
-| fora da ordem | 6. Aeroporto completo; 11. Encher o mapa, leste e topo (estádio, marina, shopping, campus, antena, ruas ligando os bairros) | 8 a 10 h; 6 a 8 h |
+| fora da ordem | 6. Aeroporto completo (feito na v0.15.0, pedido "termina o aeroporto primeiro"); 11. Encher o mapa, leste e topo (estádio, marina, shopping, campus, antena, ruas ligando os bairros) | 8 a 10 h; 6 a 8 h |
 
 Total: cerca de 80 h (72 a 98 h), com testes. A ordem põe primeiro o que o
 proprietário apontou como defeito e o que o roteiro novo usa (hospital,

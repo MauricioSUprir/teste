@@ -46,8 +46,11 @@ import { addFavelaWalkways, buildRoadGraph, parkingSpots, type RoadGraph } from 
 import { WEAPONS } from "../combat/ballistics";
 import { canopyRect } from "../world/orla/postoArea";
 import type { BeachActivity } from "../npc/beach";
-import { seaSurfaceAt, waterDepthAt } from "../world/orla/sea";
-import { lagoaDepthAt, lagoaSurfaceAt } from "../world/regiao/plano";
+import { SEA_LIMIT_Z, seaSurfaceAt, waterDepthAt } from "../world/orla/sea";
+import { MAP_LIMITS, lagoaDepthAt, lagoaSurfaceAt } from "../world/regiao/plano";
+import { type Aircraft, AircraftSystem } from "../air/AircraftSystem";
+import { ALBATROZ, BEMTEVI, type FlightInput, type FlightWorld, parkedState } from "../air/flight";
+import { AEROPORTO, airsideRects } from "../world/regiao/aeroporto";
 import { CityLife, START_MONEY } from "../city/CityLife";
 import { MISSIONS } from "../story/chapter1";
 import { Story } from "../story/Story";
@@ -113,6 +116,10 @@ export class Game {
   orla!: BuiltOrla;
   textures!: TextureLibrary;
   vehicles!: VehicleSystem;
+  /** Aviões pilotáveis do aeroporto (v0.15.0). */
+  aircraft!: AircraftSystem;
+  /** Testes: comando do avião no lugar do teclado. */
+  private flightOverride: FlightInput | null = null;
   /** Personagens (carregados em segundo plano depois da tela de título). */
   characters: CharacterLibrary | null = null;
   private charactersPromise: Promise<CharacterLibrary | null> = Promise.resolve(null);
@@ -284,6 +291,26 @@ export class Game {
     this.vehicles = new VehicleSystem(scene, this.physics, this.profile, parkingSpots(this.layout), this.layout.seed);
     for (const m of this.vehicles.shadowCasters) this.env.addShadowCaster(m);
     for (const v of this.vehicles.vehicles) this.registerVehicle(v);
+    // aviões pilotáveis: o jatinho no pátio e o monomotor na frente do hangar 1
+    {
+      const A = AEROPORTO;
+      const h = A.hangars[0]!;
+      this.aircraft = new AircraftSystem(
+        scene,
+        this.physics,
+        this.flightWorld(),
+        [
+          { spec: ALBATROZ, x: A.playerStand.x, z: A.playerStand.z, yaw: A.playerStand.yaw },
+          { spec: BEMTEVI, x: (h.x0 + h.x1) / 2, z: h.z0 - 16, yaw: Math.PI },
+        ],
+        A.floor,
+        // as paredes invisíveis do limite (até 400 m de altura) são para quem anda e dirige
+        (p) => p.x <= MAP_LIMITS.x0 + 2 || p.x >= MAP_LIMITS.x1 - 2 || p.z >= MAP_LIMITS.z1 - 2 || p.z <= SEA_LIMIT_Z + 2,
+      );
+      for (const m of this.aircraft.shadowCasters) this.env.addShadowCaster(m);
+      for (const a of this.aircraft.planes) this.registerAircraft(a);
+      this.aircraft.onCrash = (a, reason) => this.planeCrashed(a, reason);
+    }
     this.graph = buildRoadGraph(this.layout);
     addFavelaWalkways(this.graph, this.orla.favela);
     // estradas, via expressa e ruas dos bairros: trânsito, polícia, pedestres e minimapa
@@ -355,6 +382,8 @@ export class Game {
       registerVehicle: (v) => this.registerVehicle(v),
       hour: () => this.clockHour,
       haptic: (e) => this.haptics.play(e),
+      flying: () => !!this.aircraft.driven,
+      exitAircraft: (force) => this.exitAircraft(force),
     });
     // carros que a cidade pôs agora (os guardados na garagem) também dão para entrar
     for (const v of this.vehicles.vehicles) this.registerVehicle(v);
@@ -485,6 +514,16 @@ export class Game {
       this.vehicles.fixedStep(dt, this.player.feet);
       return;
     }
+    const plane = this.aircraft.driven;
+    if (plane) {
+      const f = i.getFlight(plane.state.onGround);
+      const cmd: FlightInput = this.flightOverride ?? (scene ? { throttle: 0, pitch: 0, roll: 0, yaw: 0, brake: true } : { ...f, brake: i.isHeld("jump") });
+      this.aircraft.fixedStep(dt, cmd);
+      // o jogador vai junto (cidade, mapa e carregamento por pedaços seguem o avião)
+      if (this.aircraft.driven) this.player.teleport(plane.position);
+      this.vehicles.fixedStep(dt, this.player.feet);
+      return;
+    }
     this.vehicles.fixedStep(dt, this.player.feet);
     // a pé (o carro pode ter sumido sem passar pela saída: garagem, prisão)
     this.player.setDriving(false);
@@ -515,6 +554,7 @@ export class Game {
     const here = this.photo ? this.photo.pos : carNow ? carNow.position : this.player.feet;
     this.orla.places.update(dt, here, carNow ? carNow.position : null);
     this.post.setIndoor(this.orla.places.indoor);
+    this.aircraft?.update(dt, here);
     this.env.update(dt);
     const strike = this.climate.update(dt, this.rig.camera, this.state === "playing" || this.state === "title");
     if (strike) this.audio.thunder(strike.distance);
@@ -549,6 +589,11 @@ export class Game {
     }
     if (this.vehicles.driven) {
       this.driveUpdate(dt, look, playing);
+      if (this.settings.dynamicResolution && this.dynRes.update(frameMs, dt)) this.applyRenderScale();
+      return;
+    }
+    if (this.aircraft.driven) {
+      this.flyUpdate(dt, look, playing);
       if (this.settings.dynamicResolution && this.dynRes.update(frameMs, dt)) this.applyRenderScale();
       return;
     }
@@ -813,6 +858,126 @@ export class Game {
       if (q.d <= road.hw + road.sidewalk) return q.y + 0.15;
     }
     return reg.height(x, z);
+  }
+
+  /** Quadro pilotando: câmera atrás do avião, painel, som e sair. */
+  private flyUpdate(dt: number, look: { x: number; y: number }, playing: boolean): void {
+    const a = this.aircraft.driven!;
+    const s = a.state;
+    const spec = a.spec;
+    this.rig.updateVehicle(dt, look, { position: a.position, yaw: s.yaw, speed: s.speed, length: spec.length * 0.9, height: spec.height * 0.75 });
+    this.sceneCamera(dt);
+    this.avatar.setVisible(false);
+    if (playing && this.story.talking) this.story.menuInput(this.input.takeMenu());
+    this.vehicleHudAt -= dt;
+    if (this.vehicleHudAt <= 0) {
+      this.vehicleHudAt = 1 / 15;
+      const alt = Math.max(0, Math.round(a.altitude(this.aircraft.world)));
+      this.bus.emit("vehicle:state", {
+        driving: true,
+        name: `${spec.name} · ${alt} m`,
+        kmh: s.speed * 3.6,
+        gear: 1,
+        gearText: s.onGround ? "SOLO" : s.gear > 0.5 ? "TREM" : "VOO",
+        rpm: 800 + s.engine * 5700,
+        fuel: 1,
+        health: a.crashed ? 0 : 100,
+      });
+    }
+    if (playing && this.input.consumePressed("interact") && !this.story.skipLine()) this.exitAircraft();
+    if (playing && this.input.consumePressed("camera")) this.bus.emit("ui:toast", { message: "Pilotando, a câmera fica atrás do avião" });
+    const cam = this.rig.camera.position;
+    this.audio.setListener(cam.x, cam.z, this.rig.yaw);
+    this.audio.update(dt, Math.max(0, a.position.z - this.layout.strips.waterEdge), 1);
+    const on = playing && !a.crashed;
+    if (spec.kind === "jato") this.audio.updateJet(on, s.engine, s.speed);
+    else this.audio.updateEngine(on, 900 + s.engine * 2600, s.throttle, s.speed, 0);
+    if (playing) this.natureAudio(a.position.z);
+  }
+
+  /** Chão, água e área de voo para o modelo de voo. */
+  private flightWorld(): FlightWorld {
+    const relief = this.orla.region.height;
+    // pista, pistas de táxi e pátio: o piso fica 4 cm acima do chão aplainado
+    const paved = airsideRects();
+    const floor = AEROPORTO.floor;
+    return {
+      ground: (x, z) => {
+        const g = this.groundAt(x, z);
+        for (const r of paved) if (x >= r.x0 && x <= r.x1 && z >= r.z0 && z <= r.z1) return Math.max(g, floor);
+        if (waterDepthAt(x, z) > 0) return Math.max(g, seaSurfaceAt(x, z));
+        if (lagoaDepthAt(x, z, relief) > 0) return Math.max(g, lagoaSurfaceAt(x, z));
+        return g;
+      },
+      water: (x, z) => waterDepthAt(x, z) > 0.3 || lagoaDepthAt(x, z, relief) > 0.3,
+      bounds: { x0: MAP_LIMITS.x0 - 250, x1: MAP_LIMITS.x1 + 250, z0: -1500, z1: MAP_LIMITS.z1 + 250, ceiling: 900 },
+    };
+  }
+
+  private registerAircraft(a: Aircraft): void {
+    this.interaction.register({
+      id: a.id,
+      position: a.position,
+      radius: a.spec.kind === "jato" ? 7.5 : 5,
+      getPrompt: () => (this.vehicles.driven || this.aircraft.driven || a.crashed ? null : `Pilotar o ${a.spec.name}`),
+      interact: () => {
+        if (a.crashed) return "";
+        this.enterAircraft(a);
+        if (this.input.lastDevice === "touch") return `${a.spec.name}: direcional para cima acelera; com velocidade, para cima sobe o nariz; para os lados inclina. Usar sai (parado no chão)`;
+        if (this.input.lastDevice === "gamepad") return `${a.spec.name}: gatilhos no manete, analógico inclina e sobe o nariz, A freia, X sai (parado no chão)`;
+        return `${a.spec.name}: W/S manete, ↑/↓ nariz (↑ sobe), A/D inclina, ←/→ leme, Espaço freia, E sai (parado no chão)`;
+      },
+    });
+  }
+
+  enterAircraft(a: Aircraft): void {
+    if (this.vehicles.driven || this.aircraft.driven || a.crashed) return;
+    this.aircraft.enter(a);
+    this.player.setDriving(true);
+    this.avatar.setVisible(false);
+    this.interaction.update({ x: 0, y: -999, z: 0 }, { x: 0, z: 1 });
+    this.lastPrompt = null;
+    this.bus.emit("interaction:focus", { prompt: null });
+    this.vehicleHudAt = 0;
+  }
+
+  /** Sai do avião (só parado no chão, a não ser `force`: depois de uma batida). */
+  exitAircraft(force = false): void {
+    const a = this.aircraft.driven;
+    if (!a) return;
+    const s = a.state;
+    if (!force && (!s.onGround || s.speed > 3)) {
+      this.bus.emit("ui:toast", { message: s.onGround ? "Pare o avião para sair" : "Pouse e pare o avião para sair" });
+      return;
+    }
+    this.aircraft.exit();
+    this.player.setDriving(false);
+    // desce pela porta da esquerda (atrás da cabine); depois de uma batida, ao lado dos destroços
+    const [lx, lz] = force ? [-9, 0] : a.spec.kind === "jato" ? [-2.6, 3.6] : [-1.7, 0.9];
+    const c = Math.cos(s.yaw);
+    const sn = Math.sin(s.yaw);
+    const x = s.x + lx * c + lz * sn;
+    const z = s.z - lx * sn + lz * c;
+    this.player.teleport(new Vector3(x, this.aircraft.world.ground(x, z) + 0.1, z), s.yaw);
+    this.rig.leaveVehicle();
+    this.rig.yaw = s.yaw;
+    this.avatar.yaw = s.yaw;
+    this.avatar.setVisible(true);
+    this.bus.emit("vehicle:state", { driving: false });
+    this.audio.updateJet(false, 0, 0);
+    this.audio.updateEngine(false, 0, 0);
+  }
+
+  /** Avião bateu: explosão; com o jogador dentro, ele sai e não escapa do estrago. */
+  private planeCrashed(a: Aircraft, reason: string): void {
+    const at = a.position.clone();
+    const withPlayer = a === this.aircraft.driven;
+    if (withPlayer) {
+      this.bus.emit("ui:toast", { message: `Avião destruído: ${reason}` });
+      this.exitAircraft(true);
+    }
+    this.city.planeCrash(at, withPlayer);
+    a.hide();
   }
 
   private readonly registeredCars = new WeakSet<Vehicle>();
@@ -1454,6 +1619,50 @@ export class Game {
         return v.id;
       },
       exitCar: () => this.exitVehicle(),
+      /** Aviões pilotáveis: estado de cada um. */
+      planes: () =>
+        this.aircraft.planes.map((a) => ({
+          id: a.id,
+          model: a.spec.id,
+          x: a.state.x,
+          y: a.state.y,
+          z: a.state.z,
+          yaw: a.state.yaw,
+          pitch: a.state.pitch,
+          roll: a.state.roll,
+          speed: a.state.speed,
+          throttle: a.state.throttle,
+          engine: a.state.engine,
+          gear: a.state.gear,
+          onGround: a.state.onGround,
+          crashed: a.state.crashed,
+          alt: a.altitude(this.aircraft.world),
+          driven: a === this.aircraft.driven,
+        })),
+      /** Entra no avião do modelo (albatroz, bemtevi), levando o jogador até ele. */
+      enterPlane: (model = "albatroz") => {
+        const a = this.aircraft.planes.find((p) => p.spec.id === model);
+        if (!a || a.crashed) return false;
+        this.player.teleport(a.position.add(new Vector3(-3, 0.1, 0)));
+        this.enterAircraft(a);
+        return this.aircraft.driven === a;
+      },
+      exitPlane: (force = false) => this.exitAircraft(force),
+      /** Leva o avião pilotado (parado) para (x, z), virado para `yaw`. */
+      placePlane: (x: number, z: number, yaw: number) => {
+        const a = this.aircraft.driven;
+        if (!a) return false;
+        a.state = parkedState(x, this.aircraft.world.ground(x, z), z, yaw);
+        a.sync();
+        this.player.teleport(a.position);
+        return true;
+      },
+      /** Comando do avião no lugar do teclado (null volta ao teclado). */
+      flightInput: (o: FlightInput | null) => {
+        this.flightOverride = o;
+      },
+      /** Chão e água para o voo em (x, z). */
+      flightGround: (x: number, z: number) => ({ ground: this.aircraft.world.ground(x, z), water: this.aircraft.world.water(x, z) }),
       /** Leva o carro dirigido (parado) para outro ponto. */
       moveCar: (x: number, z: number, yaw: number) => this.vehicles.driven?.teleport(x, z, yaw, this.groundAt(x, z)),
       story: () => this.story.debug(),

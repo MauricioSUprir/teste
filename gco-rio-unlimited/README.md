@@ -47,6 +47,46 @@ Android e iOS com o mesmo código.
 
 ## Estado atual
 
+**v0.15.0 (04/12/2026), aeroporto grande e dois aviões para pilotar:** pedidos
+do proprietário "a pista bem maior, e não tem a parte interna do aeroporto…
+o aeroporto bem maior" e "publica só com dois aviões".
+- **Aeroporto Internacional Baía Serena**, numa planície nova no litoral
+  oeste, depois do Cais Velho, ligada pela Avenida do Aeroporto: pista 09/27
+  de 1,8 km com acostamento, luzes e faixas, pista de táxi paralela com cinco
+  ligações, pátio com seis portões, cerca e portão de serviço.
+- **Terminal de passageiros com saguão por dentro:** balcões de check-in com
+  fila, painéis de voos, raio-x, área de embarque com cadeiras, café, esteiras
+  de bagagem e vidro dos dois lados. Gente dentro (atendentes nos balcões,
+  passageiros na fila, sentados e em pé), que aparece quando o jogador chega
+  perto.
+- **Em volta:** torre de controle com cabine de vidro e luz de obstáculo,
+  dois hangares abertos para o pátio, quartel dos bombeiros com caminhão,
+  estacionamento com postes e pontes de embarque em cada portão. Tudo com
+  colisão e luz à noite.
+- **Albatroz 7 (jatinho) e Bem-te-vi 4 (monomotor), para pilotar:** o
+  jatinho fica no pátio, a leste dos portões, e o monomotor na frente do
+  hangar 1. Perto deles aparece "Pilotar o…". Manete, nariz, inclinação das
+  asas, leme e freio no teclado, no controle e no celular (comandos em
+  Controles). O jatinho recolhe o trem sozinho longe do chão e baixa na
+  aproximação; o monomotor tem trem fixo e hélice. Câmera atrás do avião,
+  painel com velocidade, altitude e SOLO / TREM / VOO, som de turbina no
+  jatinho e de motor a pistão no monomotor, luzes de navegação e farol
+  piscando.
+- **Batida:** pouso duro, asa no chão, sem trem, de bico, rápido demais, na
+  água ou contra um prédio destroem o avião numa explosão; o jogador sai
+  ferido (vai para o hospital). O avião volta para a vaga depois de um tempo,
+  com o jogador longe.
+- **Correção achada no teste:** as paredes invisíveis do limite do mapa (até
+  400 m de altura, para quem anda e dirige) derrubavam o avião em pleno ar.
+  Agora o avião passa por elas.
+- **Limites:** os aviões da IA (taxiar, decolar, circuito e pousar) ainda não
+  estão; vêm na próxima entrega. Batida no ar não deixa destroços caindo: o
+  avião some na explosão. No celular, no ar, o manete fica onde estava na
+  decolagem (o direcional vira nariz e asas; o botão Freio reduz). A câmera
+  acompanha o rumo do avião, sem inclinar junto. Os aviões não batem um no
+  outro nem nas árvores. Na qualidade Baixa, a névoa esconde a cidade lá de
+  cima.
+
 **v0.14.0 (04/12/2026), capítulo 1 "Dívida", a história no rumo do crime:**
 pedido do proprietário "sobre o roteiro, tem que estar baseado em crime",
 aprovado com a opção "reescreve o capítulo 1". O capítulo antigo ("Maré
@@ -352,7 +392,7 @@ de rede (ex.: `http://192.168.0.10:5173`) com o celular no mesmo Wi-Fi.
 | Agachar | C | B / ○ | Agachar |
 | Andar devagar | Z | analógico leve | analógico leve |
 | 1ª / 3ª pessoa | V | Y / △ | Câmera |
-| Interagir / entrar e sair do carro | E | X / □ | Usar / Sair |
+| Interagir / entrar e sair do carro ou do avião | E | X / □ | Usar / Sair |
 | Escolher no painel da loja ou do banco | 1 a 9 ou clique (E fecha) | direcional + X | tocar no item |
 | Mirar | botão direito do mouse | LT / L2 | segurar Atirar |
 | Atirar / socar | K ou botão esquerdo do mouse | RT / R2 | Atirar |
@@ -360,6 +400,9 @@ de rede (ex.: `http://192.168.0.10:5173`) com o celular no mesmo Wi-Fi.
 | Trocar arma | Q | LB / L1 | Arma |
 | Carro: acelerar / frear e ré | W / S | RT / LT | analógico |
 | Carro: direção / freio de mão | A D / Espaço | analógico / A ✕ | analógico / Freio de mão |
+| Avião: manete | W / S (segurando) | RT / LT | analógico para cima (no chão) |
+| Avião: nariz (↑ sobe) / asas / leme | ↑ ↓ / A D / ← → | analógico esquerdo | analógico (no ar) |
+| Avião: freio | Espaço | A / ✕ | Freio |
 | Pausar | Esc | Start | botão II |
 
 ## Documentação

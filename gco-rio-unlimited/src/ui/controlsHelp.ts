@@ -143,6 +143,22 @@ export const CONTROLS_HELP: readonly HelpSection[] = [
     ],
   },
   {
+    id: "aviao",
+    title: "Avião",
+    device: "todos",
+    rows: [
+      { keys: ["E"], text: "perto do avião no aeroporto: pilotar · parado no chão: sair (controle: X / □; celular: Usar)" },
+      { keys: ["W", "S"], text: "manete: mais e menos motor (segurando)" },
+      { keys: ["↑", "↓"], text: "nariz: ↑ sobe, ↓ desce (no chão, ↑ levanta o nariz para decolar)" },
+      { keys: ["A", "D"], text: "inclinar as asas (o avião vira para o lado da asa baixa); no chão, vira a roda do nariz" },
+      { keys: ["←", "→"], text: "leme" },
+      { keys: ["Espaço"], text: "freio (no ar, freio aerodinâmico)" },
+      { keys: ["Controle"], text: "RT / R2 e LT / L2 no manete, analógico esquerdo inclina e sobe o nariz, A / ✕ freia" },
+      { keys: ["Celular"], text: "no chão, o analógico para cima acelera; no ar, para cima sobe o nariz; para os lados inclina. Freio no botão Freio" },
+      { keys: [], text: "Decolar: manete no máximo na pista e, com velocidade, puxe o nariz. Pousar: devagar, asas niveladas, nariz um pouco para cima e descendo suave. Batida, pouso duro ou água destroem o avião." },
+    ],
+  },
+  {
     id: "lojas-historia",
     title: "Mapa, lojas, banco e história",
     device: "todos",
