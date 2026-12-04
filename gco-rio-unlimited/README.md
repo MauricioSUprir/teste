@@ -45,7 +45,7 @@ Android e iOS com o mesmo código.
 
 **v0.13.0 (04/12/2026), lado oeste e meio do mapa:** pedido do proprietário
 "olha esse mapa, tem muita pouca coisa pra muito espaço. adicione mais".
-- **Zona industrial**, ao lado do Cais Velho: 11 galpões (escritório na
+- **Distrito Industrial**, ao lado do Cais Velho: 11 galpões (escritório na
   esquina, portões de enrolar, telhado de dente de serra), 3 fábricas
   (chaminé de tijolo, tanques e tubulação) e 2 depósitos de contêineres
   com guarita, holofote e portão. Os nomes nas placas são inventados

@@ -1319,8 +1319,9 @@ Fotos de referência (`tests/e2e/dano-fotos.mjs`, qualidade alta):
 - Pneu não fura com tiro.
 - Os carros da IA (trânsito e polícia) não gastam gasolina.
 - O frentista não aparece: o tanque enche sozinho.
-- Só os postos da cidade funcionam; os bairros novos ainda não têm posto (vem
-  na entrega do comércio nos bairros, v0.13.0).
+- Só os postos da cidade funcionam; os bairros novos ainda não têm posto. Na
+  v0.13.0 o Distrito Industrial ganhou o Posto Gaivota; nos bairros da v0.9.0
+  o posto vem com o comércio nos bairros (item 2 da lista).
 - Não conferido num celular de verdade.
 
 #### Correção: a viatura empurrava o carro do jogador parado (04/12/2026)
@@ -1614,6 +1615,102 @@ carro por ele.
   fogo, com 40 pega e explode.
 - A suíte `vibra` entrou no CI (19 tarefas).
 
+### Lado oeste e meio do mapa (v0.13.0, 04/12/2026)
+
+Pedido do proprietário: "olha esse mapa, tem muita pouca coisa pra muito
+espaço. adicione mais" (item 7 da lista, 2º na ordem). Os nomes são todos
+inventados.
+
+| Lugar | O que tem | Verificação |
+|-------|-----------|-------------|
+| Distrito Industrial (ao lado do Cais Velho) | 11 galpões (escritório na esquina, portões de enrolar, telhado em dente de serra), 3 fábricas (chaminé de tijolo, tanques e tubulação), 2 depósitos de contêineres com guarita, holofote e portão. Placas: Metalúrgica Garça, Têxtil Alvorada, Transportes Cais Velho e outras | `bairros.test.ts`; `oeste.mjs` (contagem, parede do galpão segura o boneco) |
+| Vila Aurora (meio do mapa) | 66 lotes de casas; largo com capela, coreto, bancos e árvores; Padaria Aurora com vitrine | `oeste.mjs` (contagem; a vitrine segura o boneco) |
+| Lagoa das Garças | Lagoa de 224 × 80 m, água calma com ondinhas, 3,5 m de fundura no meio. Borda de pedra baixa com rampa (entra e sai andando), pista de caminhada vermelha em volta, 24 bancos virados para a água, árvores, píer de madeira com pedalinhos de cisne e um quiosque. Barreira na beira para o carro não entrar | `oeste.mjs` (entra andando e nada, a câmera fica acima da água, boia no meio, sai nadando pela rampa, o carro para na beira) |
+| Sítios do Vale | 7 sítios cercados ao longo da estrada, com casa e varanda, horta, caixa d'água e, em alguns, paiol | `oeste.mjs` (a cerca segura o boneco) |
+| Posto Gaivota e borracharia | Posto de estrada que abastece e cobra como os da orla; borracharia ao lado | `oeste.mjs` (tanque cheio, R$ 500 → 220) |
+| Mapa e minimapa | A lagoa desenhada, os nomes dos bairros novos e o posto com o ícone de combustível | capturas |
+
+**Ruas novas:** acessos ligando o Distrito Industrial, a vila, os sítios e a
+lagoa às estradas que já existiam. Onde um acesso encontra a via expressa ou
+a estrada do Mirante, a altura do encontro é a da estrada que passa: o acesso
+novo não entorta o perfil delas (que já sobem no limite da rampa).
+
+**Chão e água da lagoa:**
+- **Margem:** a grade do relevo tem 10 m e cortava a margem: o barranco
+  ficava torto e o boneco travava. Perto da lagoa, cada quadrado de 10 m é
+  dividido em 16 de 2,5 m; na emenda com os quadrados de 10 m, os pontos
+  seguem a beirada grossa, e por isso não abre fresta.
+- **Barranco:** a altura da margem é calculada pela distância em metros até
+  a beira da água, e não pela conta da elipse. O barranco tem a mesma largura
+  (6 m) em volta toda, nas pontas compridas e nas curtas.
+- **Saída da água:** com degraus de pedra (um de 35 cm, depois dois de
+  17 cm), quem saía nadando ficava preso: o boneco não sobe degrau vindo do
+  nado. Virou uma rampa de pedra. Também quem nada no raso sai do nado
+  quando os pés chegam a 25 cm do fundo (antes ficava boiando parado na
+  rampa do fundo, com 1,2 m de água).
+
+**Também nesta versão:**
+- **Tecla K atira** (como o clique esquerdo), pedido do proprietário. A tela
+  de Controles e a dica do começo foram atualizadas.
+- **Imagem achatada ao virar o celular**, pedido do proprietário ("corrije
+  isso de vez"): ao girar entre em pé e deitado, o aviso de mudança de
+  tamanho às vezes chega antes de a tela mudar, e o jogo ficava com o tamanho
+  velho. Agora ele confere o tamanho da tela a cada quadro e também ouve a
+  troca de orientação e o tamanho da área visível. Verificado mudando o
+  tamanho da tela sem aviso nenhum: a imagem acompanha no quadro seguinte
+  (`ui.mjs`, 3 tamanhos). No celular do proprietário ainda não foi
+  conferido.
+- **Viatura empurrando o carro freado (CI vermelho na perseguição):** com o
+  jogador freando forte, a viatura atrás seguia querendo "a velocidade dele +
+  4 m/s" até ele cair abaixo de 18 km/h: batia na traseira e empurrava (no
+  CI o carro ainda andava a 13 km/h depois de 2 minutos segurando S). Agora,
+  se o jogador freia com mais de 3,5 m/s², a viatura atrás dele (na mesma
+  faixa, a até 45 m) freia junto e só volta a acelerar 1 s depois de ele
+  soltar o freio. Teste de unidade novo: freada a 115 km/h com a viatura 19 m
+  atrás; com o código antigo ela chegava a 1,2 m do centro do carro (batida),
+  agora para atrás. Outro teste confere que, numa freada curta, ela volta a
+  encostar. `chase.mjs` 16/16 aqui.
+- **Posto de estrada:** o carro levado ao posto caía através do pátio (a
+  conta da altura do chão não conhecia o platô do posto). Corrigido.
+
+**Como foi verificado:**
+- Tipos e unidade: 308/308.
+- Novo `oeste.mjs`, 15/15 aqui (contagens acima, lagoa, carro na beira,
+  posto, paredes e cercas, sem erros no console). Entrou no CI (20 tarefas).
+- `sea.mjs` 12/12 (nadar no mar continua igual), `ui.mjs` 23/23 (dica da
+  tecla K e tela redimensionada), `chase.mjs` 16/16.
+
+**Peso** (medido no Chromium de testes, sem placa de vídeo, contra a
+v0.12.1; só serve para comparar antes e depois, não diz o FPS no celular):
+
+| Perfil | Carregamento antes → depois | Malhas na cena | Vistas antigas (praia, rua, via expressa, Centro Antigo, aérea) |
+|--------|-----------------------------|----------------|------------------------------------------------------------------|
+| Baixo | 7,1 s → 8,2 s | 895 → 953 | triângulos +4% a +15%, chamadas de desenho 0 a +22% |
+| Médio (iPhone) | 8,8 s → 9,4 s | 1.053 → 1.111 | triângulos +4% a +12%, chamadas de desenho +8% a +19% |
+
+Nas vistas dos bairros novos (perfil Médio, mesma câmera antes e depois):
+
+| Vista | Triângulos antes → depois | Chamadas de desenho |
+|-------|---------------------------|---------------------|
+| Lagoa das Garças | 298 mil → 389 mil | (a 1ª vista conta o aquecimento da cena) |
+| Distrito Industrial | 263 mil → 292 mil | 538 → 627 |
+| Vila Aurora | 386 mil → 650 mil | 580 → 708 |
+
+A vista mais pesada dos bairros novos (Vila Aurora, 650 mil) fica abaixo das
+mais pesadas que já existiam (rua da cidade, 1,09 milhão; aérea, 1,39
+milhão). No celular do proprietário ainda não foi medido.
+
+Fotos no perfil Alto em `docs/imagens/v0130-*`: a lagoa de dia e à noite,
+o píer com os pedalinhos, o Distrito Industrial com o Posto Gaivota, a Vila
+Aurora com a capela no largo e os sítios ao longo da estrada.
+
+**Limites:**
+- Pedestres e trânsito usam a mesma rede de ruas, com as vias novas, mas
+  nenhum teste confere gente andando nem carros passando nos bairros novos.
+- A Padaria Aurora, os galpões e as fábricas são só por fora: não dá para
+  entrar. Comércio funcionando nos bairros novos é o item 2 da lista.
+- Os pedalinhos e os barcos da lagoa são cenário (não dá para pilotar).
+
 ### Próximas entregas: pedidos de 04/12/2026
 
 Pedidos do proprietário em 04/12: guia de missão e mapa interativo (feitos na
@@ -1648,7 +1745,7 @@ ordem "8, 7, 9, 5, 4, 3, 2, 10":
 |-------|------|------------|
 | feito | 1. Vibração no celular e no controle, lataria mais forte (v0.12.1) | feito |
 | 1º | 8. Fonte própria: folha com 3 estilos (A placa de rua, B letreiro, C pichação) em `docs/design/fontes-escolha.jpg`, aguardando a escolha | 4 a 6 h |
-| 2º | 7. Encher o mapa, oeste e meio: zona industrial e porto de contêineres no Cais Velho, bairro residencial na estrada do Mirante, lagoa com parque, sítios e posto de estrada | 6 a 8 h |
+| feito | 7. Encher o mapa, oeste e meio: Distrito Industrial ao lado do Cais Velho, Vila Aurora, Lagoa das Garças, Sítios do Vale e Posto Gaivota (v0.13.0) | feito |
 | 3º | 9. Roteiro baseado em crime (resumo para aprovação antes) | 6 a 8 h |
 | 4º | 5. Jatinho e aviões da IA (numa pista provisória, sem o aeroporto) | 4 a 6 h |
 | 5º | 4. Avião pequeno para pilotar | 4 a 6 h |
