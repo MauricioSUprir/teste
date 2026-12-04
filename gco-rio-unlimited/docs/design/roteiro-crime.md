@@ -1,8 +1,11 @@
-# Roteiro baseado em crime: proposta para aprovação (04/12/2026)
+# Roteiro baseado em crime (04/12/2026)
 
 Pedido do proprietário (04/12): "sobre o roteiro, tem que estar baseado em
-crime". Esta é a proposta de rumo. **Nada disto entra no jogo antes da
-aprovação**: muda a identidade da história (regra do projeto).
+crime".
+
+**Aprovado pelo proprietário em 04/12/2026**, com a opção "reescreve o
+capítulo 1": as missões de hoje são refeitas neste rumo (decisão 29 em
+`decisoes-do-proprietario.md`).
 
 Tudo é original e fictício: pessoas, turmas, lugares e acontecimentos. Nenhum
 nome, facção, caso ou lugar real; nada tirado de outro jogo, filme ou série.
