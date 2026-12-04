@@ -177,12 +177,22 @@ check("moto do trânsito com piloto, na rua", !!tm && tm.moto && tm.rider && Mat
 // 9. toma a moto: fica na frente dela até ela parar, encosta e aperta E
 let jack = "sem moto";
 if (tm) {
-  // a pé uns 20 m na frente dela (a IA freia para não atropelar)
-  await gco((i) => {
-    const v = window.__gco.vehicle(i);
-    window.__gco.teleport(v.x + Math.sin(v.yaw) * 20, v.z + Math.cos(v.yaw) * 20, v.yaw + Math.PI);
-  }, tid);
-  const stopped = await ok(until((i) => { const t = window.__gco.trafficCars().find((t) => t.id === i); return !!t && t.speed < 0.5; }, tid, 120_000));
+  // a pé uns 20 m na frente dela (a IA freia para não atropelar). A moto nasce
+  // num lugar sorteado: perto de um cruzamento ela vira a esquina e não passa
+  // por quem está em linha reta na frente. Então espera ela sair da curva e,
+  // se não parar, põe o jogador na frente de novo (até 4 vezes).
+  let stopped = false;
+  let tries = 0;
+  while (!stopped && tries < 4) {
+    tries++;
+    await ok(until((i) => { const t = window.__gco.trafficCars().find((t) => t.id === i); return !!t && !t.turning; }, tid, 30_000));
+    await gco((i) => {
+      const v = window.__gco.vehicle(i);
+      window.__gco.teleport(v.x + Math.sin(v.yaw) * 20, v.z + Math.cos(v.yaw) * 20, v.yaw + Math.PI);
+    }, tid);
+    stopped = await ok(until((i) => { const t = window.__gco.trafficCars().find((t) => t.id === i); return !!t && t.speed < 0.5; }, tid, 50_000));
+  }
+  console.log(`  moto parou na frente do jogador: ${stopped} (tentativa ${tries})`);
   const s = await veh(tid);
   // encosta na diagonal da frente, do lado esquerdo (ainda no caminho: ela não arranca), olhando para ela
   const px = s.x + Math.sin(s.yaw) * 2 - Math.cos(s.yaw) * 1.2;
@@ -196,7 +206,7 @@ if (tm) {
   await ok(until(() => !!window.__gco.car(), null, 20_000));
   await simWait(0.6);
   const after = await gco((i) => ({ car: window.__gco.car(), v: window.__gco.vehicle(i), people: window.__gco.city().people, r: window.__gco.rider() }), tid);
-  jack = `parou ${stopped}, dirigindo ${after.car?.id ?? "nada"}, piloto do trânsito ${after.v.rider}, pessoas ${people0} → ${after.people}`;
+  jack = `parou ${stopped} (tentativa ${tries}), dirigindo ${after.car?.id ?? "nada"}, piloto do trânsito ${after.v.rider}, pessoas ${people0} → ${after.people}`;
   check("toma a moto do piloto (ele desce e foge)", after.car?.id === tid && !after.v.rider && after.r.seated && after.people > people0, jack);
   await shot("5-tomada");
 } else check("toma a moto do piloto (ele desce e foge)", false, jack);

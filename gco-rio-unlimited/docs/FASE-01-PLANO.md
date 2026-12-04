@@ -2021,6 +2021,13 @@ opção A, "Placa de rua", da folha `docs/design/fontes-escolha.jpg`
 bairros na letra nova (19 px) encostavam uns nos outros (Lagoa das Garças e
 Sítios do Vale). Ficaram em 17 px, e as comunidades em 15 px.
 
+**Teste corrigido no caminho:** `moto.mjs` falhou uma vez no CI (commit
+762a419, "toma a moto do piloto": a moto seguiu a 10,7 m/s). A moto do
+trânsito nasce num lugar sorteado; perto de um cruzamento ela virava a
+esquina e não passava pelo jogador, posto 20 m à frente em linha reta. Agora
+o teste espera a moto sair da curva e, se ela não parar, põe o jogador na
+frente de novo (até 4 vezes). Aqui: 21/21, parou na primeira tentativa.
+
 Fotos em `docs/imagens/v0152-*`: missão começando, mapa grande e celular
 dirigindo.
 
