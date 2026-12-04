@@ -24,6 +24,7 @@ import type { Scene } from "@babylonjs/core/scene";
 import type { Observer } from "@babylonjs/core/Misc/observable";
 import { type BeachActivity, type BeachSpot, pickActivityBalanced, pickBeachSpot } from "./beach";
 import { type TowelSpot, Towels } from "./towels";
+import { blockPlayer, separate } from "./crowd";
 
 /** atendente e cliente: ficam dentro de uma loja (não andam pela rua). */
 /** "contato": pessoa da história, parada num lugar fixo (ver src/story). */
@@ -63,6 +64,8 @@ export interface PeopleContext {
   dropMoney(at: Vector3, amount: number): void;
   /** Um policial encostou no jogador desarmado: progresso da prisão (0 a 1). */
   arrestProgress(amount: number): void;
+  /** Tira o jogador de dentro de quem não sai do lugar (contato, atendente, gente na canga). */
+  nudgePlayer?(dx: number, dz: number): void;
 }
 
 const CLIPS_COMMON = ["Idle_Loop", "Idle_Talking_Loop", "Walk_Loop", "Walk_Formal_Loop", "Jog_Fwd_Loop", "Sprint_Loop", "Hit_Chest", "Hit_Head", "Death01", "Crouch_Idle_Loop", "Dance_Loop"];
@@ -1287,6 +1290,10 @@ export class PeopleSystem {
         }
       }
     }
+    // ninguém atravessa ninguém (v0.10.1): separa quem se encostou e tira o
+    // jogador de dentro das pessoas antes de cada uma andar
+    this.separate(dt);
+    if (!this.ctx.playerDriving()) this.blockPlayer(p);
     for (const person of this.people) {
       person.updateGround(dt, this.ctx.physics, this.ray);
       person.update(dt, this);
@@ -1319,6 +1326,17 @@ export class PeopleSystem {
     // se não houver calçada por perto (no mar, no alto do morro), a praia não espera a rua
     const spawned = street < streetWant && this.spawnPedestrian();
     if (!spawned && beach < beachWant) this.spawnBather(beachWant - beach);
+  }
+
+  /** Pessoas de pé não se sobrepõem (`crowd.separate`). */
+  separate(dt: number): void {
+    separate(this.people, dt);
+  }
+
+  /** Jogador a pé contra as pessoas (`crowd.blockPlayer`). */
+  blockPlayer(pf: Vector3): void {
+    const c = blockPlayer(this.people, pf);
+    if (c.x !== 0 || c.z !== 0) this.ctx.nudgePlayer?.(c.x, c.z);
   }
 
   dispose(): void {

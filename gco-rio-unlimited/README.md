@@ -5,6 +5,8 @@ aberto 3D, ambientado numa cidade fictícia inspirada no Rio de Janeiro.
 Feito para a web (TypeScript + Babylon.js + Havok) e preparado para Windows,
 Android e iOS com o mesmo código.
 
+![Mapa grande com destino marcado e a rota pelas ruas (v0.10.1)](docs/imagens/v0101-92-mapa.jpg)
+![Guia da missão: rota no minimapa e marcador na tela (v0.10.1)](docs/imagens/v0101-93-guia.jpg)
 ![Abertura da história: a orla vista do mar (v0.10.0)](docs/imagens/v0100-90-abertura-mar.jpg)
 ![Conversa em cena com escolha de resposta (v0.10.0)](docs/imagens/v0100-91-conversa-escolha.jpg)
 ![Posto Farol à noite (v0.9.1)](docs/imagens/v091-90-posto-noite.jpg)

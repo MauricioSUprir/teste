@@ -49,6 +49,53 @@ const p1 = await page.evaluate((id) => window.__gco.personPos(id), p0.id);
 check("pedestres andam pelas calçadas", p1 && Math.hypot(p1.x - p0.x, p1.z - p0.z) > 0.5, p1 ? `${Math.hypot(p1.x - p0.x, p1.z - p0.z).toFixed(1)} m` : "sumiu");
 c = await city();
 check("carros do trânsito andando", c.trafficMoving >= 1, `${c.trafficMoving} em movimento`);
+// ninguém atravessa ninguém (v0.10.1): em várias amostras, duas pessoas de pé
+// nunca ficam a menos de 0,5 m uma da outra (os corpos têm 0,3 m de raio)
+let closestPair = Infinity;
+let pairNote = "";
+for (let k = 0; k < 12; k++) {
+  const ps = (await page.evaluate(() => window.__gco.people())).filter((q) => q.alive && !q.lying);
+  for (let i = 0; i < ps.length; i++)
+    for (let j = i + 1; j < ps.length; j++) {
+      const a = ps[i];
+      const b = ps[j];
+      if (Math.abs(a.y - b.y) > 1.5) continue;
+      const d = Math.hypot(a.x - b.x, a.z - b.z);
+      if (d < closestPair) {
+        closestPair = d;
+        pairNote = `${a.role}/${a.state} e ${b.role}/${b.state}`;
+      }
+    }
+  await page.evaluate(() => window.__gco.simTime()).then((t0) => until((t) => window.__gco.simTime() > t + 0.4, t0, 30_000));
+}
+check("pessoas de pé não se atravessam", closestPair > 0.5, `par mais perto a ${closestPair.toFixed(2)} m (${pairNote})`);
+// de propósito: duas pessoas andando postas no mesmo ponto se afastam logo
+const two = (await page.evaluate(() => window.__gco.people())).filter((q) => q.alive && !q.lying && q.role === "pedestre" && q.state === "andar").slice(0, 2);
+if (two.length === 2) {
+  await page.evaluate(([a, b]) => {
+    window.__gco.placePerson(a.id, a.x, a.z);
+    window.__gco.placePerson(b.id, a.x + 0.05, a.z);
+  }, two);
+  await page.evaluate(() => window.__gco.simTime()).then((t0) => until((t) => window.__gco.simTime() > t + 0.3, t0, 30_000));
+  const after = (await page.evaluate(() => window.__gco.people())).filter((q) => q.id === two[0].id || q.id === two[1].id);
+  const d = after.length === 2 ? Math.hypot(after[0].x - after[1].x, after[0].z - after[1].z) : 0;
+  check("duas pessoas postas no mesmo ponto se separam", d >= 0.6, `${d.toFixed(2)} m depois de 0,3 s`);
+} else check("duas pessoas postas no mesmo ponto se separam", false, "não havia dois pedestres andando");
+// o jogador não entra em quem está sentado na cadeira de praia: é barrado
+await page.evaluate(() => window.__gco.teleport(0, -12, Math.PI));
+const seated = await page.evaluate(() => window.__gco.spawnBather("cadeira"));
+if (seated) {
+  const sp0 = await page.evaluate((id) => window.__gco.personPos(id), seated);
+  await page.evaluate((p) => window.__gco.teleport(p.x + 0.1, p.z, Math.PI), sp0);
+  await page.evaluate(() => window.__gco.simTime()).then((t0) => until((t) => window.__gco.simTime() > t + 0.5, t0, 30_000));
+  const me = await page.evaluate(() => window.__gco.player());
+  const sp1 = (await page.evaluate(() => window.__gco.people())).find((q) => q.id === seated);
+  const dd = sp1 ? Math.hypot(me.x - sp1.x, me.z - sp1.z) : 0;
+  // se a pessoa continuou sentada, ela não saiu do lugar: quem saiu foi o jogador
+  const stayed = sp1 && sp1.state === "parado" ? Math.hypot(sp1.x - sp0.x, sp1.z - sp0.z) < 0.05 : true;
+  check("o jogador não entra em quem está sentado (é barrado, e a pessoa fica na cadeira)", dd >= 0.55 && stayed, `${dd.toFixed(2)} m entre os dois, ${sp1?.state ?? "sumiu"}`);
+} else check("o jogador não entra em quem está sentado (é barrado, e a pessoa fica na cadeira)", false, "não deu para pôr alguém na cadeira");
+await page.evaluate(() => window.__gco.teleport(-10, 34, Math.PI / 2));
 // som: motor dos carros em volta (vozes presas aos carros mais próximos)
 // (o som só toca para carros a menos de 55 m; se nenhum passou perto, o jogador
 // vai até a calçada ao lado do carro mais próximo, sem depender do acaso)
@@ -143,7 +190,16 @@ await page.evaluate(() => window.__gco.hurtPlayer(500));
 await until(() => window.__gco.city().health === 100 && window.__gco.city().wanted === 0, null, 120_000);
 c = await city();
 const pos = await page.evaluate(() => window.__gco.player());
-check("morto: volta no hospital com vida cheia, alerta zerado e conta paga", c.money <= before && Math.hypot(pos.x + 40, pos.z - 131) < 3, `R$ ${before} → ${c.money}`);
+const spots = await page.evaluate(() => window.__gco.respawnSpots());
+check("morto: volta no hospital com vida cheia, alerta zerado e conta paga", c.money <= before && Math.hypot(pos.x - spots.hospital.x, pos.z - spots.hospital.z) < 3, `R$ ${before} → ${c.money}`);
+// v0.10.1: o ponto de volta é na calçada, fora dos prédios, e dá para sair andando
+const wall = await page.evaluate(() => window.__gco.wallGap());
+check("depois do hospital, o jogador está na calçada, fora dos prédios", wall >= 1.2 && Math.hypot(spots.hospital.x + 40, spots.hospital.z - 131) < 40, `a ${wall.toFixed(1)} m da parede, em (${pos.x.toFixed(0)}, ${pos.z.toFixed(0)})`);
+await page.keyboard.down("KeyW");
+await page.evaluate(() => window.__gco.simTime()).then((t0) => until((t) => window.__gco.simTime() > t + 2, t0, 60_000));
+await page.keyboard.up("KeyW");
+const walked = await page.evaluate(() => window.__gco.player());
+check("depois do hospital, o jogador sai andando (não fica preso)", Math.hypot(walked.x - pos.x, walked.z - pos.z) > 1.5, `${Math.hypot(walked.x - pos.x, walked.z - pos.z).toFixed(1)} m em 2 s`);
 check("nenhum erro no console", errors.length === 0, errors.slice(0, 3).join(" | "));
 
 await browser.close();

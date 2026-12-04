@@ -921,6 +921,45 @@ export class Story {
     this.ring.scaling.setAll(big ? 2 : 1);
   }
 
+  /**
+   * Para o guia (v0.10.1): o alvo da missão em andamento ou, sem missão, o
+   * contato com missão mais perto. Null se não há para onde ir.
+   */
+  guide(): { x: number; y: number; z: number; kind: "alvo" | "contato"; label: string } | null {
+    const tg = this.target();
+    if (tg) return { x: tg.p.x, y: this.heightOf(tg.t, tg.p), z: tg.p.z, kind: "alvo", label: this.labelOf(tg.t) };
+    if (this.run || this.talk || this.inScene) return null;
+    const here = this.here();
+    let best: ContactRt | null = null;
+    let bd = Infinity;
+    for (const c of this.contacts.values()) {
+      if (c.dead || !this.missionOf(c)) continue;
+      const d = Math.hypot(c.home.x - here.x, c.home.z - here.z);
+      if (d < bd) {
+        bd = d;
+        best = c;
+      }
+    }
+    if (!best) return null;
+    return { x: best.home.x, y: best.person?.feet.y ?? best.home.y, z: best.home.z, kind: "contato", label: best.def.name };
+  }
+
+  /** Nome curto do alvo, para o marcador na tela. */
+  private labelOf(t: TargetRef): string {
+    switch (t.kind) {
+      case "contato":
+        return this.contacts.get(t.id)?.def.name ?? "Contato";
+      case "lugar":
+        return t.name;
+      case "quiosque":
+        return t.name;
+      case "carro":
+        return "Carro";
+      default:
+        return this.run?.def.title ?? "Objetivo";
+    }
+  }
+
   /** Para o minimapa: alvo, contatos com missão e a turma que ainda não foi expulsa. */
   minimap(): { target: Point | null; contacts: Point[]; enemies: Point[] } {
     const contacts: Point[] = [];

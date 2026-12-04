@@ -50,6 +50,8 @@ import { Story } from "../story/Story";
 import { ORLA_HALF_LENGTH, sandHeightAt } from "../world/orla/layout";
 import { pointAtLength } from "../world/regiao/spline";
 import { addRegionRoads, addRegionWalkways } from "../world/regiao/rotas";
+import { RoutePlanner } from "../world/route";
+import { Guide, type GuideDest, type GuideView, WAYPOINT_REACHED } from "../world/guide";
 import { doorWorld, serviceWorld, toWorld } from "../world/places/places";
 import type { PlayerAvatar } from "../player/PlayerAvatar";
 import type { CharacterLibrary } from "../characters/CharacterLibrary";
@@ -115,6 +117,14 @@ export class Game {
   private benchmark: Benchmark | null = null;
   private benchmarkDone: ((report: string) => void) | null = null;
   private pausedAt = 0;
+  /** Guia: rota até o destino (ponto marcado no mapa, alvo da missão ou próximo contato). */
+  guide!: Guide;
+  /** O que o guia mostra agora (null: sem destino). */
+  guideView: GuideView | null = null;
+  /** Ponto marcado pelo jogador no mapa grande. */
+  waypoint: { x: number; z: number } | null = null;
+  /** Mapa grande aberto (o jogo fica em pausa por baixo). */
+  mapOpen = false;
   readonly loadTimer = new LoadTimer();
   /** Texturas e efeitos gráficos prontos (o botão Jogar libera). */
   ready = false;
@@ -261,6 +271,7 @@ export class Game {
     // estradas, via expressa e ruas dos bairros: trânsito, polícia, pedestres e minimapa
     addRegionRoads(this.graph, this.orla.region.net);
     addRegionWalkways(this.graph, this.orla.region.net);
+    this.guide = new Guide(new RoutePlanner(this.graph));
     if (this.profile.level !== "low") {
       // criado já aceso (intensidade zero de dia): ligar e desligar a luz
       // recompilaria os materiais da cena inteira
@@ -491,6 +502,7 @@ export class Game {
     if (playing) {
       this.city.update(dt);
       this.story.update(dt);
+      this.updateGuide(dt);
     }
     if (this.vehicles.driven) {
       this.driveUpdate(dt, look, playing);
@@ -769,6 +781,10 @@ export class Game {
   }
 
   private handleGlobalInput(): void {
+    if (this.input.consumePressed("map")) {
+      if (this.state === "playing") this.openMap();
+      else if (this.mapOpen) this.resume();
+    }
     if (this.input.consumePressed("pause")) {
       if (this.state === "playing") this.pause();
       // o Esc que solta o mouse também pode chegar como tecla: evita "despausar" na hora
@@ -849,10 +865,52 @@ export class Game {
 
   resume(): void {
     if (this.state !== "paused") return;
+    if (this.mapOpen) {
+      this.mapOpen = false;
+      this.bus.emit("ui:map", { open: false });
+    }
     this.input.clearTransient();
     this.audio.resume();
     this.setState("playing");
     this.lockPointer();
+  }
+
+  // ------------------------------------------------------------------ guia e mapa
+
+  /** Abre o mapa grande (o jogo fica parado por baixo). Não abre no meio de uma conversa. */
+  openMap(): void {
+    if (this.state !== "playing" || this.story.inScene) return;
+    this.mapOpen = true;
+    this.pause();
+    this.bus.emit("ui:map", { open: true });
+  }
+
+  /** Marca (ou, com null, tira) o destino do jogador. */
+  setWaypoint(p: { x: number; z: number } | null): void {
+    this.waypoint = p ? { x: p.x, z: p.z } : null;
+    this.guide.clear();
+    this.guideView = this.guide.update(0, this.guideFrom(), this.guideDest());
+  }
+
+  private guideFrom(): { x: number; z: number } {
+    const p = this.vehicles.driven?.position ?? this.player.feet;
+    return { x: p.x, z: p.z };
+  }
+
+  private guideDest(): GuideDest | null {
+    const w = this.waypoint;
+    if (w) return { x: w.x, z: w.z, y: this.groundAt(w.x, w.z), kind: "destino", label: "Destino marcado" };
+    return this.story.guide();
+  }
+
+  private updateGuide(dt: number): void {
+    const me = this.guideFrom();
+    const w = this.waypoint;
+    if (w && Math.hypot(w.x - me.x, w.z - me.z) < WAYPOINT_REACHED) {
+      this.waypoint = null;
+      this.bus.emit("ui:toast", { message: "Você chegou ao destino marcado" });
+    }
+    this.guideView = this.guide.update(dt, me, this.guideDest());
   }
 
   private lockPointer(): void {
@@ -1221,6 +1279,14 @@ export class Game {
       /** Leva o carro dirigido (parado) para outro ponto. */
       moveCar: (x: number, z: number, yaw: number) => this.vehicles.driven?.teleport(x, z, yaw, this.groundAt(x, z)),
       story: () => this.story.debug(),
+      /** Guia: destino, quanto falta, pontos da rota e quantas vezes foi calculada. */
+      guide: () => {
+        const v = this.guideView;
+        return { dest: v?.dest ?? null, remaining: v?.remaining ?? null, pts: v?.pts.length ?? 0, offEnd: v?.offEnd ?? null, waypoint: this.waypoint, plans: this.guide.plans, mapOpen: this.mapOpen };
+      },
+      setWaypoint: (x: number | null, z?: number) => this.setWaypoint(x === null ? null : { x, z: z ?? 0 }),
+      openMap: () => this.openMap(),
+      guideRoute: () => this.guideView?.pts.map((p) => ({ x: p.x, z: p.z })) ?? [],
       storySkip: () => this.story.skipTalk(),
       storyStart: (id: string) => this.story.startById(id),
       storyDone: (ids: string[]) => this.story.setDone(ids),
@@ -1309,6 +1375,14 @@ export class Game {
         return { root: [p.feet.x, p.feet.y, p.feet.z], yaw: p.yaw, state: p.state, base: p.anim.current, upper: p.anim.currentUpper, head: at("Head"), hips: at("pelvis"), hand: at("hand_r") };
       },
       people: () => (this.city.people?.people ?? []).map((p) => ({ id: p.id, role: p.role, state: p.state, alive: p.alive, x: p.feet.x, y: p.feet.y, z: p.feet.z, health: p.health, temper: p.temper, activity: p.activity, lying: p.lying, chair: p.chair, base: p.anim.current })),
+      /** Testes: põe uma pessoa num ponto (para ver se ninguém atravessa ninguém). */
+      placePerson: (id: string, x: number, z: number) => {
+        const p = this.city.people?.people.find((q) => q.id === id);
+        if (!p) return false;
+        p.feet.x = x;
+        p.feet.z = z;
+        return true;
+      },
       /** Banhistas por atividade, toalhas na areia e cadeiras ocupadas. */
       beach: () => this.city.people?.beachStats() ?? null,
       /** Testes: banhista fazendo uma atividade perto do jogador (deitado, cadeira, nadando...). */
@@ -1344,6 +1418,18 @@ export class Game {
       },
       clearWanted: () => this.city.wanted.clear(),
       hurtPlayer: (n: number) => this.city.playerCombat.damage(n),
+      /** Onde o jogador reaparece depois do hospital e da delegacia (calçada livre perto de cada um). */
+      respawnSpots: () => ({ hospital: this.city.respawnSpot("hospital"), preso: this.city.respawnSpot("preso") }),
+      /** Distância (m) do jogador até a parede de prédio mais perto (0 = dentro de um prédio). */
+      wallGap: () => {
+        const f = this.player.feet;
+        let best = Infinity;
+        for (const b of this.layout.buildings) {
+          const r = b.rect;
+          best = Math.min(best, Math.hypot(Math.max(r.x0 - f.x, 0, f.x - r.x1), Math.max(r.z0 - f.z, 0, f.z - r.z1)));
+        }
+        return best;
+      },
       /** Altura (mundo) de alguns ossos do jogador, para conferir a pose (ex.: nado na linha d'água). */
       avatarBones: () => {
         const a = this.city.avatar;

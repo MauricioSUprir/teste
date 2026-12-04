@@ -9,9 +9,12 @@ import type { GameEvents } from "../core/events";
 import { Intro } from "./Intro";
 import { assetUrl } from "../core/assets";
 import { formatClock } from "../world/sky-time";
-import { COAST_EAST, COAST_WEST } from "../world/regiao/plano";
 import { formatTimer } from "../story/missions";
 import { controlsHtml, startHint, type HelpDevice } from "./controlsHelp";
+import { Vector3 } from "@babylonjs/core/Maths/math.vector";
+import { GUIDE_COLOR, type MapGeometry, PLACE_ICON, mapGeometry } from "./mapData";
+import { MapScreen, pin } from "./MapScreen";
+import { formatDistance } from "../world/guide";
 
 const WEATHER_NAMES: Record<string, string> = { limpo: "Céu limpo", nublado: "Nublado", chuva: "Chuva", tempestade: "Tempestade" };
 
@@ -20,19 +23,6 @@ const esc = (s: string) => s.replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&
 const LOGO = `<img class="logo-img" src="${assetUrl("marca/gco-logo.webp")}" alt="${GAME.short}: ${GAME.title}" draggable="false">`;
 
 /** Interface em HTML sobre o canvas: carregamento, título, HUD, pausa e painéis. */
-/** Letra e cor de cada tipo de estabelecimento no minimapa. */
-const PLACE_ICON: Record<string, [string, string]> = {
-  banco: ["$", "#f2c14e"],
-  garagem: ["G", "#5aa9f0"],
-  oficina: ["O", "#f28b30"],
-  tiro: ["T", "#e5533d"],
-  farmacia: ["+", "#39b879"],
-  roupas: ["R", "#c99bff"],
-  padaria: ["P", "#e8d5ae"],
-  lanchonete: ["L", "#e8d5ae"],
-  bar: ["B", "#e8d5ae"],
-  mercado: ["M", "#e8d5ae"],
-};
 
 export class Ui {
   private game: Game | null = null;
@@ -86,7 +76,8 @@ export class Ui {
         <div class="mira hidden"><i></i><i></i><i></i><i></i></div>
         <div class="ferido"></div>
         <div class="down hidden"><h2></h2><p></p></div>
-        <canvas class="minimap hidden" width="180" height="180"></canvas>
+        <canvas class="minimap hidden" width="180" height="180" title="Abrir o mapa (M)"></canvas>
+        <div class="guia-marca hidden" aria-hidden="true"><i class="seta"></i><i class="ic"></i><small></small><b></b></div>
         <div class="speedo hidden"><div class="spd"><b>0</b><span>km/h</span></div><div class="meta"><em class="gear">1</em><small class="car-name"></small></div><div class="rpm"><i></i></div></div>
         <div class="hint hidden"></div>
         <div class="objetivo hidden"><small></small><span></span><b class="timer hidden"></b></div>
@@ -239,6 +230,13 @@ export class Ui {
     // desta ligação: aí o aviso já passou e é preciso mostrar agora
     if (game.characters) showVitals();
     window.setInterval(() => this.drawMinimap(game), 100);
+    // guia: mapa grande e marcador do destino na tela (acompanha a câmera a cada quadro)
+    this.mapScreen = new MapScreen(this.root, game);
+    // testes: converter mundo ↔ tela do mapa grande
+    if (game.testMode) (window as unknown as { __gcoMap: MapScreen }).__gcoMap = this.mapScreen;
+    game.bus.on("ui:map", ({ open }) => (open ? this.mapScreen?.show() : this.mapScreen?.hide()));
+    this.$(".minimap").addEventListener("click", () => game.openMap());
+    game.scene.onAfterRenderObservable.add(() => this.updateGuideMark(game));
     game.bus.on("camera:mode", ({ mode }) => this.$(".crosshair").classList.toggle("hidden", mode !== "first"));
     game.bus.on("settings:changed", ({ settings }) => this.$(".fps").classList.toggle("hidden", !settings.showFps));
     this.$(".fps").classList.toggle("hidden", !game.settings.showFps);
@@ -298,6 +296,8 @@ export class Ui {
       this.refreshTitle();
       this.show("title");
     }
+    // mapa grande aberto: o jogo está em pausa por baixo, mas a tela é a do mapa
+    if (state === "paused" && game.mapOpen) return;
     if (state === "paused") {
       this.$("#pause [data-act=\"skip-prologue\"]").classList.toggle("hidden", !game.story?.inPrologue);
       this.show("pause");
@@ -487,14 +487,12 @@ export class Ui {
 
 
   private lastHealth = 100;
-  /** Ruas e estradas: largura do traço (px), pontos x, z e caixa (para pular as que estão longe). */
-  private roads: Array<{ w: number; pts: Array<readonly [number, number]>; box: [number, number, number, number] }> | null = null;
-  /** Mar: contorno do litoral (fora da praia) e linha d'água da praia. */
-  private sea: Array<readonly [number, number]> | null = null;
+  /** Ruas, becos, litoral e nomes (montado uma vez; minimapa e mapa grande). */
+  private geo: MapGeometry | null = null;
   /** Escala do minimapa (px por metro): abre quando o carro corre. */
   private mapScale = 1.25;
-  /** Caminhos das comunidades (largura do traço e pontos x, z). */
-  private paths: Array<{ w: number; pts: Array<readonly [number, number]> }> | null = null;
+  /** Mapa grande (M, Select ou toque no minimapa). */
+  private mapScreen: MapScreen | null = null;
 
   /** Vida, colete, dinheiro, arma e munição. */
   private setStatus(st: GameEvents["player:status"]): void {
@@ -539,6 +537,61 @@ export class Ui {
     window.setTimeout(() => d.classList.add("hidden"), 3300);
   }
 
+  /**
+   * Marcador do destino na tela: ícone, nome e quanto falta pelo caminho.
+   * Fora da vista (ou atrás da câmera), fica preso na borda com uma seta
+   * apontando para onde virar.
+   */
+  private updateGuideMark(game: Game): void {
+    const el = this.$(".guia-marca");
+    const v = game.guideView;
+    if (!v || game.state !== "playing" || game.story.inScene || v.remaining < 8) {
+      el.classList.add("hidden");
+      return;
+    }
+    const cam = game.scene.activeCamera ?? game.rig.camera;
+    const canvas = game.engine.getRenderingCanvas();
+    const W = canvas?.clientWidth ?? window.innerWidth;
+    const H = canvas?.clientHeight ?? window.innerHeight;
+    // posição no espaço da câmera (z > 0: à frente)
+    const view = Vector3.TransformCoordinates(new Vector3(v.dest.x, v.dest.y + 2.4, v.dest.z), cam.getViewMatrix());
+    const proj = cam.getProjectionMatrix();
+    const m = proj.m;
+    const front = view.z > 0.5;
+    const nx = front ? (view.x * m[0]!) / view.z : 0;
+    const ny = front ? (view.y * m[5]!) / view.z : 0;
+    let x = ((nx + 1) / 2) * W;
+    let y = ((1 - ny) / 2) * H;
+    // margem: o nome (até 120 px de largura) não sai da tela
+    const mx = 66;
+    const my = 56;
+    const inside = front && x > mx && x < W - mx && y > my && y < H - my;
+    let angle = 0;
+    if (!inside) {
+      // direção a partir do centro; atrás da câmera, vai para a borda de baixo
+      let dx = front ? x - W / 2 : view.x;
+      let dy = front ? y - H / 2 : Math.abs(view.z) + Math.abs(view.x) * 0.2;
+      if (Math.hypot(dx, dy) < 1e-3) dy = 1;
+      const k = Math.min((W / 2 - mx) / Math.max(1e-3, Math.abs(dx)), (H / 2 - my) / Math.max(1e-3, Math.abs(dy)));
+      dx *= k;
+      dy *= k;
+      x = W / 2 + dx;
+      y = H / 2 + dy;
+      angle = Math.atan2(dy, dx);
+    }
+    el.classList.remove("hidden");
+    el.classList.toggle("borda", !inside);
+    el.dataset.kind = v.dest.kind;
+    el.style.setProperty("--cor", GUIDE_COLOR[v.dest.kind]);
+    el.style.transform = `translate(${x.toFixed(1)}px, ${y.toFixed(1)}px)`;
+    (el.querySelector(".seta") as HTMLElement).style.transform = `rotate(${angle.toFixed(3)}rad) translateX(20px)`;
+    const dist = formatDistance(v.remaining);
+    const b = el.querySelector("b")!;
+    if (b.textContent !== dist) b.textContent = dist;
+    const small = el.querySelector("small")!;
+    if (small.textContent !== v.dest.label) small.textContent = v.dest.label;
+  }
+
   /** Minimapa: ruas em volta, gira com a câmera; viaturas piscando e trânsito. */
   private drawMinimap(game: Game): void {
     const c = this.$(".minimap") as HTMLCanvasElement;
@@ -546,44 +599,12 @@ export class Ui {
     const g = c.getContext("2d")!;
     const W = c.width;
     const R = W / 2;
-    if (!this.roads) {
-      const box = (pts: Array<readonly [number, number]>): [number, number, number, number] => [
-        Math.min(...pts.map((p) => p[0])),
-        Math.min(...pts.map((p) => p[1])),
-        Math.max(...pts.map((p) => p[0])),
-        Math.max(...pts.map((p) => p[1])),
-      ];
-      // ruas da cidade (as arestas da região são desenhadas pela linha de cada via)
-      const city = game.graph.edges
-        .filter((e) => e.road === undefined)
-        .map((e) => {
-          const a = game.graph.nodes[e.from]!;
-          const b = game.graph.nodes[e.to]!;
-          const pts: Array<readonly [number, number]> = [
-            [a.x, a.z],
-            [b.x, b.z],
-          ];
-          return { w: 5, pts, box: box(pts) };
-        });
-      const width = { estrada: 6, expressa: 9, rua: 5, anel: 6 } as const;
-      const region = game.orla.region.net.roads.map((r) => {
-        const pts = r.pts.filter((_, i) => i % 2 === 0 || i === r.pts.length - 1);
-        return { w: width[r.plan.cls], pts, box: box(pts) };
-      });
-      this.roads = [...city, ...region];
-      const L = 412;
-      const w = game.layout.strips.waterEdge;
-      this.sea = [...[...COAST_WEST].reverse(), [-L, w], [L, w], ...COAST_EAST, [1800, -4000], [-1800, -4000]];
-    }
+    const geo = (this.geo ??= mapGeometry(game));
     const car = game.vehicles.driven;
     // correndo, o mapa abre (vê a curva e o cruzamento antes de chegar)
     const fast = car ? Math.min(1, Math.max(0, (Math.abs(car.speed) - 8) / 22)) : 0;
     this.mapScale += (1.25 - 0.7 * fast - this.mapScale) * 0.04;
     const scale = this.mapScale;
-    if (!this.paths) {
-      const width = { entrada: 4.5, rua: 4, ladeira: 3.5, beco: 1.8 } as const;
-      this.paths = game.orla.favela.sides.flatMap((sd) => sd.paths.map((p) => ({ w: width[p.kind], pts: p.pts })));
-    }
     const me = car ? car.position : game.player.feet;
     const yaw = game.rig.yaw;
     g.clearRect(0, 0, W, W);
@@ -600,10 +621,10 @@ export class Ui {
     const tz = (z: number) => -(z - me.z) * scale;
     // areia da praia e mar (contorno do litoral)
     g.fillStyle = "rgba(232,213,174,0.18)";
-    g.fillRect(tx(-412), tz(0), 824 * scale, (0 - game.layout.strips.waterEdge) * scale);
+    g.fillRect(tx(geo.beach.x0), tz(geo.beach.z0), (geo.beach.x1 - geo.beach.x0) * scale, (geo.beach.z0 - geo.beach.z1) * scale);
     g.fillStyle = "rgba(0,184,200,0.35)";
     g.beginPath();
-    this.sea!.forEach(([x, z], i) => (i ? g.lineTo(tx(x), tz(z)) : g.moveTo(tx(x), tz(z))));
+    geo.sea.forEach(([x, z], i) => (i ? g.lineTo(tx(x), tz(z)) : g.moveTo(tx(x), tz(z))));
     g.closePath();
     g.fill();
     g.strokeStyle = "rgba(232,213,174,0.85)";
@@ -613,7 +634,7 @@ export class Ui {
     for (const w of [9, 6, 5]) {
       g.lineWidth = w;
       g.beginPath();
-      for (const r of this.roads) {
+      for (const r of geo.roads) {
         if (r.w !== w) continue;
         const [x0, z0, x1, z1] = r.box;
         if (x1 < me.x - view || x0 > me.x + view || z1 < me.z - view || z0 > me.z + view) continue;
@@ -622,11 +643,25 @@ export class Ui {
       g.stroke();
     }
     // comunidades: ruas, ladeiras e becos (traço mais fino)
-    for (const p of this.paths) {
+    for (const p of geo.paths) {
       g.lineWidth = p.w;
       g.beginPath();
       p.pts.forEach(([x, z], i) => (i ? g.lineTo(tx(x), tz(z)) : g.moveTo(tx(x), tz(z))));
       g.stroke();
+    }
+    // guia: rota pelas ruas até o destino (contorno escuro e a cor do destino)
+    const route = game.guideView;
+    if (route && route.pts.length > 1) {
+      for (const [lw, st] of [
+        [6, "rgba(16,21,18,0.85)"],
+        [3.5, GUIDE_COLOR[route.dest.kind]],
+      ] as const) {
+        g.lineWidth = lw;
+        g.strokeStyle = st;
+        g.beginPath();
+        route.pts.forEach((p, i) => (i ? g.lineTo(tx(p.x), tz(p.z)) : g.moveTo(tx(p.x), tz(p.z))));
+        g.stroke();
+      }
     }
     const data = game.city.minimap();
     // estabelecimentos: bolinha com a letra do tipo (desenhada sem girar, depois)
@@ -710,6 +745,10 @@ export class Ui {
       }
       g.fill();
       g.stroke();
+    }
+    if (game.waypoint) {
+      const [mx, mz] = toMap(game.waypoint);
+      pin(g, mx, mz + 6, 0.62);
     }
     for (const [mx, mz, letter, color] of marks) {
       g.fillStyle = "rgba(16,21,18,0.85)";

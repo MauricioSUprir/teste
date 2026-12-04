@@ -1,0 +1,120 @@
+# Roteiro baseado em crime: proposta para aprovação (04/12/2026)
+
+Pedido do proprietário (04/12): "sobre o roteiro, tem que estar baseado em
+crime". Esta é a proposta de rumo. **Nada disto entra no jogo antes da
+aprovação**: muda a identidade da história (regra do projeto).
+
+Tudo é original e fictício: pessoas, turmas, lugares e acontecimentos. Nenhum
+nome, facção, caso ou lugar real; nada tirado de outro jogo, filme ou série.
+Classificação estimada: 16 anos (tiro, roubo, extorsão, corrupção; sem cenas
+explícitas, sem tortura, sem crime contra criança).
+
+## O que muda em relação ao capítulo 1 de hoje
+
+Hoje o protagonista ajuda a Dona Zélia **contra** os Tubarões: é a história de
+quem enfrenta o crime. Na proposta, o protagonista **entra no crime** e sobe
+nele. A pergunta da história deixa de ser "quem vai defender o bairro?" e passa
+a ser "até onde o protagonista vai para sair da dívida e mandar no bairro?".
+
+O que fica: a orla, a Dona Zélia, o Seu Aníbal, o Cação, o Vando e os
+Tubarões, as cenas com escolhas e o protagonista sem nome e sem gênero até a
+decisão do proprietário.
+
+## Premissa: "Maré Alta"
+
+O protagonista volta ao bairro devendo **R$ 40 mil** para o **Vando Tubarão**,
+chefe da turma que manda na orla (a dívida é de um negócio que deu errado fora
+dali). O Vando dá um prazo e uma saída: pagar trabalhando para ele. A Dona
+Zélia, que conhece o protagonista desde criança, sabe de tudo no bairro e vira
+a conselheira: ela não aprova, mas ajuda a não morrer.
+
+Ao longo do jogo o protagonista vê que o Vando é só uma peça. Em cima dele há
+um esquema maior que passa pelo porto, pelo banco do centro e por gente da
+polícia. Cada capítulo abre um bairro novo do mapa e um tipo de crime novo.
+
+## Personagens novos (fictícios)
+
+- **Vando Tubarão** (41): chefe dos Tubarões. Cobra taxa da orla e do morro,
+  controla o desmanche de carros. Esperto, vaidoso, desconfiado.
+- **Cação** (24): cobrador dos Tubarões. Vira o parceiro de trabalho (e rival)
+  do protagonista no começo.
+- **Neide Ferraz, "a Contadora"** (52): lava o dinheiro dos Tubarões no Banco
+  Maré Alta e no Centro Antigo. Fala baixo, nunca suja as mãos.
+- **Inspetor Brandão** (47): policial da delegacia do bairro que recebe da
+  turma. Protege e cobra.
+- **Os do Cais**: turma rival do Cais Velho, que faz contrabando pelo porto.
+  Chefe: **Moreira**, ex-estivador.
+- **Lia Guedes** (30): piloto de táxi aéreo no aeroporto. Endividada como o
+  protagonista; peça do golpe final.
+
+## Capítulos
+
+### Capítulo 1: Dívida (orla e morros)
+
+O protagonista começa por baixo, fazendo o serviço sujo dos Tubarões.
+
+1. **Primeiro dia**: cobrar a "taxa" de três comércios da orla com o Cação.
+   Escolha: apertar o dono do bar ou aliviar (muda quem ajuda depois).
+2. **Desmanche**: roubar um carro estacionado num lugar determinado e levar à
+   oficina do Vando sem chamar a polícia (alerta 0 na entrega = bônus).
+3. **Entrega no morro**: levar uma mochila pela comunidade e fugir quando a
+   polícia aparece no caminho.
+4. **Taxa de proteção (virada)**: um comerciante se recusa a pagar. Escolha:
+   quebrar o quiosque, pagar do próprio bolso ou avisar a Zélia. A escolha
+   define a relação com a Zélia no resto do jogo.
+5. **Primeiro assalto**: roubar o caixa de um mercado com o Cação, sem ferir
+   ninguém, e fugir de carro.
+
+### Capítulo 2: Cais Velho (porto)
+
+O Vando quer o porto. O protagonista vira a ponta de lança contra os do Cais.
+
+- Roubar um caminhão de carga na via expressa.
+- Perseguição de barco no porto (quando houver barcos).
+- Tiroteio no armazém dos do Cais.
+- Escolha: entregar o Moreira ao Vando ou fazer acordo com ele pelas costas.
+
+### Capítulo 3: Centro Antigo (o dinheiro)
+
+O protagonista descobre a Contadora e o esquema do banco. Monta o próprio
+golpe: **o assalto ao Banco Maré Alta**, em missões de preparo:
+
+- conseguir a planta do banco;
+- roubar uniformes e um carro-forte;
+- escolher a equipe (Cação, alguém dos do Cais ou um nome novo);
+- escolher o jeito: **silencioso** (entra de noite, com hora para sair) ou
+  **na marra** (entra de dia, perseguição grande).
+
+### Capítulo 4: A serra e o aeroporto (final)
+
+A polícia do Brandão e o Vando descobrem o golpe. Fuga pela estrada da serra
+até o aeroporto, onde a Lia espera com o avião. Final com escolha: levar todo
+o dinheiro e sumir, dividir com quem ajudou ou ficar e tomar o lugar do Vando.
+
+## O que o jogo precisa ganhar para isso
+
+Parte já está no plano pedido pelo proprietário; o resto entra junto com os
+capítulos:
+
+| Para o roteiro | Onde entra |
+|---|---|
+| Roubar carro estacionado, desmanche na oficina | dano do carro (v0.11) |
+| Polícia que vem da delegacia mais perto, presídio | hospitais, delegacias e presídio (pedido de 04/12) |
+| Fuga de moto pelo morro | moto (pedido de 04/12) |
+| Final no aeroporto e avião | aeroporto e aviões (pedido de 04/12) |
+| Assalto com preparo e equipe | sistema novo: missões de preparo e escolha de jeito |
+| Dinheiro sujo, lavagem, dívida com prazo | sistema novo: dívida e cobrança do Vando |
+| Rivais com território | sistema novo: turmas que reagem ao protagonista |
+
+## O que precisa da aprovação do proprietário
+
+1. **O rumo**: o protagonista entra no crime e sobe nele, por dívida.
+2. **Os personagens novos** e o que muda nos antigos (a Zélia vira
+   conselheira; o Vando vira o chefe do protagonista).
+3. **Os 4 capítulos** e o final com escolha.
+4. Se as 3 missões do capítulo 1 de hoje são **reescritas** neste rumo (o
+   recomendado) ou ficam como estão e o rumo novo começa no capítulo 2.
+
+Com a aprovação, o capítulo 1 é reescrito primeiro (as cenas, as escolhas e o
+guia já existem), e os capítulos seguintes entram junto com os bairros e os
+veículos de cada um.

@@ -108,6 +108,12 @@ export class PlayerController {
   }
   private driving = false;
 
+  /** Desloca o jogador no chão (tirar de dentro de uma pessoa que não sai do lugar). */
+  nudge(dx: number, dz: number): void {
+    const c = this.cc.getPosition();
+    this.cc.setPosition(new Vector3(c.x + dx, c.y, c.z + dz));
+  }
+
   teleport(feet: Vector3, heading?: number): void {
     this.cc.setPosition(this.centerFromFeet(feet, this.height));
     this.cc.setVelocity(Vector3.Zero());

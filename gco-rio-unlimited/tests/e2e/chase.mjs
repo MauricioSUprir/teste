@@ -99,8 +99,11 @@ check("a viatura corre junto (não fica parada atrás)", minSpeed > 5 && Number.
 await page.screenshot({ path: path.join(OUT, "perseguicao-fuga.png") });
 
 // ---- 3. o jogador para: a viatura freia e os policiais descem
+// (segurando S, o carro freia e depois dá ré: com poucos quadros por segundo
+// a velocidade pode pular de +2 para −2 entre duas leituras, então basta
+// ter parado ou começado a dar ré)
 await page.keyboard.down("KeyS");
-await until(() => Math.abs(window.__gco.car().speed) < 1, null, 60_000);
+await until(() => window.__gco.car().speed < 1, null, 120_000);
 await page.keyboard.up("KeyS");
 const down = await ok(until(() => window.__gco.police().some((c) => c.mode === "parada" && c.officers > 0), null, 180_000));
 list = await police();
@@ -118,8 +121,10 @@ arrestMax = await page.evaluate(() => window.__gco.__arrestMax ?? 0);
 const st = await page.evaluate(() => ({ city: window.__gco.city(), car: window.__gco.car(), people: window.__gco.people().filter((p) => p.role === "policial") }));
 console.log(`   alerta ${st.city.wanted}, prisão máx ${arrestMax.toFixed(2)}, carro ${st.car ? `${st.car.speed.toFixed(1)} m/s` : "fora"}, policiais: ${st.people.map((p) => `${p.state} ${st.car ? Math.hypot(p.x - st.car.x, p.z - st.car.z).toFixed(0) : "?"} m`).join(", ")}`);
 const me = await page.evaluate(() => window.__gco.player());
-// a delegacia fica em (150, 206)
-check("parado no carro com policial do lado: preso (vai para a delegacia)", arrested && Math.hypot(me.x - 150, me.z - 206) < 12, `em (${me.x.toFixed(0)}, ${me.z.toFixed(0)})`);
+// volta na calçada livre perto da delegacia (v0.10.1: antes era dentro de um prédio)
+const jail = (await page.evaluate(() => window.__gco.respawnSpots())).preso;
+const wallGap = await page.evaluate(() => window.__gco.wallGap());
+check("parado no carro com policial do lado: preso (vai para a delegacia)", arrested && Math.hypot(me.x - jail.x, me.z - jail.z) < 12 && wallGap >= 1, `em (${me.x.toFixed(0)}, ${me.z.toFixed(0)}), a ${wallGap.toFixed(1)} m da parede`);
 
 // ---- 5. alerta 3: bloqueio atravessado na rua à frente
 await page.evaluate(() => { window.__gco.clearWanted(); window.__gco.policeClear(); });

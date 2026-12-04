@@ -121,7 +121,8 @@ c = await car();
 r = await region(c.x, c.z);
 check("sobe o Mirante pelo asfalto, fazendo as curvas e o primeiro cotovelo", c.y > y0 + 4 && r.at?.road === "mirante" && r.at.s > 300 && c.upY > 0.9, `subiu ${(c.y - y0).toFixed(1)} m, s=${r.at?.s.toFixed(0)} m, maior saída da pista ${Math.max(0, off).toFixed(1)} m`);
 await page.keyboard.down("KeyS");
-await until(() => Math.abs(window.__gco.car().speed) < 1);
+// parou ou já começou a dar ré (com poucos quadros, a velocidade pula o zero)
+await until(() => window.__gco.car().speed < 1);
 await page.keyboard.up("KeyS");
 
 // 3) via expressa: reta longa, velocidade alta, sem sair da pista. O carro
@@ -147,7 +148,8 @@ c = await car();
 r = await region(c.x, c.z);
 check("via expressa: passa de 80 km/h na faixa", c.kmh > 79 && r.at?.road === "via-oeste" && r.at.d > 1.3 && r.at.d < r.at.hw, `${Math.round(c.kmh)} km/h, ${r.at?.d.toFixed(1)} m do eixo, maior desvio da faixa ${laneWorst.toFixed(1)} m`);
 await page.keyboard.down("KeyS");
-await until(() => Math.abs(window.__gco.car().speed) < 1);
+// parou ou já começou a dar ré (com poucos quadros, a velocidade pula o zero)
+await until(() => window.__gco.car().speed < 1);
 await page.keyboard.up("KeyS");
 await page.evaluate(() => window.__gco.exitCar());
 await until(() => window.__gco.car() === null);

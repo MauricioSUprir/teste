@@ -361,3 +361,53 @@ kbd { display: inline-block; min-width: 26px; padding: 3px 7px; border-radius: 6
 /* novo jogo: o que vai ser apagado */
 #novo ul { text-align: left; margin: 6px 0 14px; padding-left: 22px; line-height: 1.6; }
 #novo .menu { flex-direction: row; justify-content: center; }
+
+/* ---------- guia: marcador do destino na tela e mapa grande (v0.10.1) ---------- */
+.minimap { pointer-events: auto; cursor: pointer; z-index: 6; }
+.guia-marca { position: absolute; left: 0; top: 0; display: grid; justify-items: center; gap: 1px; pointer-events: none; --cor: #ffd12e;
+  margin: -14px 0 0 -60px; width: 120px; text-shadow: 0 1px 2px rgba(0, 0, 0, 0.85), 0 0 6px rgba(0, 0, 0, 0.5); will-change: transform; }
+.guia-marca .ic { width: 15px; height: 15px; background: var(--cor); border: 2px solid rgba(16, 21, 18, 0.95); transform: rotate(45deg); border-radius: 2px;
+  box-shadow: 0 0 0 2px rgba(255, 255, 255, 0.35); }
+.guia-marca[data-kind="destino"] .ic { border-radius: 50% 50% 50% 0; transform: rotate(-45deg); }
+.guia-marca small { font: 800 10px/1.2 var(--font); letter-spacing: 1px; text-transform: uppercase; color: var(--cor); max-width: 120px;
+  overflow: hidden; text-overflow: ellipsis; white-space: nowrap; margin-top: 3px; }
+.guia-marca b { font: 800 15px/1.1 var(--font); font-variant-numeric: tabular-nums; color: #fff; }
+.guia-marca .seta { position: absolute; left: 50%; top: 9px; width: 0; height: 0; margin: -7px 0 0 -6px; display: none; transform-origin: 6px 7px;
+  border-top: 7px solid transparent; border-bottom: 7px solid transparent; border-left: 12px solid var(--cor); filter: drop-shadow(0 0 2px rgba(0, 0, 0, 0.9)); }
+.guia-marca.borda .seta { display: block; }
+.em-cena .guia-marca { opacity: 0; }
+.touch-ui .guia-marca b { font-size: 13px; }
+
+#mapa { position: absolute; inset: 0; z-index: 20; background: #101512; touch-action: none; }
+#mapa canvas { position: absolute; inset: 0; width: 100%; height: 100%; cursor: crosshair; touch-action: none; }
+.mapa-topo { position: absolute; left: max(18px, env(safe-area-inset-left)); top: max(14px, env(safe-area-inset-top)); pointer-events: none;
+  background: var(--panel); border-left: 4px solid var(--tropical); border-radius: 10px; padding: 8px 14px 10px; max-width: min(520px, 60vw); }
+.mapa-topo h2 { margin: 0; font: 900 22px/1 var(--display); letter-spacing: 0.04em; text-transform: uppercase; }
+.mapa-destino { margin: 4px 0 0; color: var(--sand); font-size: 14px; }
+.mapa-legenda { position: absolute; right: max(14px, env(safe-area-inset-right)); top: max(14px, env(safe-area-inset-top)); background: var(--panel);
+  border-radius: 12px; padding: 10px 14px; max-height: calc(100% - 120px); overflow: auto; pointer-events: auto; }
+.mapa-legenda summary { cursor: pointer; font: 800 12px/1.2 var(--font); letter-spacing: 1.2px; text-transform: uppercase; color: var(--sand); }
+.mapa-legenda[open] summary { margin-bottom: 8px; }
+.mapa-legenda ul { list-style: none; margin: 0; padding: 0; display: grid; gap: 5px; font-size: 13px; }
+.mapa-legenda li { display: flex; align-items: center; gap: 8px; white-space: nowrap; }
+.mapa-legenda .ic { width: 18px; height: 18px; flex: none; display: grid; place-items: center; font: 800 11px/1 var(--font); font-style: normal;
+  border-radius: 50%; border: 1.5px solid var(--c, #e8d5ae); color: var(--c, #e8d5ae); background: rgba(16, 21, 18, 0.9); }
+.mapa-legenda .ic.voce { border: 0; background: none; width: 0; height: 0; border-left: 7px solid transparent; border-right: 7px solid transparent;
+  border-bottom: 16px solid var(--tropical); border-radius: 0; margin: 0 2px; }
+.mapa-legenda .ic.losango { width: 12px; height: 12px; border-radius: 2px; transform: rotate(45deg); background: #ffd12e; border-color: #101512; margin: 0 3px; }
+.mapa-legenda .ic.alvo { width: 14px; height: 14px; background: #ffd12e; border-color: #101512; border-width: 2px; margin: 0 2px; }
+.mapa-legenda .ic.pino { width: 14px; height: 14px; border-radius: 50% 50% 50% 0; transform: rotate(-45deg); background: #ff4fa3; border-color: #101512; margin: 0 2px; }
+.mapa-legenda .ic.viatura { width: 10px; height: 10px; background: #2f6bff; border: 0; box-shadow: 6px 0 0 #e5533d; margin: 0 8px 0 2px; }
+.mapa-botoes { position: absolute; left: 50%; bottom: max(14px, env(safe-area-inset-bottom)); transform: translateX(-50%); display: flex; gap: 8px; flex-wrap: wrap;
+  justify-content: center; pointer-events: auto; width: max-content; max-width: 94vw; }
+.mapa-botoes .btn { min-height: 40px; padding: 8px 14px; font-size: 15px; }
+.mapa-botoes [data-mapa="mais"], .mapa-botoes [data-mapa="menos"] { width: 44px; padding: 0; font-size: 22px; font-weight: 800; }
+.mapa-botoes .btn[disabled] { opacity: 0.45; cursor: default; }
+.mapa-dica { position: absolute; left: 50%; bottom: calc(max(14px, env(safe-area-inset-bottom)) + 52px); transform: translateX(-50%); margin: 0;
+  color: rgba(232, 213, 174, 0.85); font-size: 13px; white-space: nowrap; pointer-events: none; text-shadow: 0 1px 2px #000; }
+.mapa-mira { position: absolute; left: 50%; top: 50%; width: 26px; height: 26px; margin: -13px 0 0 -13px; border: 2px solid #fff; border-radius: 50%;
+  pointer-events: none; box-shadow: 0 0 0 2px rgba(16, 21, 18, 0.8); }
+.touch-ui .mapa-legenda { padding: 6px 10px; }
+.touch-ui .mapa-topo { max-width: 52vw; padding: 6px 10px 8px; }
+.touch-ui .mapa-topo h2 { font-size: 17px; }
+.touch-ui .mapa-dica { display: none; }

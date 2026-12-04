@@ -5,6 +5,12 @@ foi tirado de outro jogo, filme ou caso real. O tom segue a decisão 9 do
 proprietário: crime, exploração e vida cotidiana. A classificação estimada é 16
 anos (briga, tiro, extorsão, sem cenas explícitas).
 
+> **04/12/2026:** o proprietário pediu que o roteiro seja baseado em crime. A
+> proposta de rumo novo (o protagonista entra no crime por uma dívida com o
+> Vando e sobe nele, em 4 capítulos até o aeroporto) está em
+> [roteiro-crime.md](roteiro-crime.md) e aguarda aprovação. Até lá, o
+> capítulo 1 abaixo continua no jogo como está.
+
 ## O que precisa da aprovação do proprietário
 
 1. **Protagonista:** escolher uma das três propostas abaixo (ou pedir outra).

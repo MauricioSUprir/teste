@@ -18,6 +18,7 @@ import { gearAndRpm } from "../vehicles/dynamics";
 import type { InteractionSystem } from "../interaction/Interaction";
 import type { OrlaLayout } from "../world/orla/layout";
 import type { RoadGraph } from "../world/roads";
+import { type Spot, safeSpot } from "./respawn";
 import type { VehicleSystem } from "../vehicles/VehicleSystem";
 import type { Vehicle } from "../vehicles/Vehicle";
 import type { CharacterLibrary } from "../characters/CharacterLibrary";
@@ -65,7 +66,11 @@ interface Pickup {
   life: number;
 }
 
-/** Onde o jogador volta depois de hospitalizado ou preso. */
+/**
+ * Onde o jogador volta depois de hospitalizado ou preso: a calçada livre mais
+ * perto destes pontos (ver `respawn.ts`; os pontos fixos de antes caíam
+ * dentro de prédios).
+ */
 const HOSPITAL = { x: -40, z: 131, name: "Hospital da Orla", cost: 100 };
 const DELEGACIA = { x: 150, z: 206, name: "Delegacia do Bairro", cost: 150 };
 
@@ -109,6 +114,8 @@ export class CityLife {
   private lastSeen = false;
   private moneySaved = 0;
   private markers: ReturnType<Commerce["markers"]> | null = null;
+  /** Calçada onde o jogador reaparece (calculada na primeira vez). */
+  private spots: Record<"hospital" | "preso", Spot> | null = null;
 
   constructor(private readonly host: CityHost) {
     this.effects = new CombatEffects(host.scene, host.profileLevel);
@@ -205,6 +212,7 @@ export class CityLife {
         wantedLevel: () => this.wanted.level,
         dropMoney: (at, amount) => this.dropMoney(at, amount),
         arrestProgress: (a) => (this.arrest = Math.min(1, this.arrest + a)),
+        nudgePlayer: (dx, dz) => h.player.nudge(dx, dz),
       },
       h.profileLevel,
     );
@@ -409,6 +417,7 @@ export class CityLife {
     const h = this.host;
     const reason = this.downReason!;
     const spot = reason === "hospital" ? HOSPITAL : DELEGACIA;
+    const at = this.respawnSpot(reason);
     if (h.vehicles.driven) h.exitVehicle(true);
     const pc = this.playerCombat;
     pc.money = Math.max(0, pc.money - spot.cost);
@@ -420,11 +429,20 @@ export class CityLife {
     pc.respawn();
     this.wanted.clear();
     this.arrest = 0;
-    h.player.teleport(new Vector3(spot.x, 0.2, spot.z), 0);
-    h.rig.yaw = 0;
+    h.player.teleport(new Vector3(at.x, 0.2, at.z), at.yaw);
+    h.rig.yaw = at.yaw;
     this.avatar?.revive();
     this.downReason = null;
     h.bus.emit("ui:toast", { message: reason === "hospital" ? `${HOSPITAL.name}: conta de R$ ${spot.cost}` : `${DELEGACIA.name}: fiança de R$ ${spot.cost} e munição apreendida` });
+  }
+
+  /** Calçada livre onde o jogador reaparece depois do hospital ou da delegacia. */
+  respawnSpot(reason: "hospital" | "preso"): Spot {
+    if (!this.spots) {
+      const blocked = this.host.layout.buildings.map((b) => b.rect);
+      this.spots = { hospital: safeSpot(this.host.graph, blocked, HOSPITAL.x, HOSPITAL.z), preso: safeSpot(this.host.graph, blocked, DELEGACIA.x, DELEGACIA.z) };
+    }
+    return this.spots[reason];
   }
 
   // ---- combate do jogador ----

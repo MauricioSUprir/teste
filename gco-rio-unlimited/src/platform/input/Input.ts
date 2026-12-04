@@ -45,7 +45,7 @@ export class Input {
 
   constructor(private readonly canvas: HTMLCanvasElement) {
     const onKeyDown = (e: KeyboardEvent) => {
-      if (!this.enabled && e.code !== "Escape" && e.code !== "KeyP") return;
+      if (!this.enabled && e.code !== "Escape" && e.code !== "KeyP" && e.code !== "KeyM") return;
       const action = KEY_ACTIONS[e.code];
       if (action || MOVE_KEYS[e.code]) e.preventDefault();
       this.lastDevice = "keyboard";
@@ -146,7 +146,7 @@ export class Input {
       const action = PAD_ACTIONS[i];
       if (!action) return;
       if (down) this.padHeld.add(action);
-      if (down && !this.padPrev[i] && (this.enabled || action === "pause")) this.pressed.add(action);
+      if (down && !this.padPrev[i] && (this.enabled || action === "pause" || action === "map")) this.pressed.add(action);
     });
     this.padPrev = buttons;
   }

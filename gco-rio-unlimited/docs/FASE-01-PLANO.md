@@ -15,7 +15,7 @@ trabalho intensivo, não versões simplificadas):
 | **1. Gráfico** | Texturas fotográficas, sombras suaves, céu físico com pôr do sol, nuvens, noite com janelas e postes acesos, mar turquesa com espuma, mata nos morros, praia com guarda-sóis, ciclovia, prédios em 5 estilos | **Concluída em 02/12/2026** |
 | **2. Cidade viva e jogável** | Pedido ampliado em 02/12/2026: NPCs, carros, trânsito, armas, polícia, mapa além da orla e o laço de jogo de mundo aberto (ver plano abaixo) | **Em andamento** |
 | **3. Realismo** | Ciclo dia/noite automático com relógio, clima que muda sozinho (nublado, chuva, tempestade), chão molhado com poças e reflexos, ondas do mar e vento nas árvores, faróis que iluminam a rua, sons de chuva, vento, trovão, bichos e passos (carro dirigível e trânsito já entraram na Etapa 2) | **Primeira versão pronta em 03/12/2026** (ver abaixo) |
-| **4. História** | Protagonista (para aprovação), primeiro capítulo, primeira missão | **Capítulo 1 com 3 missões no jogo em 03/12/2026 (v0.8.0)**; abertura da história e conversas em cena com escolhas em 04/12/2026 (v0.10.0); protagonista, roteiro e vozes aguardam aprovação (ver abaixo e `design/historia.md`) |
+| **4. História** | Protagonista (para aprovação), primeiro capítulo, primeira missão | **Capítulo 1 com 3 missões no jogo em 03/12/2026 (v0.8.0)**; abertura da história e conversas em cena com escolhas em 04/12/2026 (v0.10.0); guia da missão e mapa grande em 04/12/2026 (v0.10.1); roteiro baseado em crime proposto em `design/roteiro-crime.md`; protagonista, roteiro e vozes aguardam aprovação (ver abaixo e `design/historia.md`) |
 | 5. Extensão do mapa | Novos bairros fictícios além da orla (centro histórico, lagoa, morro com comunidade, túnel, porto, rodovia), carregamento por regiões (streaming) para o mapa crescer sem pesar | Pedido em 02/12/2026 |
 | 6. Fontes | Tipografia própria do jogo: fonte de títulos com a cara do logo e fonte de interface bem legível no celular, ambas com licença livre (OFL) ou criadas para o jogo, embutidas no pacote (sem depender de servidores externos) | Pedido em 02/12/2026 |
 | 8. Qualidade dos personagens | Personagens realistas (protagonista e NPCs): corpo com esqueleto e pele, rostos, cabelos e roupas; personalizáveis (roupas, acessórios, cabelo, tom de pele) e adaptáveis (altura, biotipo, idade) por um gerador paramétrico, com níveis de detalhe para rodar no celular | Pedido em 02/12/2026: trabalho intensivo |
@@ -954,6 +954,144 @@ dele (dividia com o `regiao`).
 - Tudo foi medido no Chromium de testes, sem placa de vídeo, a cerca de 1
   quadro por segundo. O ritmo da abertura e do texto não foi conferido num
   celular de verdade.
+
+### Guia da missão, mapa grande e correções (v0.10.1, 04/12/2026)
+
+**Pedidos.** Em 04/12 o proprietário pediu um "guiazinho" para as missões
+(do nosso jeito), mais interatividade no mapa, e apontou dois defeitos: a
+hospitalização levava a um lugar errado e "um boneco atravessa o outro, isso
+NÃO pode acontecer".
+
+**O que mudou.**
+- **Guia.** O jogo sempre sabe para onde o jogador está indo: o destino que
+  ele marcou no mapa; senão, o alvo da missão em andamento; senão, o contato
+  com missão mais perto. A rota vai **pelas ruas** (as curvas da serra
+  incluídas), é desenhada no minimapa e no mapa grande (amarela para missão
+  e contato, rosa para o destino marcado) e é refeita quando o jogador sai
+  dela, quando o alvo anda ou a cada 4 s. Fora da rua (areia, becos, mata), o
+  começo e o fim são retas curtas até a rua.
+- **Marcador na tela.** Ícone, nome do destino ("Banco Maré Alta", "Dona
+  Zélia", "Destino marcado") e quanto falta **pelo caminho** ("180 m",
+  "1,3 km"). Fora da vista ou atrás da câmera, ele fica preso na borda com uma
+  seta para onde virar. Some nas cenas e quando o jogador chega.
+- **Mapa grande.** Tecla M, botão Back/Select do controle ou toque no
+  minimapa. O jogo para por baixo. Mostra a cidade inteira: ruas, estradas e
+  via expressa (com o nome de perto), bairros, comunidades, praia, mar, Pedra
+  do Farol, estabelecimentos com a letra de cada tipo, contatos, alvo,
+  polícia e o jogador. Clique ou toque marca um destino (de novo no alfinete:
+  tira); arrastar move; roda ou pinça aproxima; "Onde estou", "Tirar
+  destino" e "Voltar ao jogo". No controle: analógico move, gatilhos
+  aproximam, A marca no centro, X tira, B volta. A legenda abre e fecha.
+  Chegando no destino marcado, ele some com o aviso "Você chegou ao destino
+  marcado".
+- **Hospital e delegacia.** A causa: os pontos de volta eram fixos e tinham
+  sido escolhidos antes de o mapa mudar. O do hospital ficava 6,4 m dentro de
+  um prédio e o da delegacia 1,4 m dentro de outro: o jogador voltava preso na
+  parede. Agora o ponto é a calçada da cidade mais perto do desejado, a pelo
+  menos 1,5 m de qualquer prédio, olhando ao longo da calçada.
+- **Ninguém atravessa ninguém.** Até aqui as pessoas da cidade não tinham
+  colisão entre si, e o jogador só empurrava quem andava. Agora, a cada passo:
+  duas pessoas de pé que se encostam são afastadas (quem não sai do lugar,
+  como a Dona Zélia, o atendente ou quem está sentado na cadeira de praia,
+  não cede); quem anda desvia de quem está logo à frente pelo lado (de frente
+  um para o outro, cada um vai para a sua direita); e o jogador a pé empurra
+  quem anda e é barrado por quem não sai do lugar.
+
+**Verificação.** Testes de unidade: 260/260. Novos: `route.test.ts` (7: busca
+de rua igual à busca em todas, rota sempre por cima das ruas entre 40 pares
+sorteados, curvas da serra, Centro Antigo, alvo na areia), `guide.test.ts`
+(6: andando pela rota a distância só diminui e a rota não é refeita à toa;
+refaz ao sair dela, quando o destino muda e com o tempo), `crowd.test.ts` (8:
+quem cede e quem não cede, duas pessoas no mesmo ponto, dois andando de
+frente desviam cada um pela sua direita sem nunca se atravessar, multidão
+parada que se espalha, jogador barrado por quem não sai do lugar),
+`respawn.test.ts` (3: os pontos antigos ficavam dentro de prédios; os novos
+estão na calçada, a 1,5 m ou mais de todos os prédios) e um teste novo em
+`rotas.test.ts` (o eixo de cada via da região).
+
+Novo teste de ponta a ponta `tests/e2e/guia.mjs`, 19/19 aqui:
+- sem missão, o guia leva à Dona Zélia; M abre o mapa e o jogo para (sem o
+  menu de pausa por cima);
+- clique no Centro Antigo marca o destino a 0 m do clique; a rota pelas ruas
+  tem 1.269 m (1.093 m em linha reta) e o mapa diz "1,3 km pelo caminho";
+- clique no alfinete tira, outro clique põe; arrastar move 100 px sem marcar;
+  M fecha e o jogo volta;
+- a rota aparece no minimapa na cor rosa; olhando para o destino, o marcador
+  mostra "Destino marcado · 1,3 km"; de costas, vai para a borda de baixo com
+  a seta;
+- andando 300 m pela rota, falta 320 m a menos (1.269 → 949 m); chegando, o
+  destino some e o aviso aparece;
+- com a missão "Primeiro dia" em andamento, o guia leva ao Banco Maré Alta
+  (180 m) e a rota fica amarela no minimapa;
+- no celular, tocar no minimapa abre o mapa, um toque marca o destino e
+  "Voltar ao jogo" fecha;
+- sem erros no console.
+
+No `city.mjs` entraram 5 verificações (de 18 para 23; passou 23/23): em
+12 amostras nenhum par de pessoas de pé ficou a menos de 0,5 m (o mais perto,
+1,09 m); duas pessoas postas no mesmo ponto se separam (2,78 m depois de
+0,3 s); o jogador posto em cima de quem está sentado na cadeira é barrado
+(0,62 m entre os dois) e a pessoa fica na cadeira; depois do hospital o
+jogador está na calçada, a 1,5 m da parede, e sai andando (8,1 m em 2 s). O
+`chase.mjs` confere a delegacia do mesmo jeito.
+
+O `chase.mjs` falhou no CI do último envio da v0.10.0 (que só mudava
+documentação) e aqui, com quatro testes ao mesmo tempo: segurando o freio, o
+teste esperava a velocidade ficar entre −1 e 1 m/s, mas com poucos quadros
+por segundo o carro passa de "andando" para "dando ré" entre duas leituras e
+o teste esperava para sempre. Era defeito do teste: agora basta ter parado ou
+começado a dar ré. O `regiao.mjs` tinha a mesma espera em dois lugares e foi
+corrigido junto.
+
+Desempenho: calcular uma rota leva menos de 0,5 ms (a rede tem 65
+cruzamentos e 172 trechos); o marcador é um elemento só, movido a cada
+quadro; o mapa grande só desenha enquanto está aberto.
+
+![Mapa grande: destino marcado no Centro Antigo e a rota pela orla](imagens/v0101-92-mapa.jpg)
+![Marcador do destino na tela e a rota no minimapa](imagens/v0101-93-guia.jpg)
+
+**Limitações.**
+- A rota segue as ruas de carro. A pé, nos becos das comunidades e na mata,
+  ela não sabe dos atalhos: o fim é uma reta até o alvo.
+- A rota não respeita mão única para quem está a pé (segue o sentido dos
+  carros).
+- A separação das pessoas não olha paredes: num canto apertado, alguém pode
+  ser empurrado contra um muro (na calçada não aconteceu nos testes).
+- O mapa ainda usa a letra do sistema; a fonte própria aguarda a escolha do
+  proprietário.
+- Não conferido num celular de verdade nem com controle físico (o controle
+  foi testado só pelo código).
+
+### Próximas entregas: pedidos de 04/12/2026
+
+Pedidos do proprietário em 04/12: guia de missão e mapa interativo (feitos na
+v0.10.1), polícia, carro que se destrói e gasta gasolina, bancos, postos e
+mercados pela cidade, fonte própria, roteiro baseado em crime, uns 15 estilos
+de bonecos, ninguém atravessar ninguém (feito na v0.10.1), mapa bem maior e
+com coisas diferentes, moto, aeroportos com aviões para pilotar e "acabar com
+a estrutura e planejamento do aeroporto" (entendido como: o aeroporto inteiro,
+com pista, pista de táxi, pátio, terminal, hangares e torre), várias
+delegacias, presídios e hospitais, e a hospitalização levando a um lugar
+errado (corrigida na v0.10.1).
+
+| Entrega | O que muda | Estimativa |
+|---------|------------|------------|
+| v0.10.1: guia e mapa | Feito: rota pelas ruas, marcador na tela, mapa grande com destino marcado; hospital e delegacia fora dos prédios; ninguém atravessa ninguém | feito |
+| v0.11.0: hospitais, delegacias e presídio | Prédios próprios e reconhecíveis (fachada, letreiro, ambulância e viaturas paradas, muro e guaritas no presídio), vários pela cidade (orla, Centro Antigo, Cais Velho, Jardim do Alto); ícones no mapa; o jogador volta no hospital ou na delegacia mais perto; preso com alerta alto vai para o presídio; viaturas saem da delegacia mais perto | ~6 a 8 h |
+| v0.11.1: carro e gasolina | Carro amassa, solta fumaça, pega fogo e explode; a oficina conserta; marcador de gasolina, postos funcionando (parar, abastecer, pagar) | ~6 a 8 h |
+| v0.12.0: moto | Moto com física própria (inclina na curva, cai em batida forte), dois modelos, motos estacionadas e no trânsito | ~8 a 10 h |
+| v0.12.1: 15 estilos de bonecos | Mais corpos (alturas e biotipos), roupas, cabelos e acessórios montados em 15 estilos (praia, trabalho, social, esporte, idosos, polícia e outros), para pedestres, contatos e protagonista | ~8 a 12 h |
+| v0.13.0: comércio nos bairros novos | Bancos, mercados, postos e lojas nos bairros novos, caixas eletrônicos e ambulantes | ~4 a 6 h |
+| v0.14.0: mapa maior e aeroporto | Área nova ligada pela via expressa: aeroporto completo (pista com cabeceiras e luzes, pista de táxi, pátio, terminal com saguão, torre, hangares, estacionamento, cerca), e outros lugares diferentes (marina com barcos, estádio, zona industrial) | ~12 a 16 h |
+| v0.14.1: aviões | Avião pequeno e jatinho para pilotar (decolar, voar, pousar; física simplificada), painel de voo, aviões da IA decolando e pousando | ~12 a 16 h |
+| Fonte própria | Folha com 3 estilos para o proprietário escolher, depois aplicar em todo o jogo | ~4 a 6 h |
+| Roteiro baseado em crime | Proposta pronta em `design/roteiro-crime.md`; com a aprovação, o capítulo 1 é reescrito | ~6 a 8 h |
+
+Total: cerca de 80 h (72 a 98 h), com testes. A ordem põe primeiro o que o
+proprietário apontou como defeito e o que o roteiro novo usa (hospital,
+delegacia, presídio, carro, moto); o aeroporto, o maior, vem depois do mapa
+estar pronto para crescer. Aguardam decisão do proprietário: o roteiro
+baseado em crime, o protagonista, as vozes e a fonte.
 
 ## Etapa 1: gráfico, detalhes (02/12/2026)
 

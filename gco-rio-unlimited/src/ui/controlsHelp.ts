@@ -51,7 +51,7 @@ export const PAD_LABELS: Readonly<Record<number, string>> = {
   5: "RB / R1",
   6: "LT / L2",
   7: "RT / R2",
-  8: "Back / Share",
+  8: "Back / Select",
   9: "Start / Options",
   10: "L3",
   11: "R3",
@@ -74,6 +74,7 @@ export const CONTROLS_HELP: readonly HelpSection[] = [
       { keys: ["V"], text: "câmera em 1ª ou 3ª pessoa", actions: ["camera"] },
       { keys: ["E", "F", "Enter"], text: "usar: conversar, entrar no carro, abrir o balcão, passar a fala", actions: ["interact"] },
       { keys: ["Esc", "P"], text: "pausar", actions: ["pause"] },
+      { keys: ["M"], text: "mapa: clique marca um destino (de novo no alfinete: tira), arrastar move, roda aproxima", actions: ["map"] },
     ],
   },
   {
@@ -104,6 +105,7 @@ export const CONTROLS_HELP: readonly HelpSection[] = [
       { keys: ["RT / R2"], text: "socar ou atirar (a mira ajuda a achar o alvo)", actions: ["fire"] },
       { keys: ["R3"], text: "recarregar", actions: ["reload"] },
       { keys: ["Start / Options"], text: "pausar", actions: ["pause"] },
+      { keys: ["Back / Select"], text: "mapa (analógico move, gatilhos aproximam, A marca destino, X tira, B volta)", actions: ["map"] },
       { keys: ["Direcional ↑", "Direcional ↓"], text: "escolher no balcão e nos menus" },
     ],
   },
@@ -119,6 +121,7 @@ export const CONTROLS_HELP: readonly HelpSection[] = [
       { keys: ["Arma"], text: "trocar entre punhos e pistola" },
       { keys: ["Atirar"], text: "toque para socar ou atirar; segure para mirar (a mira ajuda a achar o alvo)" },
       { keys: ["‖"], text: "pausar (canto de cima)" },
+      { keys: ["Minimapa"], text: "toque para abrir o mapa; no mapa, um toque marca o destino, arrastar move, pinça aproxima" },
       { keys: [], text: "A pistola recarrega sozinha quando a munição acaba." },
     ],
   },
@@ -138,9 +141,10 @@ export const CONTROLS_HELP: readonly HelpSection[] = [
   },
   {
     id: "lojas-historia",
-    title: "Lojas, banco e história",
+    title: "Mapa, lojas, banco e história",
     device: "todos",
     rows: [
+      { keys: [], text: "Guia: a rota até o destino aparece no minimapa e no mapa (amarela: missão ou próximo contato; rosa: destino que você marcou). O marcador na tela mostra o nome e quanto falta pelo caminho." },
       { keys: ["E"], text: "no balcão ou no caixa: abrir; de novo: fechar" },
       { keys: ["1 a 9"], text: "escolher uma opção (ou clique nela)" },
       { keys: ["Controle"], text: "direcional escolhe, X / □ confirma, a opção Sair fecha" },
@@ -157,9 +161,9 @@ export function startHint(device: HelpDevice): string {
     return "Arraste à esquerda para andar e à direita para olhar. Usar conversa e entra no carro; Atirar soca ou atira (segure para mirar). Na horizontal a visão é melhor.";
   }
   if (device === "controle") {
-    return "Analógicos: andar e olhar · X usar · RT socar/atirar · LT mirar · LB trocar arma · R3 recarregar · Start pausa";
+    return "Analógicos: andar e olhar · X usar · RT socar/atirar · LT mirar · LB trocar arma · R3 recarregar · Back mapa · Start pausa";
   }
-  return "WASD andar · Mouse olhar · Shift correr · Espaço pular · E usar · Clique socar/atirar · Botão direito mirar · Q arma · R recarregar · Esc pausa";
+  return "WASD andar · Mouse olhar · Shift correr · Espaço pular · E usar · Clique socar/atirar · Botão direito mirar · Q arma · R recarregar · M mapa · Esc pausa";
 }
 
 const esc = (s: string) => s.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");

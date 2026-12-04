@@ -1,0 +1,136 @@
+/**
+ * O que o minimapa e o mapa grande desenham e não muda durante o jogo: ruas,
+ * becos das comunidades, litoral e nomes dos lugares. Montado uma vez.
+ */
+import type { Game } from "../core/Game";
+import { COAST_EAST, COAST_WEST, DISTRICTS, MAP_LIMITS, PEDRA_DO_FAROL } from "../world/regiao/plano";
+
+export type P = readonly [number, number];
+
+export interface MapRoad {
+  /** Largura de referência (m). */
+  w: number;
+  pts: P[];
+  box: [number, number, number, number];
+}
+
+export interface MapLabel {
+  x: number;
+  z: number;
+  text: string;
+  /** "bairro" (grande), "comunidade", "via" (só de perto), "marco". */
+  kind: "bairro" | "comunidade" | "via" | "marco";
+}
+
+export interface MapGeometry {
+  roads: MapRoad[];
+  /** Becos, ladeiras e ruas das comunidades. */
+  paths: Array<{ w: number; pts: P[] }>;
+  /** Contorno do mar (polígono). */
+  sea: P[];
+  /** Faixa de areia da praia: x0, x1, z da calçada (0) e da linha d'água. */
+  beach: { x0: number; x1: number; z0: number; z1: number };
+  /** Retângulos dos bairros e das comunidades (fundo um pouco mais claro). */
+  areas: Array<{ x0: number; x1: number; z0: number; z1: number; tint: string }>;
+  labels: MapLabel[];
+  /** Pedras grandes (círculos). */
+  rocks: Array<{ x: number; z: number; r: number }>;
+  limits: { x0: number; x1: number; z0: number; z1: number };
+}
+
+const box = (pts: readonly P[]): [number, number, number, number] => [
+  Math.min(...pts.map((p) => p[0])),
+  Math.min(...pts.map((p) => p[1])),
+  Math.max(...pts.map((p) => p[0])),
+  Math.max(...pts.map((p) => p[1])),
+];
+
+/** Meia largura da orla (as ruas da cidade antiga vão de −L a L). */
+const ORLA_HALF = 412;
+
+export function mapGeometry(game: Game): MapGeometry {
+  // ruas da cidade (as arestas da região são desenhadas pela linha de cada via)
+  const city = game.graph.edges
+    .filter((e) => e.road === undefined)
+    .map((e) => {
+      const a = game.graph.nodes[e.from]!;
+      const b = game.graph.nodes[e.to]!;
+      const pts: P[] = [
+        [a.x, a.z],
+        [b.x, b.z],
+      ];
+      return { w: 5, pts, box: box(pts) };
+    });
+  const width = { estrada: 6, expressa: 9, rua: 5, anel: 6 } as const;
+  const labels: MapLabel[] = [];
+  const region = game.orla.region.net.roads.map((r) => {
+    const pts = r.pts.filter((_, i) => i % 2 === 0 || i === r.pts.length - 1).map((p): P => [p[0], p[1]]);
+    // nome das estradas e da via expressa no meio delas (aparece de perto)
+    if (r.plan.cls !== "rua") {
+      const mid = pts[Math.floor(pts.length / 2)]!;
+      labels.push({ x: mid[0], z: mid[1], text: r.plan.name, kind: "via" });
+    }
+    return { w: width[r.plan.cls], pts, box: box(pts) };
+  });
+  const pw = { entrada: 4.5, rua: 4, ladeira: 3.5, beco: 1.8 } as const;
+  const fav = game.orla.favela;
+  const paths = fav.sides.flatMap((sd) => sd.paths.map((p) => ({ w: pw[p.kind], pts: p.pts.map((q): P => [q[0], q[1]]) })));
+  const areas: MapGeometry["areas"] = [];
+  for (const d of DISTRICTS) {
+    areas.push({ x0: d.x0, x1: d.x1, z0: d.z0, z1: d.z1, tint: "rgba(232,213,174,0.07)" });
+    labels.push({ x: (d.x0 + d.x1) / 2, z: (d.z0 + d.z1) / 2, text: d.name, kind: "bairro" });
+  }
+  for (const sd of fav.sides) {
+    const all = sd.paths.flatMap((p) => p.pts);
+    if (!all.length) continue;
+    const [x0, z0, x1, z1] = box(all.map((q): P => [q[0], q[1]]));
+    areas.push({ x0, x1, z0, z1, tint: "rgba(242,139,48,0.08)" });
+    labels.push({ x: (x0 + x1) / 2, z: (z0 + z1) / 2, text: sd.name, kind: "comunidade" });
+  }
+  labels.push({ x: 0, z: 70, text: "Orla", kind: "bairro" });
+  labels.push({ x: 0, z: game.layout.strips.waterEdge / 2, text: "Praia", kind: "marco" });
+  labels.push({ x: PEDRA_DO_FAROL.x, z: PEDRA_DO_FAROL.z, text: "Pedra do Farol", kind: "marco" });
+  const w = game.layout.strips.waterEdge;
+  const sea: P[] = [...[...COAST_WEST].reverse(), [-ORLA_HALF, w], [ORLA_HALF, w], ...COAST_EAST, [1800, -4000], [-1800, -4000]];
+  return {
+    roads: [...city, ...region],
+    paths,
+    sea,
+    beach: { x0: -ORLA_HALF, x1: ORLA_HALF, z0: 0, z1: w },
+    areas,
+    labels,
+    rocks: [{ x: PEDRA_DO_FAROL.x, z: PEDRA_DO_FAROL.z, r: PEDRA_DO_FAROL.r * 0.8 }],
+    limits: { x0: MAP_LIMITS.x0 - 40, x1: MAP_LIMITS.x1 + 40, z0: -300, z1: MAP_LIMITS.z1 + 30 },
+  };
+}
+
+/** Letra e cor de cada tipo de estabelecimento (minimapa e mapa grande). */
+export const PLACE_ICON: Record<string, [string, string]> = {
+  banco: ["$", "#f2c14e"],
+  garagem: ["G", "#5aa9f0"],
+  oficina: ["O", "#f28b30"],
+  tiro: ["T", "#e5533d"],
+  farmacia: ["+", "#39b879"],
+  roupas: ["R", "#c99bff"],
+  padaria: ["P", "#e8d5ae"],
+  lanchonete: ["L", "#e8d5ae"],
+  bar: ["B", "#e8d5ae"],
+  mercado: ["M", "#e8d5ae"],
+};
+
+/** Nome de cada tipo, para a legenda do mapa grande. */
+export const PLACE_NAME: Record<string, string> = {
+  banco: "Banco",
+  garagem: "Garagem",
+  oficina: "Oficina",
+  tiro: "Clube de tiro",
+  farmacia: "Farmácia",
+  roupas: "Roupas",
+  padaria: "Padaria",
+  lanchonete: "Lanchonete",
+  bar: "Bar",
+  mercado: "Mercado",
+};
+
+/** Cor do traço do guia para cada tipo de destino. */
+export const GUIDE_COLOR = { destino: "#ff4fa3", alvo: "#ffd12e", contato: "#ffd12e" } as const;
