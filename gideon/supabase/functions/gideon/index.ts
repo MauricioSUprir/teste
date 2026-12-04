@@ -13,7 +13,7 @@
 //   POST /gideon/nucleo-arquivo  ← teste de leitura de arquivo: { base64, mime, nome, legenda } (x-gideon-chave)
 //   POST /gideon/aprovacao | modelos | modelo-teste ← fila de aprovações; lista de modelos; testa se modelos respondem { modelos: [...] } (x-gideon-chave)
 //   POST /gideon/pesquisa-teste  ← testa a busca na internet sem passar pelo modelo { pergunta, cache?, modelos?, modo? (google|tavily|livre) } ou { url } (x-gideon-chave)
-//   POST /gideon/pc-buscar | pc-resultado ← programa GIDEON PC busca ordens e devolve resultados (cabeçalho x-gideon-pc)
+//   POST /gideon/pc-buscar | pc-resultado | pc-passo ← programa GIDEON PC busca ordens, devolve resultados e, no Modo Turbo (2.5), pede o próximo passo do controle da tela (cabeçalho x-gideon-pc)
 //   POST /gideon/celular         ← atalho GIDEON do iPhone: { texto } → { fala, abrir } (cabeçalho x-gideon-celular)
 //   POST /gideon/pc-teste        ← testa uma ferramenta do PC sem passar pelo modelo { nome, args } (x-gideon-chave)
 //   POST /gideon/memoria-claude  ← o que o dono combinou com o Claude vira nota na memória { notas: [{ titulo, texto }], substituir? } (x-gideon-chave)
@@ -106,7 +106,7 @@ Deno.serve(async (req) => {
     if (rota === "retorno") return await retorno(req); // o Google volta aqui (protegido pelo state assinado)
     if (rota === "whatsapp") return await receberWhatsapp(req); // WAHA (protegido pelo cabeçalho secreto)
     if (rota?.startsWith("home-")) return await rotaHome(rota, req); // GIDEON Home (protegido pela chave do Home)
-    if (rota === "pc-buscar" || rota === "pc-resultado") return await rotaPC(rota, req); // programa GIDEON PC (protegido pela chave do PC)
+    if (rota === "pc-buscar" || rota === "pc-resultado" || rota === "pc-passo") return await rotaPC(rota, req); // programa GIDEON PC (protegido pela chave do PC)
     if (rota === "celular") return await rotaCelular(req); // atalho do iPhone (protegido pela chave do celular)
     if (!(await autorizado(req))) return json({ erro: "não autorizado" }, 401);
     if (rota === "conectar") return json(await linkConectar());

@@ -266,3 +266,9 @@
     - testado com banco e backup falsos: 1 leitura leve, banner igual vindo do GitHub, banner novo vindo do banco, apagado não aparece.
   - **04/12: a transferência foi recusada.** O Supabase não transfere projeto enquanto a organização de origem está bloqueada. O dono criou a organização "Guilherme 2" (vazia) e decidiu **esperar o ciclo virar**, por volta de 11/12, já que a conta foi ligada à Vercel em 11/11/2025.
   - **Lembrete marcado para 11/12 às 12h (Brasília):** conferir se o GIDEON voltou e, se sim, transferir para a "Guilherme 2", publicar a v50 (Bancada) e conferir as lojas.
+- **Modo Turbo do GIDEON PC 2.5 (pedido do dono "aumentar a velocidade", decisão 032):**
+  - o PC roda o controle da tela e pede o próximo passo direto (`pc-passo`), sem voltas pelo banco;
+  - até 4 ações por passo e print menor (1280 px);
+  - mouse mais rápido e espera inteligente (segue quando a tela para de mudar).
+
+  Testado com servidor falso. Página de download e Core já pedem a 2.5. **O servidor só vai ao ar quando o Supabase sair do bloqueio (~11/12).**

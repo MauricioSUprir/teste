@@ -17,7 +17,7 @@
 # =====================================================================================================
 import base64, datetime, fnmatch, io, json, os, re, shutil, subprocess, sys, time, urllib.error, urllib.request
 
-VERSAO = "2.4"
+VERSAO = "2.5"
 URL = os.environ.get("GIDEON_PC_URL") or "https://ntgsrfqmlaocxjelvnef.supabase.co/functions/v1/gideon"
 WINDOWS = os.name == "nt"
 CASA = os.path.expanduser("~")
@@ -766,14 +766,14 @@ def preparar_controle():  # mouse e teclado: biblioteca pyautogui (instala uma v
 TECLAS_PROIBIDAS = [{"win", "r"}, {"win", "x"}, {"ctrl", "shift", "esc"}, {"ctrl", "alt", "delete"}, {"win", "l"}]  # Executar, menu do sistema, gerenciador de tarefas
 
 
-def acao_tela(a):
+def acao_tela(a, turbo=False):
     acao, desc = str(a.get("acao") or ""), str(a.get("descricao") or a.get("acao") or "")
     if not WINDOWS:
         return {"ok": True, "descricao": f"(teste fora do Windows) faria: {desc}"}
     if not preparar_controle():
         raise Recusa("falta a peça do mouse e teclado (pyautogui)")
     import pyautogui, pyperclip
-    pyautogui.FAILSAFE, pyautogui.PAUSE = True, 0.15
+    pyautogui.FAILSAFE, pyautogui.PAUSE = True, 0.05 if turbo else 0.15
     w, h = pyautogui.size()
 
     def ponto():  # coordenadas de 0 a 1000 na tela; nunca no canto (lá é o botão de parar)
@@ -784,7 +784,7 @@ def acao_tela(a):
     try:
         if acao in ("clicar", "duplo_clique", "clique_direito"):
             x, y = ponto()
-            pyautogui.moveTo(x, y, duration=0.2)
+            pyautogui.moveTo(x, y, duration=0.05 if turbo else 0.2)
             {"clicar": pyautogui.click, "duplo_clique": pyautogui.doubleClick, "clique_direito": pyautogui.rightClick}[acao](x, y)
         elif acao == "digitar":  # cola pelo Ctrl+V (aceita acentos) e devolve o que estava copiado antes
             texto = str(a.get("texto") or "")
@@ -813,13 +813,13 @@ def acao_tela(a):
                 pyautogui.moveTo(*ponto(), duration=0.1)
             pyautogui.scroll(n * 120)
         elif acao == "esperar":
-            time.sleep(min(5.0, float(a.get("quantidade") or 2)))
+            time.sleep(min(3.0 if turbo else 5.0, float(a.get("quantidade") or 2)))
         else:
             raise Recusa(f"ação de tela desconhecida: {acao}")
     except pyautogui.FailSafeException:
         escrever("   Controle da tela PARADO por você (mouse no canto).", "vermelho")
         raise Recusa("o dono parou o controle da tela (levou o mouse ao canto)")
-    time.sleep(0.6)
+    time.sleep(0.05 if turbo else 0.6)  # no Turbo quem espera é tela_estavel(): segue assim que a tela para de mudar
     return {"ok": True, "descricao": desc}
 
 
@@ -851,6 +851,88 @@ def ver_tela(a):
     img.save(buf, "JPEG", quality=70)
     return {"ok": True, "imagem_base64": base64.b64encode(buf.getvalue()).decode(), "mime": "image/jpeg", "largura": img.width, "altura": img.height,
             "descricao": f"print da tela enviado ({img.width} x {img.height}), não fica guardado"}
+
+
+# ---------------- Modo Turbo (2.5): o próprio PC roda o controle da tela ----------------
+# Antes: o servidor pedia o print (volta pelo banco), decidia UMA ação e mandava de volta (outra volta): uns 5 a 9 s por passo.
+# Agora: o PC tira um print menor, manda direto para a GIDEON (rota pc-passo), recebe até 4 ações de uma vez, executa com o
+# mouse rápido e tira o próximo print assim que a tela para de mudar. As regras de segurança são as mesmas (o servidor decide).
+def print_turbo(maximo=1280, qualidade=60):
+    teste = os.environ.get("GIDEON_PC_TELA_TESTE")
+    if not WINDOWS:
+        if not teste:
+            raise Recusa("o controle da tela só funciona no Windows")
+        with open(teste, "rb") as f:
+            return base64.b64encode(f.read()).decode(), "image/png" if teste.lower().endswith(".png") else "image/jpeg"
+    if not preparar_tela():
+        raise Recusa("não consegui preparar o print da tela (falta a biblioteca Pillow)")
+    from PIL import ImageGrab
+    img = ImageGrab.grab().convert("RGB")  # só o monitor principal (o mouse clica nas mesmas coordenadas)
+    if img.width > maximo:
+        img = img.resize((maximo, round(img.height * maximo / img.width)))
+    buf = io.BytesIO()
+    img.save(buf, "JPEG", quality=qualidade)
+    return base64.b64encode(buf.getvalue()).decode(), "image/jpeg"
+
+
+def tela_estavel(maximo=2.0):  # espera a tela parar de mudar (página carregou, menu abriu), no máximo 2 s
+    if not WINDOWS:
+        time.sleep(0.05)
+        return
+    try:
+        from PIL import ImageGrab, ImageChops, ImageStat
+    except ImportError:
+        time.sleep(0.6)
+        return
+    fim, antes, quietas = time.time() + maximo, None, 0
+    while time.time() < fim:
+        img = ImageGrab.grab()
+        mini = img.resize((160, max(1, round(img.height * 160 / img.width)))).convert("L")
+        if antes is not None and ImageStat.Stat(ImageChops.difference(mini, antes)).mean[0] < 1.2:
+            quietas += 1
+            if quietas >= 2:
+                return
+        else:
+            quietas = 0
+        antes = mini
+        time.sleep(0.12)
+
+
+def controlar_local(a):
+    objetivo, confirmado = str(a.get("objetivo") or "").strip()[:600], a.get("confirmado") is True
+    if not objetivo:
+        raise Recusa("falta dizer o que fazer na tela")
+    if WINDOWS and not preparar_controle():
+        raise Recusa("falta a peça do mouse e teclado (pyautogui)")
+    escrever(f"   {agora()}  Modo Turbo: \"{objetivo[:80]}\"  (para parar: mouse no canto de cima, à esquerda)", "magenta")
+    inicio, passos, n = time.time(), [], 0
+    for rodada in range(25):
+        if time.time() - inicio > 120:
+            return {"ok": True, "sucesso": False, "passos": passos, "segundos": round(time.time() - inicio),
+                    "descricao": f"Parei por tempo depois de {n} ação(ões). Se quiser, peça para eu continuar."}
+        imagem, mime = print_turbo()
+        r = chamar("pc-passo", {"objetivo": objetivo, "passos": passos[-12:], "confirmado": confirmado, "imagem_base64": imagem, "mime": mime}, 45)
+        estado, desc = str(r.get("estado") or "desistir"), str(r.get("descricao") or "")
+        if estado == "pronto":
+            return {"ok": True, "sucesso": True, "passos": passos, "segundos": round(time.time() - inicio), "descricao": desc or "Pronto."}
+        if r.get("sensivel"):
+            return {"ok": True, "precisa_ok": True, "pedido": desc, "passos": passos, "segundos": round(time.time() - inicio),
+                    "descricao": f"esperando seu OK: {desc}"}
+        if estado != "continuar" or not r.get("acoes"):
+            return {"ok": True, "sucesso": False, "passos": passos, "segundos": round(time.time() - inicio), "descricao": f"Não consegui terminar: {desc or 'a resposta veio vazia'}"}
+        for ac in r["acoes"][:4]:
+            n += 1
+            try:
+                acao_tela(ac, turbo=True)
+                passos.append(f"{n}. {ac.get('descricao') or ac.get('acao')}")
+            except Recusa as e:
+                if "parou" in str(e):
+                    return {"ok": True, "sucesso": False, "passos": passos, "segundos": round(time.time() - inicio), "descricao": "Você parou o controle da tela."}
+                passos.append(f"{n}. {ac.get('descricao') or ac.get('acao')} (falhou: {str(e)[:120]})")
+                break
+        tela_estavel()
+    return {"ok": True, "sucesso": False, "passos": passos, "segundos": round(time.time() - inicio),
+            "descricao": "Parei depois de 25 rodadas sem terminar. Se quiser, peça de novo com mais detalhes."}
 
 
 # ---------------- IA local (Ollama, no próprio PC) ----------------
@@ -964,7 +1046,8 @@ def ia_local(a):  # pergunta respondida pela IA do próprio PC; nada vai para o 
 
 ACOES = {"pc_listar": listar, "pc_procurar": procurar, "pc_ler_arquivo": ler_arquivo, "pc_organizar": organizar, "pc_apagar": apagar,
          "pc_desfazer": desfazer, "pc_escrever_arquivo": escrever_arquivo, "pc_criar_projeto": criar_projeto, "pc_comando": comando,
-         "pc_abrir": abrir, "pc_fechar": fechar, "pc_ver_tela": ver_tela, "pc_acao_tela": acao_tela, "pc_ia_local": ia_local}
+         "pc_abrir": abrir, "pc_fechar": fechar, "pc_ver_tela": ver_tela, "pc_acao_tela": acao_tela, "pc_ia_local": ia_local,
+         "pc_controlar_local": controlar_local}
 
 
 # ---------------- conversa com a GIDEON ----------------

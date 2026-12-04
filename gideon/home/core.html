@@ -724,13 +724,13 @@ async function painelComando(c) {
     ];
   };
   const computador = () => {
-    const d = dados, uso = d.pc.uso, velho = d.pc.versao && Number(d.pc.versao) < 2.4;
+    const d = dados, uso = d.pc.uso, velho = d.pc.versao && Number(d.pc.versao) < 2.5;
     const pc = d.pc.ligado ? `${d.pc.computador ?? "PC"} · versão ${d.pc.versao ?? "?"}` : d.pc.versao ? `visto ${tempoDesde(d.pc.visto_ha_segundos)} · versão ${d.pc.versao}` : "não instalado";
     return [
       bloco("GIDEON PC",
         linha("🖥️ Situação", d.pc.ligado ? "ligado" : "desligado", pc),
         linha("CPU · RAM · GPU", uso ? `${uso.cpu ?? "—"}% · ${uso.ram_gb ?? "—"} GB · ${uso.gpu ?? "—"}%` : "—", uso ? null : "aparece quando o GIDEON PC mandar o uso"),
-        velho ? el("p", { className: "aviso" }, ["Atualize para a versão 2.4: abra ", el("a", { href: "pc/", textContent: "a página de download" }),
+        velho ? el("p", { className: "aviso" }, ["Atualize para a versão 2.5 (Modo Turbo, bem mais rápido no mouse e teclado): abra ", el("a", { href: "pc/", textContent: "a página de download" }),
           ", baixe, salve por cima do arquivo antigo e abra de novo. A chave e a pasta continuam guardadas."]) : null),
       bloco("O que pedir (na conversa ou por voz)",
         el("ul", { className: "lista-pedidos" }, ["abre o bloco de notas no PC", "o que tem na minha tela?", "no PC, abre o Chrome e pesquisa o clima em São Paulo",
