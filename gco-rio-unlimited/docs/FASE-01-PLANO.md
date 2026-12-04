@@ -1152,6 +1152,14 @@ jogador preso no ponto fixo antigo da delegacia, e ele saiu na porta da
 Delegacia da Orla, a mais perto. Era defeito do teste, que agora confere a
 última ida.
 
+Regressão de ponta a ponta com a v0.11.0, todas sem falha: smoke 10/10,
+ui 20/20, drive 11/11, city 23/23, sea 12/12, chase 15/15 (já com o teste
+corrigido), interiors 21/21, story 47/47, regiao 17/17, guia 19/19,
+boot 13/13, weather 18/18, abertura 21/21, render 7/7 e o novo civico 21/21.
+Na primeira rodada, o mar e a abertura pararam no meio: o ambiente encerra
+tarefas em segundo plano depois de 30 minutos. Não era falha do jogo; rodados
+de novo com mais tempo, passaram inteiros.
+
 Desempenho: os nove prédios somam 1.876 triângulos em 37 malhas (uma por
 material e por bairro, como os prédios dos bairros) e são montados em 47 ms,
 dentro dos 22,5 s da abertura no navegador de testes. As quatro viaturas
