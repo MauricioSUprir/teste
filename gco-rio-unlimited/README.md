@@ -28,6 +28,19 @@ Android e iOS com o mesmo código.
 
 ## Estado atual
 
+**v0.9.3 (04/12/2026), polícia perseguindo de carro:** a viatura agora
+persegue de verdade. Ela vem pelas ruas pelo caminho mais curto até o
+jogador, acima do limite da via. Perto e com o jogador à vista, sai da faixa
+e passa a ser dirigida pela mesma física do carro do jogador: mira à frente,
+tenta encostar na traseira, desvia de paredes e carros, dá ré quando fica
+presa. No teste, ela ficou a no máximo 42 m de um carro a 115 km/h. Os
+policiais só descem quando o jogador para ou sai do carro. Quem fica parado
+no carro com a polícia do lado é preso. A partir do alerta 3, a polícia monta
+um bloqueio com duas viaturas atravessadas na rua, uns 200 m à frente.
+Também corrigimos dois defeitos antigos: o corpo invisível do personagem
+ficava parado onde ele entrou no carro, como um poste em que os carros
+batiam, e a barra de prisão nunca chegava ao fim (ninguém era preso).
+
 **v0.9.2 (04/12/2026), iPhone fechando no Ultra:** o proprietário escolheu a
 qualidade Ultra no iPhone e o jogo parou de abrir ("um problema ocorreu
 repetidamente"). No Ultra, só as sombras ocupavam uns 256 MB de memória de

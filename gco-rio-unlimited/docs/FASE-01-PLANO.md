@@ -62,7 +62,7 @@ conferidas, medição de carregamento e quadros, e publicação no link.
 | 2.3 Pedestres | **Pronto (primeira versão)**: corpos CC0 (homem e mulher) com 30 animações redirecionadas no jogo, roupas geradas a partir do corpo (camiseta, regata, manga longa, bermuda, calça, short, tênis), 6 tons de pele, 8 penteados, barba, alturas; pedestres andando pela direita das calçadas, atravessando só com a faixa livre, parando para conversar, fugindo de tiros, atropeláveis; banhistas na areia | `tests/e2e/city.mjs` (andam pela calçada); capturas 40, 41, 50 |
 | 2.4 Trânsito | **Pronto (primeira versão)**: carros da IA nas faixas (mão à direita), curvas suaves nos cruzamentos, um carro por vez no cruzamento, distância do carro da frente, param para pedestres e para o jogador, buzinam; o jogador pode tirar o motorista do carro (E); batida do jogador solta o carro para a física | testes de unidade das faixas e curvas; `city.mjs` (carros andando) |
 | 2.5 Combate | **Pronto (primeira versão)**: soco (direto/cruzado) e pistola (12 + 48 balas, recarga, mira por cima do ombro com zoom, coice, erro de mira, tiro na cabeça, perda de força à distância), clarão, rastro, impactos, som sintetizado; ajuda de mira no toque e no controle; vida, colete, dano com efeito vermelho; morte → hospital | testes de unidade da balística; `city.mjs` (tiro derruba pedestre, munição) |
-| 2.6 Polícia | **Pronto (primeira versão)**: nível de alerta 0–5 (crime precisa de testemunha; matar policial sobe mais; esfria quando a polícia perde o jogador de vista), viaturas próprias (branca, faixa turquesa, "POLÍCIA", giroflex) perseguindo pelas ruas, policiais descem, mandam parar e atiram; sirene; prisão → delegacia | testes de unidade do alerta; `city.mjs` (viatura e policiais chegam) |
+| 2.6 Polícia | **Pronto (primeira versão)**: nível de alerta 0–5 (crime precisa de testemunha; matar policial sobe mais; esfria quando a polícia perde o jogador de vista), viaturas próprias (branca, faixa turquesa, "POLÍCIA", giroflex) perseguindo pelas ruas, policiais descem, mandam parar e atiram; sirene; prisão → delegacia. **v0.9.3:** rota pelo caminho mais curto, viatura dirigida pela física perto do jogador, policiais só descem com o jogador parado, prisão dentro do carro, bloqueio a partir do alerta 3 | testes de unidade do alerta e da perseguição; `city.mjs` (viatura e policiais chegam); `chase.mjs` (perseguição, parada, prisão, bloqueio) |
 | 2.7 Laço de jogo | **Pronto (primeira versão)**: dinheiro (salvo no aparelho), dinheiro que cai de quem morre, HUD próprio (dinheiro, vida, colete, arma e munição, 5 "giroflex" de alerta), mira, minimapa com ruas/trânsito/polícia, hospital (R$ 100) e delegacia (fiança R$ 150 e munição apreendida) | `city.mjs` (hospital) |
 
 **Personagens chegam depois da tela de título:** os corpos, cabelos e
@@ -778,6 +778,85 @@ fecha a página não foi medida, e o Alto pode cair num iPhone mais antigo.
 Nesse caso a proteção baixa a qualidade na abertura seguinte. Fechar o
 navegador à força com o jogo na tela também conta como queda, e a qualidade
 baixa uma vez (dá para subir de novo em Configurações).
+
+### Polícia perseguindo de carro (v0.9.3, 04/12/2026)
+
+**Problema.** O proprietário disse que a polícia não perseguia o carro em
+alta velocidade e pediu mais interatividade e realismo. Até a v0.9.2 a
+viatura andava pelas faixas do trânsito como um carro da IA comum: seguia a
+rua sem física, no máximo a uns 50 km/h, e escolhia o caminho pelo
+cruzamento mais próximo do jogador em linha reta (às vezes entrava numa rua
+lateral). Ao chegar perto, os policiais desciam mesmo com o jogador em
+movimento. O carro do jogador passava fácil.
+
+**O que mudou.**
+- Rota pelas ruas pelo caminho mais curto: a viatura calcula a distância de
+  cada cruzamento até o jogador pelas ruas (Dijkstra ao contrário, refeito a
+  cada meio segundo) e mira um pouco à frente dele (posição daqui a 1,5 s).
+  Se o jogador está no meio de uma rua, a conta parte das duas pontas dessa
+  rua, e a viatura entra nela pelo lado certo. Em rota, ela anda acima do
+  limite da via, até 180 km/h, e acelera mais forte que o trânsito.
+- Perto e com o jogador à vista (até 60 m, sem prédio no meio), a viatura
+  sai da faixa e passa a ser dirigida pela mesma física do carro do jogador:
+  volante, acelerador e freio de mão. O motorista mira à frente do jogador,
+  tenta encostar na traseira (para fazer rodar), desvia de paredes e carros
+  com "antenas" (raios para a frente e para os lados), dá ré quando fica
+  preso e ganha mais força de motor quando fica para trás.
+- Os policiais só descem quando o jogador para (abaixo de 9 km/h por 1,5 s)
+  ou sai do carro. A viatura freia, para perto e aí eles descem. Se o
+  jogador arranca de novo, ela volta a perseguir.
+- Parado dentro do carro com policiais do lado, o jogador é preso ("desce
+  do carro com a mão na cabeça!") e vai para a delegacia.
+- Correção de um defeito antigo: a barra de prisão nunca chegava ao fim. A
+  cada quadro ela descontava um pouco antes de ser conferida, e a polícia
+  só somava depois (até 1). Ninguém era preso, nem a pé. Agora a conta é
+  conferida antes do desconto.
+- Se perde o jogador de vista por mais de 4 s, ou fica a mais de 90 m, a
+  viatura volta para a faixa mais próxima (só onde ninguém está vendo, ou
+  bem encaixada na faixa) e segue pela rota. Se não tem faixa por perto e o
+  jogador sumiu, ela desiste.
+- Bloqueio a partir do alerta 3: com o jogador correndo, a polícia monta,
+  entre 130 e 230 m à frente na mesma rua, duas viaturas atravessadas na
+  pista com policiais atrás. Nunca aparece à vista a menos de 150 m.
+- Correção que também valia para o trânsito: ao entrar num carro, o corpo
+  invisível do personagem ficava parado onde ele entrou, como um poste em
+  que os carros batiam. Agora esse corpo sai da colisão enquanto o jogador
+  dirige.
+
+**Verificação.** Testes de unidade: 216/216 (novos: `pursuit.test.ts`, com
+o caminho mais curto, o alvo no meio de uma rua, o motorista e as regras de
+parada e desistência; `traffic-chase.test.ts`, com o encaixe na faixa e o
+ponto de bloqueio em todas as ruas longas; força do motor com reforço em
+`vehicles.test.ts`). Novo teste de ponta a ponta `tests/e2e/chase.mjs`,
+15/15 aqui:
+- com alerta, a viatura aparece a 112 m e vem pelas ruas até menos de 60 m;
+- com o jogador fugindo numa reta de uns 170 m, a viatura passa a dirigir
+  pela física, fica a no máximo 42 m, chega a 17 m a 115 km/h e ninguém
+  desce do carro;
+- o jogador freia: a viatura para a 4 m e os policiais descem;
+- parado no carro com policial do lado: preso, vai para a delegacia;
+- alerta 3: bloqueio com duas viaturas a 224 m e policiais;
+- a pé, parado e desarmado perto da viatura: preso;
+- sem erros no console.
+
+As primeiras rodadas acharam os dois defeitos antigos: a viatura parava
+seco, a 70 km/h, no ponto em que o jogador tinha entrado no carro (o corpo
+invisível do personagem), e a prisão não acontecia. Os dois foram
+corrigidos antes desta versão. Sem regressão em `drive.mjs` (11/11) e
+`city.mjs` (18/18).
+
+**Limitações.**
+- A perseguição foi medida numa reta longa da avenida. Em curvas fechadas e
+  cruzamentos a viatura pode bater na parede; ela dá ré e tenta de novo,
+  mas isso não entrou no teste.
+- Perseguindo de perto, a viatura vai direto atrás do jogador, sem seguir o
+  mapa das ruas. Num miolo de ruas estreitas ela pode perder o jogador e
+  voltar para a rota.
+- O custo de cada viatura dirigida pela física (raios de desvio a cada
+  quadro) não foi medido nos aparelhos do proprietário.
+- Não conferimos no teste a batida do jogador contra o bloqueio.
+- Tudo foi medido no Chromium de testes, sem placa de vídeo, a cerca de
+  1 quadro por segundo (a simulação anda em passos fixos de 1/60 s).
 
 ## Etapa 1: gráfico, detalhes (02/12/2026)
 

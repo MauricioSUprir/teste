@@ -3,6 +3,7 @@ import { createRng } from "../core/math";
 import type { Lane, RoadEdge, RoadGraph } from "../world/roads";
 import type { Vehicle } from "../vehicles/Vehicle";
 import type { VehicleSystem } from "../vehicles/VehicleSystem";
+import { chooseChaseEdge, distanceField, incomingEdges } from "../police/pursuit";
 
 /**
  * Trânsito: carros da IA andando pela rede viária. Cada carro segue a faixa
@@ -172,7 +173,7 @@ export interface Obstacle {
   isPlayer: boolean;
 }
 
-interface TrafficCar {
+export interface TrafficCar {
   v: Vehicle;
   edge: RoadEdge;
   lane: number;
@@ -190,6 +191,19 @@ interface TrafficCar {
   /** Perseguição (polícia): escolhe as ruas que levam ao alvo. */
   chase: (() => XZ) | null;
   speedMul: number;
+  /** Velocidade mínima de cruzeiro (m/s): a viatura acompanha o jogador em fuga. */
+  minCruise: number;
+}
+
+/** Ponto de uma faixa (para encaixar um carro de volta na rua ou montar um bloqueio). */
+export interface LaneSpot {
+  edge: RoadEdge;
+  lane: number;
+  s: number;
+  x: number;
+  y: number;
+  z: number;
+  yaw: number;
 }
 
 const DENSITY: Record<string, number> = { low: 5, medium: 9, high: 14, ultra: 18, cinematic: 18 };
@@ -201,6 +215,14 @@ export class TrafficSystem {
   private readonly rng = createRng(1357);
   private spawnTimer = 0;
   enabled = true;
+  /** Rota das viaturas: comprimento de cada rua, ruas que chegam em cada nó e distância de cada nó até o jogador. */
+  private lens: Float64Array | null = null;
+  private incoming: number[][] | null = null;
+  private chaseDist: Float64Array | null = null;
+  /** Rua onde está o alvo das viaturas: distância até ele andando por ela (e pela mão contrária). */
+  private readonly chaseDirect = new Map<number, number>();
+  private chaseTimer = 0;
+  private laneSpots: LaneSpot[] | null = null;
 
   constructor(
     private readonly graph: RoadGraph,
@@ -222,12 +244,107 @@ export class TrafficSystem {
     s = Math.max(0, Math.min(seg.len, s));
     const p = sample(seg.path, s);
     const v = this.vehicles.spawn(spec, color, new Vector3(p.x, p.y, p.z), p.yaw);
+    return this.attach(v, edge, lane, s, Math.min(edge.speed * 0.6, vmaxAt(seg.path, s)), chase, speedMul);
+  }
+
+  /** Põe um carro que já existe para andar na faixa (a IA passa a mover o carro). */
+  private attach(v: Vehicle, edge: RoadEdge, lane: number, s: number, speed: number, chase: (() => XZ) | null, speedMul: number): TrafficCar {
+    const seg = laneSegment(this.graph, edge, lane);
     v.ai = true;
+    v.pilot = null;
+    v.setDynamic(false);
     v.setLights(this.vehicles.headlightsOn);
-    const speed = Math.min(edge.speed * 0.6, vmaxAt(seg.path, s));
-    const car: TrafficCar = { v, edge, lane, path: seg.path, s, pitch: 0, turning: false, speed, steer: 0, lock: -1, waited: 0, blockedByPlayer: 0, honkCooldown: 0, chase, speedMul };
+    const car: TrafficCar = { v, edge, lane, path: seg.path, s, pitch: 0, turning: false, speed, steer: 0, lock: -1, waited: 0, blockedByPlayer: 0, honkCooldown: 0, chase, speedMul, minCruise: 0 };
     this.cars.push(car);
     return car;
+  }
+
+  /** Pontos de todas as faixas, a cada 4 m (feito uma vez, na primeira vez que precisa). */
+  private spots(): LaneSpot[] {
+    if (this.laneSpots) return this.laneSpots;
+    const out: LaneSpot[] = [];
+    for (const e of this.graph.edges) {
+      for (let lane = 0; lane < e.lanes.length; lane++) {
+        const seg = laneSegment(this.graph, e, lane);
+        const n = Math.max(1, Math.round(seg.len / 4));
+        for (let i = 0; i <= n; i++) {
+          const s = (i * seg.len) / n;
+          const q = sample(seg.path, s);
+          out.push({ edge: e, lane, s, x: q.x, y: q.y, z: q.z, yaw: q.yaw });
+        }
+      }
+    }
+    return (this.laneSpots = out);
+  }
+
+  /**
+   * Faixa mais perto de (x, z) indo na direção `yaw` (até 50° de diferença),
+   * a no máximo `radius` metros. Null se não houver.
+   */
+  nearestLane(x: number, y: number, z: number, yaw: number | null, radius: number): LaneSpot | null {
+    let best: LaneSpot | null = null;
+    let bd = radius;
+    for (const q of this.spots()) {
+      const d = Math.hypot(q.x - x, q.z - z);
+      if (d >= bd || Math.abs(q.y - y) > OTHER_LEVEL) continue;
+      if (yaw !== null && Math.cos(q.yaw - yaw) < 0.64) continue;
+      bd = d;
+      best = q;
+    }
+    return best;
+  }
+
+  /**
+   * Devolve à rua um carro que estava solto na física (viatura que perdeu o
+   * jogador de vista): encaixa na faixa mais perto, na mesma direção.
+   */
+  adopt(v: Vehicle, spot: LaneSpot, chase: (() => XZ) | null, speedMul: number): TrafficCar {
+    const seg = laneSegment(this.graph, spot.edge, spot.lane);
+    return this.attach(v, spot.edge, spot.lane, spot.s, Math.max(0, Math.min(v.speed, vmaxAt(seg.path, spot.s))), chase, speedMul);
+  }
+
+  /**
+   * Ponto de rua à frente de quem vai de `from` na direção `dir` (vetor
+   * unitário), entre `min` e `max` metros, numa faixa no mesmo sentido: onde a
+   * polícia monta um bloqueio. Prefere o mais perto da linha reta à frente.
+   */
+  roadAhead(from: XZ, dir: XZ, min: number, max: number): LaneSpot | null {
+    let best: LaneSpot | null = null;
+    let bs = Infinity;
+    const heading = Math.atan2(dir.x, dir.z);
+    for (const q of this.spots()) {
+      if (q.lane !== 0) continue;
+      const dx = q.x - from.x;
+      const dz = q.z - from.z;
+      const d = Math.hypot(dx, dz);
+      if (d < min || d > max) continue;
+      const along = (dx * dir.x + dz * dir.z) / d;
+      if (along < 0.93 || Math.cos(q.yaw - heading) < 0.8) continue;
+      // longe dos cruzamentos (a curva do cruzamento não é faixa)
+      const len = laneSegment(this.graph, q.edge, 0).len;
+      if (q.s < 12 || len - q.s < 12) continue;
+      const side = Math.abs(dx * dir.z - dz * dir.x);
+      if (side < bs) {
+        bs = side;
+        best = q;
+      }
+    }
+    return best;
+  }
+
+  /** Centro das faixas de uma rua no ponto `spot` (todas no mesmo sentido). */
+  lanesCenter(spot: LaneSpot): XZ & { y: number; width: number } {
+    let x = 0;
+    let z = 0;
+    const n = spot.edge.lanes.length;
+    const f = spot.s / laneSegment(this.graph, spot.edge, spot.lane).len;
+    for (let l = 0; l < n; l++) {
+      const seg = laneSegment(this.graph, spot.edge, l);
+      const q = sample(seg.path, f * seg.len);
+      x += q.x / n;
+      z += q.z / n;
+    }
+    return { x, z, y: spot.y, width: n * 3.4 };
   }
 
   /**
@@ -298,12 +415,9 @@ export class TrafficSystem {
     const out = this.graph.outgoing[c.edge.to]!.map((i) => this.graph.edges[i]!).filter((e) => e.to !== c.edge.from);
     if (!out.length) return null;
     if (c.chase) {
-      const t = c.chase();
-      return out.reduce((best, e) => {
-        const n = this.graph.nodes[e.to]!;
-        const b = this.graph.nodes[best.to]!;
-        return Math.hypot(n.x - t.x, n.z - t.z) < Math.hypot(b.x - t.x, b.z - t.z) ? e : best;
-      });
+      // viatura: a rua do caminho mais curto até o jogador (pelas ruas, não em linha reta)
+      const dist = this.chaseField(c.chase());
+      return chooseChaseEdge(out, dist, this.lens!, this.chaseDirect) ?? out[0]!;
     }
     // segue na mesma via (ou reto, na cidade) com mais frequência que vira
     const same = c.edge.road !== undefined ? out.find((e) => e.road === c.edge.road) : undefined;
@@ -317,9 +431,41 @@ export class TrafficSystem {
     return out[this.rng.int(0, out.length - 1)]!;
   }
 
+  /** Distância de cada cruzamento até o alvo das viaturas, refeita a cada meio segundo. */
+  private chaseField(target: XZ): Float64Array {
+    if (!this.lens) {
+      this.lens = Float64Array.from(this.graph.edges, (e) => laneSegment(this.graph, e, 0).len);
+      this.incoming = incomingEdges(this.graph);
+    }
+    if (!this.chaseDist || this.chaseTimer <= 0) {
+      // alvo numa rua: as viaturas vão até ele por ela, nos dois sentidos (não
+      // até o cruzamento mais perto, que pode ser de uma rua paralela)
+      this.chaseDirect.clear();
+      const on = this.nearestLane(target.x, target.y ?? 0, target.z, null, 14);
+      let start: Array<[number, number]> | undefined;
+      if (on) {
+        const e = on.edge;
+        const f = on.s / laneSegment(this.graph, e, on.lane).len;
+        const along = f * this.lens[e.id]!;
+        start = [[along, e.from]];
+        this.chaseDirect.set(e.id, along);
+        const rev = this.graph.outgoing[e.to]!.map((i) => this.graph.edges[i]!).find((r) => r.to === e.from && r.road === e.road);
+        if (rev) {
+          const back = (1 - f) * this.lens[rev.id]!;
+          start.push([back, rev.from]);
+          this.chaseDirect.set(rev.id, back);
+        }
+      }
+      this.chaseDist = distanceField(this.graph, this.incoming!, this.lens, target, 4, start);
+      this.chaseTimer = 0.5;
+    }
+    return this.chaseDist;
+  }
+
   update(dt: number): void {
     const player = this.ctx.playerPos();
     const obstacles = this.ctx.obstacles();
+    this.chaseTimer -= dt;
     for (let i = this.cars.length - 1; i >= 0; i--) {
       const c = this.cars[i]!;
       const pos = c.v.position;
@@ -329,7 +475,7 @@ export class TrafficSystem {
         continue;
       }
       // ---- velocidade desejada: a da via, menos nas curvas fechadas (a polícia arrisca mais) ----
-      let cruise = (c.turning ? TURN_SPEED : c.edge.speed * 0.82) * c.speedMul;
+      let cruise = c.turning ? TURN_SPEED * c.speedMul : Math.max(c.edge.speed * 0.82 * c.speedMul, c.minCruise);
       if (!c.turning) cruise = Math.min(cruise, vmaxAt(c.path, c.s) * (c.chase ? 1.35 : 1));
       const fwd = { x: Math.sin(c.v.yaw), z: Math.cos(c.v.yaw) };
       let gap = Infinity;
@@ -362,7 +508,7 @@ export class TrafficSystem {
       let target = cruise;
       if (gap < Infinity) target = Math.min(target, Math.sqrt(Math.max(0, 2 * BRAKE * 0.6 * Math.max(0, gap - 0.5))));
       if (gap < 0.6) target = 0;
-      c.speed += Math.max(-BRAKE * dt, Math.min(ACCEL * dt, target - c.speed));
+      c.speed += Math.max(-BRAKE * dt, Math.min((c.chase ? ACCEL * 2.2 : ACCEL) * dt, target - c.speed));
       // buzina se o jogador estiver no caminho
       c.honkCooldown -= dt;
       if (byPlayer && c.speed < 0.5) {

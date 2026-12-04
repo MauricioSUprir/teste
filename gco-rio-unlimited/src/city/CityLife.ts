@@ -89,6 +89,10 @@ export class CityLife {
   private readonly pickups: Pickup[] = [];
   private pickupMat: StandardMaterial | null = null;
   private arrest = 0;
+  /** Prisão em andamento (0 a 1; testes). */
+  get arrestProgress(): number {
+    return this.arrest;
+  }
   // som dos carros do trânsito: estado por carro (sem criar objeto por quadro)
   private readonly carSound = new WeakMap<Vehicle, { src: TrafficSource; prev: number }>();
   private readonly audioFeed: TrafficSource[] = [];
@@ -200,6 +204,14 @@ export class CityLife {
     this.police = new PoliceSystem(h.scene, h.vehicles, this.traffic, this.people, this.wanted, h.profileLevel, {
       playerPos: () => (h.vehicles.driven ? h.vehicles.driven.position : h.player.feet),
       siren: (at) => h.audio.setSiren(at),
+      playerCar: () => h.vehicles.driven,
+      physics: h.physics,
+      camera: () => {
+        const cam = h.rig.camera;
+        return { pos: cam.position, dir: cam.getDirection(Vector3.Forward()) };
+      },
+      arrestProgress: (a) => (this.arrest = Math.min(1, this.arrest + a)),
+      toast: (message) => h.bus.emit("ui:toast", { message }),
     });
     // tomar o carro de um motorista do trânsito
     const nearestTraffic = (): Vehicle | null => {
@@ -283,7 +295,8 @@ export class CityLife {
     const feed = this.audioFeed;
     feed.length = 0;
     if (this.traffic) {
-      for (const v of this.traffic.all) {
+      // trânsito e viaturas dirigindo pela física
+      for (const v of [...this.traffic.all, ...(this.police?.drivingCars ?? [])]) {
         if (v.driven) continue;
         let st = this.carSound.get(v);
         if (!st) {
@@ -320,7 +333,8 @@ export class CityLife {
     const h = this.host;
     const out: Obstacle[] = [];
     for (const v of h.vehicles.vehicles) {
-      if (v.ai) continue;
+      // carros do trânsito se enxergam entre si; a viatura dirigindo pela física é obstáculo
+      if (v.ai && !v.pilot) continue;
       out.push({ x: v.position.x, z: v.position.z, y: v.position.y, gap: v.spec.length / 2 + 4.5, isPlayer: v.driven });
     }
     if (!h.vehicles.driven) out.push({ x: h.player.feet.x, z: h.player.feet.z, y: h.player.feet.y, gap: 3.2, isPlayer: true });
@@ -484,9 +498,11 @@ export class CityLife {
       pc.aiming = false;
       h.rig.setAiming(false);
     }
-    // prisão: o policial precisa ficar encostado; se o jogador escapa, o progresso cai
-    this.arrest = Math.max(0, this.arrest - dt * 0.25);
+    // prisão: o policial precisa ficar encostado; se o jogador escapa, o progresso cai.
+    // Confere antes de descontar: a polícia soma no fim do quadro (até 1), e
+    // descontando primeiro a conta nunca chegava a 1 (a prisão nunca acontecia).
     if (this.arrest >= 1 && !this.downReason) this.goDown("preso");
+    this.arrest = Math.max(0, this.arrest - dt * 0.25);
     this.people?.update(dt);
     this.traffic?.update(dt);
     this.police?.update(dt);

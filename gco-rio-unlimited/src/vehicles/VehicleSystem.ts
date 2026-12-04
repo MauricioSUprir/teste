@@ -124,7 +124,9 @@ export class VehicleSystem {
   fixedStep(dt: number, playerPos: Vector3): void {
     const focus = this.driven?.position ?? playerPos;
     for (const v of this.vehicles) {
-      if (v === this.driven) {
+      if (v === this.driven || v.pilot) {
+        // viatura perseguindo: a IA dirige pela física, sempre simulada
+        if (!v.dynamic) v.setDynamic(true);
         v.fixedStep(dt, this.physics);
         continue;
       }

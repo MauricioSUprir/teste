@@ -33,6 +33,8 @@ export interface DriveInput {
   handbrake: boolean;
 }
 
+const NO_INPUT: Readonly<DriveInput> = { throttle: 0, steer: 0, handbrake: false };
+
 interface Wheel {
   mount: Vector3; // espaço do carro, no topo do curso da suspensão
   front: boolean;
@@ -76,6 +78,16 @@ export class Vehicle {
   driven = false;
   /** Dirigido pela IA (trânsito ou polícia): a física não acorda o carro. */
   ai = false;
+  /**
+   * Motorista da IA dirigindo pela física (viatura perseguindo): comandos como
+   * os do jogador. Com ele, o carro fica sempre simulado.
+   */
+  pilot: DriveInput | null = null;
+  /** Reforço do motor (potência e velocidade máxima), usado pela viatura. */
+  power = 1;
+  top = 1;
+  /** Quanto o teto aponta para cima (1 de pé, 0 de lado, negativo virado). */
+  upY = 1;
   gear = 1;
   rpm = 850;
   /** pneus escorregando (0 a 1): cantada de pneu e marcas */
@@ -246,10 +258,17 @@ export class Vehicle {
     }
   }
 
+  /** Põe o carro (já dinâmico) andando para a frente a `speed` m/s (a IA passa o volante para a física). */
+  setForwardSpeed(speed: number): void {
+    const f = new Vector3(0, 0, 1).applyRotationQuaternionInPlace(this.root.rotationQuaternion!);
+    this.body.setLinearVelocity(f.scaleInPlace(speed));
+    this.speed = speed;
+  }
+
   /** Luzes do carro dirigido: faróis à noite e lanternas mais fortes ao frear. */
   setLights(headlights: boolean): void {
     // carro com alguém dirigindo (jogador ou trânsito) acende os faróis à noite
-    const occupied = this.driven || this.ai;
+    const occupied = this.driven || this.ai || !!this.pilot;
     this.headGlow.setEnabled(occupied && headlights);
     this.tailGlow.setEnabled(occupied && (headlights || this.braking));
   }
@@ -295,6 +314,7 @@ export class Vehicle {
     this.up.set(0, 1, 0).applyRotationQuaternionInPlace(q);
     const lin = body.getLinearVelocity();
     const ang = body.getAngularVelocity();
+    this.upY = this.up.y;
     if (this.driven && this.up.y < 0.35 && lin.length() < 2.5) {
       this.flippedFor += dt;
       if (this.flippedFor > 2.5) this.unflip();
@@ -303,7 +323,8 @@ export class Vehicle {
     this.speed = Vector3.Dot(lin, this.fwd);
 
     // ---- comandos: acelerar, frear, ré ----
-    const inp = this.driven ? this.input : { throttle: 0, steer: 0, handbrake: false };
+    const ctl = this.driven || !!this.pilot;
+    const inp = this.driven ? this.input : (this.pilot ?? NO_INPUT);
     let drive = 0;
     let brake = 0;
     this.braking = false;
@@ -311,7 +332,7 @@ export class Vehicle {
       if (this.speed < -0.8) {
         brake = inp.throttle; // indo de ré e acelerou: freia primeiro
         this.braking = true;
-      } else drive = engineForce(this.spec, inp.throttle, this.speed);
+      } else drive = engineForce(this.spec, inp.throttle, this.speed, this.power, this.top);
       this.reversing = false;
     } else if (inp.throttle < -0.05) {
       if (this.speed > 0.8 && !this.reversing) {
@@ -321,8 +342,8 @@ export class Vehicle {
         this.reversing = true;
         drive = reverseForce(this.spec, -inp.throttle, this.speed);
       }
-    } else if (!this.driven || Math.abs(this.speed) < 0.4) {
-      brake = this.driven ? 0.25 : 1; // carro sem motorista: freio de estacionamento
+    } else if (!ctl || Math.abs(this.speed) < 0.4) {
+      brake = ctl ? 0.25 : 1; // carro sem motorista: freio de estacionamento
     } else {
       brake = 0.06; // freio motor: sem acelerar, o carro perde velocidade aos poucos
     }
@@ -372,7 +393,7 @@ export class Vehicle {
       const p = w.from.subtract(this.up.scale(w.drop));
       if (!w.contact) {
         w.spinSpeed *= 0.99;
-        if (this.driven && (this.spec.drive === "all" || w.front)) w.spinSpeed += drive * dt * 0.02;
+        if (ctl && (this.spec.drive === "all" || w.front)) w.spinSpeed += drive * dt * 0.02;
         continue;
       }
       // direção da roda

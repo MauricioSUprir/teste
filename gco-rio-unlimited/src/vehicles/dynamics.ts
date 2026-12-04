@@ -91,13 +91,16 @@ export function tireForces(t: TireInput): { fx: number; fy: number } {
   return { fx, fy };
 }
 
-/** Força total de tração pedida ao motor (N), limitada pela potência e pela velocidade máxima. */
-export function engineForce(spec: CarSpec, throttle: number, speed: number): number {
+/**
+ * Força total de tração pedida ao motor (N), limitada pela potência e pela
+ * velocidade máxima. `powerMul`/`topMul` reforçam o motor (viatura perseguindo).
+ */
+export function engineForce(spec: CarSpec, throttle: number, speed: number, powerMul = 1, topMul = 1): number {
   if (throttle <= 0) return 0;
   const v = Math.abs(speed);
   const maxTraction = spec.mass * G * (spec.drive === "all" ? 0.95 : 0.62);
-  const byPower = (spec.power * 0.86) / Math.max(v, 4);
-  const taper = Math.max(0, Math.min(1, (spec.topSpeed - v) / 3));
+  const byPower = (spec.power * 0.86 * powerMul) / Math.max(v, 4);
+  const taper = Math.max(0, Math.min(1, (spec.topSpeed * topMul - v) / 3));
   return throttle * Math.min(maxTraction, byPower) * taper;
 }
 

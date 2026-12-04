@@ -427,6 +427,8 @@ export class Game {
       return;
     }
     this.vehicles.fixedStep(dt, this.player.feet);
+    // a pé (o carro pode ter sumido sem passar pela saída: garagem, prisão)
+    this.player.setDriving(false);
     const aiming = this.city.aiming;
     const mv = i.getMove();
     this.player.fixedStep(dt, {
@@ -677,6 +679,7 @@ export class Game {
   enterVehicle(v: Vehicle): void {
     if (this.vehicles.driven) return;
     this.vehicles.enter(v);
+    this.player.setDriving(true);
     this.interaction.update({ x: 0, y: -999, z: 0 }, { x: 0, z: 1 });
     this.lastPrompt = null;
     this.bus.emit("interaction:focus", { prompt: null });
@@ -691,6 +694,7 @@ export class Game {
       return;
     }
     this.vehicles.exit();
+    this.player.setDriving(false);
     if (this.headlight) this.headlight.intensity = 0;
     const q = v.root.rotationQuaternion!;
     const right = new Vector3(1, 0, 0).applyRotationQuaternionInPlace(q);
@@ -1145,7 +1149,15 @@ export class Game {
         weapon: this.city.playerCombat.weapon.id,
         aiming: this.city.playerCombat.aiming,
         trafficMoving: this.city.traffic?.cars.filter((c) => c.speed > 1).length ?? 0,
+        arrest: this.city.arrestProgress,
       }),
+      /** Viaturas: modo (rota, perseguir, parando, parada, perdida, bloqueio), distância e velocidade. */
+      police: () => this.city.police?.debug() ?? [],
+      /** Testes: força um bloqueio policial à frente do carro do jogador (precisa estar andando). */
+      policeRoadblock: () => this.city.police?.tryRoadblock() ?? false,
+      /** Testes: viatura na rua perto de (x, z), indo na direção `yaw`; e tirar todas. */
+      policeAt: (x: number, z: number, yaw: number) => this.city.police?.spawnChaserAt(x, z, yaw) ?? false,
+      policeClear: () => this.city.police?.clear(),
       /** Carro do trânsito mais perto do jogador, com a direção em que anda (testes de som). */
       nearestTraffic: () => {
         const f = this.player.feet;

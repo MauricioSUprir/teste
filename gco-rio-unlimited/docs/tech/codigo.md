@@ -85,14 +85,18 @@ src/
     weatherMaterials.ts   extensões dos materiais PBR: molhado e poças, vento nas árvores, ondas do mar (Gerstner)
     ssrPatch.ts           ajuste dos shaders de reflexo em tela do Babylon (só o chão reflete)
   physics/Physics.ts      Havok, colisão estática composta em pedaços de 100 m, raios, camadas (cenário, personagem, carros)
-  vehicles/               carros: modelos gerados (carModel), física (dynamics, Vehicle), frota (VehicleSystem)
+  vehicles/               carros: modelos gerados (carModel), física (dynamics, Vehicle), frota (VehicleSystem);
+                          o carro aceita um motorista da IA (`pilot`) que dirige pela mesma física do jogador
   characters/             pessoas: carregamento (CharacterLibrary), roupas geradas (garments),
                           redirecionamento de animações (retarget), camadas de animação (layers), aparências (looks)
   npc/People.ts           pedestres, banhistas e policiais: navegação, travessia, fuga, atropelamento, morte
   npc/beach.ts, towels.ts gente na praia: lugares na areia e na água (puro), cangas e toalhas mescladas
-  traffic/Traffic.ts      trânsito da IA: faixas, curvas, cruzamentos, distância, buzina
+  traffic/Traffic.ts      trânsito da IA: faixas, curvas, cruzamentos, distância, buzina; rota das viaturas,
+                          encaixe de um carro solto de volta na faixa e ponto de bloqueio à frente
   combat/                 balística (pura), efeitos de tiro, CombatSystem (alvos, tiro, soco)
-  police/                 nível de alerta (Wanted, puro) e viaturas/policiais (Police)
+  police/                 nível de alerta (Wanted, puro), viaturas e policiais (Police: rota pelas ruas,
+                          perseguição dirigindo pela física, parada, bloqueio) e a lógica pura da
+                          perseguição (pursuit: caminho mais curto pelas ruas, motorista da viatura, regras)
   player/                 combate e vida do jogador (PlayerCombat), corpo com animações (PlayerAvatar)
   city/CityLife.ts        liga tudo: crimes → alerta, dinheiro, hospital, prisão, minimapa;
                           posição do jogador (a do carro, quando ele dirige)

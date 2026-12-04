@@ -94,6 +94,20 @@ export class PlayerController {
     return this.cc.getVelocity().y;
   }
 
+  /**
+   * Dirigindo: o corpo do personagem fica parado onde ele entrou no carro.
+   * Sem isto, ele vira um poste invisível em que os outros carros batem.
+   * Sai de toda colisão (grupo vazio): as peças do carro são filhas de um
+   * contêiner e não herdam o grupo dele, então filtrar só o "colide com" não
+   * bastava.
+   */
+  setDriving(on: boolean): void {
+    if (on === this.driving) return;
+    this.driving = on;
+    this.cc.shape.filterMembershipMask = on ? 0 : MASK.character;
+  }
+  private driving = false;
+
   teleport(feet: Vector3, heading?: number): void {
     this.cc.setPosition(this.centerFromFeet(feet, this.height));
     this.cc.setVelocity(Vector3.Zero());
@@ -242,7 +256,7 @@ export class PlayerController {
     if (value === this.crouched) return;
     this.crouched = value;
     this.cc.setShapeOptions({ capsuleHeight: this.height, capsuleRadius: RADIUS }, true);
-    this.cc.shape.filterMembershipMask = MASK.character;
+    this.cc.shape.filterMembershipMask = this.driving ? 0 : MASK.character;
   }
 
   private centerFromFeet(feet: Vector3, height: number): Vector3 {

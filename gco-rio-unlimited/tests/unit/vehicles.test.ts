@@ -34,6 +34,11 @@ describe("física do carro (funções puras)", () => {
     expect(engineForce(spec, 0, 10)).toBe(0);
     expect(reverseForce(spec, 1, 0)).toBeLessThan(0);
     expect(Math.abs(reverseForce(spec, 1, 9))).toBe(0);
+    // viatura com reforço: mais força em alta e passa um pouco da velocidade máxima normal
+    expect(engineForce(spec, 1, 30, 1.4, 1.1)).toBeGreaterThan(engineForce(spec, 1, 30) * 1.3);
+    expect(engineForce(spec, 1, spec.topSpeed + 1, 1.4, 1.1)).toBeGreaterThan(0);
+    // em baixa, a aderência do pneu limita igual
+    expect(engineForce(spec, 1, 0, 1.4, 1.1)).toBe(engineForce(spec, 1, 0));
   });
 
   it("direção: esterça menos em alta velocidade", () => {
