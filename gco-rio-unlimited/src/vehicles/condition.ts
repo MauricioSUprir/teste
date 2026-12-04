@@ -3,7 +3,7 @@
  * puras, testadas em Node; o Vehicle mede as batidas e chama estas regras.
  *
  * - Batida: o que conta é a mudança brusca de velocidade entre dois passos da
- *   física (o tranco). Até 3 m/s (11 km/h) não estraga nada; acima disso o
+ *   física (o tranco). Até 3,5 m/s (13 km/h) não estraga nada; acima disso o
  *   estrago cresce mais que a velocidade (bater a 60 km/h é bem pior que duas
  *   batidas a 30).
  * - Estados: inteiro, amassado, soltando fumaça, pegando fogo e destruído.
@@ -28,10 +28,16 @@ export interface CarCondition {
   wrecked: boolean;
 }
 
-/** Tranco (m/s) abaixo do qual a batida não estraga. */
-export const IMPACT_FREE = 3;
+/**
+ * Tranco (m/s) abaixo do qual a batida não estraga. Na v0.12.1 a lataria
+ * ficou mais forte, a pedido do proprietário (antes: 3 m/s e 1,1; uma batida
+ * a 100 km/h num carro parado tirava uns 31 pontos, agora uns 20).
+ */
+export const IMPACT_FREE = 3.5;
 /** Quanto estraga por (m/s acima do limite)^1,5. */
-export const IMPACT_SCALE = 1.1;
+export const IMPACT_SCALE = 0.8;
+/** Pontos de lataria que cada bala tira (v0.11.1: 3,5; o carro pegava fogo com 29 tiros, agora com 40). */
+export const BULLET_DAMAGE = 2.5;
 /** Segundos entre pegar fogo e explodir. */
 export const FIRE_SECONDS = 8;
 /** Abaixo destes pontos o carro solta fumaça / fica amassado. */

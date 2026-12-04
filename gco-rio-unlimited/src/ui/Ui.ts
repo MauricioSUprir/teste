@@ -449,6 +449,7 @@ export class Ui {
       <label>Sensibilidade do olhar <span class="val">${s.mouseSensitivity.toFixed(1)}</span>
         <input type="range" min="0.2" max="3" step="0.1" value="${s.mouseSensitivity}" data-k="mouseSensitivity"></label>
       <label class="check"><input type="checkbox" data-k="invertY"${s.invertY ? " checked" : ""}> Inverter eixo vertical</label>
+      <label class="check"><input type="checkbox" data-k="vibration"${s.vibration ? " checked" : ""}> Vibração (celular e controle) ao bater e ao ser atingido</label>
       <label>Volume <span class="val">${Math.round(s.volume * 100)}%</span>
         <input type="range" min="0" max="100" step="5" value="${s.volume * 100}" data-k="volume"></label>
       <label class="check"><input type="checkbox" data-k="showFps"${s.showFps ? " checked" : ""}> Mostrar FPS</label>

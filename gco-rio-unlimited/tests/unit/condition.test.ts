@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import {
+  BULLET_DAMAGE,
   FIRE_SECONDS,
   FUEL_PRICE,
   IMPACT_FREE,
@@ -26,6 +27,23 @@ describe("estado do carro: batidas (v0.11.1)", () => {
     const at60 = impactDamage(60 / 3.6);
     expect(at30).toBeGreaterThan(5);
     expect(at60).toBeGreaterThan(2 * at30);
+  });
+
+  it("lataria mais forte (v0.12.1): batida a 100 km/h num carro parado tira uns 20 pontos; 40 tiros para pegar fogo", () => {
+    // o tranco medido nessa batida no jogo foi de uns 12 m/s (o carro parado é empurrado)
+    const d = impactDamage(12.2);
+    expect(d).toBeGreaterThan(15);
+    expect(d).toBeLessThan(22);
+    const c = newCondition();
+    for (let i = 0; i < 4; i++) applyImpact(c, 12.2);
+    expect(carState(c)).not.toBe("fogo"); // quatro batidas dessas: amassado e soltando fumaça, mas inteiro
+    const shots = newCondition();
+    let n = 0;
+    while (carState(shots) !== "fogo" && n < 100) {
+      shots.health = Math.max(0, shots.health - BULLET_DAMAGE);
+      n++;
+    }
+    expect(n).toBe(40);
   });
 
   it("passa por amassado, fumaça e fogo, e explode depois de alguns segundos", () => {

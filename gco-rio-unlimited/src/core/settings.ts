@@ -29,6 +29,8 @@ export interface Settings {
   weather: "auto" | "limpo" | "nublado" | "chuva" | "tempestade";
   /** Efeitos de imagem. O vigia da imagem baixa sozinho se o aparelho não desenhar a cena com eles. */
   postFx: PostFxMode;
+  /** Vibração no celular e no controle ao bater e ao ser atingido (v0.12.1). */
+  vibration: boolean;
 }
 
 export const DEFAULT_SETTINGS: Settings = {
@@ -46,6 +48,7 @@ export const DEFAULT_SETTINGS: Settings = {
   dayMinutes: 24,
   weather: "auto",
   postFx: "completo",
+  vibration: true,
 };
 
 const QUALITY_VALUES = ["auto", "low", "medium", "high", "ultra", "cinematic"] as const;
@@ -70,5 +73,6 @@ export function sanitizeSettings(raw: unknown): Settings {
   if (r.dayMinutes === 0 || r.dayMinutes === 24 || r.dayMinutes === 48 || r.dayMinutes === 96) s.dayMinutes = r.dayMinutes;
   if (["auto", "limpo", "nublado", "chuva", "tempestade"].includes(r.weather as string)) s.weather = r.weather as Settings["weather"];
   if (POSTFX_VALUES.includes(r.postFx as PostFxMode)) s.postFx = r.postFx as PostFxMode;
+  if (typeof r.vibration === "boolean") s.vibration = r.vibration;
   return s;
 }

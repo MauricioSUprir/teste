@@ -43,6 +43,19 @@ Android e iOS com o mesmo código.
 
 ## Estado atual
 
+**v0.12.1 (04/12/2026), vibração e lataria mais forte:**
+- **Vibração:** o celular ou o controle de videogame vibram quando o carro
+  ou a moto batem e quando o jogador é atingido (soco, tiro, queda,
+  explosão). Quanto maior a pancada, mais forte e mais longa a vibração.
+- **Qual aparelho vibra:** o controle, se é com ele que você está jogando;
+  senão o celular. Vale para controle por Bluetooth ou cabo.
+- **Onde funciona:** no Chrome e no Edge (Android e computador). No iPhone,
+  o Safari não deixa site nenhum vibrar o celular.
+- **Para desligar:** Configurações → Vibração.
+- **Lataria mais forte:** uma batida a 100 km/h num carro parado tirava uns
+  31 pontos da lataria e agora tira uns 20. O carro só pega fogo com 40 tiros
+  (antes, 29).
+
 **v0.12.0 (04/12/2026), moto:** dá para pilotar moto. São dois modelos: a
 Faísca, de rua (a mais comum), e a Ventania, esportiva e bem mais rápida. A
 moto fica de pé sozinha e deita para dentro da curva (até uns 46°); parada,

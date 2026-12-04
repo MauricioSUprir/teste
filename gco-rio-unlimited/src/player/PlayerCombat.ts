@@ -68,6 +68,8 @@ export class PlayerCombat implements Target {
   /** Último dano recebido (para o efeito vermelho na tela). */
   hurtFlash = 0;
   onDown: ((reason: "hospital" | "preso") => void) | null = null;
+  /** Levou dano (pontos antes do colete): vibração (v0.12.1). */
+  onHurt: ((amount: number) => void) | null = null;
   private readonly rng = createRng(4242);
 
   constructor(money: number) {
@@ -88,6 +90,7 @@ export class PlayerCombat implements Target {
     this.armor -= toArmor;
     this.health = Math.max(0, this.health - (amount - toArmor));
     this.hurtFlash = 1;
+    this.onHurt?.(amount);
     if (this.health <= 0) this.onDown?.("hospital");
   }
 

@@ -26,7 +26,7 @@ import type { Vehicle } from "../vehicles/Vehicle";
 import type { CharacterLibrary } from "../characters/CharacterLibrary";
 import { CombatEffects } from "../combat/effects";
 import { CarFx } from "../vehicles/carFx";
-import { refuel } from "../vehicles/condition";
+import { BULLET_DAMAGE, refuel } from "../vehicles/condition";
 import { FALL_JOLT, riderFallDamage } from "../vehicles/bike";
 import { touching } from "../vehicles/contact";
 import type { PostoSpec } from "../world/orla/variedade";
@@ -40,6 +40,7 @@ import { PlayerCombat } from "../player/PlayerCombat";
 import { PlayerAvatar, playerLook } from "../player/PlayerAvatar";
 import type { PlacesWorld } from "../world/places/buildPlaces";
 import { Commerce } from "./Commerce";
+import type { HapticEvent } from "../platform/haptics";
 
 export interface CityHost {
   scene: Scene;
@@ -72,14 +73,14 @@ export interface CityHost {
   hour(): number;
   /** Postos de gasolina da cidade (v0.11.1): parado embaixo da cobertura, abastece. */
   postos: readonly PostoSpec[];
+  /** Vibra o celular ou o controle (v0.12.1). */
+  haptic(e: HapticEvent): void;
 }
 
 /** Explosão de carro: até onde fere quem está a pé (m). */
 const BLAST_HURT = 7;
 /** Dano no centro da explosão (o jogador tem 100 de vida). */
 const BLAST_DAMAGE = 130;
-/** Pontos de lataria que cada bala tira. */
-const BULLET_DAMAGE = 3.5;
 /** Parado embaixo da cobertura por este tempo (s), o frentista enche o tanque. */
 const PUMP_WAIT = 1.2;
 
@@ -167,6 +168,8 @@ export class CityLife {
     this.playerCombat = new PlayerCombat(typeof saved?.money === "number" ? saved.money : START_MONEY);
     this.moneySaved = this.playerCombat.money;
     this.playerCombat.onDown = (r) => this.goDown(r);
+    // atingido (soco, tiro, queda, explosão): vibra o celular ou o controle
+    this.playerCombat.onHurt = (n) => host.haptic({ kind: "dano", amount: n });
     this.combat.add(this.playerCombat);
     this.wireCrimes();
     this.carFx = new CarFx(host.scene, host.profileLevel);
@@ -379,9 +382,12 @@ export class CityLife {
       if (!v) return;
       if (byPlayer) v.byPlayer = true;
       v.hurt(BULLET_DAMAGE);
+      // bala no carro que o jogador dirige: um tranco leve na mão
+      if (v === h.vehicles.driven && !byPlayer) h.haptic({ kind: "dano", amount: 6 });
     };
     ev.hit = (v, jolt) => {
       if (jolt < 3.5) return;
+      if (v === h.vehicles.driven) h.haptic({ kind: "batida", jolt });
       if (this.crashCool <= 0) {
         // as duas pontas da batida avisam: um som só
         this.crashCool = 0.15;

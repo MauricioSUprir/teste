@@ -13,6 +13,7 @@ import { storage } from "../platform/storage";
 import { downgradeAfterCrash, lastSessionCrashed, sessionClosed, sessionForget, sessionOpen } from "../platform/crashGuard";
 import { type DeviceInfo, detectDevice } from "../platform/capabilities";
 import { Input } from "../platform/input/Input";
+import { Haptics } from "../platform/haptics";
 import { createEngine } from "../render/createEngine";
 import { PROFILES, type QualityProfile, minRenderScaleFor, pickDefaultQuality, pixelRatioCap, profileFor } from "../render/quality";
 import { Environment } from "../render/Environment";
@@ -85,6 +86,8 @@ export class Game {
   state: GameState = "loading";
   settings: Settings;
   readonly device: DeviceInfo;
+  /** Vibração no celular e no controle (v0.12.1). */
+  private haptics!: Haptics;
   readonly testMode: boolean;
   /** Aviso da tela de início: a página tinha caído e a qualidade baixou (ou modo seguro). */
   readonly crashNotice: string | null = null;
@@ -312,6 +315,8 @@ export class Game {
     }
 
     this.input = new Input(canvas);
+    this.haptics = new Haptics(() => this.input.lastDevice, this.device.isTouch);
+    this.haptics.enabled = this.settings.vibration;
     this.input.allowUnlockedMouse = this.testMode;
     this.city = new CityLife({
       scene,
@@ -343,6 +348,7 @@ export class Game {
       postos: this.orla.variety.postos,
       registerVehicle: (v) => this.registerVehicle(v),
       hour: () => this.clockHour,
+      haptic: (e) => this.haptics.play(e),
     });
     // carros que a cidade pôs agora (os guardados na garagem) também dão para entrar
     for (const v of this.vehicles.vehicles) this.registerVehicle(v);
@@ -1029,6 +1035,8 @@ export class Game {
     storage.save("settings", this.settings);
     this.input.sensitivity = this.settings.mouseSensitivity;
     this.input.invertY = this.settings.invertY;
+    // (as configurações podem mudar na tela de início, antes de o jogo montar a vibração)
+    if (this.haptics) this.haptics.enabled = this.settings.vibration;
     this.audio.setVolume(this.settings.volume);
     if (patch.weather) this.climate.set(this.settings.weather);
     const profile = this.resolveProfile();
@@ -1554,6 +1562,9 @@ export class Game {
       },
       clearWanted: () => this.city.wanted.clear(),
       hurtPlayer: (n: number) => this.city.playerCombat.damage(n),
+      /** Vibrações tocadas (aparelho, força, duração) e a opção ligada ou não. */
+      haptics: () => ({ enabled: this.haptics.enabled, log: [...this.haptics.log], device: this.input.lastDevice }),
+      setVibration: (on: boolean) => this.updateSettings({ vibration: on }),
       /** Onde o jogador reaparece depois do hospital e da delegacia (calçada livre perto de cada um). */
       respawnSpots: () => {
         const f = this.player.feet;

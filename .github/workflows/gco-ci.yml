@@ -43,7 +43,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        suite: [smoke, ui, drive, chase, city, sea, weather, interiors, story, abertura, boot, render, regiao, guia, civico, dano, moto]
+        suite: [smoke, ui, drive, chase, city, sea, weather, interiors, story, abertura, boot, render, regiao, guia, civico, dano, moto, vibra]
     name: ponta a ponta (${{ matrix.suite }})
     defaults:
       run:

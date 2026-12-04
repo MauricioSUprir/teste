@@ -166,7 +166,7 @@ const hp1 = (await city()).health;
 check("explosão a 4 m fere quem está a pé (sem matar)", hp0 === 100 && hp1 < 70 && hp1 > 0, `vida ${hp0} → ${f1(hp1)}`);
 await shot("explosao");
 
-// ---- 6. tiros estragam o carro; com muitos, ele pega fogo e explode
+// ---- 6. tiros estragam o carro; com muitos (40), ele pega fogo e explode
 await gco((y) => window.__gco.teleport(60, 27.6, y), W);
 await simWait(0.6);
 const dId = await gco(() => window.__gco.spawnCar(0, 5, false)); // em x = 56
@@ -185,8 +185,12 @@ const shoot = (n) =>
 await shoot(10);
 await gco(() => window.__gco.clearWanted());
 let dc = await cond(dId);
-check("10 tiros amassam a lataria (3,5 pontos cada) e contam como estrago do jogador", Math.abs(d0.health - dc.health - 35) < 0.5 && dc.byPlayer, `${f1(d0.health)} → ${f1(dc.health)} (${dc.state})`);
-await shoot(20);
+// v0.12.1: lataria mais forte, 2,5 pontos por bala (era 3,5) e fogo com 40 tiros (era 30)
+check("10 tiros amassam a lataria (2,5 pontos cada) e contam como estrago do jogador", Math.abs(d0.health - dc.health - 25) < 0.5 && dc.byPlayer, `${f1(d0.health)} → ${f1(dc.health)} (${dc.state})`);
+await shoot(29);
+await gco(() => window.__gco.clearWanted());
+const at39 = (await cond(dId)).state;
+await shoot(1);
 await gco(() => window.__gco.clearWanted());
 dc = await cond(dId);
 const shotFire = dc.state === "fogo";
@@ -194,7 +198,7 @@ const shotFire = dc.state === "fogo";
 await gco((y) => window.__gco.teleport(95, 27.6, y), W);
 const shotBlew = await ok(until((i) => window.__gco.carCond(i).wrecked, dId, 240_000));
 const cw = await city();
-check("30 tiros: pega fogo e explode (crime do jogador)", shotFire && shotBlew, `estado depois de 30 tiros: ${dc.state} · alerta ${cw.wanted}`);
+check("39 tiros ainda não; 40 tiros: pega fogo e explode (crime do jogador)", at39 !== "fogo" && shotFire && shotBlew, `depois de 39 tiros: ${at39}; de 40: ${dc.state} · alerta ${cw.wanted}`);
 await gco(() => window.__gco.clearWanted());
 
 // ---- 7. tanque vazio: o motor morre e o carro anda só no embalo

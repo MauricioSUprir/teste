@@ -1547,6 +1547,73 @@ desce. Agora ela chega. Junto, a saída do veículo passou a desviar de outros
 carros além das paredes; antes, jogado para a frente, o piloto iria parar
 dentro do carro da frente.
 
+### Vibração e lataria mais forte (v0.12.1, 04/12/2026)
+
+Pedido do proprietário: "consegue colocar coisas pra vibrar a celular? quando
+bater ou quando estiver sendo atingido? faz a mesma coisa pro controle vibrar
+quando eu conectar controle do videogame via bluetooth e jogar, faz funcionar"
+e "a lataria do carro pode aguentar um pouquinho mais".
+
+**Como funciona** (`src/platform/haptics.ts`):
+- **Quando vibra:** quando o carro ou a moto que o jogador dirige batem
+  (tranco de 3,5 m/s ou mais) e quando o jogador leva dano: soco, tiro, queda
+  da moto, explosão, e bala no carro em que está.
+- **Força:** cresce com a pancada. Na batida, o motor forte vai de 0,35 a 1 e
+  a duração de 90 a 350 ms; no dano, de 0,2 a 1 e de 70 a 300 ms.
+- **Pulsos juntos:** um pulso mais fraco que chega enquanto outro ainda
+  vibra é ignorado. As duas pontas da batida e o dano da queda não viram três
+  vibrações.
+- **Qual aparelho:** o controle, se foi o último a ser mexido (efeito
+  `dual-rumble` da Gamepad API no Chrome, Edge e Safari; `pulse` no Firefox).
+  Senão, o celular, se o aparelho for de toque (`navigator.vibrate`; o
+  celular não tem força, então pulso fraco fica mais curto). Jogando no
+  teclado, o controle parado não vibra.
+- **Configuração:** opção "Vibração" (ligada por padrão), guardada com as
+  outras configurações.
+
+**O controle já funcionava antes desta versão** (andar, dirigir com os
+gatilhos, atirar, mapa, menus); nesta versão o teste também dirige e desce do
+carro por ele.
+
+**Limites:**
+- O Safari do iPhone não tem vibração para sites: lá, só o controle vibra.
+- O navegador só deixa o celular vibrar depois de um toque na página (o
+  "Jogar" já conta).
+- A vibração do controle depende do navegador e do controle: Xbox e
+  DualShock/DualSense no Chrome e no Edge vibram.
+- Aqui não há controle físico. O teste confere o comando que chega ao
+  navegador, não o motor vibrando: no aparelho, quem confere é o proprietário.
+
+**Lataria** (`src/vehicles/condition.ts`):
+- Batida: o limite sem estrago subiu de 3 para 3,5 m/s e a escala caiu de
+  1,1 para 0,8. Uma batida a 100 km/h num carro parado (tranco medido de uns
+  12 m/s) tirava uns 31 pontos e agora tira uns 20; quatro batidas dessas
+  deixam o carro soltando fumaça, mas inteiro.
+- Tiro: 2,5 pontos por bala (era 3,5). O carro pega fogo com 40 tiros (eram
+  29).
+
+**Como foi verificado:**
+- Unidade 305/305. Novos: `haptics` (força de cada pancada, qual aparelho,
+  pulsos juntos, os comandos mandados ao controle, ao Firefox e ao celular, a
+  opção desligada e o navegador sem vibração) e, em `condition`, a lataria
+  mais forte.
+- Novo `vibra.mjs`, 10/10 aqui, com um controle de mentira (Gamepad API com
+  `vibrationActuator`) e um celular emulado:
+  - o gatilho direito do controle acelera o carro até bater num carro
+    parado; o controle recebe `dual-rumble`, motor forte 0,49, 144 ms;
+  - a mesma batida (tranco de 5,5 m/s) tirou 2,3 pontos; antes tiraria 4,4;
+  - o jogador desce pelo botão X do controle; atingido, o controle vibra
+    (0,48, 151 ms); numa pancada maior, mais forte (0,80);
+  - com a opção desligada, nada (e fica salva); jogando no teclado, o
+    controle parado não vibra;
+  - no celular emulado, atingido: `navigator.vibrate(143)`;
+  - sem erros no console.
+- `dano.mjs` atualizado, 19/19 aqui: a batida a 100 km/h num carro parado
+  (tranco de 12,2 m/s) deixou o carro do jogador com 79,4 de lataria (na
+  v0.11.1, 69); 10 tiros tiram 25 pontos; com 39 tiros o carro ainda não pega
+  fogo, com 40 pega e explode.
+- A suíte `vibra` entrou no CI (19 tarefas).
+
 ### Próximas entregas: pedidos de 04/12/2026
 
 Pedidos do proprietário em 04/12: guia de missão e mapa interativo (feitos na
@@ -1571,6 +1638,24 @@ errado (corrigida na v0.10.1).
 | v0.14.1: aviões | Avião pequeno e jatinho para pilotar (decolar, voar, pousar; física simplificada), painel de voo, aviões da IA decolando e pousando | ~12 a 16 h |
 | Fonte própria | Folha com 3 estilos para o proprietário escolher, depois aplicar em todo o jogo | ~4 a 6 h |
 | Roteiro baseado em crime | Proposta pronta em `design/roteiro-crime.md`; com a aprovação, o capítulo 1 é reescrito | ~6 a 8 h |
+
+**Ordem escolhida pelo proprietário (04/12, à tarde).** A lista foi refeita
+em itens menores (o avião ficou em duas partes e o mapa ganhou o pedido "tem
+muita pouca coisa pra muito espaço"), numerados, e o proprietário escolheu a
+ordem "8, 7, 9, 5, 4, 3, 2, 10":
+
+| Ordem | Item | Estimativa |
+|-------|------|------------|
+| feito | 1. Vibração no celular e no controle, lataria mais forte (v0.12.1) | feito |
+| 1º | 8. Fonte própria: folha com 3 estilos (A placa de rua, B letreiro, C pichação) em `docs/design/fontes-escolha.jpg`, aguardando a escolha | 4 a 6 h |
+| 2º | 7. Encher o mapa, oeste e meio: zona industrial e porto de contêineres no Cais Velho, bairro residencial na estrada do Mirante, lagoa com parque, sítios e posto de estrada | 6 a 8 h |
+| 3º | 9. Roteiro baseado em crime (resumo para aprovação antes) | 6 a 8 h |
+| 4º | 5. Jatinho e aviões da IA (numa pista provisória, sem o aeroporto) | 4 a 6 h |
+| 5º | 4. Avião pequeno para pilotar | 4 a 6 h |
+| 6º | 3. Furgão e ambulância | 2 a 3 h |
+| 7º | 2. Comércio nos bairros novos | 5 a 7 h |
+| 8º | 10. 15 estilos de bonecos | 8 a 12 h |
+| fora da ordem | 6. Aeroporto completo; 11. Encher o mapa, leste e topo (estádio, marina, shopping, campus, antena, ruas ligando os bairros) | 8 a 10 h; 6 a 8 h |
 
 Total: cerca de 80 h (72 a 98 h), com testes. A ordem põe primeiro o que o
 proprietário apontou como defeito e o que o roteiro novo usa (hospital,
