@@ -10,6 +10,7 @@
  */
 import type { Game } from "../core/Game";
 import { GUIDE_COLOR, type MapGeometry, PLACE_ICON, PLACE_NAME, mapGeometry } from "./mapData";
+import { FONT_DISPLAY, FONT_TEXT } from "./fonts";
 
 const esc = (s: string) => s.replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]!);
 
@@ -430,8 +431,10 @@ export class MapScreen {
     g.textBaseline = "middle";
     for (const l of geo.labels) {
       if (l.kind === "via" && k < 0.9) continue;
-      const size = l.kind === "bairro" ? 15 : l.kind === "comunidade" ? 13 : l.kind === "via" ? 11 : 12;
-      g.font = `${l.kind === "via" ? 600 : 800} ${size}px system-ui, sans-serif`;
+      // bairros e comunidades na letra de placa; ruas e lugares na de leitura
+      if (l.kind === "bairro") g.font = `900 17px ${FONT_DISPLAY}`;
+      else if (l.kind === "comunidade") g.font = `800 15px ${FONT_DISPLAY}`;
+      else g.font = `${l.kind === "via" ? 600 : 700} ${l.kind === "via" ? 12 : 13}px ${FONT_TEXT}`;
       const text = l.kind === "bairro" ? l.text.toUpperCase() : l.text;
       g.lineWidth = 3;
       g.strokeStyle = "rgba(16,21,18,0.85)";
@@ -442,7 +445,7 @@ export class MapScreen {
     // estabelecimentos
     const data = game.city.minimap();
     const r = k > 1.2 ? 9 : 7;
-    g.font = `bold ${r + 2}px system-ui, sans-serif`;
+    g.font = `800 ${r + 3}px ${FONT_TEXT}`;
     for (const p of data.places) {
       const [letter, color] = PLACE_ICON[p.kind] ?? ["?", "#e8d5ae"];
       const x = sx(p.x);

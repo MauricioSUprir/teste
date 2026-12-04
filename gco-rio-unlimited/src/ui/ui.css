@@ -1,3 +1,14 @@
+/* Fontes do jogo (decisão 30, opção A "Placa de rua"): Big Shoulders Display
+   nos títulos e Barlow na leitura. Licença SIL OFL 1.1, servidas pelo próprio
+   jogo (src/ui/fonts/, só o subconjunto latino). Enquanto não chegam, o texto
+   aparece na fonte do aparelho e troca sozinho (font-display: swap). */
+@font-face { font-family: "Barlow"; font-style: normal; font-weight: 500; font-display: swap; src: url("./fonts/barlow-latin-500-normal.woff2") format("woff2"); }
+@font-face { font-family: "Barlow"; font-style: normal; font-weight: 600; font-display: swap; src: url("./fonts/barlow-latin-600-normal.woff2") format("woff2"); }
+@font-face { font-family: "Barlow"; font-style: normal; font-weight: 700; font-display: swap; src: url("./fonts/barlow-latin-700-normal.woff2") format("woff2"); }
+@font-face { font-family: "Barlow"; font-style: normal; font-weight: 800; font-display: swap; src: url("./fonts/barlow-latin-800-normal.woff2") format("woff2"); }
+@font-face { font-family: "Big Shoulders Display"; font-style: normal; font-weight: 800; font-display: swap; src: url("./fonts/big-shoulders-display-latin-800-normal.woff2") format("woff2"); }
+@font-face { font-family: "Big Shoulders Display"; font-style: normal; font-weight: 900; font-display: swap; src: url("./fonts/big-shoulders-display-latin-900-normal.woff2") format("woff2"); }
+
 /* Paleta oficial "Tropical Freedom" */
 :root {
   --emerald: #008f65;
@@ -7,12 +18,12 @@
   --black: #101512;
   --white: #ffffff;
   --panel: rgba(16, 21, 18, 0.86);
-  --font: "Segoe UI", system-ui, -apple-system, Roboto, "Helvetica Neue", Arial, sans-serif;
-  --display: "Arial Black", "Segoe UI Black", "Helvetica Neue", Impact, var(--font);
+  --font: "Barlow", "Segoe UI", system-ui, -apple-system, Roboto, "Helvetica Neue", Arial, sans-serif;
+  --display: "Big Shoulders Display", "Arial Narrow", Impact, "Arial Black", var(--font);
 }
 
 * { box-sizing: border-box; }
-html, body { margin: 0; height: 100%; overflow: hidden; background: var(--black); color: var(--white); font: 16px/1.45 var(--font); }
+html, body { margin: 0; height: 100%; overflow: hidden; background: var(--black); color: var(--white); font: 500 16px/1.45 var(--font); }
 #game { position: fixed; inset: 0; width: 100%; height: 100%; display: block; outline: none; touch-action: none; }
 #ui { position: fixed; inset: 0; pointer-events: none; user-select: none; -webkit-user-select: none; }
 #ui > * { pointer-events: auto; }
@@ -72,7 +83,7 @@ html, body { margin: 0; height: 100%; overflow: hidden; background: var(--black)
 .card { background: var(--panel); border: 1px solid rgba(57, 184, 121, 0.35); border-radius: 18px; padding: 22px; width: min(380px, 92vw);
   max-height: 88vh; overflow: auto; display: flex; flex-direction: column; gap: 16px; }
 .card.wide { width: min(720px, 94vw); }
-.card h2 { margin: 0; font: 900 24px/1 var(--display); letter-spacing: 0.04em; color: var(--sand); }
+.card h2 { margin: 0; font: 900 31px/1 var(--display); letter-spacing: 0.03em; text-transform: uppercase; color: var(--sand); }
 .card h3 { margin: 0 0 6px; font-size: 15px; color: var(--tropical); }
 .card ul { margin: 0; padding-left: 18px; }
 .controls-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 16px; font-size: 14px; }
@@ -104,7 +115,7 @@ kbd { display: inline-block; min-width: 26px; padding: 3px 7px; border-radius: 6
 .painel { position: absolute; left: max(18px, env(safe-area-inset-left)); top: 50%; transform: translateY(-50%); z-index: 5; pointer-events: auto;
   width: min(380px, 88vw); background: var(--panel); border-radius: 14px; padding: 14px 14px 10px; border-top: 4px solid var(--tropical);
   box-shadow: 0 10px 30px rgba(0, 0, 0, 0.35); }
-.painel h3 { margin: 0 0 2px; font: 800 18px/1.2 var(--display); letter-spacing: 0.01em; }
+.painel h3 { margin: 0 0 2px; font: 900 24px/1.05 var(--display); letter-spacing: 0.03em; text-transform: uppercase; }
 .painel .saldo { margin: 0 0 10px; color: var(--sand); font-size: 13px; }
 .painel ol { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 4px; max-height: 52vh; overflow-y: auto; }
 .painel li { display: grid; grid-template-columns: auto 1fr; column-gap: 10px; align-items: center; padding: 7px 10px; border-radius: 9px;
@@ -181,7 +192,7 @@ kbd { display: inline-block; min-width: 26px; padding: 3px 7px; border-radius: 6
 .speedo { position: absolute; right: 22px; bottom: 22px; min-width: 150px; background: var(--panel); border-radius: 14px; padding: 10px 14px 12px;
   border-left: 4px solid var(--tropical); color: #fff; font-variant-numeric: tabular-nums; }
 .speedo .spd { display: flex; align-items: baseline; gap: 6px; }
-.speedo .spd b { font-size: 40px; line-height: 1; font-weight: 800; letter-spacing: -1px; }
+.speedo .spd b { font: 900 50px/0.9 var(--display); letter-spacing: 0; font-variant-numeric: tabular-nums; }
 .speedo .spd span { font-size: 13px; opacity: .75; }
 .speedo .meta { display: flex; align-items: center; gap: 8px; margin-top: 4px; }
 .speedo.aviao .carro-estado { display: none; }
@@ -203,7 +214,7 @@ kbd { display: inline-block; min-width: 26px; padding: 3px 7px; border-radius: 6
 .speedo .lataria[data-nivel="ruim"] b { background: #e5533d; }
 .touch-ui .speedo .carro-estado { margin-top: 5px; gap: 6px; }
 .touch-ui .speedo { right: auto; left: 50%; transform: translateX(-50%); top: 12px; bottom: auto; min-width: 120px; padding: 6px 10px 8px; }
-.touch-ui .speedo .spd b { font-size: 28px; }
+.touch-ui .speedo .spd b { font-size: 35px; }
 #touch.driving [data-a="crouch"], #touch.driving [data-a="sprint"], #touch.driving [data-a="camera"] { display: none; }
 
 /* status do jogador (canto superior direito) */
@@ -238,7 +249,7 @@ kbd { display: inline-block; min-width: 26px; padding: 3px 7px; border-radius: 6
 @keyframes ferido { from { opacity: 1; } to { opacity: 0; } }
 .down { position: absolute; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; background: rgba(60,0,0,.45); color: #fff; text-align: center; animation: aparece .5s; }
 .down.preso { background: rgba(10,20,60,.5); }
-.down h2 { font-size: 54px; letter-spacing: 4px; margin: 0; text-shadow: 0 3px 10px rgba(0,0,0,.6); }
+.down h2 { font: 900 76px/1 var(--display); letter-spacing: 0.08em; text-transform: uppercase; margin: 0; text-shadow: 0 3px 10px rgba(0,0,0,.6); }
 .down p { font-size: 18px; opacity: .9; }
 @keyframes aparece { from { opacity: 0; } to { opacity: 1; } }
 /* minimapa */
@@ -264,7 +275,7 @@ kbd { display: inline-block; min-width: 26px; padding: 3px 7px; border-radius: 6
   background: linear-gradient(90deg, transparent, rgba(16, 21, 18, 0.8) 22%, rgba(16, 21, 18, 0.8) 78%, transparent); animation: faixa 0.4s ease-out; }
 .faixa small { display: block; font: 800 12px/1.4 var(--font); letter-spacing: 3px; text-transform: uppercase; color: var(--sand); opacity: 0.85; }
 .faixa small:empty { display: none; }
-.faixa h2 { margin: 0; font: 900 34px/1.15 var(--display); letter-spacing: 1px; text-shadow: 0 2px 8px rgba(0, 0, 0, 0.6); }
+.faixa h2 { margin: 0; font: 900 44px/1.02 var(--display); letter-spacing: 0.03em; text-transform: uppercase; text-shadow: 0 2px 8px rgba(0, 0, 0, 0.6); }
 .faixa p { margin: 4px 0 0; font-size: 16px; color: rgba(255, 255, 255, 0.88); }
 .faixa.inicio h2 { color: #ffd12e; }
 .faixa.concluida h2 { color: #9fe0b8; }
@@ -292,7 +303,7 @@ kbd { display: inline-block; min-width: 26px; padding: 3px 7px; border-radius: 6
 .touch-ui .objetivo .timer { font-size: 19px; }
 .touch-ui .legenda { bottom: 27%; left: 42%; max-width: min(480px, 54vw); font-size: 15px; padding: 7px 12px 8px; }
 .touch-ui .faixa { top: max(34%, calc(env(safe-area-inset-top) + 124px)); }
-.touch-ui .faixa h2 { font-size: 25px; }
+.touch-ui .faixa h2 { font-size: 32px; }
 .touch-ui .faixa p { font-size: 14px; }
 .touch-ui .hint { top: calc(max(8px, env(safe-area-inset-top)) + 112px); }
 .touch-ui .prompt { bottom: 46%; }
@@ -325,7 +336,7 @@ kbd { display: inline-block; min-width: 26px; padding: 3px 7px; border-radius: 6
   .btn { min-height: 42px; padding: 10px 14px; font-size: 15px; }
   .foot { position: static; font-size: 11px; line-height: 1.35; padding: 0; }
   .card { max-height: 94vh; padding: 14px 16px; gap: 10px; }
-  .card h2 { font-size: 20px; }
+  .card h2 { font-size: 26px; }
 }
 
 /* ---------- conversa da história (v0.10.0) ---------- */
@@ -383,7 +394,7 @@ kbd { display: inline-block; min-width: 26px; padding: 3px 7px; border-radius: 6
 .guia-marca .ic { width: 15px; height: 15px; background: var(--cor); border: 2px solid rgba(16, 21, 18, 0.95); transform: rotate(45deg); border-radius: 2px;
   box-shadow: 0 0 0 2px rgba(255, 255, 255, 0.35); }
 .guia-marca[data-kind="destino"] .ic { border-radius: 50% 50% 50% 0; transform: rotate(-45deg); }
-.guia-marca small { font: 800 10px/1.2 var(--font); letter-spacing: 1px; text-transform: uppercase; color: var(--cor); max-width: 120px;
+.guia-marca small { font: 900 14px/1.05 var(--display); letter-spacing: 0.05em; text-transform: uppercase; color: var(--cor); max-width: 120px;
   overflow: hidden; text-overflow: ellipsis; white-space: nowrap; margin-top: 3px; }
 .guia-marca b { font: 800 15px/1.1 var(--font); font-variant-numeric: tabular-nums; color: #fff; }
 .guia-marca .seta { position: absolute; left: 50%; top: 9px; width: 0; height: 0; margin: -7px 0 0 -6px; display: none; transform-origin: 6px 7px;
@@ -396,7 +407,7 @@ kbd { display: inline-block; min-width: 26px; padding: 3px 7px; border-radius: 6
 #mapa canvas { position: absolute; inset: 0; width: 100%; height: 100%; cursor: crosshair; touch-action: none; }
 .mapa-topo { position: absolute; left: max(18px, env(safe-area-inset-left)); top: max(14px, env(safe-area-inset-top)); pointer-events: none;
   background: var(--panel); border-left: 4px solid var(--tropical); border-radius: 10px; padding: 8px 14px 10px; max-width: min(520px, 60vw); }
-.mapa-topo h2 { margin: 0; font: 900 22px/1 var(--display); letter-spacing: 0.04em; text-transform: uppercase; }
+.mapa-topo h2 { margin: 0; font: 900 29px/1 var(--display); letter-spacing: 0.04em; text-transform: uppercase; }
 .mapa-destino { margin: 4px 0 0; color: var(--sand); font-size: 14px; }
 .mapa-legenda { position: absolute; right: max(14px, env(safe-area-inset-right)); top: max(14px, env(safe-area-inset-top)); background: var(--panel);
   border-radius: 12px; padding: 10px 14px; max-height: calc(100% - 120px); overflow: auto; pointer-events: auto; }
@@ -423,5 +434,5 @@ kbd { display: inline-block; min-width: 26px; padding: 3px 7px; border-radius: 6
   pointer-events: none; box-shadow: 0 0 0 2px rgba(16, 21, 18, 0.8); }
 .touch-ui .mapa-legenda { padding: 6px 10px; }
 .touch-ui .mapa-topo { max-width: 52vw; padding: 6px 10px 8px; }
-.touch-ui .mapa-topo h2 { font-size: 17px; }
+.touch-ui .mapa-topo h2 { font-size: 22px; }
 .touch-ui .mapa-dica { display: none; }

@@ -15,6 +15,7 @@ import { Vector3 } from "@babylonjs/core/Maths/math.vector";
 import { GUIDE_COLOR, type MapGeometry, PLACE_ICON, mapGeometry } from "./mapData";
 import { MapScreen, pin } from "./MapScreen";
 import { formatDistance } from "../world/guide";
+import { FONT_TEXT } from "./fonts";
 
 const WEATHER_NAMES: Record<string, string> = { limpo: "Céu limpo", nublado: "Nublado", chuva: "Chuva", tempestade: "Tempestade" };
 
@@ -708,7 +709,7 @@ export class Ui {
       g.fill();
     }
     g.restore();
-    g.font = "bold 9px system-ui, sans-serif";
+    g.font = `700 10px ${FONT_TEXT}`;
     g.textAlign = "center";
     g.textBaseline = "middle";
     // história: contato com missão (losango) e alvo do objetivo; longe, ficam presos na borda

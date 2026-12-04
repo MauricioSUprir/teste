@@ -10,10 +10,12 @@ import { installErrorLog } from "./platform/errors";
 // a física é o maior arquivo depois do motor: começa a baixar antes de tudo
 void startHavokDownload().catch(() => undefined);
 import { Ui } from "./ui/Ui";
+import { preloadFonts } from "./ui/fonts";
 
 async function main(): Promise<void> {
   const canvas = document.getElementById("game") as HTMLCanvasElement;
   const ui = new Ui(document.getElementById("ui")!);
+  void preloadFonts();
   // o código do jogo começou: a tela de partida do index.html dá lugar à do jogo
   (window as unknown as { __gcoBoot?: { started(): void } }).__gcoBoot?.started();
   // daqui em diante os erros ficam registrados (relatório de Meu aparelho e aviso na tela)

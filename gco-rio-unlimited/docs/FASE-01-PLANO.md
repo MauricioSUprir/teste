@@ -1982,6 +1982,58 @@ Fotos tiradas pelo teste (qualidade Baixa, sem placa de vídeo) em
 - Sempre os mesmos três portões; os outros três ficam vazios.
 - O som é de um avião só (o mais perto).
 
+### Fonte própria (v0.15.2, 04/12/2026)
+
+Item 8 da lista, depois do aeroporto (decisão 31). O proprietário escolheu a
+opção A, "Placa de rua", da folha `docs/design/fontes-escolha.jpg`
+(decisão 30).
+
+**O que mudou para o jogador:**
+- **Big Shoulders Display** (900 e 800) nos títulos, em maiúsculas: títulos
+  dos menus (Pausa, Configurações, Controles, Meu aparelho), faixa da missão
+  ("PRIMEIRO DIA"), nome de quem o marcador aponta, título do mapa grande e
+  nomes de bairros e comunidades nele, número do velocímetro e as telas
+  "PRESO" e "HOSPITALIZADO". Por ser estreita, ficou uns 25% maior que a
+  letra antiga em cada lugar.
+- **Barlow** (500 a 800) em todo o resto: botões, relógio, dinheiro, arma,
+  objetivo, falas e escolhas, narração, legendas, avisos, configurações,
+  controles, painel das lojas e os nomes de ruas e lugares no mapa grande e
+  no minimapa. O texto corrido passou de normal (400) para médio (500), como
+  na folha de escolha, para ler melhor em cima do jogo.
+- Os arquivos (6 WOFF2, 119 KB no total, só o subconjunto latino, que tem
+  todos os acentos do português) vão junto com o jogo em `src/ui/fonts/`, com
+  o texto da licença (SIL OFL 1.1; origem em `assets/licenses.md`). Nada vem
+  de servidor de fora. Enquanto não chegam, o texto aparece na fonte do
+  aparelho e troca sozinho (`font-display: swap`); o minimapa e o mapa, que
+  são desenhados em canvas, pedem as fontes logo no começo (`preloadFonts`),
+  porque o navegador só baixa uma fonte quando um texto da página a usa.
+
+**Como foi verificado:**
+- Tipos e unidade: 389/389.
+- `ui.mjs` 14/14, `guia.mjs` 19/19 e `story.mjs` 68/68 aqui, com a fonte
+  nova. A história confere que narração, faixa, conversa, objetivo, toque e
+  HUD não se cobrem no PC e no celular, agora com os títulos maiores.
+- Fotos tiradas aqui (PC 1280×720 e celular deitado) dirigindo, no mapa e na
+  tela de preso; nos dois aparelhos as seis fontes aparecem como carregadas
+  (`document.fonts`) e o console fica sem erros.
+
+**Problema achado (e corrigido):** no mapa grande afastado, os nomes dos
+bairros na letra nova (19 px) encostavam uns nos outros (Lagoa das Garças e
+Sítios do Vale). Ficaram em 17 px, e as comunidades em 15 px.
+
+Fotos em `docs/imagens/v0152-*`: missão começando, mapa grande e celular
+dirigindo.
+
+**Limites:**
+- Letreiros, placas e fachadas dentro da cidade 3D continuam com as letras de
+  cada lugar: são parte da cidade fictícia, não da interface (a folha de
+  escolha falava de "tela de início, painel, missões, diálogos, mapa e
+  menus").
+- O logo da tela de título é a imagem oficial da marca e não muda.
+- A tela de partida do `index.html` (aparece antes do jogo carregar ou se ele
+  não abrir) já pede as fontes novas, mas mostra a do aparelho enquanto o
+  CSS do jogo não chega.
+
 ### Próximas entregas: pedidos de 04/12/2026
 
 Pedidos do proprietário em 04/12: guia de missão e mapa interativo (feitos na
@@ -2004,7 +2056,7 @@ errado (corrigida na v0.10.1).
 | v0.13.0: comércio nos bairros novos | Bancos, mercados, postos e lojas nos bairros novos, caixas eletrônicos e ambulantes; furgão e ambulância parada nos hospitais | ~6 a 9 h |
 | v0.14.0: mapa maior e aeroporto | Área nova ligada pela via expressa: aeroporto completo (pista com cabeceiras e luzes, pista de táxi, pátio, terminal com saguão, torre, hangares, estacionamento, cerca), e outros lugares diferentes (marina com barcos, estádio, zona industrial) | ~12 a 16 h |
 | v0.14.1: aviões | Avião pequeno e jatinho para pilotar (decolar, voar, pousar; física simplificada), painel de voo, aviões da IA decolando e pousando | ~12 a 16 h |
-| Fonte própria | Folha com 3 estilos para o proprietário escolher, depois aplicar em todo o jogo | ~4 a 6 h |
+| Fonte própria | Feito: folha com 3 estilos, escolhida a A e aplicada em todo o jogo (v0.15.2) | feito |
 | Roteiro baseado em crime | Feito: aprovado e capítulo 1 "Dívida" reescrito (saiu na v0.14.0, e não o mapa maior previsto nesta tabela) | feito |
 
 **Ordem escolhida pelo proprietário (04/12, à tarde).** A lista foi refeita
@@ -2015,7 +2067,7 @@ ordem "8, 7, 9, 5, 4, 3, 2, 10":
 | Ordem | Item | Estimativa |
 |-------|------|------------|
 | feito | 1. Vibração no celular e no controle, lataria mais forte (v0.12.1) | feito |
-| 1º | 8. Fonte própria: folha com 3 estilos (A placa de rua, B letreiro, C pichação) em `docs/design/fontes-escolha.jpg`, aguardando a escolha | 4 a 6 h |
+| feito | 8. Fonte própria: folha com 3 estilos em `docs/design/fontes-escolha.jpg`; escolhida a A, placa de rua (Big Shoulders Display e Barlow), aplicada em todo o jogo (v0.15.2) | feito |
 | feito | 7. Encher o mapa, oeste e meio: Distrito Industrial ao lado do Cais Velho, Vila Aurora, Lagoa das Garças, Sítios do Vale e Posto Gaivota (v0.13.0) | feito |
 | feito | 9. Roteiro baseado em crime: aprovado, capítulo 1 "Dívida" reescrito com abertura nova e 5 missões (v0.14.0) | feito |
 | feito | 5. Jatinho (v0.15.0) e aviões da IA no aeroporto grande (v0.15.1) | feito |
@@ -2029,7 +2081,8 @@ Total: cerca de 80 h (72 a 98 h), com testes. A ordem põe primeiro o que o
 proprietário apontou como defeito e o que o roteiro novo usa (hospital,
 delegacia, presídio, carro, moto); o aeroporto, o maior, vem depois do mapa
 estar pronto para crescer. Aguardam decisão do proprietário: o protagonista,
-as vozes e a fonte (o roteiro baseado em crime foi aprovado em 04/12).
+e as vozes (o roteiro baseado em crime foi aprovado em 04/12 e a fonte foi
+escolhida no mesmo dia).
 
 ## Etapa 1: gráfico, detalhes (02/12/2026)
 

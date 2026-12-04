@@ -47,6 +47,26 @@ Android e iOS com o mesmo código.
 
 ## Estado atual
 
+**v0.15.2 (04/12/2026), fonte própria em todo o jogo:** a opção A, "Placa de
+rua", escolhida pelo proprietário (decisão 30).
+- **Big Shoulders Display** (letra alta e estreita, de placa de rua) nos
+  títulos: menus, faixa da missão, nome do destino no marcador, mapa grande
+  (título e nomes dos bairros e comunidades), velocímetro e as telas de preso
+  e de hospital.
+- **Barlow** na leitura: botões, painel (relógio, dinheiro, arma), objetivo,
+  falas, escolhas, legendas, configurações, controles e os nomes de ruas e
+  lugares no mapa e no minimapa.
+- As duas têm licença livre (SIL Open Font License 1.1, em
+  `assets/licenses.md`) e vão dentro do jogo (119 KB, só o alfabeto latino,
+  com todos os acentos do português): nada depende de servidor de fora. Até
+  as fontes chegarem, o texto aparece na fonte do aparelho e troca sozinho.
+- **Limites:** letreiros, placas e fachadas dentro da cidade 3D continuam com
+  as letras de cada lugar (fazem parte da cidade, não da interface).
+
+![Painel, faixa da missão e marcador na fonte nova](docs/imagens/v0152-1-missao.jpg)
+![Mapa grande na fonte nova](docs/imagens/v0152-2-mapa.jpg)
+![Celular dirigindo, com o velocímetro na fonte nova](docs/imagens/v0152-3-celular.jpg)
+
 **v0.15.1 (04/12/2026), aviões da IA no aeroporto:** o resto do item 5.
 - Três jatinhos com pintura própria (vermelho, verde e grafite), cada um com
   seu portão. Eles saem de ré empurrados do portão, taxiam pelo pátio e pela

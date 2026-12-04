@@ -51,3 +51,17 @@ animações usadas). Os pacotes originais ficam fora do repositório
 
 As roupas dos personagens são geradas pelo jogo a partir do corpo
 (`src/characters/garments.ts`); não vêm de pacote de terceiros.
+
+## Fontes (licença SIL Open Font License 1.1)
+
+Escolhidas pelo proprietário (decisão 30, opção A "Placa de rua"). Arquivos
+WOFF2 do pacote [Fontsource](https://fontsource.org) 5.3.0, só o subconjunto
+latino (cobre português: acentos, ç, R$, º), servidos pelo próprio jogo (sem
+depender de servidor de fora). A OFL permite usar, embutir e distribuir junto
+com o jogo, inclusive comercialmente; o texto da licença vai junto dos
+arquivos.
+
+| Arquivo no jogo | Fonte | Autores | Licença | Data |
+|-----------------|-------|---------|---------|------|
+| `src/ui/fonts/big-shoulders-display-latin-800/900-normal.woff2` | [Big Shoulders Display](https://github.com/xotypeco/big_shoulders) (títulos) | The Big Shoulders Project Authors (Patric King, XO Type) | OFL 1.1 (`src/ui/fonts/OFL-BigShouldersDisplay.txt`) | 04/12/2026 |
+| `src/ui/fonts/barlow-latin-500/600/700/800-normal.woff2` | [Barlow](https://github.com/jpt/barlow) (leitura) | The Barlow Project Authors (Jeremy Tribby) | OFL 1.1 (`src/ui/fonts/OFL-Barlow.txt`) | 04/12/2026 |
