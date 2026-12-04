@@ -2,7 +2,7 @@
 // A cabeça vem do modelo base do MakeHuman (CC0), gerada por ferramentas/gerar_cabeca.py: crânio, orelhas, pálpebras e pescoço
 // de verdade. Rosto ORIGINAL (mulher adulta jovem, mistura dos tipos-base do MakeHuman; não é nenhuma pessoa real).
 // Fala e expressões usam as "expressões" do próprio MakeHuman: abrir a boca, bico, esticar, sorrir, piscar e subir as sobrancelhas.
-// Lê o estado da página por window.gideonSinais() → { estado, mic, voz, analisador }.
+// Lê o estado da página por window.gideonSinais() → { estado, mic, voz, analisador, olhar? } (olhar: {x, y} em -1..1, opcional).
 import * as T from "./vendor/three-gideon.js";
 import { CABECA } from "./rosto-cabeca.js";
 
@@ -183,7 +183,7 @@ export function iniciarRosto(palco) {
   };
   const cor = new T.Color(0.08, 0.28, 0.75), corAlvo = new T.Color();
   let abre = 0, largura = 0, piscar = 0, proxPiscada = 2, fimPiscada = 0, sono = 1, sobrancelha = 0, brilho = 0.5, nivelOuvido = 0, sorriso = 0.15;
-  const olhar = new T.Vector2(), olharAlvo = new T.Vector2(); let proxOlhar = 0, falha = 0, proxFalha = 6;
+  const olhar = new T.Vector2(), olharAlvo = new T.Vector2(); let proxOlhar = 0, falha = 0, proxFalha = 6, giroOlhar = 0;
   const freq = new Uint8Array(256), alvoMundo = new T.Vector3(), t0 = performance.now();
   const pesos = { abre: 0, bico: 0, estica: 0, sorri: 0, pisca_e: 0, pisca_d: 0, sobe_e: 0, sobe_d: 0 }, antes = {};
 
@@ -240,6 +240,10 @@ export function iniciarRosto(palco) {
     cabeca.position.y = 0.3 * Math.sin(t * 0.8);
     if (window.__giro !== undefined) cabeca.rotation.set(0, window.__giro, 0); // só para fotos de teste (modo depurar)
     if (t > proxOlhar) { proxOlhar = t + 0.6 + Math.random() * 2.2; olharAlvo.set((Math.random() - 0.5) * 3, (Math.random() - 0.5) * 2); }
+    // a página pode mandar para onde olhar (TV: onde alguém se mexeu na sala), em -1..1; a cabeça vira um pouco junto
+    if (s.olhar) olharAlvo.set(Math.max(-1, Math.min(1, s.olhar.x)) * 7, Math.max(-1, Math.min(1, s.olhar.y)) * 4);
+    giroOlhar += ((s.olhar ? Math.max(-1, Math.min(1, s.olhar.x)) * 0.22 : 0) - giroOlhar) * 0.04;
+    cabeca.rotation.y += giroOlhar;
     if (e === "pensando") olharAlvo.set(-7, 6);
     olhar.lerp(olharAlvo, 0.12);
     alvoMundo.set(camera.position.x + olhar.x, camera.position.y + olhar.y, camera.position.z);

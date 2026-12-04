@@ -1,0 +1,610 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#04060c">
+<title>GIDEON na TV</title>
+<link rel="icon" href="icone-192.png">
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=Montserrat:wght@600;700;800&family=Michroma&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="tema/gideon-tema.css">
+<style>
+  /* Tudo em "u": 1 u = 1% da largura numa tela 16:9. Na TV de 1920 px, o texto normal fica com ~34 px (dá para ler a 3 m). */
+  :root { --u:min(1vw, 1.78vh); --fundo:#04060c; }
+  * { box-sizing:border-box; margin:0; padding:0; }
+  html, body { height:100%; background:var(--fundo); color:var(--g-texto); overflow:hidden; }
+  body { font:400 calc(var(--u) * 1.75)/1.35 var(--g-fonte); cursor:none; }
+  body.mexeu { cursor:auto; }
+  [hidden] { display:none !important; }
+  #rosto { position:fixed; inset:0; width:100vw; height:100vh; display:block; z-index:0; transition:opacity 3s; }
+
+  #tv { position:fixed; inset:0; z-index:1; display:grid; grid-template-columns:44fr 56fr; gap:calc(var(--u) * 2);
+    padding:calc(var(--u) * 3) calc(var(--u) * 3.5); transition:transform 4s ease, opacity 3s; }
+  #palco { position:relative; min-height:0; display:grid; place-items:center; }
+  .sem3d #palco::before { content:""; width:min(70%, 60vh); aspect-ratio:1; border-radius:50%;
+    background:radial-gradient(circle, rgba(120,190,255,.85), rgba(31,91,255,.28) 40%, transparent 70%); animation:pulsar 5s ease-in-out infinite; }
+  @keyframes pulsar { 50% { transform:scale(1.06); filter:brightness(1.25); } }
+  #legenda { position:absolute; left:0; right:0; bottom:0; text-align:center; font:500 calc(var(--u) * 1.9)/1.35 var(--g-fonte);
+    color:#fff; text-shadow:0 2px 12px #000, 0 0 2px #000; padding:calc(var(--u) * .8) calc(var(--u) * 1.6); border-radius:calc(var(--u) * 1);
+    background:rgba(4,6,12,.55); opacity:0; transition:opacity .6s; pointer-events:none; }
+  #legenda.on { opacity:1; }
+
+  #lado { display:flex; flex-direction:column; justify-content:center; gap:calc(var(--u) * 1.5); min-height:0; min-width:0; }
+  #relogio b { display:block; font:800 calc(var(--u) * 11)/.92 var(--g-fonte-titulo); letter-spacing:-.025em; font-variant-numeric:tabular-nums;
+    background:var(--g-numero); -webkit-background-clip:text; background-clip:text; color:transparent; }
+  #data { display:block; margin-top:calc(var(--u) * .6); font:600 calc(var(--u) * 2.3)/1.2 var(--g-fonte-titulo); color:var(--g-texto-2); }
+  .cartao { background:linear-gradient(180deg, var(--g-cartao-topo), var(--g-cartao)); border:1px solid var(--g-borda);
+    border-radius:calc(var(--u) * 1.3); padding:calc(var(--u) * 1.3) calc(var(--u) * 1.8); min-width:0; }
+  .cartao h2 { font:700 calc(var(--u) * 1.1)/1.2 var(--g-fonte-titulo); letter-spacing:.16em; text-transform:uppercase; color:var(--g-acento-claro); margin-bottom:calc(var(--u) * .7); }
+  .vazio { color:var(--g-texto-3); }
+
+  #clima .agora { display:flex; align-items:center; gap:calc(var(--u) * 1.6); }
+  #clima .icone { font-size:calc(var(--u) * 5); line-height:1; }
+  #clima .temp { font:800 calc(var(--u) * 5)/1 var(--g-fonte-titulo); }
+  #clima .desc { font:600 calc(var(--u) * 2)/1.2 var(--g-fonte-titulo); }
+  #clima .extra { color:var(--g-texto-2); font-size:calc(var(--u) * 1.5); }
+  #horas { display:grid; grid-template-columns:repeat(6, 1fr); text-align:center; margin-top:calc(var(--u) * 1); gap:calc(var(--u) * .4); }
+  #horas div { display:grid; gap:calc(var(--u) * .15); font-size:calc(var(--u) * 1.45); }
+  #horas small { color:var(--g-texto-3); font-size:calc(var(--u) * 1.2); }
+  #horas .chuva { color:var(--g-ciano); font-size:calc(var(--u) * 1.15); min-height:1.2em; }
+
+  #hoje ul { list-style:none; display:grid; gap:calc(var(--u) * .55); }
+  #hoje li { display:grid; grid-template-columns:calc(var(--u) * 9.6) 1fr; align-items:baseline; gap:calc(var(--u) * .6); }
+  #hoje .h { font:700 calc(var(--u) * 1.75)/1.2 var(--g-fonte-titulo); color:var(--g-acento); font-variant-numeric:tabular-nums; }
+  #hoje .t { overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+  #hoje .h small { display:block; font:700 calc(var(--u) * .95)/1.1 var(--g-fonte-titulo); letter-spacing:.12em; text-transform:uppercase; color:var(--g-texto-3); }
+  #hoje li.amanha .h { color:var(--g-texto-2); }
+  #hoje li.agora .t { color:#fff; font-weight:600; }
+  #tarefas { color:var(--g-texto-2); font-size:calc(var(--u) * 1.5); margin-top:calc(var(--u) * .7); overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+  #tarefas b { color:var(--g-texto); }
+  .atrasada { color:var(--g-aviso); }
+
+  #marca { position:fixed; z-index:2; top:calc(var(--u) * 1.4); left:calc(var(--u) * 2); font:400 calc(var(--u) * 1.1)/1 "Michroma", var(--g-fonte-titulo);
+    letter-spacing:.4em; color:rgba(169,212,255,.55); }
+  #situacao { position:fixed; z-index:2; top:calc(var(--u) * 1.1); right:calc(var(--u) * 2); display:flex; gap:calc(var(--u) * .6); }
+  #situacao span { display:inline-flex; align-items:center; gap:calc(var(--u) * .5); padding:calc(var(--u) * .35) calc(var(--u) * .9); border-radius:999px;
+    font:600 calc(var(--u) * 1)/1.2 var(--g-fonte); color:var(--g-texto-2); background:rgba(10,14,30,.6); border:1px solid var(--g-borda); }
+  #situacao span::before { content:""; width:calc(var(--u) * .6); height:calc(var(--u) * .6); border-radius:50%; background:var(--cor, var(--g-texto-3)); box-shadow:0 0 8px var(--cor, transparent); }
+
+  #controles { position:fixed; z-index:5; left:50%; bottom:calc(var(--u) * 1.6); transform:translateX(-50%); display:flex; flex-wrap:wrap; justify-content:center;
+    gap:calc(var(--u) * .7); width:max-content; max-width:96vw; opacity:0; pointer-events:none; transition:opacity .4s; }
+  body.mexeu #controles { opacity:1; pointer-events:auto; }
+  button, .botao { font:600 calc(var(--u) * 1.3)/1 var(--g-fonte); color:var(--g-texto); background:rgba(10,16,34,.9); border:1px solid var(--g-borda-forte);
+    border-radius:999px; padding:calc(var(--u) * .95) calc(var(--u) * 1.4); cursor:pointer; text-decoration:none; display:inline-flex; align-items:center; gap:.4em; }
+  button:hover { border-color:var(--g-acento); }
+  button:focus-visible, .botao:focus-visible, input:focus-visible { outline:calc(var(--u) * .28) solid var(--g-ciano); outline-offset:3px; }
+  button.principal { background:var(--g-botao); border-color:transparent; color:#fff; }
+
+  #dica { position:fixed; z-index:4; left:calc(22vw + var(--u) * 1.5); bottom:calc(var(--u) * 3); transform:translateX(-50%); padding:calc(var(--u) * .9) calc(var(--u) * 1.8);
+    border-radius:calc(var(--u) * 1.2); background:rgba(10,16,34,.94); border:1px solid var(--g-borda-forte); font-size:calc(var(--u) * 1.4); text-align:center;
+    width:max-content; max-width:40vw; }
+
+  #aviso { position:fixed; z-index:6; left:50%; top:50%; transform:translate(-50%, -50%); width:min(76vw, calc(var(--u) * 70)); text-align:center;
+    padding:calc(var(--u) * 3) calc(var(--u) * 3.5); border-radius:calc(var(--u) * 2); background:#060c1c; border:2px solid var(--g-acento);
+    box-shadow:0 0 calc(var(--u) * 6) rgba(47,198,255,.35), 0 0 0 100vmax rgba(2,4,9,.72); }
+  #aviso .emoji { font-size:calc(var(--u) * 6); line-height:1; }
+  #aviso h3 { font:800 calc(var(--u) * 2.2)/1.2 var(--g-fonte-titulo); letter-spacing:.1em; text-transform:uppercase; color:var(--g-acento-claro); margin:calc(var(--u) * 1) 0; }
+  #aviso p { font:600 calc(var(--u) * 3.2)/1.25 var(--g-fonte-titulo); }
+  #aviso small { display:block; margin-top:calc(var(--u) * 1.4); color:var(--g-texto-3); font-size:calc(var(--u) * 1.2); }
+
+  #janela { position:fixed; z-index:7; inset:0; display:grid; place-items:center; background:rgba(2,4,9,.78); }
+  #janela > div { width:min(92vw, calc(var(--u) * 62)); max-height:90vh; overflow:auto; padding:calc(var(--u) * 2.4); border-radius:calc(var(--u) * 1.6);
+    background:linear-gradient(180deg, #0c1630, #070d1d); border:1px solid var(--g-borda-forte); display:grid; gap:calc(var(--u) * 1.1); }
+  #janela h3 { font:800 calc(var(--u) * 2)/1.2 var(--g-fonte-titulo); }
+  #janela p { color:var(--g-texto-2); font-size:calc(var(--u) * 1.45); }
+  #janela input { font:600 calc(var(--u) * 1.8)/1.2 var(--g-fonte); padding:calc(var(--u) * .9) calc(var(--u) * 1.2); border-radius:calc(var(--u) * .8);
+    background:#050a16; color:var(--g-texto); border:1px solid var(--g-borda-forte); width:100%; }
+  #janela .linha { display:flex; flex-wrap:wrap; gap:calc(var(--u) * .7); }
+  #janela .erro { color:var(--g-erro); } #janela .ok { color:var(--g-ok); }
+
+  /* ninguém na sala (ou madrugada): tela escurece e o rosto dorme */
+  body.descanso #rosto { opacity:.25; } body.descanso #tv { opacity:.3; }
+
+  /* em pé (celular, tablet ou TV na vertical) */
+  @media (max-aspect-ratio: 1/1) {
+    :root { --u:min(2vw, 1.05vh); }
+    #tv { grid-template-columns:1fr; grid-template-rows:36fr 64fr; padding:calc(var(--u) * 4) calc(var(--u) * 3); }
+    #relogio { text-align:center; }
+    #dica { left:50%; bottom:auto; top:calc(var(--u) * 6); max-width:92vw; }
+  }
+</style>
+</head>
+<body>
+<div id="marca" aria-hidden="true">GIDEON</div>
+<div id="situacao" aria-live="polite"></div>
+<main id="tv">
+  <section id="palco"><div id="legenda" aria-live="polite"></div></section>
+  <section id="lado">
+    <div id="relogio"><b id="hora">--:--</b><span id="data"></span></div>
+    <div id="clima" class="cartao"><h2 id="climaTitulo">Clima</h2><div id="climaCorpo" class="vazio">Buscando o clima…</div></div>
+    <div id="hoje" class="cartao"><h2>Hoje</h2><ul id="hojeLista"></ul><div id="tarefas" hidden></div></div>
+  </section>
+</main>
+<nav id="controles" aria-label="Controles da TV">
+  <button id="btnResumo" class="principal">🔊 Resumo agora</button>
+  <button id="btnPresenca">👁 Presença: desligada</button>
+  <button id="btnTela">⛶ Tela cheia</button>
+  <button id="btnCidade">📍 Cidade</button>
+  <button id="btnEntrar" hidden>🔑 Entrar</button>
+  <button id="btnRosto">🙂 Rosto 3D: ligado</button>
+  <a class="botao" href="./">🎙️ Conversar</a>
+</nav>
+<div id="dica" hidden>Aperte OK no controle (ou toque na tela) uma vez: tela cheia e voz liberada</div>
+<div id="aviso" role="alert" hidden><div class="emoji" id="avisoEmoji"></div><h3 id="avisoTitulo"></h3><p id="avisoTexto"></p><small>Aperte OK para fechar</small></div>
+<div id="janela" hidden><div role="dialog" aria-modal="true" id="janelaCorpo"></div></div>
+
+<script type="module">
+// GIDEON na TV — a TV da sala vira a central da casa: rosto da GIDEON, relógio, clima, agenda, lembretes e tarefas.
+// Quando alguém chega (câmera opcional, só detecção de movimento NESTE aparelho: nenhuma imagem sai daqui), ela dá oi e o resumo.
+// Na hora de um lembrete (e 10 min antes de um compromisso) aparece um aviso grande e ela fala.
+// Dados: clima do Open-Meteo (grátis, sem chave); agenda, lembretes e tarefas pelas ferramentas da GIDEON (rota home-ferramenta, só leitura).
+const FUNC = "https://ntgsrfqmlaocxjelvnef.supabase.co/functions/v1/";
+const $ = (id) => document.getElementById(id);
+const el = (tag, props = {}, filhos = []) => { const e = Object.assign(document.createElement(tag), props); e.append(...filhos.filter((f) => f != null)); return e; };
+const agora = () => Date.now() + (window.__agoraDesvio || 0); // os testes adiantam o relógio por aqui
+const MIN = 60_000;
+const AUSENCIA = 10 * MIN;        // sumiu por 10 min e voltou = "chegou"
+const ENTRE_SAUDACOES = 20 * MIN; // no máximo uma saudação a cada 20 min
+const DESCANSO = 5 * MIN;         // 5 min sem ninguém: tela escurece e o rosto dorme
+
+// ---------- configuração (fica neste aparelho) ----------
+const PADRAO = { cidade: { nome: "São Paulo", lat: -23.5475, lon: -46.6361 }, presenca: false, rosto3d: true };
+let cfg = { ...PADRAO };
+try { cfg = { ...PADRAO, ...JSON.parse(localStorage.getItem("gideon_tv") || "{}") }; } catch { /* sem armazenamento */ }
+const salvar = () => { try { localStorage.setItem("gideon_tv", JSON.stringify(cfg)); } catch { /* sem armazenamento */ } };
+
+// ---------- chave de acesso (a mesma do GIDEON Home: link do /home ou código de entrada) ----------
+let chave = null;
+try {
+  const h = new URLSearchParams(location.hash.slice(1)).get("t");
+  if (h) { localStorage.setItem("gideon_home", h); history.replaceState(null, "", location.pathname); }
+  chave = localStorage.getItem("gideon_home");
+} catch { chave = new URLSearchParams(location.hash.slice(1)).get("t"); }
+const chaveValida = () => !!chave && Number(chave.split(".")[0]) > agora();
+
+// ---------- rosto ----------
+const sinal = { estado: "ouvindo", mic: 0, voz: 0, analisador: null, olhar: null };
+window.gideonSinais = () => sinal;
+window.gideonOrbe = () => document.body.classList.add("sem3d"); // o rosto 3D chama isto se a placa de vídeo falhar
+if (cfg.rosto3d) import("./rosto.js").then((m) => { m.iniciarRosto($("palco")); document.body.classList.add("com-rosto"); }).catch(() => window.gideonOrbe());
+else window.gideonOrbe();
+
+// ---------- relógio ----------
+const fmtHora = new Intl.DateTimeFormat("pt-BR", { hour: "2-digit", minute: "2-digit" });
+const fmtData = new Intl.DateTimeFormat("pt-BR", { weekday: "long", day: "numeric", month: "long" });
+const hhmm = (d) => fmtHora.format(d);
+let ultimoMinuto = "";
+function relogio() {
+  const d = new Date(agora()), m = hhmm(d);
+  if (m === ultimoMinuto) return; ultimoMinuto = m;
+  $("hora").textContent = m;
+  const dt = fmtData.format(d); $("data").textContent = dt.charAt(0).toUpperCase() + dt.slice(1);
+  desenharHoje();
+}
+
+// ---------- clima (Open-Meteo) ----------
+const TEMPO = [[0, "☀️", "🌙", "céu limpo"], [1, "🌤️", "🌙", "quase sem nuvens"], [2, "⛅", "☁️", "parcialmente nublado"], [3, "☁️", "☁️", "nublado"],
+  [45, "🌫️", "🌫️", "neblina"], [48, "🌫️", "🌫️", "neblina"], [51, "🌦️", "🌧️", "garoa"], [56, "🌧️", "🌧️", "garoa gelada"], [61, "🌧️", "🌧️", "chuva fraca"],
+  [63, "🌧️", "🌧️", "chuva"], [65, "🌧️", "🌧️", "chuva forte"], [66, "🌧️", "🌧️", "chuva gelada"], [71, "🌨️", "🌨️", "neve"], [80, "🌦️", "🌧️", "pancadas de chuva"],
+  [82, "⛈️", "⛈️", "pancadas fortes de chuva"], [85, "🌨️", "🌨️", "neve"], [95, "⛈️", "⛈️", "trovoada"]];
+function tempo(cod, dia = true) { let r = TEMPO[0]; for (const t of TEMPO) if (cod >= t[0]) r = t; return { icone: dia ? r[1] : r[2], texto: r[3] }; }
+let clima = null;
+async function buscarClima() {
+  const c = cfg.cidade;
+  try {
+    const q = new URLSearchParams({ latitude: c.lat, longitude: c.lon, timezone: "auto", forecast_days: 2,
+      current: "temperature_2m,apparent_temperature,weather_code,is_day", hourly: "temperature_2m,precipitation_probability,weather_code,is_day",
+      daily: "weather_code,temperature_2m_max,temperature_2m_min,precipitation_probability_max" });
+    const r = await comTempo(12_000, (s) => fetch("https://api.open-meteo.com/v1/forecast?" + q, { signal: s }));
+    if (!r.ok) throw new Error("clima " + r.status);
+    clima = await r.json(); clima.em = agora();
+  } catch { if (!clima) { $("climaCorpo").textContent = "Clima indisponível agora (sem internet?). Tento de novo em 15 min."; return; } }
+  desenharClima();
+}
+function proximasHoras() { // índices das próximas horas, a partir da hora atual da cidade
+  const h = clima.hourly, i0 = Math.max(0, h.time.findIndex((t) => t >= clima.current.time.slice(0, 13)));
+  return { h, i0 };
+}
+function chuvaLogo() { // maior chance de chuva nas próximas 6 h
+  const { h, i0 } = proximasHoras(); let max = 0, quando = null;
+  for (let i = i0; i < Math.min(h.time.length, i0 + 7); i++) if ((h.precipitation_probability[i] ?? 0) > max) { max = h.precipitation_probability[i]; quando = h.time[i]; }
+  return { max, hora: quando ? Number(quando.slice(11, 13)) : null };
+}
+function desenharClima() {
+  if (!clima?.current) return;
+  const a = clima.current, t = tempo(a.weather_code, a.is_day), d = clima.daily, { h, i0 } = proximasHoras(), chuva = chuvaLogo();
+  $("climaTitulo").textContent = "Clima · " + cfg.cidade.nome;
+  const horas = [];
+  for (let k = 1; k <= 11 && horas.length < 6; k += 2) {
+    const i = i0 + k; if (i >= h.time.length) break;
+    const p = h.precipitation_probability[i] ?? 0, tt = tempo(h.weather_code[i], h.is_day[i]);
+    horas.push(el("div", {}, [el("small", { textContent: Number(h.time[i].slice(11, 13)) + "h" }), el("span", { textContent: tt.icone }),
+      el("b", { textContent: Math.round(h.temperature_2m[i]) + "°" }), el("span", { className: "chuva", textContent: p >= 20 ? "💧" + p + "%" : "" })]));
+  }
+  $("climaCorpo").className = "";
+  $("climaCorpo").replaceChildren(
+    el("div", { className: "agora" }, [el("span", { className: "icone", textContent: t.icone }), el("span", { className: "temp", textContent: Math.round(a.temperature_2m) + "°" }),
+      el("div", {}, [el("div", { className: "desc", textContent: t.texto.charAt(0).toUpperCase() + t.texto.slice(1) }),
+        el("div", { className: "extra", textContent: `Sensação ${Math.round(a.apparent_temperature)}° · máx ${Math.round(d.temperature_2m_max[0])}° · mín ${Math.round(d.temperature_2m_min[0])}°` +
+          (chuva.max >= 30 ? ` · chuva ${chuva.max}% perto das ${chuva.hora}h` : "") })])]),
+    el("div", { id: "horas" }, horas));
+}
+
+// ---------- agenda, lembretes e tarefas (servidor da GIDEON, só leitura) ----------
+const dados = { estado: "carregando", eventos: [], lembretes: [], tarefas: [], agendaOk: true, em: 0 };
+async function comTempo(ms, fn) { const c = new AbortController(), t = setTimeout(() => c.abort(), ms); try { return await fn(c.signal); } finally { clearTimeout(t); } }
+async function ferramenta(nome, args = {}) {
+  const r = await comTempo(20_000, (s) => fetch(FUNC + "gideon/home-ferramenta", { method: "POST", signal: s,
+    headers: { "Content-Type": "application/json", "x-gideon-home": chave }, body: JSON.stringify({ nome, args }) }));
+  if (r.status === 401) throw Object.assign(new Error("acesso negado"), { acesso: true });
+  if (!r.ok) throw new Error("servidor " + r.status);
+  const j = await r.json(); if (j.resultado?.erro) throw new Error(j.resultado.erro);
+  return j.resultado ?? {};
+}
+// datas que o servidor manda já formatadas no horário de Brasília: "04/12/2026, 14:30" (lembretes, tarefas) ou "qui., 04/12, 14:30" (agenda)
+function dataServidor(s) {
+  if (!s) return null;
+  let m = String(s).match(/(\d{2})\/(\d{2})\/(\d{4}),?\s*(\d{2}):(\d{2})/);
+  if (m) return new Date(`${m[3]}-${m[2]}-${m[1]}T${m[4]}:${m[5]}:00-03:00`);
+  m = String(s).match(/(\d{2})\/(\d{2}),?\s*(\d{2}):(\d{2})/);
+  if (m) { const hoje = new Date(agora()); let ano = hoje.getFullYear(); if (Number(m[2]) < hoje.getMonth() + 1 - 6) ano++;
+    return new Date(`${ano}-${m[2]}-${m[1]}T${m[3]}:${m[4]}:00-03:00`); }
+  m = String(s).match(/^(\d{4})-(\d{2})-(\d{2})$/); // evento de dia inteiro
+  if (m) return Object.assign(new Date(Number(m[1]), Number(m[2]) - 1, Number(m[3])), { diaTodo: true });
+  return null;
+}
+async function buscarDados() {
+  if (!chaveValida()) { dados.estado = "sem_chave"; situacao(); desenharHoje(); return; }
+  if (document.hidden) return;
+  const fim = new Date(agora()); fim.setDate(fim.getDate() + 1); fim.setHours(23, 59, 0, 0);
+  const [ag, le, ta] = await Promise.allSettled([ferramenta("agenda_listar", { inicio: new Date(agora()).toISOString(), fim: fim.toISOString() }),
+    ferramenta("listar_lembretes"), ferramenta("listar_tarefas")]);
+  if ([ag, le, ta].some((x) => x.status === "rejected" && x.reason?.acesso)) { chave = null; dados.estado = "sem_chave"; }
+  else if (le.status === "rejected" && ta.status === "rejected") dados.estado = "fora";
+  else {
+    dados.estado = "ok"; dados.em = agora();
+    dados.agendaOk = ag.status === "fulfilled";
+    if (ag.status === "fulfilled") dados.eventos = (ag.value.eventos ?? []).map((e) => ({ tipo: "evento", id: "e:" + (e.link || e.titulo) + e.inicio, texto: e.titulo || "(sem título)", quando: dataServidor(e.inicio), fim: dataServidor(e.fim) }));
+    if (le.status === "fulfilled") dados.lembretes = (le.value.lembretes ?? []).map((l) => ({ tipo: "lembrete", id: "l:" + l.id, texto: l.texto, quando: dataServidor(l.quando) }));
+    if (ta.status === "fulfilled") dados.tarefas = (ta.value.tarefas ?? []).map((t) => ({ titulo: t.titulo, prazo: dataServidor(t.prazo) }));
+  }
+  situacao(); desenharHoje(); verificarAvisos();
+}
+const mesmoDia = (a, b) => a.getFullYear() === b.getFullYear() && a.getMonth() === b.getMonth() && a.getDate() === b.getDate();
+function itensDoDia() {
+  const t = agora(), hoje = new Date(t), amanha = new Date(t + 86_400_000);
+  const todos = [...dados.eventos, ...dados.lembretes].filter((i) => i.quando)
+    .filter((i) => i.quando.diaTodo || (i.fim ? i.fim.getTime() > t : i.quando.getTime() > t - 15 * MIN))
+    .sort((a, b) => (a.quando.diaTodo ? -1 : 0) - (b.quando.diaTodo ? -1 : 0) || a.quando - b.quando);
+  const deHoje = todos.filter((i) => mesmoDia(i.quando, hoje)), deAmanha = todos.filter((i) => mesmoDia(i.quando, amanha));
+  return { deHoje, deAmanha };
+}
+function desenharHoje() {
+  const ul = $("hojeLista"), tf = $("tarefas");
+  if (dados.estado !== "ok") {
+    tf.hidden = true; $("btnEntrar").hidden = dados.estado !== "sem_chave";
+    const txt = { carregando: "Buscando agenda e lembretes…", sem_chave: "Para ver agenda, lembretes e tarefas aqui, use 🔑 Entrar (aperte OK para ver os botões).",
+      fora: "O servidor da GIDEON está fora do ar agora. Agenda e lembretes voltam sozinhos quando ele voltar." }[dados.estado];
+    ul.replaceChildren(el("li", { className: "vazio", textContent: txt })); return;
+  }
+  $("btnEntrar").hidden = true;
+  const t = agora(), { deHoje, deAmanha } = itensDoDia(), lista = deHoje.slice(0, 5);
+  if (lista.length < 3) lista.push(...deAmanha.slice(0, 5 - lista.length).map((i) => ({ ...i, amanha: true })));
+  const linhas = lista.map((i) => {
+    const agoraMesmo = !i.quando.diaTodo && i.quando.getTime() <= t;
+    return el("li", { className: (i.amanha ? "amanha" : "") + (agoraMesmo ? " agora" : "") }, [
+      el("span", { className: "h" }, [i.amanha ? el("small", { textContent: "amanhã" }) : null, i.quando.diaTodo ? "dia todo" : agoraMesmo ? "agora" : hhmm(i.quando)]),
+      el("span", { className: "t", textContent: (i.tipo === "lembrete" ? "⏰ " : "📅 ") + i.texto })]);
+  });
+  if (!linhas.length) linhas.push(el("li", { className: "vazio", textContent: "Nada marcado para hoje nem amanhã." + (dados.agendaOk ? "" : " (Agenda do Google indisponível agora.)") }));
+  else if (!dados.agendaOk) linhas.push(el("li", { className: "vazio", textContent: "Agenda do Google indisponível agora; só lembretes." }));
+  ul.replaceChildren(...linhas);
+  const n = dados.tarefas.length; tf.hidden = !n;
+  if (n) {
+    const atrasadas = dados.tarefas.filter((x) => x.prazo && x.prazo.getTime() < t).length;
+    tf.replaceChildren("📝 ", el("b", { textContent: `${n} tarefa${n > 1 ? "s" : ""} aberta${n > 1 ? "s" : ""}` }),
+      atrasadas ? el("span", { className: "atrasada", textContent: ` · ${atrasadas} atrasada${atrasadas > 1 ? "s" : ""}` }) : null,
+      ` · ${dados.tarefas.slice(0, 2).map((x) => x.titulo).join(" · ")}`);
+  }
+}
+
+// ---------- falar (voz do próprio aparelho, feminina em português; nada é enviado para fora) ----------
+let vozEscolhida = null;
+function escolherVoz() {
+  const vs = (window.speechSynthesis?.getVoices() ?? []).filter((v) => /^pt/i.test(v.lang));
+  const fem = /francisca|thalita|leila|yara|brenda|elza|giovanna|let[ií]cia|manuela|maria|luciana|vit[oó]ria|fernanda|raquel|joana|camila|google portugu[eê]s|female|feminin/i;
+  const masc = /daniel|ant[oô]nio|ricardo|felipe|donato|f[aá]bio|humberto|j[uú]lio|nicolau|val[eé]rio|\bmale\b|masculin/i;
+  const nota = (v) => (/pt[-_]BR/i.test(v.lang) ? 4 : 0) + (fem.test(v.name) ? 3 : 0) - (masc.test(v.name) ? 6 : 0) + (/natural|online|neural/i.test(v.name) ? 1 : 0);
+  vozEscolhida = vs.sort((a, b) => nota(b) - nota(a))[0] ?? null;
+}
+window.speechSynthesis?.addEventListener?.("voiceschanged", escolherVoz); escolherVoz();
+const silencio = () => { const h = new Date(agora()).getHours(); return h >= 23 || h < 6; }; // madrugada: só mostra, não fala
+const ativado = () => (navigator.userActivation ? navigator.userActivation.hasBeenActive : liberado);
+let liberado = false, falando = false, pulso = 0, fimLegenda = 0;
+function legenda(texto, ms) { const l = $("legenda"); l.textContent = texto; l.classList.add("on"); fimLegenda = Math.max(fimLegenda, agora() + ms); }
+setInterval(() => { if (!falando && agora() > fimLegenda) $("legenda").classList.remove("on"); }, 500);
+function animarBoca() {
+  if (!falando) { sinal.voz = 0; return; }
+  const s = performance.now() / 1000; pulso *= 0.9;
+  sinal.voz = 0.03 + (0.08 + 0.1 * pulso) * (0.5 + 0.5 * Math.abs(Math.sin(s * 11.3)) * (0.6 + 0.4 * Math.sin(s * 3.7)));
+  requestAnimationFrame(animarBoca);
+}
+let fala = 0; // número da fala atual: uma nova interrompe a anterior
+async function falar(texto, { forcar = false } = {}) {
+  const minha = ++fala, sintese = window.speechSynthesis;
+  const frases = (texto.match(/[^.!?]+[.!?]*/g) ?? [texto]).map((f) => f.trim()).filter(Boolean); // frase por frase: a legenda não cobre o rosto e algumas vozes param sozinhas em textos longos
+  const quer = !!sintese && (forcar || !silencio()), comVoz = quer && ativado();
+  if (quer && !comVoz) $("dica").hidden = false; // falta um toque ou OK para o navegador deixar falar
+  sintese?.cancel(); if (comVoz && !vozEscolhida) escolherVoz();
+  falando = comVoz; if (comVoz) { sinal.estado = "falando"; animarBoca(); }
+  try {
+    for (const f of frases) {
+      if (minha !== fala) return false;
+      legenda(f, 2500 + f.length * 45);
+      if (!comVoz) { await new Promise((ok) => setTimeout(ok, 2200 + f.length * 45)); continue; } // sem voz: só a legenda, no ritmo de leitura
+      await new Promise((ok) => {
+        const u = new SpeechSynthesisUtterance(f); u.lang = vozEscolhida?.lang || "pt-BR"; if (vozEscolhida) u.voice = vozEscolhida;
+        u.rate = 1; u.pitch = 1.05; u.onboundary = () => { pulso = 1; }; u.onend = u.onerror = () => ok();
+        setTimeout(ok, 4000 + f.length * 120); // se o aparelho travar a voz, segue
+        sintese.speak(u);
+      });
+    }
+  } finally { if (minha === fala) { falando = false; sinal.voz = 0; cuidarDescanso(); } }
+  return comVoz;
+}
+let audio = null;
+function plim() {
+  if (silencio() || !ativado()) return;
+  try {
+    audio ??= new AudioContext(); const t = audio.currentTime;
+    [880, 1318].forEach((f, i) => { const o = audio.createOscillator(), g = audio.createGain(); o.type = "sine"; o.frequency.value = f;
+      g.gain.setValueAtTime(0, t + i * 0.18); g.gain.linearRampToValueAtTime(0.16, t + i * 0.18 + 0.02); g.gain.exponentialRampToValueAtTime(0.0001, t + i * 0.18 + 0.9);
+      o.connect(g).connect(audio.destination); o.start(t + i * 0.18); o.stop(t + i * 0.18 + 1); });
+  } catch { /* sem áudio */ }
+}
+
+// ---------- saudação e resumo ----------
+const HORAS = { 0: "meia-noite", 1: "uma", 2: "duas", 12: "meio-dia", 21: "vinte e uma", 22: "vinte e duas" };
+function falarHora(d, comVerbo = false) {
+  const h = d.getHours(), m = d.getMinutes(), nome = HORAS[h] ?? String(h);
+  const base = m === 0 ? (h === 0 || h === 12 ? nome : `${nome} ${h === 1 ? "hora" : "horas"}`) : `${nome} e ${m}`;
+  return comVerbo ? `${h === 0 || h === 1 || h === 12 ? "É" : "São"} ${base}` : base;
+}
+const s = (n, um, varios) => `${n} ${n === 1 ? um : varios}`;
+function naHora(d, prep = "a") { // "às 15 e 30", "ao meio-dia", "à uma hora"; com prep "de": "das 15 horas", "do meio-dia"
+  const h = d.getHours(), art = h === 12 ? "o" : h === 0 || h === 1 ? "a" : "as";
+  return (prep === "a" ? { o: "ao", a: "à", as: "às" } : { o: "do", a: "da", as: "das" })[art] + " " + falarHora(d);
+}
+let perdidos = []; // avisos que tocaram sem ninguém na sala: contados na próxima chegada
+function textoSaudacao(motivo = "resumo") {
+  const d = new Date(agora()), h = d.getHours();
+  const p = [`${h < 5 ? "Boa noite" : h < 12 ? "Bom dia" : h < 18 ? "Boa tarde" : "Boa noite"}.${motivo === "chegada" ? " Que bom te ver." : ""}`];
+  p.push(`${falarHora(d, true)}.`);
+  if (clima?.current) {
+    const a = clima.current, c = chuvaLogo();
+    p.push(`Em ${cfg.cidade.nome}, ${Math.round(a.temperature_2m)} graus, ${tempo(a.weather_code, a.is_day).texto}.`);
+    if (h < 12) p.push(`Máxima de ${Math.round(clima.daily.temperature_2m_max[0])} e mínima de ${Math.round(clima.daily.temperature_2m_min[0])}.`);
+    if (c.max >= 50) { const dh = new Date(d); dh.setHours(c.hora, 0, 0, 0); p.push(`Chance de chuva de ${c.max} por cento perto ${naHora(dh, "de")}.`); }
+  }
+  if (perdidos.length) { p.push(`Enquanto você estava fora: ${perdidos.slice(0, 3).join("; ")}.`); perdidos = []; }
+  if (dados.estado === "ok") {
+    const t = agora(), { deHoje } = itensDoDia();
+    const ev = deHoje.find((i) => i.tipo === "evento" && !i.quando.diaTodo && i.quando.getTime() > t);
+    if (ev) p.push(`Seu próximo compromisso é ${ev.texto}, ${naHora(ev.quando)}.`);
+    else if (dados.agendaOk) p.push("Sua agenda está livre pelo resto do dia.");
+    const le = deHoje.filter((i) => i.tipo === "lembrete" && i.quando.getTime() > t);
+    if (le.length) p.push(`Você tem ${s(le.length, "lembrete", "lembretes")} para hoje. O próximo: ${le[0].texto}, ${naHora(le[0].quando)}.`);
+    if (dados.tarefas.length) p.push(`E ${s(dados.tarefas.length, "tarefa aberta", "tarefas abertas")}.`);
+  }
+  return p.join(" ");
+}
+async function saudar(motivo = "resumo") {
+  pres.ultimaSaudacao = agora();
+  if (agora() - dados.em > 3 * MIN) await Promise.race([buscarDados(), new Promise((ok) => setTimeout(ok, 6000))]);
+  return falar(textoSaudacao(motivo), { forcar: motivo === "resumo" });
+}
+
+// ---------- avisos na hora (lembrete na hora; compromisso 10 min antes) ----------
+let avisados = new Set();
+try { avisados = new Set(JSON.parse(localStorage.getItem("gideon_tv_avisados") || "[]")); } catch { /* sem armazenamento */ }
+let fimAviso = 0;
+const fila = []; // dois avisos na mesma hora: um depois do outro
+function anunciar(emoji, titulo, texto) { fila.push({ emoji, titulo, texto }); if ($("aviso").hidden) proximoAviso(); }
+function fecharAviso() { $("aviso").hidden = true; cuidarDescanso(); if (fila.length) setTimeout(proximoAviso, 700); }
+function proximoAviso() {
+  const a = fila.shift(); if (!a) return; const { emoji, titulo, texto } = a;
+  $("avisoEmoji").textContent = emoji; $("avisoTitulo").textContent = titulo; $("avisoTexto").textContent = texto;
+  $("aviso").hidden = false; fimAviso = agora() + 90_000;
+  const alguem = !pres.ligada || agora() - pres.ultimoMov < AUSENCIA;
+  cuidarDescanso();
+  if (alguem) { plim(); setTimeout(() => falar(`${titulo}: ${texto}.`), 1200); }
+  else perdidos.push(`${titulo.toLowerCase()}, ${texto}`);
+}
+function verificarAvisos() {
+  if (dados.estado !== "ok") return;
+  const t = agora(), janela = 3 * MIN;
+  for (const l of dados.lembretes) if (l.quando && !avisados.has(l.id) && t >= l.quando.getTime() && t - l.quando.getTime() < janela) {
+    avisados.add(l.id); anunciar("⏰", "Lembrete", l.texto); }
+  for (const e of dados.eventos) { if (!e.quando || e.quando.diaTodo) continue; const alvo = e.quando.getTime() - 10 * MIN;
+    if (!avisados.has(e.id) && t >= alvo && t - alvo < janela) { avisados.add(e.id); anunciar("📅", "Em 10 minutos", e.texto); } }
+  try { localStorage.setItem("gideon_tv_avisados", JSON.stringify([...avisados].slice(-60))); } catch { /* sem armazenamento */ }
+  if (!$("aviso").hidden && t > fimAviso) fecharAviso();
+}
+
+// ---------- presença: a câmera só compara quadros pequenos (64x48) aqui mesmo; nenhuma imagem é guardada ou enviada ----------
+const pres = { ligada: false, video: null, fluxo: null, g: null, ant: null, antMedia: 0, timer: 0, ultimoMov: agora(), ultimaSaudacao: 0, seguidos: 0, olharEm: 0 };
+async function ligarPresenca() {
+  try {
+    const fluxo = await navigator.mediaDevices.getUserMedia({ video: { width: { ideal: 320 }, height: { ideal: 240 }, frameRate: { ideal: 10 }, facingMode: "user" }, audio: false });
+    const video = el("video", { muted: true, playsInline: true }); video.srcObject = fluxo; await video.play();
+    const cv = el("canvas", { width: 64, height: 48 });
+    Object.assign(pres, { ligada: true, video, fluxo, g: cv.getContext("2d", { willReadFrequently: true }), ant: null, ultimoMov: agora(), seguidos: 0 });
+    clearInterval(pres.timer); pres.timer = setInterval(amostra, 250);
+    cfg.presenca = true; salvar();
+  } catch (e) {
+    cfg.presenca = false; salvar();
+    legenda(e?.name === "NotAllowedError" ? "A câmera não foi liberada. Sem ela, a GIDEON não sabe quando você chega." : "Este aparelho não tem câmera (ou ela está ocupada).", 7000);
+  }
+  botoes(); situacao();
+}
+function desligarPresenca() {
+  clearInterval(pres.timer); pres.fluxo?.getTracks().forEach((t) => t.stop());
+  Object.assign(pres, { ligada: false, video: null, fluxo: null, ant: null }); sinal.olhar = null;
+  cfg.presenca = false; salvar(); botoes(); situacao(); cuidarDescanso();
+}
+function amostra() {
+  const v = pres.video; if (!v || v.readyState < 2) return;
+  pres.g.drawImage(v, 0, 0, 64, 48);
+  const px = pres.g.getImageData(0, 0, 64, 48).data, N = 64 * 48, lum = new Float32Array(N);
+  let soma = 0; for (let i = 0; i < N; i++) { lum[i] = 0.299 * px[i * 4] + 0.587 * px[i * 4 + 1] + 0.114 * px[i * 4 + 2]; soma += lum[i]; }
+  const media = soma / N;
+  if (pres.ant) { // a diferença média é descontada: a luz da própria TV mudando não conta como gente
+    const dm = media - pres.antMedia; let n = 0, sx = 0, sy = 0;
+    for (let i = 0; i < N; i++) if (Math.abs(lum[i] - pres.ant[i] - dm) > 22) { n++; sx += i % 64; sy += (i / 64) | 0; }
+    movimento(n / N, n ? sx / n / 64 : 0.5, n ? sy / n / 48 : 0.5);
+  }
+  pres.ant = lum; pres.antMedia = media;
+}
+function movimento(fracao, x, y) { // x, y: centro do movimento na imagem da câmera (0..1)
+  const t = agora();
+  if (fracao > 0.012) { pres.seguidos++; sinal.olhar = { x: (0.5 - x) * 2, y: (0.5 - y) * 1.2 }; pres.olharEm = t; } else pres.seguidos = 0;
+  if (pres.seguidos >= 2) { // 2 amostras seguidas (meio segundo): é gente, não ruído
+    const sumiu = t - pres.ultimoMov; pres.ultimoMov = t;
+    if (sumiu >= AUSENCIA && t - pres.ultimaSaudacao >= ENTRE_SAUDACOES) saudar("chegada");
+    cuidarDescanso();
+  }
+}
+setInterval(() => { if (sinal.olhar && agora() - pres.olharEm > 1500) sinal.olhar = null; }, 500);
+
+// ---------- descanso: ninguém na sala (com presença ligada) ou madrugada ----------
+function cuidarDescanso() {
+  const t = agora(), semGente = t - pres.ultimoMov;
+  const descanso = !falando && $("aviso").hidden && ((pres.ligada && semGente > DESCANSO) || (silencio() && (!pres.ligada || semGente > 2 * MIN)));
+  document.body.classList.toggle("descanso", descanso);
+  if (!falando) sinal.estado = descanso ? "desligado" : "ouvindo";
+}
+
+// ---------- barra de status, botões e janelas ----------
+function situacao() {
+  const itens = [];
+  if (pres.ligada) itens.push(["presença ligada", "var(--g-ok)"]);
+  if (dados.estado === "fora") itens.push(["servidor fora do ar", "var(--g-aviso)"]);
+  if (dados.estado === "sem_chave") itens.push(["sem acesso à agenda", "var(--g-aviso)"]);
+  $("situacao").replaceChildren(...itens.map(([t, c]) => { const e = el("span", { textContent: t }); e.style.setProperty("--cor", c); return e; }));
+}
+function botoes() {
+  $("btnPresenca").textContent = `👁 Presença: ${pres.ligada ? "ligada" : "desligada"}`;
+  $("btnRosto").textContent = `🙂 Rosto 3D: ${cfg.rosto3d ? "ligado" : "desligado"}`;
+  $("btnTela").textContent = document.fullscreenElement ? "⛶ Sair da tela cheia" : "⛶ Tela cheia";
+}
+function abrirJanela(titulo, filhos) {
+  $("janelaCorpo").replaceChildren(el("h3", { textContent: titulo }), ...filhos,
+    el("div", { className: "linha" }, [el("button", { textContent: "Fechar", onclick: fecharJanela })]));
+  $("janela").hidden = false; mexeu();
+  setTimeout(() => $("janelaCorpo").querySelector("input, button")?.focus(), 30);
+}
+function fecharJanela() { $("janela").hidden = true; $("btnCidade").focus(); }
+function abrirCidade() {
+  const campo = el("input", { type: "text", value: cfg.cidade.nome, placeholder: "Nome da cidade", autocomplete: "off", spellcheck: false });
+  const lista = el("div", { className: "linha" }), msg = el("p");
+  const escolher = (c) => { cfg.cidade = c; salvar(); fecharJanela(); clima = null; $("climaCorpo").textContent = "Buscando o clima…"; buscarClima(); };
+  const buscar = async () => {
+    const nome = campo.value.trim(); if (!nome) return;
+    msg.className = ""; msg.textContent = "Procurando…"; lista.replaceChildren();
+    try {
+      const r = await comTempo(10_000, (sg) => fetch("https://geocoding-api.open-meteo.com/v1/search?" + new URLSearchParams({ name: nome, count: 6, language: "pt", format: "json" }), { signal: sg }));
+      const j = await r.json(), achados = j.results ?? [];
+      msg.textContent = achados.length ? "Qual delas?" : "Não achei. Tente só o nome da cidade, sem o estado.";
+      lista.replaceChildren(...achados.map((c) => el("button", { textContent: [c.name, c.admin1, c.country].filter(Boolean).join(", "),
+        onclick: () => escolher({ nome: c.name, lat: c.latitude, lon: c.longitude }) })));
+      lista.querySelector("button")?.focus();
+    } catch { msg.className = "erro"; msg.textContent = "Sem internet agora."; }
+  };
+  campo.addEventListener("keydown", (e) => { if (e.key === "Enter") buscar(); });
+  const aqui = navigator.geolocation ? el("button", { textContent: "📍 Usar a localização deste aparelho", onclick: () => {
+    msg.textContent = "Pedindo a localização…";
+    navigator.geolocation.getCurrentPosition((p) => escolher({ nome: "sua região", lat: +p.coords.latitude.toFixed(3), lon: +p.coords.longitude.toFixed(3) }),
+      () => { msg.className = "erro"; msg.textContent = "Localização não liberada. Digite a cidade."; }, { timeout: 15_000 }); } }) : null;
+  abrirJanela("Cidade do clima", [el("p", { textContent: "Digite a cidade e aperte OK (ou Enter)." }), campo,
+    el("div", { className: "linha" }, [el("button", { className: "principal", textContent: "Procurar", onclick: buscar }), aqui]), msg, lista]);
+}
+function abrirEntrar() {
+  const campo = el("input", { type: "text", placeholder: "código de entrada", autocomplete: "one-time-code", autocapitalize: "characters", spellcheck: false, maxLength: 14 });
+  const msg = el("p");
+  const entrar = async () => {
+    const codigo = campo.value.trim(); if (!codigo) return;
+    msg.className = ""; msg.textContent = "Conferindo…";
+    try {
+      const r = await comTempo(15_000, (sg) => fetch(FUNC + "nexus/entrar", { method: "POST", signal: sg, headers: { "Content-Type": "application/json" }, body: JSON.stringify({ codigo }) }));
+      const j = await r.json().catch(() => ({}));
+      if (!j.ok || !j.chave) throw new Error(j.erro || "não deu certo");
+      chave = j.chave; try { localStorage.setItem("gideon_home", chave); } catch { /* sem armazenamento */ }
+      msg.className = "ok"; msg.textContent = "Liberado nesta TV por 30 dias.";
+      dados.estado = "carregando"; desenharHoje(); setTimeout(fecharJanela, 900); buscarDados();
+    } catch (e) { msg.className = "erro"; msg.textContent = "Não entrou: " + e.message + "."; }
+  };
+  campo.addEventListener("keydown", (e) => { if (e.key === "Enter") entrar(); });
+  abrirJanela("Liberar a agenda nesta TV", [
+    el("p", { textContent: "Peça um código de entrada ao Claude (vale 15 minutos, uma vez só) e digite aqui. Ou abra uma vez nesta TV o link pessoal que a GIDEON manda com /home no Telegram e depois volte para esta página." }),
+    campo, el("div", { className: "linha" }, [el("button", { className: "principal", textContent: "Entrar", onclick: entrar })]), msg]);
+}
+async function telaCheia() {
+  try { if (document.fullscreenElement) await document.exitFullscreen(); else await document.documentElement.requestFullscreen({ navigationUI: "hide" }); } catch { /* aparelho sem tela cheia */ }
+  botoes();
+}
+$("btnResumo").onclick = () => saudar("resumo");
+$("btnPresenca").onclick = () => (pres.ligada ? desligarPresenca() : ligarPresenca());
+$("btnTela").onclick = telaCheia;
+$("btnCidade").onclick = abrirCidade;
+$("btnEntrar").onclick = abrirEntrar;
+$("btnRosto").onclick = () => { cfg.rosto3d = !cfg.rosto3d; salvar(); location.reload(); };
+document.addEventListener("fullscreenchange", botoes);
+
+// controles aparecem quando mexe o mouse, toca a tela ou aperta o controle remoto; somem sozinhos
+let quieto = 0;
+function mexeu() {
+  document.body.classList.add("mexeu"); clearTimeout(quieto);
+  quieto = setTimeout(() => { if (!$("janela").hidden) return; document.body.classList.remove("mexeu"); if ($("controles").contains(document.activeElement)) document.activeElement.blur(); }, 8000);
+}
+function primeiroToque(e) { // o navegador só deixa falar e ficar em tela cheia depois de um toque ou tecla
+  if (liberado) return; liberado = true; $("dica").hidden = true;
+  try { const u = new SpeechSynthesisUtterance(" "); u.volume = 0; window.speechSynthesis?.speak(u); } catch { /* sem voz */ }
+  try { audio ??= new AudioContext(); audio.resume(); } catch { /* sem áudio */ }
+  if (!document.fullscreenElement && !e.target.closest?.("#controles, #janela")) telaCheia();
+}
+addEventListener("pointerdown", (e) => { primeiroToque(e); mexeu(); if (!$("aviso").hidden && !e.target.closest("#controles")) fecharAviso(); });
+addEventListener("mousemove", mexeu, { passive: true });
+addEventListener("keydown", (e) => {
+  primeiroToque(e);
+  const visiveis = document.body.classList.contains("mexeu"); mexeu();
+  if (!$("aviso").hidden && (e.key === "Enter" || e.key === "Escape" || e.key === "Backspace")) { fecharAviso(); e.preventDefault(); return; }
+  if (!$("janela").hidden) { if (e.key === "Escape") fecharJanela(); return; }
+  if (!visiveis || !$("controles").contains(document.activeElement)) { if (/^Arrow|^Enter$/.test(e.key)) { $("btnResumo").focus(); e.preventDefault(); } return; }
+  if (e.key === "ArrowRight" || e.key === "ArrowLeft") { // setas do controle remoto andam entre os botões
+    const bs = [...$("controles").querySelectorAll("button:not([hidden]), a")], i = bs.indexOf(document.activeElement);
+    bs[(i + (e.key === "ArrowRight" ? 1 : -1) + bs.length) % bs.length].focus(); e.preventDefault();
+  }
+});
+
+// tela sempre acesa e sem marcar (desloca tudo uns pixels de vez em quando, para não manchar TVs OLED)
+let trava = null;
+const manterAcesa = async () => { try { trava = await navigator.wakeLock?.request("screen"); } catch { /* sem suporte */ } };
+document.addEventListener("visibilitychange", () => { if (document.visibilityState === "visible") { manterAcesa(); if (agora() - dados.em > 5 * MIN) buscarDados(); } });
+setInterval(() => { $("tv").style.transform = `translate(${(Math.random() - 0.5) * 0.8}vw, ${(Math.random() - 0.5) * 0.8}vh)`; }, 3 * MIN);
+
+// ---------- começa ----------
+relogio(); botoes(); situacao(); desenharHoje(); manterAcesa();
+setInterval(relogio, 1000);
+setInterval(() => { verificarAvisos(); cuidarDescanso(); }, 15_000);
+buscarClima(); setInterval(buscarClima, 15 * MIN);
+buscarDados(); setInterval(buscarDados, 10 * MIN);
+if (cfg.presenca) ligarPresenca();
+setTimeout(() => { if (!liberado) $("dica").hidden = false; }, 1500);
+setTimeout(() => $("dica").hidden = true, 20_000);
+
+// ganchos de teste (não fazem nada sozinhos)
+window.__gideonTV = { sinal, pres, cfg, dados, get clima() { return clima; }, get falando() { return falando; }, movimento, saudar, textoSaudacao, verificarAvisos, buscarDados, buscarClima, cuidarDescanso, dataServidor, avisados, falarHora, naHora };
+</script>
+</body>
+</html>

@@ -281,3 +281,10 @@
   - **Raio-X** (Core, tecla 0): o PC em 3D com CPU por núcleo, memória, disco, rede, programas e diagnóstico, ao vivo;
   - **Minority Report:** a mão no ar mexe o mouse (clique, arrastar, clique direito, rolar), com janela flutuante. Cerca de 5 ms por comando, sem internet;
   - testado com GIDEON PC de teste e Playwright; o servidor ganhou `raio_x_pc` e `minority_report` em `abrir_na_tela` (vai na v50).
+- **GIDEON na TV (ideia 8 das "surreais", decisão 035):**
+  - página nova https://gideon-home.onrender.com/tv.html (atalho 📺 TV na página de voz e no Core);
+  - mostra o rosto da GIDEON, um relógio grande, o clima de agora e das próximas 12 h (Open-Meteo, grátis), a lista "Hoje" com compromissos e lembretes, e as tarefas abertas;
+  - **Presença** (opcional): a câmera só compara quadros minúsculos no aparelho. Quando você chega, ela diz oi e dá o resumo do dia, e o rosto olha para onde você está. Sem ninguém, a tela escurece e o rosto dorme;
+  - o lembrete toca na hora e o compromisso 10 min antes, com cartão grande e voz. De madrugada ela só mostra, sem falar;
+  - feita para o controle remoto, com a tela sempre acesa e proteção para TV OLED;
+  - agenda, lembretes e tarefas usam ferramentas que já existem (só leitura), então **não precisa publicar nada no servidor**. Eles aparecem quando o Supabase voltar.
