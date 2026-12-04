@@ -1711,6 +1711,118 @@ Aurora com a capela no largo e os sítios ao longo da estrada.
   entrar. Comércio funcionando nos bairros novos é o item 2 da lista.
 - Os pedalinhos e os barcos da lagoa são cenário (não dá para pilotar).
 
+### Capítulo 1 "Dívida" (v0.14.0, 04/12/2026)
+
+Pedido do proprietário: "sobre o roteiro, tem que estar baseado em crime"
+(item 9 da lista, 3º na ordem). A proposta (`design/roteiro-crime.md`) foi
+aprovada com a opção "reescreve o cap. 1 (Recomendado)" (decisão 29). O
+capítulo antigo ("Maré Alta": depósito no banco, entrega de gelo, briga com
+os Tubarões) saiu do jogo. O capítulo novo, passo a passo, está em
+`design/historia.md`.
+
+**O que mudou para o jogador:**
+- Abertura nova (seis trechos de narração): a dívida de R$ 40 mil, quem é o
+  Vando e a ida à Dona Zélia.
+- Quatro contatos: Dona Zélia (Quiosque Onda Verde), Seu Aníbal (Boteco
+  Saideira, só bate-papo), Cação (porta do Boteco Pé na Areia) e Vando (fundo
+  da Borracharia do Zeca, no Distrito Industrial da v0.13.0).
+- Cinco missões em sequência: Primeiro dia (R$ 200), Desmanche (R$ 500),
+  Entrega no morro (R$ 350), Taxa de proteção (R$ 300) e Primeiro assalto
+  (R$ 700).
+- Escolhas que ficam gravadas e mudam o resto: Toninho apertado ou aliviado
+  (fala do Vando, dica e alerta da fuga no assalto); Ivone com o quiosque
+  quebrado, a taxa paga do bolso ou a Zélia avisada (passos da missão 4, como
+  a Zélia recebe o protagonista, a fala do Cação); outras ficam gravadas para
+  os próximos capítulos.
+- Fim do capítulo: faixa "Capítulo 1: Dívida concluído" e bate-papo dos quatro
+  contatos com assuntos que mudam com o que aconteceu.
+
+**O que o motor das missões ganhou:**
+- **Passo com condição:** um passo só acontece se as marcas das escolhas
+  baterem (a mesma regra das conversas). É assim que a escolha com a Ivone
+  troca os passos da missão 4.
+- **Polícia chamada pelo passo:** o alarme do carro, a blitz no morro e o
+  assalto sobem o alerta ao começar o passo.
+- **Entrega limpa:** "levar" com a polícia atrás não vale. O objetivo vira
+  "Despiste a polícia antes da entrega" e o marcador some até o alerta zerar.
+- **Passos novos:** "assaltar" (o assalto de sempre, na loja da missão) e
+  "sair" (descer do carro).
+- **Lugar num lote dos bairros novos:** o alvo pode ser medido a partir da
+  frente de um lugar com nome (dentro da borracharia, por exemplo).
+- **Pessoas da missão:** quem espera num lugar ("parado") anda até lá e fica
+  de frente para o jogador. Quando é o mesmo personagem de um contato (o
+  Cação na porta do mercado), o contato some do lugar de sempre. Quem a missão
+  põe longe só aparece quando o jogador chega a 100 m, e volta para o lugar
+  se o jogador se afastar e voltar (antes sumia, porque o jogo tira de cena
+  quem está a mais de 125 m).
+- **Carro da missão perdido:** se ele é destruído ou some antes da entrega, a
+  missão falha ("Você perdeu o Sereno azul"). Carros entregues no desmanche
+  saem do jogo.
+- **Conversa com quem está em cena:** o parceiro pode ser um membro de turma
+  (o Toninho, a Ivone, o Bigode), e não só um contato.
+- **Gravação com versão:** a gravação da história ganhou um número de versão
+  (2). Um jogo salvo até a v0.13.0 perde só o progresso da história (o
+  capítulo novo começa da abertura). Dinheiro, banco, roupa e garagem ficam.
+
+**Problemas achados jogando as 5 missões com um roteiro de teste (e
+corrigidos):**
+- **A moto da missão nascia como carro, enterrada no chão:** o jogo só
+  procurava carros na lista de modelos e punha o veículo na altura 0 (a
+  borracharia fica a 6 m de altura). Agora usa a lista de carros e motos e põe
+  o veículo na altura do chão. Teste de unidade novo: todo veículo das
+  missões existe na lista.
+- **A câmera da conversa ficava atrás da parede da borracharia:** a cena agora
+  escolhe o lado sem parede entre a câmera e quem fala. Se ainda assim uma
+  parede entrar no meio, a câmera chega mais perto (fora da abertura).
+- **As pessoas da missão longe do jogador sumiam antes de ele chegar** (o
+  Toninho, a Ivone, o Cação no mercado): corrigido com o aparecimento a 100 m,
+  descrito acima.
+- **O objetivo do Sereno do Cação levava ao lugar errado:** ele está na rua de
+  trás do Lanches, a 80 m. O texto agora diz "estacionado na rua de trás do
+  Lanches", como a fala do Cação.
+
+**Como foi verificado:**
+- Tipos e unidade: 317/317. Os testes das missões e das conversas foram
+  refeitos para o capítulo novo: cada missão passo a passo (com as escolhas
+  que mudam os passos e o alerta), entrega só sem polícia, carro da missão
+  perdido, gravação com versão, todo contato, lugar, veículo e marca usado
+  nas missões existe, e toda conversa termina escolhendo sempre a primeira
+  ou a última opção.
+- `story.mjs` reescrito: joga as 5 missões de verdade, com E, escolhas e o
+  carro ou a moto de cada uma, 68/68 aqui (uns 20 min). Confere, entre outras
+  coisas: a escolha com o Toninho e a fala do Vando que muda com ela; o
+  Toninho, a Ivone e o Bigode esperando e conversando em cena; a câmera da
+  conversa vendo o Cação, o Vando e o Bigode sem parede no meio; o Vando de pé
+  no chão da borracharia; falha no hospital e nova tentativa sem carro
+  repetido; o alarme do carro, a entrega recusada com polícia atrás e o carro
+  que some no desmanche; a Faísca como moto, de pé, dentro da borracharia; a
+  blitz (alerta 2); desistir pela pausa; as três saídas com a Ivone (e o
+  caminho de avisar a Zélia); o assalto com mira no atendente e o passo de
+  alerta 3 pulado porque o Toninho foi aliviado; as recompensas; o fim do
+  capítulo; o bate-papo depois dele; recarregar e manter missões e escolhas;
+  e o celular (botão Usar, toque na resposta, objetivo sem cobrir nada).
+- `abertura.mjs` 21/21 (com a gravação nova) e `guia.mjs` 19/19 (o guia leva
+  ao Cação na missão em andamento).
+- No CI, as tarefas de ponta a ponta passaram a ter até 60 min (antes 40),
+  porque a suíte da história ficou mais longa.
+
+Fotos tiradas pelo teste (perfil de testes, sem placa de vídeo) em
+`docs/imagens/v0140-*`: o Cação no Pé na Areia, o alarme do desmanche, o
+Bigode na laje e o caixa do mercado.
+
+**Diferenças em relação ao roteiro aprovado:**
+- No roteiro, o desmanche dava bônus por entregar sem polícia. No jogo,
+  entregar sem polícia é obrigatório (o Vando não aceita polícia na porta da
+  borracharia), e a recompensa é fixa.
+
+**Limites:**
+- A dívida de R$ 40 mil é só da história: ainda não há contador nem prazo.
+- O protagonista continua provisório (sem nome e sem palavras de gênero nas
+  falas) até a escolha do proprietário entre as três propostas.
+- As falas não têm voz.
+- Um jogo salvo antes da v0.14.0 recomeça a história pela abertura.
+- Uma missão no meio não fica gravada: ao recarregar, recomeça do início.
+
 ### Próximas entregas: pedidos de 04/12/2026
 
 Pedidos do proprietário em 04/12: guia de missão e mapa interativo (feitos na
@@ -1734,7 +1846,7 @@ errado (corrigida na v0.10.1).
 | v0.14.0: mapa maior e aeroporto | Área nova ligada pela via expressa: aeroporto completo (pista com cabeceiras e luzes, pista de táxi, pátio, terminal com saguão, torre, hangares, estacionamento, cerca), e outros lugares diferentes (marina com barcos, estádio, zona industrial) | ~12 a 16 h |
 | v0.14.1: aviões | Avião pequeno e jatinho para pilotar (decolar, voar, pousar; física simplificada), painel de voo, aviões da IA decolando e pousando | ~12 a 16 h |
 | Fonte própria | Folha com 3 estilos para o proprietário escolher, depois aplicar em todo o jogo | ~4 a 6 h |
-| Roteiro baseado em crime | Proposta pronta em `design/roteiro-crime.md`; com a aprovação, o capítulo 1 é reescrito | ~6 a 8 h |
+| Roteiro baseado em crime | Feito: aprovado e capítulo 1 "Dívida" reescrito (saiu na v0.14.0, e não o mapa maior previsto nesta tabela) | feito |
 
 **Ordem escolhida pelo proprietário (04/12, à tarde).** A lista foi refeita
 em itens menores (o avião ficou em duas partes e o mapa ganhou o pedido "tem
@@ -1746,7 +1858,7 @@ ordem "8, 7, 9, 5, 4, 3, 2, 10":
 | feito | 1. Vibração no celular e no controle, lataria mais forte (v0.12.1) | feito |
 | 1º | 8. Fonte própria: folha com 3 estilos (A placa de rua, B letreiro, C pichação) em `docs/design/fontes-escolha.jpg`, aguardando a escolha | 4 a 6 h |
 | feito | 7. Encher o mapa, oeste e meio: Distrito Industrial ao lado do Cais Velho, Vila Aurora, Lagoa das Garças, Sítios do Vale e Posto Gaivota (v0.13.0) | feito |
-| 3º | 9. Roteiro baseado em crime (resumo para aprovação antes) | 6 a 8 h |
+| feito | 9. Roteiro baseado em crime: aprovado, capítulo 1 "Dívida" reescrito com abertura nova e 5 missões (v0.14.0) | feito |
 | 4º | 5. Jatinho e aviões da IA (numa pista provisória, sem o aeroporto) | 4 a 6 h |
 | 5º | 4. Avião pequeno para pilotar | 4 a 6 h |
 | 6º | 3. Furgão e ambulância | 2 a 3 h |
@@ -1757,8 +1869,8 @@ ordem "8, 7, 9, 5, 4, 3, 2, 10":
 Total: cerca de 80 h (72 a 98 h), com testes. A ordem põe primeiro o que o
 proprietário apontou como defeito e o que o roteiro novo usa (hospital,
 delegacia, presídio, carro, moto); o aeroporto, o maior, vem depois do mapa
-estar pronto para crescer. Aguardam decisão do proprietário: o roteiro
-baseado em crime, o protagonista, as vozes e a fonte.
+estar pronto para crescer. Aguardam decisão do proprietário: o protagonista,
+as vozes e a fonte (o roteiro baseado em crime foi aprovado em 04/12).
 
 ## Etapa 1: gráfico, detalhes (02/12/2026)
 

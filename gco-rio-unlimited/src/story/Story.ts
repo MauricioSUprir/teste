@@ -18,9 +18,9 @@ import type { PeopleSystem, Person } from "../npc/People";
 import { FLOOR_Y, type PlaceSpec, doorWorld, serviceWorld, toWorld, worldYaw } from "../world/places/places";
 import type { KioskSpec } from "../world/orla/layout";
 import type { ParkingSpot } from "../world/roads";
+import type { Lot } from "../world/regiao/bairros";
 import type { Vehicle } from "../vehicles/Vehicle";
 import type { VehicleSystem } from "../vehicles/VehicleSystem";
-import { CAR_SPECS } from "../vehicles/specs";
 import { storage } from "../platform/storage";
 import { CHAPTER_1, CONTACTS, MISSIONS, PROLOGUE } from "./chapter1";
 import { type FlyShot, flyAt, prologueShots } from "./prologue";
@@ -32,6 +32,7 @@ import {
   PLAYER,
   type Shot,
   type V3,
+  test,
   holdTime,
   mixShot,
   overShoulder,
@@ -64,6 +65,8 @@ const CONTACT_IN = 105;
 const CONTACT_BACK = 40;
 /** Membro da turma que se afastou isto do lugar da missão conta como expulso. */
 const GROUP_GONE = 60;
+/** A turma da missão entra em cena com o jogador a esta distância (a cidade tira quem passa de 125 m). */
+const GROUP_NEAR = 100;
 const YELLOW = new Color3(1, 0.82, 0.18);
 type BannerSpec = NonNullable<GameEvents["story:banner"]>;
 /** Quanto tempo cada faixa fica na tela (segundos de jogo). */
@@ -84,12 +87,18 @@ export interface StoryHost {
   people(): PeopleSystem | null;
   wallet: { money: number; health: number };
   wanted(): number;
+  /** A polícia é chamada (passo de missão com alerta): sobe para pelo menos `n`. */
+  raiseWanted(n: number): void;
+  /** Lotes dos bairros novos (os lugares com nome, como a borracharia, são achados por ele). */
+  lots: readonly Lot[];
   down(): "hospital" | "preso" | null;
   /** Pés do jogador (a pé). Dirigindo, a posição é a do carro. */
   playerFeet(): Vector3;
   /** Para onde o jogador (e a câmera do jogo) olha: ângulo a partir de +Z. */
   playerYaw(): number;
   groundAt(x: number, z: number): number;
+  /** A linha de `a` até `b` passa sem bater em parede ou prédio? (para a câmera da conversa não ficar atrás de uma parede) */
+  lineClear?(a: V3, b: V3): boolean;
 }
 
 interface ContactRt {
@@ -107,19 +116,37 @@ interface ContactRt {
 interface MemberRt {
   person: Person;
   gone: boolean;
+  /** Onde fica esperando (turma "parado"). */
+  tx: number;
+  tz: number;
 }
 
 interface GroupRt {
+  id: string;
   def: GroupDef;
   anchor: Point;
   members: MemberRt[];
+  /**
+   * A turma ainda não entrou em cena: a cidade tira de cena quem fica a mais de
+   * 125 m do jogador, então ela só aparece quando ele chega perto do lugar.
+   */
+  waiting: boolean;
+  /** Quantos saíram antes de aparecer (não chegam a entrar em cena). */
+  skip: number;
+}
+
+/** Com quem o jogador conversa: um contato ou alguém de uma turma da missão. */
+interface Partner {
+  id: string;
+  name: string;
+  readonly person: Person | null;
 }
 
 /** Conversa em andamento (fala, narração ou escolha na tela). */
 interface TalkRt {
   run: DialogueRun;
-  /** Com quem é a conversa (o contato perto do jogador), se houver. */
-  partner: ContactRt | null;
+  /** Com quem é a conversa (o contato perto do jogador, ou quem o passo pede), se houver. */
+  partner: Partner | null;
   /** Cena de cinema: câmera da conversa, faixas e jogador parado. */
   cinema: boolean;
   /** Lado da câmera na linha jogador → contato (fica o mesmo a conversa toda). */
@@ -160,6 +187,10 @@ export class Story {
   private readonly cars = new Map<string, Vehicle>();
   /** Gente de uma tentativa anterior que ainda está por perto. */
   private leftovers: Person[] = [];
+  /** Contatos que estão em cena como membro de uma turma da missão (somem do lugar de sempre). */
+  private readonly replaced = new Set<string>();
+  /** Loja assaltada durante o passo atual. */
+  private robbedName: string | null = null;
   private queue: QueuedLine[] = [];
   private line: QueuedLine | null = null;
   private lineLeft = 0;
@@ -241,6 +272,9 @@ export class Story {
         interact: () => this.talkTo(c),
       });
     }
+    host.bus.on("commerce:robbed", ({ name }) => {
+      if (this.run) this.robbedName = name;
+    });
     // ação da missão (ex.: depositar no caixa do banco): ganha do balcão comum
     host.interaction.register({
       id: "historia-acao",
@@ -285,6 +319,19 @@ export class Story {
     return this.host.vehicles.driven?.position ?? this.host.playerFeet();
   }
 
+  /** Lote com nome (borracharia, posto…). */
+  private lotOf(name: string): Lot | null {
+    return this.host.lots.find((l) => l.site?.name === name) ?? null;
+  }
+
+  /** Ponto de um lote: `dx` ao longo da fachada, `dz` para fora dela (a partir do meio da frente). */
+  private lotPoint(l: Lot, dx: number, dz: number): Point {
+    const c = Math.cos(l.yaw);
+    const sn = Math.sin(l.yaw);
+    const lz = l.d / 2 + dz;
+    return { x: l.x + c * dx + sn * lz, z: l.z - sn * dx + c * lz };
+  }
+
   private placeOf(t: Extract<TargetRef, { kind: "lugar" }>): PlaceSpec | null {
     return this.host.places.find((p) => p.kind === t.place && p.name === t.name && (t.row === undefined || p.row === t.row)) ?? null;
   }
@@ -304,6 +351,8 @@ export class Story {
     } else {
       const pt = this.where(t);
       if (pt) ({ x, z } = pt);
+      // num lote, "rua" é de frente para a rua (de costas para o fundo do galpão)
+      if (t.kind === "lote" && def.yaw === "rua") yaw = this.lotOf(t.name)?.yaw ?? 0;
     }
     return { home: new Vector3(x, this.host.groundAt(x, z), z), yaw };
   }
@@ -333,7 +382,12 @@ export class Story {
       }
       case "carro": {
         const v = this.cars.get(t.id);
-        return v && this.host.vehicles.vehicles.includes(v) ? { x: v.position.x, z: v.position.z } : null;
+        // carro destruído não serve mais para a missão
+        return v && this.host.vehicles.vehicles.includes(v) && !v.cond.wrecked ? { x: v.position.x, z: v.position.z } : null;
+      }
+      case "lote": {
+        const l = this.lotOf(t.name);
+        return l ? this.lotPoint(l, t.dx, t.dz) : null;
       }
     }
   }
@@ -368,7 +422,7 @@ export class Story {
   private talkTo(c: ContactRt): string {
     const m = this.missionOf(c);
     if (!m) {
-      if (!this.talk) this.startTalk(c.def.talk, c);
+      if (!this.talk) this.startTalk(c.def.talk, this.partnerOf(c));
       return "";
     }
     if (this.host.wanted() > 0) return "Com a polícia atrás não dá para conversar: despiste primeiro";
@@ -388,6 +442,18 @@ export class Story {
         c.person = null;
       }
       if (c.corpse && !this.present(c.corpse, people)) c.corpse = null;
+      // em cena como membro da turma da missão: sai do lugar de sempre quando o jogador já não vê
+      if (this.replaced.has(c.def.id)) {
+        if (c.person && d > CONTACT_BACK) {
+          people.despawn(c.person);
+          c.person = null;
+        }
+        if (!c.person) {
+          c.anchor.y = -999;
+          c.diamond.setEnabled(false);
+          continue;
+        }
+      }
       // quem morreu volta quando o corpo já sumiu e o jogador está longe (não aparece na frente dele)
       if (!c.person && d < CONTACT_IN && (!c.dead || (!c.corpse && d > CONTACT_BACK))) {
         const p = people.spawn("contato", c.home.clone(), c.yaw, "rua", c.def.look);
@@ -419,6 +485,33 @@ export class Story {
         c.diamond.position.set(p.feet.x, p.feet.y + 2.35 + Math.sin(this.clock * 2.4) * 0.08, p.feet.z);
         c.diamond.rotation.y += dt * 1.6;
       }
+    }
+  }
+
+  /** Quem espera numa missão (turma "parado") vira para o jogador que chega e fala gesticulando. */
+  private updateGroups(people: PeopleSystem): void {
+    const here = this.here();
+    const speaking = this.speaking();
+    for (const g of this.groups.values()) {
+      this.fillGroup(g, people);
+      if (g.def.behavior !== "parado") continue;
+      g.members.forEach((m, i) => {
+        let p = m.person;
+        if (m.gone) return;
+        if (!people.people.includes(p)) {
+          // a cidade tirou de cena (o jogador foi longe): volta para o lugar quando ele chegar perto
+          if (!p.alive || Math.hypot(here.x - m.tx, here.z - m.tz) > GROUP_NEAR) return;
+          const look = g.def.members[i]?.look;
+          p = people.spawn("pedestre", new Vector3(m.tx, this.host.groundAt(m.tx, m.tz), m.tz), Math.atan2(g.anchor.x - m.tx, g.anchor.z - m.tz), "rua", look);
+          p.walkTo(m.tx, m.tz, Math.atan2(g.anchor.x - m.tx, g.anchor.z - m.tz), 1.9);
+          m.person = p;
+        }
+        if (!p.alive || p.hostile || p.state === "fugir") return;
+        if (Math.hypot(p.feet.x - m.tx, p.feet.z - m.tz) > 0.6) return;
+        const near = Math.hypot(here.x - p.feet.x, here.z - p.feet.z) < 7;
+        if (near) p.walkTo(m.tx, m.tz, Math.atan2(here.x - p.feet.x, here.z - p.feet.z), 1.9);
+        p.setTalking(speaking === g.def.members[i]?.name);
+      });
     }
   }
 
@@ -462,6 +555,31 @@ export class Story {
     return this.line?.who ?? null;
   }
 
+  /** Contato como parceiro de conversa. */
+  private partnerOf(c: ContactRt): Partner {
+    return {
+      id: c.def.id,
+      name: c.def.name,
+      get person() {
+        return c.person;
+      },
+    };
+  }
+
+  /**
+   * Com quem é a conversa de um passo: quem o passo pede pelo nome (contato
+   * ou membro de turma em cena) ou o contato mais perto.
+   */
+  private partnerFor(name: string | undefined): Partner | null {
+    if (name) {
+      for (const c of this.contacts.values()) if (c.def.name === name && c.person?.alive) return this.partnerOf(c);
+      const p = this.personNamed(name);
+      if (p) return { id: name, name, person: p };
+    }
+    const c = this.nearestContact();
+    return c ? this.partnerOf(c) : null;
+  }
+
   /** Contato vivo mais perto do jogador, até a distância da cena. */
   private nearestContact(): ContactRt | null {
     const here = this.here();
@@ -479,7 +597,7 @@ export class Story {
     return best;
   }
 
-  private startTalk(beats: readonly Beat[], partner: ContactRt | null): void {
+  private startTalk(beats: readonly Beat[], partner: Partner | null): void {
     const host = this.host;
     const run = new DialogueRun(beats, {
       flags: this.progress.flags,
@@ -492,7 +610,16 @@ export class Story {
     const here = this.here();
     const n = partner?.person?.feet ?? here;
     const cam = host.scene.activeCamera?.position ?? here;
-    this.talk = { run, partner, cinema, side: sideOf(here, n, cam), t: 0, total: 0, full: 0, hold: 0, shown: 0, selected: 0, prologue: null, piece: -1, camT: 0 };
+    let side = sideOf(here, n, cam);
+    // o lado da câmera vem de onde a câmera do jogo está; se desse lado uma parede
+    // fica na frente (ex.: o Vando dentro da borracharia), a cena vai para o outro lado
+    if (cinema && host.lineClear && !host.vehicles.driven) {
+      const p: V3 = { x: here.x, y: here.y, z: here.z };
+      const q: V3 = { x: n.x, y: n.y, z: n.z };
+      const clear = (k: 1 | -1) => [wideShot(p, q, k, 0), overShoulder(q, p, p, q, k), overShoulder(p, q, p, q, k)].every((sh) => host.lineClear!(sh.target, sh.pos));
+      if (!clear(side) && clear(side === 1 ? -1 : 1)) side = side === 1 ? -1 : 1;
+    }
+    this.talk = { run, partner, cinema, side, t: 0, total: 0, full: 0, hold: 0, shown: 0, selected: 0, prologue: null, piece: -1, camT: 0 };
     // fala solta que estava na tela dá lugar à conversa
     this.queue = this.queue.filter((l) => !l.block);
     if (this.line) {
@@ -511,6 +638,7 @@ export class Story {
     if (e.money) w.money = Math.max(0, w.money + e.money);
     if (e.health) w.health = Math.min(100, Math.max(1, w.health + e.health));
     if (e.leave) this.groupLeave(e.leave.group, e.leave.count);
+    if (e.alert) this.host.raiseWanted(e.alert);
   }
 
   /** Membros de uma turma vão embora andando, sem brigar (os últimos da lista primeiro). */
@@ -518,14 +646,19 @@ export class Story {
     const g = this.groups.get(id);
     const people = this.host.people();
     if (!g || !people) return;
+    if (g.waiting) {
+      g.skip = Math.min(g.def.members.length, g.skip + count);
+      return;
+    }
     const here = this.here();
     let left = count;
     for (let i = g.members.length - 1; i >= 0 && left > 0; i--) {
       const m = g.members[i]!;
       const p = m.person;
-      if (m.gone || !this.present(p, people) || !p.alive) continue;
+      if (m.gone || !p.alive) continue;
       m.gone = true;
       left--;
+      if (!this.present(p, people)) continue;
       // para longe do jogador, pela calçada
       const dx = p.feet.x - here.x;
       const dz = p.feet.z - here.z;
@@ -658,7 +791,7 @@ export class Story {
       const sp: V3 = { x: s.feet.x, y: s.feet.y, z: s.feet.z };
       return { key: `fala:${v.who}`, shot: overShoulder(sp, p, p, q, t.side) };
     }
-    if (v.kind === "escolha") return { key: `fala:${t.partner!.def.name}`, shot: overShoulder(q, p, p, q, t.side) };
+    if (v.kind === "escolha") return { key: `fala:${t.partner!.name}`, shot: overShoulder(q, p, p, q, t.side) };
     return null;
   }
 
@@ -698,7 +831,13 @@ export class Story {
   /** Começa uma missão (fala com o contato, ou pelos testes). */
   start(def: MissionDef): void {
     if (this.run) return;
-    this.run = new MissionRun(def, (t) => this.where(t), (id) => this.contacts.get(id)?.def.name ?? id);
+    const host = this.host;
+    this.run = new MissionRun(
+      def,
+      (t) => this.where(t),
+      (id) => this.contacts.get(id)?.def.name ?? id,
+      (c) => test(c, { flags: this.progress.flags, money: () => host.wallet.money }),
+    );
     this.objectiveKey = "";
     this.banner({ kind: "inicio", title: def.title, detail: def.chapter });
     this.enterStep(this.run.step);
@@ -706,12 +845,15 @@ export class Story {
 
   private enterStep(s: StepDef): void {
     const run = this.run!;
+    this.robbedName = null;
+    if (s.alert) this.host.raiseWanted(s.alert);
     if (s.say) this.say(s.say, false);
+    for (const id of s.leave ?? []) this.groupLeave(id, 99);
     for (const id of s.spawn ?? []) {
       if (run.def.groups?.[id]) this.spawnGroup(id, run.def.groups[id]);
       else if (run.def.vehicles?.[id]) this.spawnCar(id, run.def);
     }
-    if (s.kind === "conversa") this.startTalk(s.beats, this.nearestContact());
+    if (s.kind === "conversa") this.startTalk(s.beats, this.partnerFor(s.with));
     if (s.kind === "expulsar") {
       // quem já fugiu (ex.: com um tiro durante a conversa) não volta para a briga
       this.groupLeft(s.group);
@@ -739,9 +881,21 @@ export class Story {
     // quem sobrou de uma tentativa anterior sai de cena (não aparecem dois Cação)
     for (const p of this.leftovers) people.despawn(p);
     this.leftovers = [];
+    const g: GroupRt = { id, def, anchor, members: [], waiting: true, skip: 0 };
+    this.groups.set(id, g);
+    if (def.replaces) this.replaced.add(def.replaces);
+    this.fillGroup(g, people);
+  }
+
+  /** Põe a turma em cena quando o jogador chega perto do lugar dela. */
+  private fillGroup(g: GroupRt, people: PeopleSystem): void {
+    if (!g.waiting) return;
     const here = this.here();
-    const g: GroupRt = { def, anchor, members: [] };
-    for (const m of def.members) {
+    const { anchor, def } = g;
+    if (Math.hypot(here.x - anchor.x, here.z - anchor.z) > GROUP_NEAR) return;
+    g.waiting = false;
+    const n = Math.max(0, def.members.length - g.skip);
+    for (const m of def.members.slice(0, n)) {
       const x = anchor.x + m.from.x;
       const z = anchor.z + m.from.z;
       const tx = anchor.x + m.to.x;
@@ -749,9 +903,11 @@ export class Story {
       const p = people.spawn("pedestre", new Vector3(x, this.host.groundAt(x, z), z), Math.atan2(tx - x, tz - z), "rua", m.look);
       if (def.behavior === "fugir") p.scare(here);
       else p.walkTo(tx, tz, Math.atan2(anchor.x - tx, anchor.z - tz), 1.9);
-      g.members.push({ person: p, gone: false });
+      g.members.push({ person: p, gone: false, tx, tz });
     }
-    this.groups.set(id, g);
+    // chegou no meio da briga: a turma já entra brigando
+    const s = this.run?.step;
+    if (s?.kind === "expulsar" && s.group === g.id) for (const m of g.members) m.person.provoke();
   }
 
   /** Quantos da turma ainda não foram expulsos (morto, fugindo, sumido ou longe conta como expulso). */
@@ -759,8 +915,14 @@ export class Story {
     const g = this.groups.get(id);
     const people = this.host.people();
     if (!g || !people) return 0;
+    if (g.waiting) return Math.max(0, g.def.members.length - g.skip);
     let left = 0;
     for (const m of g.members) {
+      // quem espera parado e saiu de cena por distância volta quando o jogador chega (ver updateGroups)
+      if (g.def.behavior === "parado" && !m.gone && !people.people.includes(m.person) && m.person.alive) {
+        left++;
+        continue;
+      }
       const p = m.person;
       if (!m.gone && (!this.present(p, people) || !p.alive || p.state === "fugir" || dist(p.feet, g.anchor) > GROUP_GONE)) m.gone = true;
       if (!m.gone) left++;
@@ -777,6 +939,14 @@ export class Story {
     }
     const near = this.where(vd.near);
     if (!near) return;
+    if (vd.exact) {
+      // lugar sem vaga de rua (ex.: dentro da borracharia): fica no ponto, virado para onde os dados pedem
+      const base = vd.near.kind === "lote" ? (this.lotOf(vd.near.name)?.yaw ?? 0) : 0;
+      const v = this.host.vehicles.spawnById(vd.spec, vd.color, new Vector3(near.x, this.host.groundAt(near.x, near.z) + 0.05, near.z), base + vd.exact.yaw);
+      this.host.registerVehicle(v);
+      this.cars.set(id, v);
+      return;
+    }
     // vaga livre mais perto do ponto pedido
     const taken = (s: ParkingSpot) => this.host.vehicles.vehicles.some((v) => Math.hypot(v.position.x - s.x, v.position.z - s.z) < 3.5);
     let best: ParkingSpot | null = null;
@@ -789,8 +959,8 @@ export class Story {
       }
     }
     if (!best) return;
-    const spec = Math.max(0, CAR_SPECS.findIndex((s) => s.id === vd.spec));
-    const v = this.host.vehicles.spawn(spec, vd.color, new Vector3(best.x, 0, best.z), best.yaw);
+    // pelo id do modelo (carro ou moto), em cima do chão (os bairros novos não ficam na altura 0)
+    const v = this.host.vehicles.spawnById(vd.spec, vd.color, new Vector3(best.x, this.host.groundAt(best.x, best.z) + 0.05, best.z), best.yaw);
     this.host.registerVehicle(v);
     this.cars.set(id, v);
   }
@@ -814,6 +984,7 @@ export class Story {
       talking: this.talking,
       interacted: this.interacted,
       dead,
+      robbed: this.robbedName,
       left: (g) => this.groupLeft(g),
     };
   }
@@ -841,6 +1012,8 @@ export class Story {
       }
     }
     this.groups.clear();
+    this.replaced.clear();
+    this.robbedName = null;
     this.host.bus.emit("story:objective", null);
     this.objectiveKey = "";
     if (!ok) {
@@ -852,7 +1025,11 @@ export class Story {
       this.banner({ kind: "falhou", title: "Missão falhou", detail: `${reason}. Fale com ${giver} para tentar de novo.` });
       return;
     }
-    // carro da missão fica na cidade como um carro qualquer
+    // carro do desmanche sai do jogo (desmontado); os outros ficam na cidade como um carro qualquer
+    for (const id of def.scrap ?? []) {
+      const v = this.cars.get(id);
+      if (v && this.host.vehicles.vehicles.includes(v) && this.host.vehicles.driven !== v) this.host.removeVehicle(v);
+    }
     for (const id of Object.keys(def.vehicles ?? {})) this.cars.delete(id);
     const first = this.progress.complete(def.id);
     if (first) {
@@ -875,8 +1052,8 @@ export class Story {
   private updateObjective(dt: number): void {
     const run = this.run;
     if (!run) return;
-    const w = { vehicle: this.view().vehicle };
-    let text = run.objective(w).text;
+    const v = this.view();
+    let text = run.objective(v).text;
     const s = run.step;
     if (s.kind === "expulsar") {
       const total = run.groupSize(s.group);
@@ -896,7 +1073,7 @@ export class Story {
   private target(): { t: TargetRef; p: Point } | null {
     const run = this.run;
     if (!run) return null;
-    const t = run.objective({ vehicle: this.view().vehicle }).target;
+    const t = run.objective(this.view()).target;
     if (!t) return null;
     const p = this.where(t);
     return p ? { t, p } : null;
@@ -950,6 +1127,7 @@ export class Story {
       case "contato":
         return this.contacts.get(t.id)?.def.name ?? "Contato";
       case "lugar":
+      case "lote":
         return t.name;
       case "quiosque":
         return t.name;
@@ -989,6 +1167,7 @@ export class Story {
     if (!people) return;
     this.clock += dt;
     this.updateContacts(dt, people);
+    this.updateGroups(people);
     this.updateLines(dt);
     this.updateTalk(dt);
     if (this.run) {
@@ -1020,13 +1199,13 @@ export class Story {
       active: run?.def.id ?? null,
       step: run ? run.index : -1,
       kind: run?.step.kind ?? null,
-      objective: run ? run.objective({ vehicle: this.view().vehicle }).text : null,
+      objective: run ? run.objective(this.view()).text : null,
       timeLeft: run?.timeLeft ?? null,
       done: [...this.progress.done],
       available: this.progress.available(MISSIONS).map((m) => m.id),
       line: this.line ? { who: this.line.who, text: this.line.text, block: this.line.block } : null,
       talk: this.talk
-        ? { view: this.talk.run.view, cinema: this.talk.cinema, partner: this.talk.partner?.def.id ?? null, shown: this.talk.shown, selected: this.talk.selected, choices: this.talk.run.choices, prologue: !!this.talk.prologue, piece: this.talk.piece }
+        ? { view: this.talk.run.view, cinema: this.talk.cinema, partner: this.talk.partner?.id ?? null, shown: this.talk.shown, selected: this.talk.selected, choices: this.talk.run.choices, prologue: !!this.talk.prologue, piece: this.talk.piece }
         : null,
       scene: this.sceneK,
       flags: [...this.progress.flags],
@@ -1040,6 +1219,7 @@ export class Story {
         id: c.def.id,
         name: c.def.name,
         home: { x: c.home.x, y: c.home.y, z: c.home.z },
+        yaw: c.yaw,
         person: c.person && people && this.present(c.person, people) ? { id: c.person.id, x: c.person.feet.x, y: c.person.feet.y, z: c.person.feet.z, alive: c.person.alive } : null,
         dead: c.dead,
       })),

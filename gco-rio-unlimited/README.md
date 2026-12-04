@@ -5,6 +5,10 @@ aberto 3D, ambientado numa cidade fictícia inspirada no Rio de Janeiro.
 Feito para a web (TypeScript + Babylon.js + Havok) e preparado para Windows,
 Android e iOS com o mesmo código.
 
+![Capítulo 1 "Dívida": o Cação explica o esquema no Boteco Pé na Areia (v0.14.0)](docs/imagens/v0140-1-cacao.jpg)
+![Desmanche: o alarme do carro roubado dispara e a polícia vem (v0.14.0)](docs/imagens/v0140-2-desmanche.jpg)
+![Entrega no morro: o Bigode recebe a mochila na laje (v0.14.0)](docs/imagens/v0140-3-bigode.jpg)
+![Primeiro assalto: o caixa do Mercado Sol Nascente (v0.14.0)](docs/imagens/v0140-4-assalto.jpg)
 ![Pilotando a Faísca na orla, deitada na curva (v0.12.0)](docs/imagens/v0120-91-curva.jpg)
 ![Moto do trânsito com piloto de capacete (v0.12.0)](docs/imagens/v0120-92-transito.jpg)
 ![Faísca e Ventania estacionadas, apoiadas no descanso (v0.12.0)](docs/imagens/v0120-90-paradas.jpg)
@@ -42,6 +46,40 @@ Android e iOS com o mesmo código.
 `claude/tender-cerf-30guoq`).
 
 ## Estado atual
+
+**v0.14.0 (04/12/2026), capítulo 1 "Dívida", a história no rumo do crime:**
+pedido do proprietário "sobre o roteiro, tem que estar baseado em crime",
+aprovado com a opção "reescreve o capítulo 1". O capítulo antigo ("Maré
+Alta") saiu e entrou um capítulo novo, com abertura nova e 5 missões. O
+protagonista volta ao bairro devendo R$ 40 mil ao Vando Tubarão e paga
+trabalhando para ele.
+- **Primeiro dia** (Dona Zélia): cobrar a "taxa" de três comércios da orla com
+  o Cação e levar o dinheiro ao Vando, na Borracharia do Zeca. Escolha:
+  apertar o Seu Toninho ou deixar pagar a metade.
+- **Desmanche** (Vando): roubar um carro perto da Padaria Flor do Morro. O
+  alarme chama a polícia, e o carro só é aceito dentro da borracharia sem
+  polícia atrás.
+- **Entrega no morro** (Vando): levar uma mochila de moto até o alto do Morro
+  do Sabiá, passando por uma blitz.
+- **Taxa de proteção** (Cação): a Dona Ivone se recusa a pagar. Escolha:
+  quebrar o quiosque, pagar do próprio bolso ou avisar a Dona Zélia. A
+  escolha muda como a Zélia trata o protagonista.
+- **Primeiro assalto** (Cação): assaltar o caixa do Mercado Sol Nascente
+  apontando a pistola para o atendente, fugir de carro e despistar a polícia.
+  Quem foi apertado na primeira missão chama a polícia.
+- As escolhas ficam gravadas e mudam falas, passos e o nível de alerta nas
+  missões seguintes. Fora das missões, os quatro contatos têm bate-papo que
+  muda com o que aconteceu.
+- **Jogo salvo antigo:** o progresso da história do capítulo antigo é
+  descartado e o capítulo novo começa da abertura. Dinheiro, banco, roupa e
+  garagem continuam.
+- **Correções achadas no teste:** a moto da missão nascia como carro e
+  enterrada no chão; a câmera da conversa ficava atrás da parede da
+  borracharia; as pessoas da missão longe do jogador sumiam antes de ele
+  chegar.
+- **Limites:** a dívida ainda não tem contador no jogo; o protagonista segue
+  provisório (sem nome e sem gênero nas falas) até a escolha do proprietário.
+  Detalhes em [`docs/design/historia.md`](docs/design/historia.md).
 
 **v0.13.0 (04/12/2026), lado oeste e meio do mapa:** pedido do proprietário
 "olha esse mapa, tem muita pouca coisa pra muito espaço. adicione mais".
@@ -146,7 +184,9 @@ personagens gesticulam e balançam a cabeça. Em vários momentos o jogador
 escolhe a resposta (números, setas, toque ou clique), e a escolha muda coisas:
 na Taxa de proteção, "Calma…" faz um dos Tubarões desistir da briga, e pagar
 os R$ 200 manda os três embora, mas a Dona Zélia não gosta. Fora das missões,
-ela e o Seu Aníbal têm bate-papo com assuntos que mudam com a história. Na
+ela e o Seu Aníbal têm bate-papo com assuntos que mudam com a história.
+(As missões e escolhas citadas aqui são do capítulo antigo, trocado pelo
+capítulo "Dívida" na v0.14.0; as cenas e as escolhas continuam.) Na
 tela de título, com um jogo salvo, aparecem "Continuar" e "Novo jogo"; o novo
 jogo pergunta antes e lista o que vai ser apagado (missões, escolhas,
 dinheiro, banco, carro na garagem, roupa). As falas ainda não têm voz: isso e
@@ -233,6 +273,7 @@ minimapa, objetivo na tela, legendas, faixa de início e fim, falha (hospital,
 delegacia, tempo) com nova tentativa, desistência na pausa e progresso
 gravado. **Protagonista (3 propostas) e roteiro aguardam a aprovação do
 proprietário** em [`docs/design/historia.md`](docs/design/historia.md).
+(Este capítulo foi trocado pelo capítulo "Dívida" na v0.14.0.)
 
 **v0.7.2 (03/12/2026), a cidade aparece no iPhone:** no iPhone do
 proprietário a interface funcionava, mas a cena 3D ficava vazia. Agora o jogo
@@ -282,7 +323,7 @@ polícia, dinheiro, HUD e minimapa) entregues antes. Detalhes em
 | Fase | Nome | Status |
 |------|------|--------|
 | 00 | Foundation | Aprovada |
-| 01 | First Playable | Em andamento (M1 e Etapa 1 concluídos; Etapas 2 e 3 em primeira versão; lojas e interiores na v0.7.0; capítulo 1 da história na v0.8.0; comunidades refeitas na v0.8.1) |
+| 01 | First Playable | Em andamento (M1 e Etapa 1 concluídos; Etapas 2 e 3 em primeira versão; lojas e interiores na v0.7.0; capítulo 1 da história na v0.8.0; comunidades refeitas na v0.8.1; capítulo 1 refeito no rumo do crime na v0.14.0) |
 | 02 | Living District | — |
 | 03 | Rio Unlimited Alpha | — |
 | 04 | Rio Unlimited Beta | — |

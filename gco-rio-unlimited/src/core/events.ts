@@ -25,6 +25,8 @@ export interface GameEvents {
   "combat:melee": { x: number; y: number; z: number; byPlayer: boolean };
   /** Alguém foi ferido ou morreu. */
   "combat:hurt": { id: string; kind: "pessoa" | "policial" | "jogador"; byPlayer: boolean; dead: boolean; weapon: string; x: number; y: number; z: number };
+  /** Uma loja foi assaltada pelo jogador (o caixa foi entregue). */
+  "commerce:robbed": { id: string; name: string; kind: string; loot: number };
   /** Nível de alerta da polícia (0 a 5). */
   "wanted:changed": { level: number; seen: boolean };
   "player:status": { health: number; armor: number; money: number; weapon: string; ammo: number; reserve: number; aiming: boolean };

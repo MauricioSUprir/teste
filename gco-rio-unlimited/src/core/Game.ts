@@ -374,10 +374,13 @@ export class Game {
       people: () => this.city.people,
       wallet: this.city.playerCombat,
       wanted: () => this.city.wanted.level,
+      raiseWanted: (n) => this.city.wanted.raise(n),
+      lots: this.orla.districtLots,
       down: () => this.city.downState,
       playerFeet: () => this.player.feet,
       playerYaw: () => this.rig.yaw,
       groundAt: (x, z) => this.groundAt(x, z),
+      lineClear: (a, b) => this.lineClear(a, b),
     });
     this.input.sensitivity = this.settings.mouseSensitivity;
     this.input.invertY = this.settings.invertY;
@@ -659,6 +662,17 @@ export class Game {
     const shot = this.story.camera(dt, game);
     if (!shot) return;
     cam.position.set(shot.pos.x, shot.pos.y, shot.pos.z);
+    // conversa: se uma parede fica entre a câmera e os dois, a câmera chega para
+    // a frente dela (a abertura sobrevoa a cidade e não passa por isso)
+    if (!this.story.inPrologue) {
+      const to = new Vector3(shot.target.x, shot.target.y, shot.target.z);
+      const hit = this.physics.raycast(to, cam.position, { collideWith: MASK.world });
+      if (hit.hasHit) {
+        const back = cam.position.subtract(to);
+        const d = Math.max(0.6, Vector3.Distance(to, hit.hitPointWorld) - 0.3);
+        cam.position.copyFrom(to.add(back.normalize().scale(d)));
+      }
+    }
     const dx = shot.target.x - shot.pos.x;
     const dy = shot.target.y - shot.pos.y;
     const dz = shot.target.z - shot.pos.z;
@@ -667,6 +681,14 @@ export class Game {
     // celular em pé: o campo de visão é medido na horizontal (abre mais para caber os dois)
     cam.fov = this.rig.isPortrait ? Math.min(1.35, shot.fov * 1.7) : shot.fov;
     cam.minZ = 0.1;
+  }
+
+  /** Nada do cenário (paredes, prédios, chão) entre os dois pontos, nos dois sentidos. */
+  private lineClear(a: { x: number; y: number; z: number }, b: { x: number; y: number; z: number }): boolean {
+    const from = new Vector3(a.x, a.y, a.z);
+    const to = new Vector3(b.x, b.y, b.z);
+    const mask = { collideWith: MASK.world };
+    return !this.physics.raycast(from, to, mask).hasHit && !this.physics.raycast(to, from, mask).hasHit;
   }
 
   /** Troca o boneco de cápsulas pelo corpo com esqueleto (quando os personagens carregam). */
@@ -1593,6 +1615,8 @@ export class Game {
         this.city.wanted.unseen = 0;
       },
       clearWanted: () => this.city.wanted.clear(),
+      /** Testes: nada do cenário entre os dois pontos (a câmera da conversa enxerga quem fala?). */
+      lineClear: (a: { x: number; y: number; z: number }, b: { x: number; y: number; z: number }) => this.lineClear(a, b),
       hurtPlayer: (n: number) => this.city.playerCombat.damage(n),
       /** Vibrações tocadas (aparelho, força, duração) e a opção ligada ou não. */
       haptics: () => ({ enabled: this.haptics.enabled, log: [...this.haptics.log], device: this.input.lastDevice }),

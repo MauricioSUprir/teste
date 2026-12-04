@@ -497,6 +497,7 @@ export class Commerce {
       if (staff?.clerk) staff.clerk.cower = 30;
       this.robbing = null;
       h.bus.emit("ui:toast", { message: `O atendente entregou ${brl(loot)}! A polícia foi chamada` });
+      h.bus.emit("commerce:robbed", { id: p.id, name: p.name, kind: p.kind, loot });
     } else if (cur.progress <= 0 && !target) {
       this.robbing = null;
     }

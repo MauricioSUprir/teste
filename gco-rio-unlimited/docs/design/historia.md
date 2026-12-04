@@ -1,21 +1,24 @@
-# História: proposta para aprovação (Etapa 4)
+# História do jogo
 
 Tudo aqui é original e fictício: pessoas, turmas, lugares e acontecimentos. Nada
 foi tirado de outro jogo, filme ou caso real. O tom segue a decisão 9 do
 proprietário: crime, exploração e vida cotidiana. A classificação estimada é 16
 anos (briga, tiro, extorsão, sem cenas explícitas).
 
-> **04/12/2026:** o proprietário pediu que o roteiro seja baseado em crime. A
-> proposta de rumo novo (o protagonista entra no crime por uma dívida com o
-> Vando e sobe nele, em 4 capítulos até o aeroporto) está em
-> [roteiro-crime.md](roteiro-crime.md) e aguarda aprovação. Até lá, o
-> capítulo 1 abaixo continua no jogo como está.
+> **04/12/2026:** o proprietário pediu que o roteiro seja baseado em crime e
+> aprovou o rumo novo ([roteiro-crime.md](roteiro-crime.md)) com a opção
+> "reescreve o capítulo 1". Desde a **v0.14.0** o capítulo 1 do jogo é
+> **"Dívida"**, descrito abaixo. O capítulo antigo ("Maré Alta", com o depósito
+> no banco, a entrega de gelo e a briga com os Tubarões) saiu do jogo; o texto
+> dele continua no histórico do repositório.
 
 ## O que precisa da aprovação do proprietário
 
 1. **Protagonista:** escolher uma das três propostas abaixo (ou pedir outra).
-2. **Premissa e personagens** do capítulo 1.
-3. **Rumo dos próximos capítulos** (esboço no fim).
+   As três já cabem na premissa da dívida.
+
+O rumo da história, os personagens e os 4 capítulos foram aprovados em
+04/12/2026 (decisão 29).
 
 Enquanto isso o jogo usa o boneco provisório de sempre. As falas do capítulo 1
 foram escritas **sem o nome do protagonista e sem palavras que marquem gênero**
@@ -36,114 +39,163 @@ falas.
 As três se encaixam no mesmo capítulo 1. A proposta B pede o corpo feminino no
 protagonista, que o sistema de personagens já tem.
 
-## Premissa do capítulo 1: "Maré Alta"
+## Capítulo 1: "Dívida" (v0.14.0)
 
-O bairro da orla vive de quiosque, boteco, padaria e banca. Faz alguns meses, uma
-turma chamada **os Tubarões** passou a cobrar uma "taxa de proteção" toda semana
-de quem trabalha na areia e no morro. Quem não paga tem o quiosque quebrado.
+Faz um ano, um serviço deu errado longe do bairro: a carga sumiu e a conta
+ficou no nome do protagonista, **R$ 40 mil**. O **Vando Tubarão**, que manda
+na orla, comprou essa dívida por uma ninharia e quer o dinheiro de volta, ou o
+trabalho. O protagonista volta ao bairro sem dinheiro e procura primeiro a
+**Dona Zélia**, do Quiosque Onda Verde, que conhece desde criança. Ela não
+aprova, mas ajuda a não morrer.
 
-O protagonista volta ao bairro sem dinheiro e procura a **Dona Zélia**, dona do
-**Quiosque Onda Verde**, que conhece desde criança. Ela dá trabalho, comida e um
-canto para dormir, e o protagonista acaba entrando no meio da briga com os
-Tubarões.
+A dívida, por enquanto, é só da história: o jogo ainda não tem um sistema que
+conte quanto falta (ele entra junto com os capítulos seguintes).
 
 ### Personagens (fictícios)
 
-- **Dona Zélia** (64): dona do Quiosque Onda Verde. Viúva, brava e generosa,
-  conhece todo mundo da orla. Tem um Trilha velho (utilitário).
-- **Seu Aníbal** (58): dono do Boteco Saideira, lá no alto da encosta. Amigo da
-  Zélia, paga a taxa dos Tubarões com medo.
-- **Cação** (24): olheiro e cobrador dos Tubarões. Folgado na frente dos
-  outros, medroso sozinho.
-- **Vando Tubarão**: chefe dos Tubarões. Só é citado no capítulo 1.
+- **Dona Zélia** (64): dona do Quiosque Onda Verde, na orla. Vira a
+  conselheira. Dá a primeira missão e muda a conversa conforme as escolhas.
+- **Seu Aníbal** (58): dono do Boteco Saideira, lá no alto da encosta. Só tem
+  bate-papo (sabe quem é o Bigode e o que se diz no bairro).
+- **Cação** (24): cobrador dos Tubarões, na porta do **Boteco Pé na Areia**.
+  Parceiro de trabalho (e rival) no começo. Dá as missões 4 e 5.
+- **Vando Tubarão** (41): chefe dos Tubarões. Fica no fundo da **Borracharia
+  do Zeca**, na estrada do Distrito Industrial (oeste do mapa), fachada do
+  desmanche. Dá as missões 2 e 3 e recebe as entregas.
+- **Seu Toninho** (dono do Pé na Areia), **Dona Ivone** (Quiosque Pôr do Sol)
+  e o **Bigode** (guarda as coisas do Vando no Morro do Sabiá): aparecem
+  dentro das missões.
+- São só citados: o **Zeca** (borracheiro), o **Inspetor Brandão** (policial
+  que recebe da turma), o **Moreira** e **os do Cais** (a turma rival do porto,
+  gancho do capítulo 2).
 
-## Missões do capítulo 1 (já no jogo)
+### Abertura
 
-### 1. Primeiro dia
+Um jogo novo começa com seis trechos de narração enquanto a câmera sobrevoa o
+mar, a serra, o centro, o morro e o quiosque, e desce até o protagonista. A
+narração conta a dívida, quem é o Vando e termina mandando o jogador à Dona
+Zélia. Dá para pular (Espaço, botão "Pular abertura" ou pela pausa).
 
-A missão ensina a andar, seguir o marcador e usar o balcão.
+Um jogo salvo antes da v0.14.0 tem progresso do capítulo antigo: ele é
+descartado (a gravação ganhou um número de versão) e o capítulo novo começa da
+abertura. Dinheiro, banco, roupa e garagem continuam.
 
-1. Falar com a Dona Zélia no Quiosque Onda Verde. Ela pede para depositar o
-   dinheiro da semana no Banco Maré Alta, porque os Tubarões passam à tarde.
-2. Ir até o Banco Maré Alta e depositar no caixa.
-3. Na saída, o Cação, que viu tudo, sai correndo.
-4. Voltar ao quiosque e contar o que aconteceu.
+### 1. Primeiro dia (Dona Zélia, R$ 200)
 
-Recompensa: R$ 100.
+Ensina a andar até um lugar, conversar, usar um balcão e dirigir.
 
-### 2. Entrega no morro
+1. A Dona Zélia conta que o Cação espera na porta do Boteco Pé na Areia: hoje
+   é dia de cobrar a taxa da orla, e o protagonista vai junto.
+2. No Pé na Areia, o Cação explica o esquema (três pontos e a entrega ao
+   Vando) e deixa o Sereno dele na rua de trás do Lanches do Calçadão.
+3. O **Seu Toninho** só tem metade. Escolha: **apertar** (paga tudo) ou
+   **aliviar** (paga a metade e o protagonista explica ao Vando).
+4. A **Dona Ivone**, no Quiosque Pôr do Sol, paga e avisa que é a última vez.
+5. No balcão do Lanches do Calçadão: "Recolher a taxa".
+6. Pegar o Sereno do Cação e levar o dinheiro ao Vando, na Borracharia do Zeca
+   (a pé no fim: é preciso descer do carro e ir até ele).
+7. O Vando apresenta a dívida e o trato: cada serviço feito direito abate.
+   Se o Toninho foi aliviado, ele reclama da metade que falta.
 
-A missão ensina a dirigir, com tempo contado.
+### 2. Desmanche (Vando, R$ 500)
 
-1. Falar com a Dona Zélia. O gelo e os cocos do Seu Aníbal estão no Trilha
-   dela, estacionado na rua de trás.
-2. Entrar no Trilha da Dona Zélia.
-3. Levar a entrega até o Boteco Saideira, no alto da encosta, em até 2 minutos e
-   30 segundos (o gelo derrete).
-4. O Seu Aníbal conta que os Tubarões vão cobrar a Zélia hoje.
-5. Voltar depressa ao quiosque.
+1. O Vando encomenda um Sereno azul, parado perto da Padaria Flor do Morro, no
+   pé do Morro do Sabiá.
+2. Entrar no carro dispara o alarme: a polícia é chamada (alerta 1).
+3. Levar o carro para dentro da borracharia, debaixo do telhado. **Com a
+   polícia atrás, a entrega não vale**: o objetivo vira "Despiste a polícia
+   antes da entrega" até o alerta zerar.
+4. Descer do carro. O Vando aprova, e o carro some (vira peça).
 
-Recompensa: R$ 150. Se sair do carro no meio do caminho, o objetivo vira
-"Volte para o Trilha da Dona Zélia". O tempo continua correndo.
+### 3. Entrega no morro (Vando, R$ 350)
 
-### 3. Taxa de proteção
+1. Uma mochila para o Bigode, no alto do Morro do Sabiá, "sem abrir e sem
+   perguntar".
+2. Subir na **Faísca, a moto do Zeca**, que espera dentro da borracharia.
+3. Na entrada do morro tem blitz: a polícia vem (alerta 2). Despistar.
+4. Subir a pé até a laje do Bigode, na Rua da Mangueira, e entregar.
 
-A missão ensina briga, arma e fuga da polícia.
+### 4. Taxa de proteção: a virada (Cação, R$ 300)
 
-1. Falar com a Dona Zélia. O Cação chega com dois Tubarões para cobrar a taxa.
-2. Expulsar os três: na briga (cada um aguenta 3 socos e foge), com a pistola
-   na mão (eles fogem) ou do jeito que o jogador achar melhor. Bater ou atirar na frente dos outros chama a polícia.
-3. Despistar a polícia, se ela tiver sido chamada.
-4. Voltar a falar com a Dona Zélia. Ela avisa que o Vando Tubarão vai querer
-   resposta.
+A Dona Ivone avisa que não paga mais. O Vando quer exemplo. Na frente dela, a
+escolha que define a relação com a Zélia:
 
-Recompensa: R$ 400 e o fim do capítulo 1.
+- **[Quebrar o quiosque]**: quebrar o balcão, alguém chama a polícia (alerta
+  1), despistar. A Zélia passa a receber o protagonista com "Ah. É você." e o
+  Cação gosta.
+- **[Pagar a taxa dela: R$ 300]** (só com R$ 300 no bolso): sai do bolso do
+  protagonista. A Ivone agradece; o Cação desconfia.
+- **"Espera aqui. Vou falar com a Dona Zélia."**: a Zélia paga a semana da
+  Ivone e combina o resto com ela. O Cação sente "cheiro de coco" nas notas;
+  depois ele diz que "confia desconfiando".
+
+Em todos os casos, a missão termina com o Cação no Pé na Areia, que anuncia o
+próximo serviço: o caixa do Mercado Sol Nascente.
+
+### 5. Primeiro assalto (Cação, R$ 700)
+
+1. O Cação explica o plano: ele vigia a rua, o protagonista entra, saca a
+   pistola e aponta para o caixa até ele entregar. Ninguém se machuca. Se o
+   Toninho foi aliviado na missão 1, ele manda um recado: a viatura da esquina
+   sai para o almoço.
+2. Ir ao Mercado Sol Nascente. O Cação está na rua, perto do Trilha da fuga.
+3. Assaltar o caixa (mira no atendente; o assalto chama a polícia).
+4. Correr para o Trilha. Se o Toninho foi **apertado** na missão 1, ninguém
+   avisou da viatura: a polícia vem com tudo (alerta 3).
+5. Despistar e levar o Trilha para dentro da borracharia (de novo, sem polícia
+   atrás).
+6. O Vando aprova e fala sobre **os do Cais** e o Moreira: o gancho do
+   capítulo 2.
+
+Fim do capítulo 1. Sem missão para dar, a Zélia, o Seu Aníbal, o Cação e o
+Vando têm bate-papo com uma lista de assuntos que muda com o que aconteceu.
+
+### Escolhas que mudam o jogo
+
+O capítulo tem 15 momentos de escolha dentro das missões, mais os assuntos dos
+bate-papos. As que ficam gravadas e mudam alguma coisa:
+
+| Escolha | O que muda |
+|---|---|
+| Toninho: apertar ou aliviar | Fala do Vando no fim da missão 1; a dica e o alerta da fuga na missão 5 |
+| Ivone: quebrar, pagar ou avisar a Zélia | Os passos da missão 4; como a Zélia recebe o protagonista; a fala final do Cação e o bate-papo dele |
+| Missão 5: "Isso já é demais pra mim." | O Vando comenta que o protagonista tremeu |
+| Vando, missão 1: "Eu pago. Mas não mexo com quem não deve." | Fica gravada para os próximos capítulos |
+| Vando, missão 2: "E o dono do carro?" | O Vando cita o Inspetor Brandão (gravada) |
+| Vando, missão 5: perguntar sobre os do Cais ou negar ser "da casa" | Gravadas para o capítulo 2 |
 
 ### Regras gerais das missões
 
 - O marcador amarelo (no chão, no minimapa e na borda do minimapa, quando está
-  longe) mostra para onde ir. O losango amarelo acima de uma pessoa indica que
-  ela tem missão.
-- A missão falha se o jogador for parar no hospital ou na delegacia, se a Dona
-  Zélia morrer ou se o tempo acabar. Para tentar de novo, é só falar com ela outra
-  vez.
+  longe) e a rota do guia mostram para onde ir. O losango amarelo acima de uma
+  pessoa indica que ela tem missão.
+- A missão falha se o jogador for parar no hospital ou na delegacia, se uma
+  pessoa da missão morrer (Zélia, Cação ou Vando, conforme a missão) ou se o
+  carro (ou a moto) da missão for perdido ou destruído antes da entrega. Para
+  tentar de novo, é só falar outra vez com quem deu a missão.
 - Dá para desistir de uma missão na tela de pausa.
 - Com a polícia atrás, não dá para começar uma missão: primeiro é preciso
   despistar.
-- As missões concluídas ficam gravadas no aparelho. Uma missão no meio não fica
-  gravada: recomeça do início.
-- Sem missão para dar, a Dona Zélia e o Seu Aníbal têm bate-papo com uma
-  lista de assuntos, que muda com o que já aconteceu na história.
-- As conversas são cenas (v0.10.0): faixas de cinema, câmera em quem fala e
-  texto que aparece aos poucos. **E** (ou **Usar**, no celular) mostra a fala
-  inteira e depois passa para a próxima. Nas escolhas, números, setas, toque
-  ou clique.
+- Quem a missão põe num lugar longe (o Toninho, a Ivone, o Cação na porta do
+  mercado, o Bigode) só aparece quando o jogador chega a uns 100 m dali, e
+  volta para o lugar se o jogador se afastar e voltar.
+- As missões concluídas e as escolhas ficam gravadas no aparelho. Uma missão
+  no meio não fica gravada: recomeça do início.
+- As conversas são cenas: faixas de cinema, câmera em quem fala (a câmera
+  procura o lado sem parede no meio) e texto que aparece aos poucos. **E** (ou
+  **Usar**, no celular) mostra a fala inteira e depois passa para a próxima.
+  Nas escolhas, números, setas, toque ou clique.
 
-### Abertura e escolhas (v0.10.0)
+### Diferença em relação ao roteiro aprovado
 
-Um jogo novo começa com uma abertura de seis trechos de narração, enquanto a
-câmera sobrevoa o mar, a estrada da serra, o Centro Antigo, o morro e o
-quiosque, e desce até o protagonista. A narração apresenta o bairro e os
-Tubarões e termina com a volta do protagonista ao bairro, sem dinheiro, indo
-pedir ajuda à Dona Zélia. Dá para pular (Espaço, botão "Pular abertura" ou
-pela pausa).
+- No roteiro, a missão do desmanche dava **bônus** por entregar com alerta 0.
+  No jogo, entregar sem polícia é **obrigatório** ("polícia atrás de você não
+  entra na minha borracharia"): é mais simples de entender e evita levar a
+  polícia ao esconderijo do Vando. A recompensa é fixa (R$ 500).
+- A dívida de R$ 40 mil ainda não tem contador no jogo.
 
-O capítulo 1 tem 12 momentos de escolha de resposta. As que mudam o jogo:
-- Missão 1, no fim: prometer "Se o Cação aparecer de novo, eu resolvo." A Zélia
-  cobra a promessa no começo da missão 3.
-- Missão 3, diante do Cação: "Vaza, Cação" (briga com os três), "Calma.
-  Ninguém precisa se machucar." (um dos Tubarões desiste e vão dois) ou
-  "[Pagar a taxa: R$ 200]", só com R$ 200 no bolso (os três vão embora sem
-  briga, a Zélia reprova e o fim do capítulo muda).
-- Missão 2: o Seu Aníbal pode desabafar sobre o neto, se o jogador perguntar;
-  depois ele lembra disso no bate-papo.
+## Próximos capítulos
 
-## Esboço dos próximos capítulos (para aprovação)
-
-- **Capítulo 2: "Os Tubarões"**. O Vando revida: o quiosque amanhece quebrado. O
-  protagonista ajuda a Zélia a reabrir, descobre onde os Tubarões guardam o
-  dinheiro da taxa (o píer) e começa a ganhar a confiança do bairro. Entram a
-  oficina (um amigo mecânico) e a primeira perseguição de carro.
-- **Capítulo 3: "Pedra Alta"**. O caminho leva até a Comunidade da Pedra Alta,
-  onde os Tubarões tentam se instalar. Há a escolha de lado entre os moradores e
-  um policial que também cobra propina. É o primeiro final do arco.
+O rumo aprovado está em [roteiro-crime.md](roteiro-crime.md): **Cais Velho**
+(o porto e os do Cais), **Centro Antigo** (a Contadora e o assalto ao Banco Maré
+Alta) e **a serra e o aeroporto** (o final com escolha).

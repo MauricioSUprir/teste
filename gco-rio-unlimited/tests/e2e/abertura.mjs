@@ -56,7 +56,7 @@ try {
   await titleReady();
   const garage = (await gco(() => window.__gco.places())).find((p) => p.kind === "garagem");
   await gco((gid) => {
-    localStorage.setItem("gco.historia", JSON.stringify({ done: ["primeiro-dia", "entrega-no-morro"], flags: ["prometeu-resolver"], prologue: true }));
+    localStorage.setItem("gco.historia", JSON.stringify({ v: 2, done: ["primeiro-dia", "desmanche"], flags: ["aliviou-toninho"], prologue: true }));
     localStorage.setItem("gco.progresso", JSON.stringify({ money: 1234 }));
     localStorage.setItem("gco.comercio", JSON.stringify({ bank: 300, outfit: 2, garages: { [gid]: { spec: "trilha", color: [0.6, 0.1, 0.1] } } }));
   }, garage.id);
@@ -75,7 +75,7 @@ try {
   const txt = items.join(" / ");
   check(
     "Novo jogo pergunta antes e lista o que será apagado",
-    /Missões concluídas: 2 de 3/.test(txt) && /abertura/.test(txt) && /1 escolha/.test(txt) && /R\$ 1\.234 \(volta para R\$ 500\)/.test(txt) && /Saldo no banco: R\$ 300/.test(txt) && /carro guardado/.test(txt) && /roupa/.test(txt),
+    /Missões concluídas: 2 de 5/.test(txt) && /abertura/.test(txt) && /1 escolha/.test(txt) && /R\$ 1\.234 \(volta para R\$ 500\)/.test(txt) && /Saldo no banco: R\$ 300/.test(txt) && /carro guardado/.test(txt) && /roupa/.test(txt),
     txt,
   );
   await shot("novo-jogo");

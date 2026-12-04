@@ -36,6 +36,8 @@ export interface Effect {
   health?: number;
   /** Membros de uma turma da missão que vão embora sem brigar. */
   leave?: { group: string; count: number };
+  /** Alguém chama a polícia: o alerta sobe para pelo menos isto. */
+  alert?: number;
 }
 
 export interface Option {

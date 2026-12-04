@@ -175,7 +175,7 @@ for (let i = 0; i < 40 && (await page.evaluate(() => !!window.__gco.story().talk
 }
 await ok(until(() => window.__gco.guide().dest?.kind === "alvo", null, 60_000));
 gd = await guide();
-check("com missão em andamento, o guia leva ao alvo da missão (o banco)", started && gd.dest?.kind === "alvo" && gd.dest.label === "Banco Maré Alta" && gd.remaining > 30, gd.dest ? `${gd.dest.label}, ${gd.remaining?.toFixed(0)} m` : "sem destino");
+check("com missão em andamento, o guia leva ao alvo da missão (o Cação, no Pé na Areia)", started && gd.dest?.kind === "alvo" && gd.dest.label === "Cação" && gd.remaining > 30, gd.dest ? `${gd.dest.label}, ${gd.remaining?.toFixed(0)} m` : "sem destino");
 const yellow = await minimapPixels([255, 209, 46]);
 check("a rota da missão aparece no minimapa (amarela)", yellow > 30, `${yellow} pixels`);
 await page.screenshot({ path: path.join(OUT, "guia-missao.png") });

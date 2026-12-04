@@ -7,15 +7,19 @@ crime".
 capítulo 1": as missões de hoje são refeitas neste rumo (decisão 29 em
 `decisoes-do-proprietario.md`).
 
+**No jogo desde a v0.14.0:** o capítulo 1 "Dívida" (abertura nova e as 5
+missões abaixo). Como ficou cada missão, passo a passo, está em
+[historia.md](historia.md).
+
 Tudo é original e fictício: pessoas, turmas, lugares e acontecimentos. Nenhum
 nome, facção, caso ou lugar real; nada tirado de outro jogo, filme ou série.
 Classificação estimada: 16 anos (tiro, roubo, extorsão, corrupção; sem cenas
 explícitas, sem tortura, sem crime contra criança).
 
-## O que muda em relação ao capítulo 1 de hoje
+## O que mudou em relação ao capítulo 1 antigo
 
-Hoje o protagonista ajuda a Dona Zélia **contra** os Tubarões: é a história de
-quem enfrenta o crime. Na proposta, o protagonista **entra no crime** e sobe
+Antes, o protagonista ajudava a Dona Zélia **contra** os Tubarões: era a história de
+quem enfrenta o crime. Agora, o protagonista **entra no crime** e sobe
 nele. A pergunta da história deixa de ser "quem vai defender o bairro?" e passa
 a ser "até onde o protagonista vai para sair da dívida e mandar no bairro?".
 
@@ -60,6 +64,8 @@ O protagonista começa por baixo, fazendo o serviço sujo dos Tubarões.
    Escolha: apertar o dono do bar ou aliviar (muda quem ajuda depois).
 2. **Desmanche**: roubar um carro estacionado num lugar determinado e levar à
    oficina do Vando sem chamar a polícia (alerta 0 na entrega = bônus).
+   *No jogo:* entregar sem polícia virou obrigatório, e não bônus (o Vando
+   não aceita polícia na porta da borracharia). A recompensa é fixa.
 3. **Entrega no morro**: levar uma mochila pela comunidade e fugir quando a
    polícia aparece no caminho.
 4. **Taxa de proteção (virada)**: um comerciante se recusa a pagar. Escolha:
@@ -126,15 +132,14 @@ capítulos:
 | Dinheiro sujo, lavagem, dívida com prazo | sistema novo: dívida e cobrança do Vando |
 | Rivais com território | sistema novo: turmas que reagem ao protagonista |
 
-## O que precisa da aprovação do proprietário
+## O que foi aprovado (04/12/2026)
 
 1. **O rumo**: o protagonista entra no crime e sobe nele, por dívida.
 2. **Os personagens novos** e o que muda nos antigos (a Zélia vira
    conselheira; o Vando vira o chefe do protagonista).
 3. **Os 4 capítulos** e o final com escolha.
-4. Se as 3 missões do capítulo 1 de hoje são **reescritas** neste rumo (o
-   recomendado) ou ficam como estão e o rumo novo começa no capítulo 2.
+4. As 3 missões do capítulo 1 antigo foram **reescritas** neste rumo (a opção
+   recomendada, escolhida pelo proprietário).
 
-Com a aprovação, o capítulo 1 é reescrito primeiro (as cenas, as escolhas e o
-guia já existem), e os capítulos seguintes entram junto com os bairros e os
-veículos de cada um.
+O capítulo 1 foi reescrito primeiro (v0.14.0). Os capítulos seguintes entram
+junto com os bairros e os veículos de cada um.

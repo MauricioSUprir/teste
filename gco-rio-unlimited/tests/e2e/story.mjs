@@ -1,9 +1,10 @@
-// Teste de ponta a ponta da história (capítulo 1): contatos no mundo,
-// conversa em cena com E (câmera de cinema, texto aos poucos, escolhas com
-// números e o que elas mudam), marcadores, as três missões, carro da missão,
-// turma hostil, falha (hospital), desistir pela pausa, recompensa gravada,
-// bate-papo com tópicos depois do capítulo, e a interface (objetivo,
-// conversa, faixa) sem cobrir o resto do HUD no PC e no celular.
+// Teste de ponta a ponta da história (capítulo 1: Dívida): contatos no mundo,
+// conversa em cena com E (câmera de cinema que enxerga quem fala, texto aos
+// poucos, escolhas com números e o que elas mudam), as cinco missões
+// (cobrança, desmanche, entrega no morro de moto, taxa de proteção e o
+// assalto ao mercado), alerta da polícia, falha (hospital), desistir pela
+// pausa, recompensa gravada, bate-papo depois do capítulo e a interface
+// (objetivo, conversa, faixa) sem cobrir o resto do HUD no PC e no celular.
 // Uso: npm run build && node tests/e2e/story.mjs
 import { chromium, devices } from "playwright";
 import http from "node:http";
@@ -67,7 +68,6 @@ const rects = (page, sels) =>
   }, sels);
 const overlaps = (a, b) => a && b && a.x < b.x + b.w && b.x < a.x + a.w && a.y < b.y + b.h && b.y < a.y + a.h;
 const overlapList = (r, pairs) => pairs.filter(([a, b]) => overlaps(r[a], r[b])).map(([a, b]) => `${a} × ${b}`);
-
 try {
   // ============================================================ PC
   const { ctx, page, errors } = await open({ viewport: { width: 1280, height: 720 }, deviceScaleFactor: 1 });
@@ -79,19 +79,23 @@ try {
   const step = (id, i) => until(([m, k]) => window.__gco.story().active === m && window.__gco.story().step === k, [id, i]);
   const done = (id) => until((m) => window.__gco.story().done.includes(m), id);
   const money = () => gco(() => window.__gco.city().money);
+  const wanted = () => gco(() => window.__gco.city().wanted);
   const press = async (key) => {
     await page.keyboard.press(key);
     await page.waitForTimeout(150);
   };
   /** Vista da conversa agora (null fora dela). */
   const view = async () => (await st()).talk?.view ?? null;
+  /** Textos que passaram pela conversa (para conferir falas que dependem das escolhas). */
+  let heard = [];
   /**
    * Passa as falas com E até aparecer uma escolha (ou a conversa acabar).
    * Só aperta E fora da escolha, para não confirmar uma opção sem querer.
    */
   const toChoice = async () => {
-    for (let i = 0; i < 40; i++) {
+    for (let i = 0; i < 60; i++) {
       const v = await view();
+      if (v?.text) heard.push(v.text);
       if (!v || v.kind === "escolha") return v;
       await press("KeyE");
       await page.waitForTimeout(200);
@@ -105,12 +109,82 @@ try {
     await until((t) => window.__gco.story().talk?.view.text === t || !window.__gco.story().talk, v.options[n - 1], 20_000).catch(() => null);
     return view();
   };
-  /** Fica a `d` metros da Dona Zélia, olhando para ela (do lado do calçadão). */
-  const faceZelia = async (d = 1.9) => {
-    const z = (await st()).contacts.find((c) => c.id === "zelia");
-    const p = z.person ?? z.home;
-    await tp(p.x, p.z + d, Math.PI);
+  /** Vai até a escolha e escolhe a opção que bate com `re` (devolve as opções que havia). */
+  const choose = async (re) => {
+    const v = await toChoice();
+    const opts = v?.kind === "escolha" ? v.options : [];
+    const i = opts.findIndex((o) => re.test(o));
+    if (i >= 0) await pick(i + 1);
+    return opts;
   };
+  /** Pula o resto da conversa (escolhas padrão) e espera ela sair da tela. */
+  const skipTalk = async () => {
+    await gco(() => window.__gco.storySkip());
+    await until(() => !window.__gco.story().talk, null, 30_000).catch(() => null);
+  };
+  const contact = async (id) => (await st()).contacts.find((c) => c.id === id);
+  /**
+   * Fica a `d` metros na frente do contato, olhando para ele, e espera ele
+   * aparecer (e, com `focus`, o aviso de falar com ele).
+   */
+  const faceContact = async (id, d = 1.9, focus = false) => {
+    let c = await contact(id);
+    const at = (q) => {
+      const p = q.person ?? q.home;
+      return [p.x + Math.sin(q.yaw) * d, p.z + Math.cos(q.yaw) * d, q.yaw + Math.PI];
+    };
+    await tp(...at(c));
+    await until((cid) => !!window.__gco.story().contacts.find((q) => q.id === cid).person, id, 120_000).catch(() => null);
+    c = await contact(id);
+    await tp(...at(c));
+    if (focus) await until((cid) => window.__gco.focus() === `historia-${cid}`, id, 30_000).catch(() => null);
+    return c;
+  };
+  /** Começa a missão do contato com E (e espera a conversa abrir). */
+  const startWith = async (id, mission) => {
+    await faceContact(id, id === "zelia" ? 1.9 : 2.2, true);
+    const prompt = await gco(() => document.querySelector(".prompt span")?.textContent ?? "");
+    await press("KeyE");
+    await until((m) => window.__gco.story().active === m && !!window.__gco.story().talk, mission, 20_000).catch(() => null);
+    return prompt;
+  };
+  /** Chega no alvo do passo: a pé (teleporte) ou dirigindo (leva o carro). */
+  const reach = async (dx = 0, dz = 1) => {
+    const t = (await st()).target;
+    if (!t) return null;
+    if (await gco(() => !!window.__gco.car())) await gco(([x, z]) => window.__gco.moveCar(x, z, 0), [t.x + dx, t.z + dz]);
+    else await tp(t.x + dx, t.z + dz, Math.atan2(-dx, -dz));
+    return t;
+  };
+  /** Entra no veículo da missão com E (chega por um lado livre: dentro da borracharia tem parede). */
+  const board = async (mid) => {
+    const c = (await st()).cars.find((q) => q.id === mid);
+    if (!c) return null;
+    for (const a of [0, Math.PI / 2, -Math.PI / 2, Math.PI]) {
+      const x = c.x + Math.sin(a) * 2.3;
+      const z = c.z + Math.cos(a) * 2.3;
+      await tp(x, z, a + Math.PI);
+      const ok = await until((id) => window.__gco.focus() === `carro-${id}`, c.car, 8_000).then(() => true, () => false);
+      if (ok) break;
+    }
+    await press("KeyE");
+    await until(() => !!window.__gco.car(), null, 20_000).catch(() => null);
+    return c;
+  };
+  const leaveCar = async () => {
+    if (!(await gco(() => !!window.__gco.car()))) return;
+    await press("KeyE");
+    await until(() => !window.__gco.car(), null, 20_000).catch(() => null);
+  };
+  /** A câmera da cena enxerga a cabeça de quem conversa (nenhuma parede no meio)? */
+  const camSees = async (p) => {
+    const cam = await gco(() => window.__gco.cameraPose());
+    return gco(([a, b]) => window.__gco.lineClear(a, b), [cam, { x: p.x, y: p.y + 1.5, z: p.z }]);
+  };
+  const objText = () => gco(() => document.querySelector(".objetivo:not(.hidden)")?.textContent ?? "");
+  const line = async () => (await st()).line;
+  const places = await gco(() => window.__gco.places());
+  const placeNamed = (name) => places.find((p) => p.name === name);
 
   // ---------- contatos no mundo
   let s = await st();
@@ -120,25 +194,23 @@ try {
   s = await st();
   const zel = s.contacts.find((c) => c.id === "zelia");
   check("Dona Zélia aparece no quiosque com o losango de missão", !!zel.person && s.markers.diamonds.includes("zelia") && s.available.includes("primeiro-dia"), zel.person ? `em (${zel.person.x.toFixed(1)}, ${zel.person.z.toFixed(1)})` : "não apareceu");
+  check("capítulo 1 novo: quatro contatos (Zélia, Aníbal, Cação, Vando) e só a primeira missão liberada", s.contacts.map((c) => c.id).join() === "zelia,anibal,cacao,vando" && s.available.join() === "primeiro-dia", `${s.contacts.map((c) => c.id).join(", ")} · ${s.available.join(", ")}`);
   const toastHint = await gco(() => document.querySelector(".toast")?.textContent ?? "");
   check("aviso de primeira vez aponta para a Dona Zélia", /Dona Zélia tem serviço/.test(toastHint), toastHint.slice(0, 80));
   const people = await gco(() => window.__gco.people());
   check("a Dona Zélia não conta como pedestre (não entra nos testes de briga)", (await gco(() => window.__gco.nearestPerson()))?.role !== "contato" && people.some((p) => p.role === "contato"));
 
   // ---------- Missão 1: Primeiro dia (com E de verdade)
-  await faceZelia();
-  await until(() => window.__gco.focus() === "historia-zelia", null, 30_000).catch(() => null);
-  const prompt = await gco(() => document.querySelector(".prompt span")?.textContent ?? "");
+  const m0 = await money();
+  const prompt = await startWith("zelia", "primeiro-dia");
   check("aviso para falar com ela e o nome da missão", prompt === "Falar com Dona Zélia (missão: Primeiro dia)", prompt);
-  await press("KeyE");
-  await until(() => window.__gco.story().active === "primeiro-dia", null, 20_000).catch(() => null);
   await until(() => window.__gco.story().scene > 0.99, null, 30_000).catch(() => null);
   s = await st();
   const faixa = await gco(() => (document.querySelector(".faixa:not(.hidden)") ? document.querySelector(".faixa").textContent : ""));
   const cena = await gco(() => ({ on: !!document.querySelector(".em-cena"), narr: document.querySelector(".narracao:not(.hidden)")?.textContent ?? "" }));
   check(
-    "E começa a missão em cena: faixa, faixas de cinema e a narração da missão",
-    s.active === "primeiro-dia" && /Primeiro dia/.test(faixa) && !!s.talk?.cinema && s.talk.partner === "zelia" && s.talk.view.kind === "narracao" && cena.on && cena.narr.length > 10,
+    "E começa a missão em cena: faixa do capítulo Dívida, faixas de cinema e a narração da missão",
+    s.active === "primeiro-dia" && /Primeiro dia/.test(faixa) && /Dívida/.test(faixa) && !!s.talk?.cinema && s.talk.partner === "zelia" && s.talk.view.kind === "narracao" && cena.on && cena.narr.length > 10,
     `faixa: ${faixa} | narração: ${cena.narr.slice(0, 50)}`,
   );
   const cam = await gco(() => window.__gco.cameraPose());
@@ -197,162 +269,188 @@ try {
   }
   await step("primeiro-dia", 1).catch(() => null);
   s = await st();
-  const obj = await gco(() => document.querySelector(".objetivo:not(.hidden)")?.textContent ?? "");
-  check("fim da conversa: objetivo do banco, marcador e alvo no minimapa", s.step === 1 && /Banco Maré Alta/.test(obj) && s.markers.beam && s.markers.ring && !!s.target, `${obj} | alvo ${s.target ? `(${s.target.x.toFixed(0)}, ${s.target.z.toFixed(0)})` : "nenhum"}`);
+  let obj = await objText();
+  check("fim da conversa: objetivo de encontrar o Cação no Pé na Areia, marcador e alvo", s.step === 1 && /Encontre o Cação na porta do Boteco Pé na Areia/.test(obj) && s.markers.beam && s.markers.ring && !!s.target, `${obj} | alvo ${s.target ? `(${s.target.x.toFixed(0)}, ${s.target.z.toFixed(0)})` : "nenhum"}`);
   await page.waitForTimeout(400);
-  await shot("objetivo-banco");
+  await shot("objetivo");
 
-  const places = await gco(() => window.__gco.places());
-  const bank = places.find((p) => p.kind === "banco" && p.name === "Banco Maré Alta" && p.center.z < 120);
-  const out = (p, k) => {
-    const dx = p.door.x - p.center.x;
-    const dz = p.door.z - p.center.z;
-    const L = Math.hypot(dx, dz);
-    return { x: p.door.x + (dx / L) * k, z: p.door.z + (dz / L) * k, yaw: Math.atan2(-dx, -dz) };
-  };
-  // de carro não vale: o passo pede a pé
-  let o = out(bank, 0);
-  await tp(o.x, o.z, o.yaw);
+  // o Cação na porta do boteco: a conversa dele em cena, o Seu Toninho chega
+  await faceContact("cacao", 2.2);
   await step("primeiro-dia", 2).catch(() => null);
-  check("chegou à porta do banco a pé", (await st()).step === 2);
-  await tp(bank.service.x, bank.service.z, Math.atan2(bank.center.x - bank.service.x, bank.center.z - bank.service.z));
+  await until(() => window.__gco.story().scene > 0.99, null, 30_000).catch(() => null);
+  s = await st();
+  const cac = s.contacts.find((c) => c.id === "cacao");
+  const ton = s.groups.find((g) => g.id === "toninho");
+  check(
+    "no Pé na Areia: o Cação conversa em cena e o Seu Toninho está na porta do boteco",
+    s.step === 2 && s.talk?.partner === "cacao" && s.talk.cinema && !!ton && ton.members[0].alive && !ton.members[0].gone && Math.hypot(ton.members[0].x - cac.person.x, ton.members[0].z - cac.person.z) < 6,
+    ton ? `Toninho a ${Math.hypot(ton.members[0].x - cac.person.x, ton.members[0].z - cac.person.z).toFixed(1)} m do Cação` : "sem Toninho",
+  );
+  check("a câmera da conversa enxerga o Cação (nenhuma parede no meio)", await camSees(cac.person));
+  check("o Sereno do Cação aparece estacionado", s.cars.some((c) => c.id === "sereno"), s.cars.map((c) => c.id).join(", "));
+  await shot("cacao");
+  await skipTalk();
+  await step("primeiro-dia", 3).catch(() => null);
+  // o Toninho só tem metade: a escolha fica gravada
+  await until(() => !!window.__gco.story().talk, null, 20_000).catch(() => null);
+  s = await st();
+  check("o Seu Toninho fala com o jogador (parceiro da cena é ele)", s.talk?.partner === "Seu Toninho", `${s.talk?.partner}`);
+  const tOpts = await choose(/^Paga a metade/);
+  await skipTalk();
+  await step("primeiro-dia", 4).catch(() => null);
+  s = await st();
+  check("escolha com o Toninho: aliviar a metade fica gravado", tOpts.length === 2 && s.flags.includes("aliviou-toninho") && !s.flags.includes("apertou-toninho"), `${tOpts.join(" | ")} → ${s.flags.join(", ")}`);
+  obj = await objText();
+  check("depois: cobrar a Dona Ivone no Quiosque Pôr do Sol", /Cobre a Dona Ivone, no Quiosque Pôr do Sol/.test(obj), obj);
+  // a Dona Ivone no quiosque dela
+  await reach(0, 0);
+  await step("primeiro-dia", 5).catch(() => null);
+  await until(() => !!window.__gco.story().talk, null, 20_000).catch(() => null);
+  s = await st();
+  const ivo = s.groups.find((g) => g.id === "ivone");
+  check("no Pôr do Sol: a Dona Ivone espera no quiosque e conversa em cena", !!ivo && !ivo.members[0].gone && s.talk?.partner === "Dona Ivone" && s.talk.cinema, ivo ? `${ivo.members[0].state} em (${ivo.members[0].x.toFixed(1)}, ${ivo.members[0].z.toFixed(1)})` : "sem Ivone");
+  await skipTalk();
+  await step("primeiro-dia", 6).catch(() => null);
+  // o balcão do Lanches do Calçadão
+  await reach(0, 0);
   await until(() => window.__gco.focus() === "historia-acao", null, 30_000).catch(() => null);
   const p2 = await gco(() => document.querySelector(".prompt span")?.textContent ?? "");
-  check("no caixa, a ação da missão ganha do balcão comum", p2 === "Depositar o envelope da Dona Zélia", p2);
-  await shot("caixa-do-banco");
+  check("no balcão do Lanches, a ação da missão ganha do balcão comum", p2 === "Recolher a taxa do Lanches do Calçadão", p2);
   await press("KeyE");
-  await step("primeiro-dia", 3).catch(() => null);
+  await step("primeiro-dia", 7).catch(() => null);
   s = await st();
-  check("depositou: fala do caixa e objetivo de sair", s.step === 3 && /Caixa do banco/.test(s.line?.who ?? ""), `${s.line?.who}: ${s.line?.text?.slice(0, 40)}`);
-  o = out(bank, 2.8);
-  await tp(o.x, o.z, o.yaw + Math.PI);
-  await step("primeiro-dia", 4).catch(() => null);
-  // a fala do Cação entra depois da fala do caixa, que dura o tempo de leitura
-  // no relógio do jogo: no CI sem placa de vídeo isso passa de 60 s de
-  // relógio de parede. O estado é lido no mesmo instante em que a fala aparece.
-  s =
-    (await until(() => { const q = window.__gco.story(); return q.line?.who === "Cação" ? q : null; }, null, 300_000)
-      .then((h) => h.jsonValue())
-      .catch(() => null)) ?? (await st());
-  const olheiro = s.groups.find((g) => g.id === "olheiro");
-  check("na saída o Cação aparece, fala e foge", s.step === 4 && !!olheiro && olheiro.members[0].state === "fugir" && /Cação/.test(s.line?.who ?? ""), olheiro ? `${olheiro.members[0].state}, fala: ${s.line?.who}` : "sem olheiro");
-  await shot("olheiro");
-  const m0 = await money();
-  await faceZelia(2.4);
-  await step("primeiro-dia", 5).catch(() => null);
-  await gco(() => window.__gco.storySkip());
+  const sereno = s.cars.find((c) => c.id === "sereno");
+  check("recolheu: fala do atendente e o objetivo aponta o Sereno na rua de trás", s.step === 7 && /Atendente/.test(s.line?.who ?? "") && /rua de trás do Lanches/.test(s.objective ?? "") && !!s.target && Math.hypot(s.target.x - sereno.x, s.target.z - sereno.z) < 1, `${s.line?.who}: ${s.objective}`);
+  await board("sereno");
+  await step("primeiro-dia", 8).catch(() => null);
+  s = await st();
+  const vHome = s.contacts.find((c) => c.id === "vando").home;
+  check("no Sereno: levar o dinheiro ao Vando, na Borracharia do Zeca (lá no oeste)", /Leve o dinheiro ao Vando, na Borracharia do Zeca/.test(s.objective ?? "") && Math.hypot(vHome.x, vHome.z) > 800, `${s.objective} · Vando em (${vHome.x.toFixed(0)}, ${vHome.z.toFixed(0)})`);
+  // chega de carro, desce e vai a pé até o Vando
+  const vYaw = s.contacts.find((c) => c.id === "vando").yaw;
+  await gco(([x, z]) => window.__gco.moveCar(x, z, 0), [vHome.x + Math.sin(vYaw) * 9, vHome.z + Math.cos(vYaw) * 9]);
+  await page.waitForTimeout(800);
+  await leaveCar();
+  const van = await faceContact("vando", 2.2);
+  await step("primeiro-dia", 9).catch(() => null);
+  await until(() => window.__gco.story().scene > 0.99, null, 30_000).catch(() => null);
+  const meV = await gco(() => window.__gco.player());
+  check("o Vando fica de pé no chão da borracharia (na altura do jogador)", !!van.person && Math.abs(van.person.y - meV.y) < 0.5, van.person ? `Vando y ${van.person.y.toFixed(2)}, jogador y ${meV.y.toFixed(2)}` : "não apareceu");
+  check("a câmera da conversa enxerga o Vando dentro da borracharia", await camSees(van.person));
+  await shot("vando");
+  heard = [];
+  for (let i = 0; i < 6 && (await st()).step === 9 && (await st()).talk; i++) {
+    v = await toChoice();
+    if (v?.kind === "escolha") await pick(1);
+  }
+  check("o Vando cobra a metade do Toninho (a escolha muda a conversa)", heard.some((t) => /metade do Toninho/.test(t)), heard.slice(0, 4).join(" / "));
   await done("primeiro-dia").catch(() => null);
   s = await st();
   const m1 = await money();
   const saved = await gco(() => JSON.parse(localStorage.getItem("gco.historia") ?? "{}"));
-  check("Primeiro dia concluído: R$ 100, faixa e progresso gravado", s.done.includes("primeiro-dia") && m1 === m0 + 100 && saved.done?.includes("primeiro-dia") && !s.active, `R$ ${m0} → ${m1}, gravado: ${JSON.stringify(saved)}`);
+  check("Primeiro dia concluído: R$ 200, faixa e progresso gravado (versão 2)", s.done.includes("primeiro-dia") && m1 === m0 + 200 && saved.v === 2 && saved.done?.includes("primeiro-dia") && !s.active, `R$ ${m0} → ${m1}, gravado: ${JSON.stringify(saved).slice(0, 120)}`);
   await page.waitForTimeout(300);
   await shot("missao-concluida");
 
-  // ---------- Missão 2: falha no hospital e nova tentativa
+  // ---------- Missão 2: desmanche (falha no hospital, nova tentativa, alarme e entrega limpa)
   await page.waitForTimeout(600);
-  await faceZelia();
-  await until(() => window.__gco.focus() === "historia-zelia", null, 30_000).catch(() => null);
-  await press("KeyE");
-  await until(() => window.__gco.story().active === "entrega-no-morro", null, 20_000).catch(() => null);
+  const pD = await startWith("vando", "desmanche");
+  check("o Vando passa a próxima: \"Falar com Vando (missão: Desmanche)\"", pD === "Falar com Vando (missão: Desmanche)", pD);
+  await skipTalk();
+  await step("desmanche", 1).catch(() => null);
   s = await st();
-  const car1 = s.cars.find((c) => c.id === "trilha");
-  check("Entrega no morro: o Trilha da Dona Zélia aparece estacionado", !!car1 && Math.hypot(car1.x - 19.5, car1.z - 120) < 40, car1 ? `${car1.car} em (${car1.x.toFixed(1)}, ${car1.z.toFixed(1)})` : "sem carro");
-  await gco(() => window.__gco.storySkip());
-  await step("entrega-no-morro", 1).catch(() => null);
+  const padaria = placeNamed("Padaria Flor do Morro");
+  const alvo1 = s.cars.find((c) => c.id === "alvo");
+  check("Desmanche: o Sereno azul aparece perto da Padaria Flor do Morro", !!alvo1 && !!padaria && Math.hypot(alvo1.x - padaria.center.x, alvo1.z - padaria.center.z) < 60, alvo1 ? `${alvo1.car} em (${alvo1.x.toFixed(0)}, ${alvo1.z.toFixed(0)})` : "sem carro");
   await gco(() => window.__gco.hurtPlayer(999));
   await until(() => !window.__gco.story().active, null, 30_000).catch(() => null);
   const fail = await gco(() => document.querySelector(".faixa:not(.hidden)")?.textContent ?? "");
   check("cair no hospital faz a missão falhar com o motivo", !(await st()).active && /falhou/i.test(fail) && /hospital/.test(fail), fail);
   await shot("missao-falhou");
   await until(() => window.__gco.city().health > 50, null, 120_000).catch(() => null);
-  await faceZelia();
-  await until(() => window.__gco.focus() === "historia-zelia", null, 30_000).catch(() => null);
-  await press("KeyE");
-  await until(() => window.__gco.story().active === "entrega-no-morro", null, 20_000).catch(() => null);
+  await startWith("vando", "desmanche");
+  await skipTalk();
+  await step("desmanche", 1).catch(() => null);
   s = await st();
-  const car2 = s.cars.find((c) => c.id === "trilha");
-  // o total de carros da cidade muda sozinho (trânsito, polícia, oficinas):
-  // confere que o Trilha da tentativa anterior saiu (ou é o mesmo carro)
+  const alvo2 = s.cars.find((c) => c.id === "alvo");
   const allCars = await gco(() => window.__gco.cars());
-  const oldStill = !!car1 && car2?.car !== car1.car && allCars.some((c) => c.id === car1.car);
-  check("nova tentativa: o Trilha volta para a vaga (sem carro repetido)", !!car2 && !oldStill, `antes ${car1?.car}, agora ${car2?.car}; o antigo ${oldStill ? "continua na cidade" : "saiu"}`);
-  await gco(() => window.__gco.storySkip());
+  const oldStill = !!alvo1 && alvo2?.car !== alvo1.car && allCars.some((c) => c.id === alvo1.car);
+  check("nova tentativa: o Sereno azul volta para a vaga (sem carro repetido)", !!alvo2 && !oldStill, `antes ${alvo1?.car}, agora ${alvo2?.car}; o antigo ${oldStill ? "continua na cidade" : "saiu"}`);
+  check("objetivo de roubar o carro aponta para ele", /Roube o Sereno azul/.test(s.objective ?? "") && !!s.target && Math.hypot(s.target.x - alvo2.x, s.target.z - alvo2.z) < 1, s.objective);
+  await board("alvo");
+  await step("desmanche", 2).catch(() => null);
+  await until(() => /alarme/i.test(window.__gco.story().line?.text ?? ""), null, 20_000).catch(() => null);
+  s = await st();
+  check("entrou: o alarme dispara e a polícia vem (alerta 1)", (await wanted()) >= 1 && /alarme disparou/i.test(s.line?.text ?? "") && /Despiste a polícia antes da entrega/.test(s.objective ?? "") && !s.target, `alerta ${await wanted()} · ${s.line?.text?.slice(0, 40)} · ${s.objective}`);
+  await shot("alarme");
+  // com polícia atrás, a borracharia não aceita a entrega
+  await gco(() => window.__gco.clearWanted());
+  await until(() => !!window.__gco.story().target, null, 20_000).catch(() => null);
+  const dentro = (await st()).target;
+  await gco(() => window.__gco.setWanted(1));
+  await gco(([x, z]) => window.__gco.moveCar(x, z, 0), [dentro.x, dentro.z]);
+  await page.waitForTimeout(2000);
+  const stillWanted = (await st()).step === 2;
+  await gco(() => window.__gco.clearWanted());
+  await step("desmanche", 3).catch(() => null);
+  check("com polícia atrás a entrega não vale; sem polícia, o carro entra na borracharia", stillWanted && (await st()).step === 3 && Math.hypot(dentro.x - vHome.x, dentro.z - vHome.z) < 15, `entrega em (${dentro.x.toFixed(0)}, ${dentro.z.toFixed(0)})`);
+  await leaveCar();
+  await step("desmanche", 4).catch(() => null);
+  const mD = await money();
+  await skipTalk();
+  await done("desmanche").catch(() => null);
+  await page.waitForTimeout(500);
+  const carsAfter = await gco(() => window.__gco.cars());
+  check("Desmanche concluído: R$ 500 e o Sereno azul some (virou peça)", (await st()).done.includes("desmanche") && (await money()) === mD + 500 && !carsAfter.some((c) => c.id === alvo2.car), `R$ ${mD} → ${await money()}`);
+
+  // ---------- Missão 3: entrega no morro (a Faísca, a blitz e o Bigode)
+  await page.waitForTimeout(600);
+  await startWith("vando", "entrega-no-morro");
+  await skipTalk();
   await step("entrega-no-morro", 1).catch(() => null);
   s = await st();
-  check("objetivo de entrar no carro aponta para ele", /Entre no Trilha/.test(s.objective ?? "") && !!s.target && Math.hypot(s.target.x - car2.x, s.target.z - car2.z) < 1, s.objective);
-  // entra com E
-  await tp(car2.x, car2.z + 2.3, Math.PI);
-  await until((id) => window.__gco.focus() === `carro-${id}`, car2.car, 30_000).catch(() => null);
-  await press("KeyE");
-  await step("entrega-no-morro", 2).catch(() => null);
-  s = await st();
-  const timer = await gco(() => document.querySelector(".objetivo .timer:not(.hidden)")?.textContent ?? "");
-  check("entrou: objetivo do boteco com o relógio correndo", s.step === 2 && s.timeLeft > 100 && /^\d:\d\d$/.test(timer), `${s.objective} · ${timer}`);
-  await shot("relogio");
-  // saiu do carro: o objetivo manda voltar
-  await press("KeyE");
-  await until(() => /Volte para o Trilha/.test(window.__gco.story().objective ?? ""), null, 20_000).catch(() => null);
-  check("fora do carro: \"Volte para o Trilha da Dona Zélia\"", /Volte para o Trilha da Dona Zélia/.test((await st()).objective ?? ""), (await st()).objective);
-  await tp(car2.x, car2.z + 2.3, Math.PI);
-  await until((id) => window.__gco.focus() === `carro-${id}`, car2.car, 30_000).catch(() => null);
-  await press("KeyE");
-  await until(() => !!window.__gco.car(), null, 20_000).catch(() => null);
-  const bar = places.find((p) => p.name === "Boteco Saideira");
-  o = out(bar, 2.8);
-  await gco(([x, z]) => window.__gco.moveCar(x, z, Math.PI / 2), [o.x, o.z]);
-  await step("entrega-no-morro", 3).catch(() => null);
-  s = await st();
-  const ani = s.contacts.find((c) => c.id === "anibal");
+  const fa = s.cars.find((c) => c.id === "faisca");
+  const faV = fa ? await gco((id) => window.__gco.vehicle(id), fa.car) : null;
   check(
-    "chegou de carro ao Boteco Saideira: o Seu Aníbal está na porta e conversa em cena",
-    s.step === 3 && !!ani.person && s.talk?.view.who === "Seu Aníbal" && s.talk.partner === "anibal" && s.talk.cinema,
-    ani.person ? `Aníbal em (${ani.person.x.toFixed(1)}, ${ani.person.z.toFixed(1)}), ${s.talk?.view.who}, cena: ${s.talk?.cinema}` : "Aníbal não apareceu",
+    "a Faísca do Zeca é uma moto, de pé, dentro da borracharia",
+    !!faV && faV.moto && faV.model === "Faísca" && !faV.fallen && faV.upY > 0.9 && Math.hypot(faV.x - vHome.x, faV.z - vHome.z) < 9 && Math.abs(faV.y - meV.y) < 1.5,
+    faV ? `${faV.model}, moto ${faV.moto}, em (${faV.x.toFixed(1)}, ${faV.y.toFixed(1)}, ${faV.z.toFixed(1)}), upY ${faV.upY.toFixed(2)}` : "sem moto",
   );
-  const cityAtBar = await gco(() => window.__gco.people().filter((p) => p.alive));
-  const nearBar = cityAtBar.filter((p) => Math.hypot(p.x - o.x, p.z - o.z) < 130).length;
-  check("dirigindo, a cidade ganha vida em volta do carro (não só onde o jogador desceu)", nearBar >= 3, `${nearBar} pessoas a menos de 130 m do boteco`);
-  await page.waitForTimeout(500);
-  await shot("boteco");
-  await gco(() => window.__gco.storySkip());
-  await step("entrega-no-morro", 4).catch(() => null);
-  const m2 = await money();
-  await gco(() => window.__gco.moveCar(19.5, 16, Math.PI / 2));
-  await step("entrega-no-morro", 5).catch(() => null);
-  await gco(() => window.__gco.storySkip());
-  await done("entrega-no-morro").catch(() => null);
-  check("Entrega no morro concluída: R$ 150", (await st()).done.includes("entrega-no-morro") && (await money()) === m2 + 150, `R$ ${m2} → ${await money()}`);
-  await press("KeyE"); // sai do carro
-  await until(() => !window.__gco.car(), null, 20_000).catch(() => null);
-
-  // ---------- Missão 3: desistir pela pausa, depois expulsar os Tubarões
-  await page.waitForTimeout(600);
-  await faceZelia();
-  await until(() => window.__gco.focus() === "historia-zelia", null, 30_000).catch(() => null);
-  await press("KeyE");
-  await until(() => window.__gco.story().active === "taxa-de-protecao", null, 20_000).catch(() => null);
-  s = await st();
-  const first = s.groups.find((g) => g.id === "tubaroes");
-  check("Taxa de proteção: o Cação chega com dois Tubarões", !!first && first.members.length === 3 && first.members.every((m) => m.alive), first ? first.members.map((m) => m.state).join(", ") : "sem turma");
-  // a escolha muda a briga: "Calma…" faz um dos três desistir
-  v = await toChoice();
-  const calma = v?.kind === "escolha" ? v.options.findIndex((o) => /^Calma/.test(o)) : -1;
-  const pagar = v?.kind === "escolha" && v.options.some((o) => /Pagar a taxa: R\$ 200/.test(o));
-  check("Cação pergunta e há a opção de pagar a taxa (com R$ 200 no bolso)", calma >= 0 && pagar, v?.options?.join(" | "));
-  if (calma >= 0) await pick(calma + 1);
-  for (let i = 0; i < 6 && (await st()).step === 0; i++) {
-    v = await toChoice();
-    if (v?.kind === "escolha") await pick(1);
-  }
-  await step("taxa-de-protecao", 1).catch(() => null);
+  await gco(([x, z, y]) => window.__gco.teleport(x, z, y), [fa.x + 3, fa.z + 3, Math.atan2(-3, -3)]);
   await page.waitForTimeout(800);
+  await shot("faisca");
+  await board("faisca");
+  await step("entrega-no-morro", 2).catch(() => null);
+  check("subiu na Faísca: objetivo de ir ao Morro do Sabiá", (await gco(() => window.__gco.car()?.moto)) === true && (await st()).step === 2, (await st()).objective);
+  await reach(0, 0);
+  await step("entrega-no-morro", 3).catch(() => null);
+  await until(() => /Blitz/.test(window.__gco.story().line?.text ?? ""), null, 20_000).catch(() => null);
   s = await st();
-  const calm = s.groups.find((g) => g.id === "tubaroes");
-  check(
-    "escolheu \"Calma\": um Tubarão vai embora andando e só dois brigam",
-    !!calm && calm.members.filter((m) => m.gone).length === 1 && calm.members.filter((m) => !m.gone && m.hostile).length === 2,
-    calm ? calm.members.map((m) => `${m.gone ? "foi" : m.state}${m.hostile ? "/hostil" : ""}`).join(", ") : "sem turma",
-  );
+  check("na entrada do morro: blitz, alerta 2 e objetivo de despistar", (await wanted()) >= 2 && /Blitz/.test(s.line?.text ?? "") && /despiste/i.test(s.objective ?? ""), `alerta ${await wanted()} · ${s.line?.text?.slice(0, 40)} · ${s.objective}`);
+  await gco(() => window.__gco.clearWanted());
+  await step("entrega-no-morro", 4).catch(() => null);
+  s = await st();
+  check("despistou: a laje do Bigode, na Rua da Mangueira, a pé", /Bigode/.test(s.objective ?? "") && !!s.target, s.objective);
+  await leaveCar();
+  await reach(0, 1.5);
+  await step("entrega-no-morro", 5).catch(() => null);
+  await until(() => window.__gco.story().scene > 0.99, null, 30_000).catch(() => null);
+  s = await st();
+  const big = s.groups.find((g) => g.id === "bigode");
+  check("na laje: o Bigode espera e conversa em cena", !!big && !big.members[0].gone && s.talk?.partner === "Bigode" && s.talk.cinema, big ? `${big.members[0].state}, parceiro ${s.talk?.partner}` : "sem Bigode");
+  if (big) check("a câmera da conversa enxerga o Bigode", await camSees({ x: big.members[0].x, y: (await gco(() => window.__gco.player())).y, z: big.members[0].z }));
+  await shot("bigode");
+  const mE = await money();
+  await skipTalk();
+  await done("entrega-no-morro").catch(() => null);
+  check("Entrega no morro concluída: R$ 350", (await st()).done.includes("entrega-no-morro") && (await money()) === mE + 350, `R$ ${mE} → ${await money()}`);
+
+  // ---------- Missão 4: taxa de proteção (desistir pela pausa; depois avisar a Dona Zélia)
+  await page.waitForTimeout(600);
+  const pT = await startWith("cacao", "taxa-de-protecao");
+  check("o Cação passa a missão dele: \"Falar com Cação (missão: Taxa de proteção)\"", pT === "Falar com Cação (missão: Taxa de proteção)", pT);
+  await skipTalk();
+  await step("taxa-de-protecao", 1).catch(() => null);
   await press("Escape");
   await until(() => window.__gco.state() === "paused", null, 20_000).catch(() => null);
   const abortBtn = await gco(() => {
@@ -364,63 +462,114 @@ try {
   await page.click('[data-act="abort-mission"]');
   await until(() => window.__gco.state() === "playing" && !window.__gco.story().active, null, 20_000).catch(() => null);
   const fail2 = await gco(() => document.querySelector(".faixa:not(.hidden)")?.textContent ?? "");
-  check("desistiu: missão falha, o jogo volta e a turma vai embora", !(await st()).active && /desistiu/.test(fail2), fail2);
+  check("desistiu: missão falha e o jogo volta", !(await st()).active && /desistiu/.test(fail2), fail2);
   await page.waitForTimeout(600);
-  await faceZelia();
-  await until(() => window.__gco.focus() === "historia-zelia", null, 30_000).catch(() => null);
-  await press("KeyE");
-  await until(() => window.__gco.story().active === "taxa-de-protecao", null, 20_000).catch(() => null);
-  s = await st();
-  const grp = s.groups.find((g) => g.id === "tubaroes");
-  const ids = new Set((await gco(() => window.__gco.people())).map((p) => p.id));
-  check("nova tentativa: a turma anterior saiu de cena (não aparecem dois Cação)", !!grp && first.members.every((m) => !ids.has(m.id)), grp ? `${grp.members.length} novos` : "sem turma");
-  // câmera virada para o calçadão, de onde a turma chega (só para a captura)
-  await gco(() => window.__gco.setYaw(0.5));
-  await page.waitForTimeout(2500);
-  await shot("tubaroes-chegando");
-  await gco(() => window.__gco.storySkip());
+  await startWith("cacao", "taxa-de-protecao");
+  await skipTalk();
   await step("taxa-de-protecao", 1).catch(() => null);
+  await reach(0, 0);
+  await step("taxa-de-protecao", 2).catch(() => null);
+  const ivOpts = await choose(/^Espera aqui\. Vou falar com a Dona Zélia/);
+  check(
+    "a Dona Ivone não paga mais: quebrar, pagar por ela (com R$ 300 no bolso) ou chamar a Dona Zélia",
+    ivOpts.some((o) => /Quebrar o quiosque/.test(o)) && ivOpts.some((o) => /Pagar a taxa dela: R\$ 300/.test(o)) && ivOpts.some((o) => /Dona Zélia/.test(o)),
+    ivOpts.join(" | "),
+  );
+  await skipTalk();
+  await until(() => window.__gco.story().kind === "ir", null, 20_000).catch(() => null);
+  s = await st();
+  check("escolheu chamar a Dona Zélia: o passo de quebrar o quiosque é pulado", s.flags.includes("avisou-zelia") && /Dona Zélia/.test(s.objective ?? "") && (await wanted()) === 0, `${s.objective} · passo ${s.step}`);
+  await faceContact("zelia");
+  await until(() => window.__gco.story().kind === "conversa" && !!window.__gco.story().talk, null, 30_000).catch(() => null);
+  check("a Dona Zélia conversa sobre a Ivone", (await st()).talk?.partner === "zelia");
+  await skipTalk();
+  await until(() => /Cação/.test(window.__gco.story().objective ?? ""), null, 20_000).catch(() => null);
+  await faceContact("cacao", 2.2);
+  await until(() => window.__gco.story().kind === "conversa" && !!window.__gco.story().talk, null, 30_000).catch(() => null);
+  heard = [];
+  const mT = await money();
+  for (let i = 0; i < 8 && (await st()).talk; i++) {
+    v = await toChoice();
+    if (v?.kind === "escolha") await pick(1);
+  }
+  await done("taxa-de-protecao").catch(() => null);
+  check("o Cação desconfia do dinheiro (cheiro de coco) e a missão acaba: R$ 300", heard.some((t) => /cheiro de coco/.test(t)) && (await st()).done.includes("taxa-de-protecao") && (await money()) === mT + 300, `${heard.find((t) => /coco/.test(t))?.slice(0, 50) ?? heard.slice(-2).join(" / ")} · R$ ${mT} → ${await money()}`);
+
+  // ---------- Missão 5: primeiro assalto (o mercado, a fuga e a entrega ao Vando)
+  await page.waitForTimeout(600);
+  await startWith("cacao", "primeiro-assalto");
+  heard = [];
+  await choose(/^Entendi/);
+  check("a dica do Toninho aparece (porque aliviou a metade dele)", heard.some((t) => /viatura da esquina do mercado/.test(t)), heard.slice(0, 3).join(" / "));
+  await skipTalk();
+  await step("primeiro-assalto", 1).catch(() => null);
+  await reach(0, 0);
+  await step("primeiro-assalto", 2).catch(() => null);
   await page.waitForTimeout(800);
   s = await st();
-  const g2 = s.groups.find((g) => g.id === "tubaroes");
-  const objFight = await gco(() => document.querySelector(".objetivo span")?.textContent ?? "");
-  check("expulsar: os três partem para a briga e aparecem no minimapa", s.step === 1 && g2.members.every((m) => m.hostile) && objFight === "Expulse os Tubarões: 0 de 3" && s.minimap.enemies.length === 3, `${g2.members.map((m) => m.state).join(", ")} · ${objFight} · ${s.minimap.enemies.length} no minimapa`);
-  await gco(() => window.__gco.setYaw(0.5));
-  await page.waitForTimeout(600);
-  await shot("briga");
-  // três socos em cada um (cada soco do jogador tira 14): com a vida abaixo de 60 eles fogem
-  for (const m of g2.members) {
-    for (let i = 0; i < 3; i++) {
-      await gco((id) => window.__gco.hurtPerson(id, 14), m.id);
-      await page.waitForTimeout(250);
-    }
+  const mercado = placeNamed("Mercado Sol Nascente");
+  const cg = s.groups.find((g) => g.id === "cacao");
+  const fuga = s.cars.find((c) => c.id === "fuga");
+  check(
+    "no mercado: o Cação vigia na rua (e saiu do boteco) e o Trilha da fuga está perto",
+    !!cg && !cg.members[0].gone && !s.contacts.find((c) => c.id === "cacao").person && !!fuga && Math.hypot(fuga.x - mercado.center.x, fuga.z - mercado.center.z) < 40,
+    `${cg ? `Cação ${cg.members[0].state}` : "sem Cação"} · ${fuga ? `Trilha a ${Math.hypot(fuga.x - mercado.center.x, fuga.z - mercado.center.z).toFixed(0)} m` : "sem carro"}`,
+  );
+  check("objetivo do assalto: sacar a pistola e mirar no atendente", /Assalte o caixa/.test(s.objective ?? ""), s.objective);
+  // o assalto de verdade: pistola na mão e a mira no atendente
+  const sv = mercado.service;
+  await tp(sv.x, sv.z, Math.atan2(mercado.center.x - sv.x, mercado.center.z - sv.z));
+  await until((id) => !!window.__gco.clerk(id), mercado.id, 150_000).catch(() => null);
+  const clerk = await gco((id) => window.__gco.clerk(id), mercado.id);
+  if (clerk) await tp(sv.x, sv.z, Math.atan2(clerk.x - sv.x, clerk.z - sv.z));
+  await gco(() => window.__gco.setArmed(true));
+  await page.mouse.move(640, 360);
+  await page.mouse.down({ button: "right" });
+  const tA = Date.now();
+  while (Date.now() - tA < 150_000 && (await st()).step === 2) {
+    const c = await gco((id) => window.__gco.clerk(id), mercado.id);
+    if (c) await gco((q) => window.__gco.aimAt(q.x, q.y + 1.1, q.z), c);
+    await page.waitForTimeout(150);
   }
-  await until(() => window.__gco.story().step >= 2 || !window.__gco.story().active, null, 60_000).catch(() => null);
+  await page.mouse.up({ button: "right" });
   s = await st();
-  check("três socos em cada um: os Tubarões fogem e o passo termina", s.step >= 2 || s.done.includes("taxa-de-protecao"), `passo ${s.step}, ${s.groups[0]?.members.map((m) => `${m.state}/${m.health}`).join(", ")}`);
+  check("assaltou o caixa: o passo termina, a polícia vem e o Cação some na rua", s.kind === "entrar" && (await wanted()) >= 2 && !!s.groups.find((g) => g.id === "cacao")?.members[0].gone, `passo ${s.step} ${s.kind}, alerta ${await wanted()}`);
+  check("sem o aperto no Toninho, o assalto não chama a polícia em peso (passo de alerta 3 pulado)", s.step === 4 && (await wanted()) < 3, `passo ${s.step}, alerta ${await wanted()}`);
+  await shot("assalto");
+  await gco(() => window.__gco.setArmed(false));
+  await board("fuga");
+  await until(() => window.__gco.story().kind === "despistar", null, 20_000).catch(() => null);
   await gco(() => window.__gco.clearWanted());
-  await faceZelia(2);
-  await step("taxa-de-protecao", 4).catch(() => null);
-  const m3 = await money();
-  await gco(() => window.__gco.storySkip());
-  await done("taxa-de-protecao").catch(() => null);
-  check("Taxa de proteção concluída: R$ 400", (await st()).done.includes("taxa-de-protecao") && (await money()) === m3 + 400, `R$ ${m3} → ${await money()}`);
+  await until(() => window.__gco.story().kind === "levar", null, 20_000).catch(() => null);
+  s = await st();
+  check("despistou: levar o Trilha para dentro da borracharia", /Borracharia do Zeca/.test(s.objective ?? "") && !!s.target, s.objective);
+  await reach(0, 0);
+  await until(() => window.__gco.story().kind === "sair", null, 20_000).catch(() => null);
+  await leaveCar();
+  await until(() => window.__gco.story().kind === "conversa" && !!window.__gco.story().talk, null, 30_000).catch(() => null);
+  const mA = await money();
+  const vOpts = await choose(/^Os do Cais/);
+  await skipTalk();
+  await done("primeiro-assalto").catch(() => null);
+  s = await st();
+  check("o Vando fala sobre os do Cais e a escolha fica gravada; assalto concluído: R$ 700", vOpts.length === 3 && s.flags.includes("sabe-dos-do-cais") && s.done.includes("primeiro-assalto") && (await money()) === mA + 700, `${vOpts.join(" | ")} · R$ ${mA} → ${await money()}`);
   await until(() => document.querySelector(".faixa.capitulo:not(.hidden)"), null, 120_000).catch(() => null);
   const cap = await gco(() => document.querySelector(".faixa.capitulo:not(.hidden)")?.textContent ?? "");
-  check("fim do capítulo 1 na tela e nenhuma missão sobrando", /Capítulo 1: Maré Alta concluído/i.test(cap) && (await st()).available.length === 0, cap);
+  check("fim do capítulo 1 (Dívida) na tela e nenhuma missão sobrando", /Capítulo 1: Dívida concluído/i.test(cap) && (await st()).available.length === 0, cap);
   await shot("capitulo");
-  // sem missão: a conversa vira bate-papo
+
+  // sem missão: a conversa vira bate-papo (e lembra do mercado)
   await page.waitForTimeout(500);
-  await faceZelia();
-  await until(() => window.__gco.focus() === "historia-zelia", null, 30_000).catch(() => null);
+  await faceContact("zelia", 1.9, true);
   const p3 = await gco(() => document.querySelector(".prompt span")?.textContent ?? "");
   await press("KeyE");
   await until(() => !!window.__gco.story().talk, null, 20_000).catch(() => null);
   s = await st();
   check("depois do capítulo: \"Conversar com Dona Zélia\" abre um bate-papo (sem missão)", p3 === "Conversar com Dona Zélia" && s.talk?.view.who === "Dona Zélia" && !s.active, `${p3} · ${s.talk?.view.text?.slice(0, 50)}`);
+  heard = [];
   v = await toChoice();
   const topics = v?.options ?? [];
-  check("o bate-papo tem assuntos e um jeito de encerrar", topics.includes("Como anda o bairro?") && topics.includes("Até mais, Dona Zélia."), topics.join(" | "));
+  check("o bate-papo lembra do assalto e tem assuntos e um jeito de encerrar", heard.some((t) => /mercado/i.test(t)) && topics.includes("Como anda o bairro?") && topics.includes("Até mais, Dona Zélia."), `${heard[0]?.slice(0, 40)} · ${topics.join(" | ")}`);
   v = await pick(topics.indexOf("Como anda o bairro?") + 1);
   v = await toChoice();
   check("depois de falar de um assunto, ele sai da lista", v?.kind === "escolha" && !v.options.includes("Como anda o bairro?") && v.options.includes("Até mais, Dona Zélia."), v?.options?.join(" | "));
@@ -434,7 +583,8 @@ try {
   await page.reload();
   await page.waitForFunction(() => window.__gco?.state() === "playing" && window.__gco.cityReady(), null, { timeout: 400_000, polling: 250 });
   s = await st();
-  check("depois de recarregar: as três missões continuam feitas", ["primeiro-dia", "entrega-no-morro", "taxa-de-protecao"].every((id) => s.done.includes(id)), s.done.join(", "));
+  const ids = ["primeiro-dia", "desmanche", "entrega-no-morro", "taxa-de-protecao", "primeiro-assalto"];
+  check("depois de recarregar: as cinco missões e as escolhas continuam", ids.every((id) => s.done.includes(id)) && s.flags.includes("aliviou-toninho") && s.flags.includes("avisou-zelia"), `${s.done.join(", ")} · ${s.flags.join(", ")}`);
   const errs = await gco(() => window.__gco.errors());
   check("PC: sem erros", errors.length === 0 && errs.length === 0, [...errors, ...errs].slice(0, 3).join(" | "));
   await ctx.close();
@@ -464,16 +614,17 @@ try {
   const mo1 = overlapList(mr1, [[".dialogo", ".t-use"], [".dialogo", ".faixa"], [".dialogo", ".toast"]]);
   const left = [".t-jump", ".t-fire", ".t-sprint", ".t-crouch", ".t-weapon", ".t-camera", ".status", ".minimap"].filter((k) => mr1[k]);
   check("celular: na cena só o botão Usar fica, e a conversa não cobre ele", mo1.length === 0 && !!mr1[".dialogo"] && !!mr1[".t-use"] && left.length === 0, mo1.join(", ") || left.join(", ") || `conversa em x ${mr1[".dialogo"]?.x.toFixed(0)}–${(mr1[".dialogo"]?.x + mr1[".dialogo"]?.w).toFixed(0)}`);
-  // escolha pelo toque
+  // escolha pelo toque (a última opção, para não ser a que o Usar confirmaria)
   for (let i = 0; i < 12 && (await mst()).talk?.view.kind !== "escolha"; i++) {
     await mp.tap(".t-use");
     await mp.waitForTimeout(300);
   }
   const mv = (await mst()).talk?.view;
-  if (mv?.kind === "escolha") await mp.tap('.escolhas [data-escolha="2"]');
-  await mp.waitForFunction((t) => window.__gco.story().talk?.view.text === t, mv?.options?.[2], { timeout: 20_000, polling: 200 }).catch(() => null);
+  const last = mv?.kind === "escolha" ? mv.options.length - 1 : -1;
+  if (last >= 1) await mp.tap(`.escolhas [data-escolha="${last}"]`);
+  await mp.waitForFunction((t) => window.__gco.story().talk?.view.text === t, mv?.options?.[last], { timeout: 20_000, polling: 200 }).catch(() => null);
   const mv2 = (await mst()).talk?.view;
-  check("celular: tocar numa resposta escolhe ela", mv?.kind === "escolha" && mv2?.who === "Você" && mv2.text === mv.options[2], `${mv2?.who}: ${mv2?.text}`);
+  check("celular: tocar numa resposta escolhe ela", last >= 1 && mv2?.who === "Você" && mv2.text === mv.options[last], `${mv2?.who}: ${mv2?.text}`);
   await mp.evaluate(() => window.__gco.storySkip());
   await mp.waitForFunction(() => window.__gco.story().step === 1 && !!document.querySelector(".objetivo:not(.hidden) span:not(.hidden)"), null, { timeout: 30_000, polling: 200 }).catch(() => null);
   // a faixa some (conta o tempo do jogo: num aparelho lento demora mais)

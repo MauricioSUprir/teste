@@ -84,6 +84,15 @@ export class Wanted {
     }
   }
 
+  /** A polícia foi chamada (missão): alerta sobe para pelo menos `n`. */
+  raise(n: number): void {
+    if (n > this.level) {
+      this.level = Math.min(5, n);
+      this.kills = 0;
+    }
+    if (n > 0) this.unseen = 0;
+  }
+
   clear(): void {
     this.level = 0;
     this.unseen = 0;

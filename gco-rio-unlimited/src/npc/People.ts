@@ -615,7 +615,8 @@ export class Person implements Target {
     } else {
       this.state = "parado";
       this.yaw = dampAngle(this.yaw, g.yaw, 5, dt);
-      this.anim.play("Idle_Loop");
+      // quem espera numa missão fala gesticulando (setTalking)
+      this.anim.play(this.idleClip === "Idle_Talking_Loop" ? "Idle_Talking_Loop" : "Idle_Loop");
     }
     this.applyTransform(dt);
   }

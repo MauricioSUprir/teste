@@ -6,7 +6,7 @@
  */
 import type { Look } from "../characters/looks";
 import type { PlaceKind } from "../world/places/places";
-import type { Beat } from "./dialogue";
+import type { Beat, Cond } from "./dialogue";
 
 export interface Point {
   x: number;
@@ -28,7 +28,16 @@ export type TargetRef =
   | { kind: "quiosque"; name: string; dx: number; dz: number }
   | { kind: "contato"; id: string }
   | { kind: "lugar"; place: PlaceKind; name: string; row?: number; spot: "porta" | "balcao" | "rua" }
-  | { kind: "carro"; id: string };
+  | { kind: "carro"; id: string }
+  /**
+   * Lugar com nome dos bairros novos (a borracharia, o posto…): `dx` ao longo
+   * da fachada, `dz` para fora dela (negativo = para dentro do galpão), em
+   * metros a partir do meio da frente.
+   */
+  | { kind: "lote"; name: string; dx: number; dz: number };
+
+/** Lugar de uma loja (para o passo de assalto). */
+export type PlaceRef = Extract<TargetRef, { kind: "lugar" }>;
 
 /** Pessoa da história (fica num lugar fixo, com aparência fixa). */
 export interface ContactDef {
@@ -58,8 +67,17 @@ export interface GroupDef {
   /** Referência dos pontos `from`/`to` dos membros. */
   at: TargetRef;
   members: MemberDef[];
-  /** Fugir: sai correndo ao aparecer (o olheiro). Hostil: parte para a briga quando o passo "expulsar" começa. */
-  behavior: "fugir" | "hostil";
+  /**
+   * Fugir: sai correndo ao aparecer (o olheiro). Hostil: parte para a briga
+   * quando o passo "expulsar" começa. Parado: anda até o lugar e espera ali
+   * (quem conversa com o jogador numa missão).
+   */
+  behavior: "fugir" | "hostil" | "parado";
+  /**
+   * Contato que é esta mesma pessoa: enquanto a turma está em cena, ele some
+   * do lugar de sempre (não aparecem dois iguais).
+   */
+  replaces?: string;
 }
 
 export interface VehicleDef {
@@ -70,6 +88,11 @@ export interface VehicleDef {
   color: [number, number, number];
   /** Estaciona na vaga livre mais perto deste ponto. */
   near: TargetRef;
+  /**
+   * Fica exatamente em `near` (sem procurar vaga), virado para `yaw` (rad;
+   * num lote, a partir da direção da fachada). Para lugares sem vaga de rua.
+   */
+  exact?: { yaw: number };
 }
 
 interface StepBase {
@@ -77,17 +100,40 @@ interface StepBase {
   say?: Line[];
   /** Turmas e carros que aparecem quando o passo começa. */
   spawn?: string[];
+  /**
+   * Passo que só acontece se a condição valer (marcas das escolhas, como nas
+   * conversas): é assim que uma escolha muda o resto da missão.
+   */
+  when?: Cond;
+  /** A polícia é chamada quando o passo começa: alerta sobe para pelo menos isto. */
+  alert?: number;
+  /** Turmas que vão embora andando quando o passo começa. */
+  leave?: string[];
 }
 
 export type StepDef = StepBase &
   (
-    | { kind: "conversa"; beats: readonly Beat[] }
+    /** Conversa; `with`: com quem (nome de um contato ou de um membro de turma em cena; padrão: o contato mais perto). */
+    | { kind: "conversa"; beats: readonly Beat[]; with?: string }
     | { kind: "ir"; objective: string; target: TargetRef; radius: number; onFoot?: boolean }
     | { kind: "interagir"; objective: string; target: TargetRef; prompt: string }
     | { kind: "entrar"; objective: string; vehicle: string }
-    | { kind: "levar"; objective: string; vehicle: string; target: TargetRef; radius: number; limit?: number }
+    | {
+        kind: "levar";
+        objective: string;
+        vehicle: string;
+        target: TargetRef;
+        radius: number;
+        limit?: number;
+        /** Só vale chegar sem a polícia atrás (alerta zerado). */
+        clean?: boolean;
+      }
     | { kind: "expulsar"; objective: string; group: string }
     | { kind: "despistar"; objective: string }
+    /** Assaltar a loja (o assalto de sempre: mirar no atendente até ele entregar o caixa). */
+    | { kind: "assaltar"; objective: string; target: PlaceRef }
+    /** Descer do carro. */
+    | { kind: "sair"; objective: string }
   );
 
 export interface MissionDef {
@@ -103,6 +149,8 @@ export interface MissionDef {
   protect: string[];
   groups?: Record<string, GroupDef>;
   vehicles?: Record<string, VehicleDef>;
+  /** Carros da missão que saem do jogo no fim (desmontados no desmanche). */
+  scrap?: string[];
 }
 
 /** O que o jogo informa a cada quadro. */
@@ -120,6 +168,8 @@ export interface WorldView {
   interacted: boolean;
   /** Contatos mortos. */
   dead: readonly string[];
+  /** Nome da loja assaltada durante este passo (ou null). */
+  robbed: string | null;
   /** Quantos de uma turma ainda não foram expulsos. */
   left(group: string): number;
 }
@@ -144,8 +194,18 @@ export class MissionRun {
     readonly def: MissionDef,
     private readonly where: (t: TargetRef) => Point | null,
     private readonly names: (contact: string) => string = (c) => c,
+    /** Condição de um passo (`when`): o jogo responde com as marcas da história. */
+    private readonly test: (c: Cond) => boolean = () => true,
   ) {
+    this.index = this.nextIndex(0);
     this.enterStep();
+  }
+
+  /** Primeiro passo a partir de `i` cuja condição vale (o tamanho da lista se não há). */
+  private nextIndex(i: number): number {
+    const steps = this.def.steps;
+    while (i < steps.length && steps[i]!.when !== undefined && !this.test(steps[i]!.when!)) i++;
+    return i;
   }
 
   get step(): StepDef {
@@ -154,12 +214,12 @@ export class MissionRun {
 
   private enterStep(): void {
     this.stepTime = 0;
-    const s = this.step;
-    this.timeLeft = s.kind === "levar" && s.limit ? s.limit : null;
+    const s = this.def.steps[this.index];
+    this.timeLeft = s?.kind === "levar" && s.limit ? s.limit : null;
   }
 
   /** Objetivo na tela e o lugar do marcador. */
-  objective(w: Pick<WorldView, "vehicle">): { text: string; target: TargetRef | null } {
+  objective(w: Pick<WorldView, "vehicle" | "wanted">): { text: string; target: TargetRef | null } {
     const s = this.step;
     switch (s.kind) {
       case "conversa":
@@ -169,7 +229,13 @@ export class MissionRun {
           const name = this.def.vehicles?.[s.vehicle]?.name ?? "o carro";
           return { text: `Volte para ${name}`, target: { kind: "carro", id: s.vehicle } };
         }
+        // com a polícia atrás o marcador some: não é para levar a polícia até lá
+        if (s.clean && w.wanted > 0) return { text: "Despiste a polícia antes da entrega", target: null };
         return { text: s.objective, target: s.target };
+      case "assaltar":
+        return { text: s.objective, target: s.target };
+      case "sair":
+        return { text: s.objective, target: null };
       case "entrar":
         return { text: s.objective, target: { kind: "carro", id: s.vehicle } };
       case "ir":
@@ -192,6 +258,11 @@ export class MissionRun {
     if (w.down === "preso") return "Você foi preso";
     for (const c of this.def.protect) if (w.dead.includes(c)) return `${this.names(c)} morreu`;
     if (this.timeLeft !== null && this.timeLeft <= 0) return "O tempo acabou";
+    // o carro de que o passo precisa sumiu (destruído ou fora da cidade)
+    const s = this.step;
+    if ((s.kind === "entrar" || s.kind === "levar") && this.stepTime > 0.5 && w.vehicle !== s.vehicle && !this.where({ kind: "carro", id: s.vehicle })) {
+      return `Você perdeu ${this.def.vehicles?.[s.vehicle]?.name ?? "o carro da missão"}`;
+    }
     return null;
   }
 
@@ -210,8 +281,12 @@ export class MissionRun {
         return w.vehicle === s.vehicle;
       case "levar": {
         const t = this.where(s.target);
-        return !!t && w.vehicle === s.vehicle && dist(w.player, t) <= s.radius && Math.abs(w.speed) < 4;
+        return !!t && w.vehicle === s.vehicle && dist(w.player, t) <= s.radius && Math.abs(w.speed) < 4 && (!s.clean || w.wanted === 0);
       }
+      case "assaltar":
+        return w.robbed === s.target.name;
+      case "sair":
+        return w.vehicle === null;
       case "expulsar":
         return this.stepTime > 0.3 && w.left(s.group) === 0;
       case "despistar":
@@ -230,11 +305,12 @@ export class MissionRun {
       return { type: "fail", reason };
     }
     if (!this.stepDone(w)) return null;
-    if (this.index + 1 >= this.def.steps.length) {
+    const next = this.nextIndex(this.index + 1);
+    if (next >= this.def.steps.length) {
       this.finished = true;
       return { type: "done" };
     }
-    this.index++;
+    this.index = next;
     this.enterStep();
     return { type: "step", index: this.index };
   }
@@ -246,6 +322,13 @@ export class MissionRun {
   }
 }
 
+/**
+ * Versão da história gravada. Muda quando a história é reescrita: o que foi
+ * gravado com outra versão não vale mais (o jogo recomeça pela abertura nova).
+ * 2 = capítulo 1 "Dívida" (v0.14.0, roteiro baseado em crime).
+ */
+export const STORY_VERSION = 2;
+
 /** Missões concluídas, marcas das escolhas e se a abertura já passou (gravados no aparelho). */
 export class StoryProgress {
   readonly done = new Set<string>();
@@ -254,16 +337,19 @@ export class StoryProgress {
   /** A abertura da história já foi vista (ou pulada) neste jogo. */
   prologue = false;
 
-  /** Lê o que foi gravado. Aceita o formato antigo (só `done`, até a v0.9.1). */
+  /**
+   * Lê o que foi gravado. O que veio de outra versão da história (ou sem
+   * versão: até a v0.13.0) é deixado de lado.
+   */
   static load(raw: unknown, missions: readonly MissionDef[]): StoryProgress {
     const p = new StoryProgress();
     const ids = new Set(missions.map((m) => m.id));
-    const o = raw && typeof raw === "object" ? (raw as { done?: unknown; flags?: unknown; prologue?: unknown }) : {};
+    const o = raw && typeof raw === "object" ? (raw as { v?: unknown; done?: unknown; flags?: unknown; prologue?: unknown }) : {};
+    if (o.v !== STORY_VERSION) return p;
     for (const id of Array.isArray(o.done) ? o.done : []) if (typeof id === "string" && ids.has(id)) p.done.add(id);
     for (const f of Array.isArray(o.flags) ? o.flags : []) if (typeof f === "string" && f.length < 60 && !f.startsWith("_")) p.flags.add(f);
     for (const id of p.done) p.flags.add(`feito:${id}`);
-    // quem já tinha começado a história antes da abertura existir não precisa vê-la
-    p.prologue = o.prologue === true || p.done.size > 0;
+    p.prologue = o.prologue === true;
     return p;
   }
 
@@ -301,8 +387,8 @@ export class StoryProgress {
     return of.length > 0 && of.every((m) => this.done.has(m.id));
   }
 
-  toJSON(): { done: string[]; flags: string[]; prologue: boolean } {
-    return { done: [...this.done], flags: [...this.flags], prologue: this.prologue };
+  toJSON(): { v: number; done: string[]; flags: string[]; prologue: boolean } {
+    return { v: STORY_VERSION, done: [...this.done], flags: [...this.flags], prologue: this.prologue };
   }
 }
 

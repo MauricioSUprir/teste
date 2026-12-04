@@ -177,47 +177,88 @@ describe("diálogos: capítulo 1", () => {
     }
   });
 
-  it("Taxa de proteção: conversar faz um Tubarão desistir; pagar exige R$ 200 e manda os três embora", () => {
-    const m3 = MISSIONS.find((m) => m.id === "taxa-de-protecao")!;
-    const start = m3.steps[0]!;
-    if (start.kind !== "conversa") throw new Error("esperava conversa");
-    const options = (money: number) => {
-      const run = new DialogueRun(start.beats, ctx(money));
-      readUntilChoice(run);
-      return run;
-    };
-    expect(options(150).view).toEqual({ kind: "escolha", options: ["Vaza, Cação. Aqui ninguém paga mais nada.", "Calma. Ninguém precisa se machucar."] });
-    const talk = ctx(500);
-    const r1 = new DialogueRun(start.beats, talk);
+  /** Conversa `n` (contando só as conversas) de uma missão. */
+  const convo = (id: string, n: number): readonly Beat[] => {
+    const list = MISSIONS.find((m) => m.id === id)!.steps.filter((x) => x.kind === "conversa");
+    const st = list[n]!;
+    if (st.kind !== "conversa") throw new Error("esperava conversa");
+    return st.beats;
+  };
+
+  it("Primeiro dia: apertar ou aliviar o Toninho fica marcado e o Vando cobra a diferença", () => {
+    const toninho = convo("primeiro-dia", 2);
+    const press = ctx();
+    const r1 = new DialogueRun(toninho, press);
     readUntilChoice(r1);
-    r1.choose(1);
+    expect(r1.view).toEqual({ kind: "escolha", options: ["Metade não serve. Paga tudo agora.", "Paga a metade. O resto eu explico pro Vando."] });
+    r1.choose(0);
     r1.skipAll();
-    expect(talk.effects).toEqual([{ leave: { group: "tubaroes", count: 1 } }]);
-    expect(talk.flags.has("conversou-com-cacao")).toBe(true);
-    const pay = ctx(500);
-    const r2 = new DialogueRun(start.beats, pay);
+    expect([...press.flags]).toEqual(["apertou-toninho"]);
+    const ease = ctx();
+    const r2 = new DialogueRun(toninho, ease);
     readUntilChoice(r2);
-    expect(r2.view.kind === "escolha" && r2.view.options.length).toBe(3);
-    r2.choose(2);
+    r2.choose(1);
     r2.skipAll();
-    expect(pay.cash).toBe(300);
-    expect(pay.effects[0]).toEqual({ money: -200, leave: { group: "tubaroes", count: 3 } });
-    // a promessa da primeira missão volta na terceira
-    const promised = new DialogueRun(start.beats, ctx(0, ["prometeu-resolver"]));
-    expect(readUntilChoice(promised).some((l) => /Você disse que resolvia/.test(l))).toBe(true);
-    // e o fim da missão muda se pagou
-    const end = m3.steps[m3.steps.length - 1]!;
-    if (end.kind !== "conversa") throw new Error("esperava conversa");
-    expect(readUntilChoice(new DialogueRun(end.beats, ctx(0, ["pagou-taxa"])))[0]).toMatch(/Você pagou/);
-    expect(readUntilChoice(new DialogueRun(end.beats, ctx(0)))[0]).toMatch(/cara do Cação/);
+    expect([...ease.flags]).toEqual(["aliviou-toninho"]);
+    // no fim da missão o Vando sabe o que aconteceu
+    const vando = convo("primeiro-dia", 4);
+    expect(readUntilChoice(new DialogueRun(vando, ctx(0, ["aliviou-toninho"]))).join("\n")).toMatch(/faltando a metade do Toninho/);
+    expect(readUntilChoice(new DialogueRun(vando, ctx(0, ["apertou-toninho"]))).join("\n")).toMatch(/Tudo certinho/);
   });
 
-  it("conversa com a Dona Zélia muda depois do capítulo", () => {
+  it("Taxa de proteção: quebrar, pagar R$ 300 (só com dinheiro) ou avisar a Zélia", () => {
+    const ivone = convo("taxa-de-protecao", 1);
+    const at = (money: number) => {
+      const run = new DialogueRun(ivone, ctx(money));
+      readUntilChoice(run);
+      return run.view;
+    };
+    expect(at(100)).toEqual({ kind: "escolha", options: ["[Quebrar o quiosque]", "Espera aqui. Vou falar com a Dona Zélia."] });
+    expect(at(300)).toEqual({ kind: "escolha", options: ["[Quebrar o quiosque]", "[Pagar a taxa dela: R$ 300]", "Espera aqui. Vou falar com a Dona Zélia."] });
+    const smash = ctx(500);
+    const r1 = new DialogueRun(ivone, smash);
+    readUntilChoice(r1);
+    r1.choose(0);
+    r1.skipAll();
+    expect(smash.flags.has("quebrou-quiosque")).toBe(true);
+    expect(smash.effects).toEqual([{ leave: { group: "ivone", count: 1 } }]);
+    const pay = ctx(500);
+    const r2 = new DialogueRun(ivone, pay);
+    readUntilChoice(r2);
+    r2.choose(1);
+    r2.skipAll();
+    expect(pay.cash).toBe(200);
+    expect(pay.flags.has("pagou-por-ivone")).toBe(true);
+    // o Cação reage a cada escolha
+    const end = convo("taxa-de-protecao", 3);
+    expect(readUntilChoice(new DialogueRun(end, ctx(0, ["quebrou-quiosque"])))[0]).toMatch(/gritaria/);
+    expect(readUntilChoice(new DialogueRun(end, ctx(0, ["pagou-por-ivone"])))[0]).toMatch(/Assim, do nada/);
+    expect(readUntilChoice(new DialogueRun(end, ctx(0, ["avisou-zelia"])))[0]).toMatch(/Achei que ela ia dar trabalho/);
+  });
+
+  it("conversa com a Dona Zélia muda com o que o protagonista fez", () => {
     const zelia = CONTACTS.find((c) => c.id === "zelia")!;
-    const before = new DialogueRun(zelia.talk, ctx());
-    const after = new DialogueRun(zelia.talk, ctx(0, ["feito:taxa-de-protecao"]));
-    expect(readUntilChoice(before)).not.toEqual(readUntilChoice(after));
-    expect(after.view.kind).toBe("escolha");
+    const first = (f: string[]) => readUntilChoice(new DialogueRun(zelia.talk, ctx(0, f)))[0];
+    expect(first([])).toMatch(/sombra/);
+    expect(first(["feito:primeiro-assalto"])).toMatch(/Soube do mercado/);
+    // quem quebrou o quiosque da comadre dela é recebido friamente
+    expect(first(["feito:primeiro-assalto", "quebrou-quiosque"])).toBe("Dona Zélia: Ah. É você.");
+    const after = new DialogueRun(zelia.talk, ctx(0, ["feito:primeiro-dia"]));
+    readUntilChoice(after);
+    expect(after.view.kind === "escolha" && after.view.options).toContain("Quanto falta da dívida?");
+  });
+
+  it("os outros contatos: o Cação desconfia de quem avisou a Zélia; o Vando e o Aníbal conversam", () => {
+    const cacao = CONTACTS.find((c) => c.id === "cacao")!;
+    const run = new DialogueRun(cacao.talk, ctx(0, ["avisou-zelia"]));
+    readUntilChoice(run);
+    run.choose(1);
+    expect(readUntilChoice(run).join("\n")).toMatch(/Confio desconfiando/);
+    for (const id of ["vando", "anibal"]) {
+      const r = new DialogueRun(CONTACTS.find((c) => c.id === id)!.talk, ctx());
+      readUntilChoice(r);
+      expect(r.view.kind, id).toBe("escolha");
+    }
   });
 });
 
