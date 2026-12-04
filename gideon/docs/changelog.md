@@ -272,3 +272,7 @@
   - mouse mais rápido e espera inteligente (segue quando a tela para de mudar).
 
   Testado com servidor falso. Página de download e Core já pedem a 2.5. **O servidor só vai ao ar quando o Supabase sair do bloqueio (~11/12).**
+- **Holograma de mesa (ideia 2 das "surreais", decisão 033):**
+  - botão 🔺 Holograma na página de voz: o rosto 4 vezes em cruz, para uma pirâmide de plástico em cima do celular;
+  - a conversa por voz continua; tem ajustes de tamanho, meio e inverter, e um guia "Como montar";
+  - roda no aparelho, então funciona mesmo com o Supabase bloqueado.

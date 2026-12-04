@@ -49,7 +49,7 @@
   #topo-dir { display:flex; align-items:center; gap:10px; }
   #btnMaos[aria-pressed="true"] { background:#0d3a52; border-color:#27c4ff; color:#fff; }
   #btnEquipe, #btnNexus, #btnCore { text-decoration:none; }
-  #btnHist, #btnMaos, #btnEquipe, #btnNexus, #btnCore { background:rgba(10,18,28,.7); border:1px solid #1c3a52; color:#8fd8ff; border-radius:999px; padding:5px 11px; font-size:12px; cursor:pointer; }
+  #btnHist, #btnMaos, #btnEquipe, #btnNexus, #btnCore, #btnHolo { background:rgba(10,18,28,.7); border:1px solid #1c3a52; color:#8fd8ff; border-radius:999px; padding:5px 11px; font-size:12px; cursor:pointer; }
   #cartoes { position:fixed; z-index:5; right:16px; top:56px; width:min(340px, 32vw); max-height:calc(100vh - 220px); overflow-y:auto; display:flex; flex-direction:column; gap:10px; scrollbar-width:thin; }
   .cartao { background:rgba(6,14,24,.82); border:1px solid rgba(60,170,255,.35); border-radius:12px; padding:10px 12px; box-shadow:0 0 18px rgba(30,140,255,.15); backdrop-filter:blur(4px); animation:entra .35s ease; }
   .cartao.some { opacity:0; transform:translateX(12px); transition:all .4s; }
@@ -73,6 +73,23 @@
     #cartoes { left:12px; right:12px; top:auto; bottom:150px; width:auto; max-height:none; flex-direction:row; overflow-x:auto; overflow-y:hidden; scroll-snap-type:x mandatory; }
     .cartao { flex:0 0 82%; max-height:34vh; overflow-y:auto; scroll-snap-align:start; }
   }
+  /* holograma de pirâmide: tela preta com o rosto 4 vezes; os botões somem sozinhos para não aparecer no reflexo */
+  #holo { position:fixed; inset:0; z-index:40; background:#000; display:none; }
+  #holo.on { display:block; }
+  #holoCv { position:absolute; inset:0; width:100%; height:100%; display:block; cursor:pointer; -webkit-tap-highlight-color:transparent; }
+  #holoBarra { position:absolute; left:50%; transform:translateX(-50%); bottom:max(12px, env(safe-area-inset-bottom)); display:flex; flex-wrap:wrap; justify-content:center; align-items:center; gap:8px;
+    width:min(560px, calc(100vw - 24px)); padding:8px 10px; border-radius:14px; background:rgba(8,14,22,.92); border:1px solid #1c3a52; transition:opacity .5s; font-size:12px; color:#8fb8d6; }
+  #holoBarra button { background:rgba(10,18,28,.9); border:1px solid #1c3a52; color:#8fd8ff; border-radius:999px; padding:6px 11px; font-size:12px; cursor:pointer; }
+  #holoBarra label { display:flex; align-items:center; gap:6px; }
+  #holoBarra input[type=range] { width:92px; accent-color:#27c4ff; }
+  #holoEstado { position:absolute; top:max(12px, env(safe-area-inset-top)); left:50%; transform:translateX(-50%); font-size:11px; letter-spacing:.15em; text-transform:uppercase; color:#4f7896; transition:opacity .5s; }
+  #holo.quieto #holoBarra, #holo.quieto #holoEstado { opacity:0; pointer-events:none; }
+  #holoAjuda { position:absolute; inset:0; display:none; place-items:center; padding:20px; background:rgba(0,0,0,.9); }
+  #holoAjuda.on { display:grid; }
+  #holoAjuda div { max-width:440px; background:#07101a; border:1px solid #1c3a52; border-radius:14px; padding:16px 18px; line-height:1.5; font-size:14px; }
+  #holoAjuda h2 { font-size:15px; color:#bfe6ff; margin-bottom:8px; }
+  #holoAjuda ol { padding-left:20px; display:grid; gap:6px; }
+  #holoAjuda button { margin-top:12px; width:100%; background:rgba(39,196,255,.15); border:1px solid #27c4ff; color:#dff6ff; border-radius:8px; padding:8px; cursor:pointer; }
   /* histórico das conversas */
   #historico { position:fixed; z-index:20; top:0; right:0; bottom:0; width:min(440px, 100vw); background:rgba(4,8,14,.97); border-left:1px solid #13283a; transform:translateX(105%); transition:transform .3s; display:flex; flex-direction:column; }
   #historico.on { transform:none; }
@@ -87,7 +104,7 @@
 </head>
 <body>
 <main>
-  <header><h1>GIDEON</h1><div id="topo-dir"><button id="btnMaos" aria-pressed="false" title="Ligado: diga &quot;GIDEON&quot; para chamar, sem tocar na tela. O reconhecimento de voz do navegador ouve até você chamar.">🎙️ Mãos livres</button><button id="btnHist" aria-label="Ver histórico das conversas">🕘 Histórico</button><a id="btnEquipe" href="equipe.html" title="O que a equipe de agentes está fazendo">👥 Equipe</a><a id="btnNexus" href="nexus.html" title="Área de trabalho: conversa, notificações, aprovações, arquivos, terminal e editor">🖥️ Nexus</a><a id="btnCore" href="core.html" title="GIDEON Core: núcleo 3D com o centro de comando e os labs">🌐 Core</a><div id="estado">desligado</div></div></header>
+  <header><h1>GIDEON</h1><div id="topo-dir"><button id="btnMaos" aria-pressed="false" title="Ligado: diga &quot;GIDEON&quot; para chamar, sem tocar na tela. O reconhecimento de voz do navegador ouve até você chamar.">🎙️ Mãos livres</button><button id="btnHist" aria-label="Ver histórico das conversas">🕘 Histórico</button><a id="btnEquipe" href="equipe.html" title="O que a equipe de agentes está fazendo">👥 Equipe</a><a id="btnNexus" href="nexus.html" title="Área de trabalho: conversa, notificações, aprovações, arquivos, terminal e editor">🖥️ Nexus</a><a id="btnCore" href="core.html" title="GIDEON Core: núcleo 3D com o centro de comando e os labs">🌐 Core</a><button id="btnHolo" title="Holograma: o rosto 4 vezes em cruz, para uma pirâmide de plástico em cima da tela">🔺 Holograma</button><div id="estado">desligado</div></div></header>
   <div id="diag" hidden></div>
   <select id="mics" hidden aria-label="Microfone"></select>
   <section id="palco" role="button" aria-label="Toque para falar com o GIDEON"><canvas id="orbe" width="800" height="800" aria-hidden="true"></canvas><div id="dica">Toque para conversar</div><div id="barra"><i id="nivel"></i></div></section>
@@ -95,6 +112,29 @@
   <section id="legendas"><div class="fala dono" id="ultDono" hidden></div><div class="fala gideon" id="ultGideon" hidden></div></section>
 </main>
 <aside id="cartoes" aria-live="polite"></aside>
+<section id="holo" aria-label="Holograma de pirâmide">
+  <canvas id="holoCv" aria-label="Toque para conversar"></canvas>
+  <div id="holoEstado"></div>
+  <div id="holoBarra">
+    <label title="Tamanho das 4 imagens">Tamanho <input id="holoTam" type="range" min="50" max="100" value="100"></label>
+    <label title="Quadradinho do meio, onde fica a ponta da pirâmide">Meio <input id="holoVao" type="range" min="5" max="30" value="12"></label>
+    <button id="holoInv" title="Use se o rosto aparecer de cabeça para baixo">⇅ Inverter</button>
+    <button id="holoComo">❓ Como montar</button>
+    <button id="holoSair">✕ Sair</button>
+  </div>
+  <div id="holoAjuda"><div>
+    <h2>🔺 Pirâmide do holograma</h2>
+    <ol>
+      <li>Corte 4 pedaços de plástico transparente (capa de CD, tampa de embalagem ou garrafa PET lisa) no formato de trapézio: <b>6 cm</b> embaixo, <b>1 cm</b> em cima, <b>3,5 cm</b> de altura. Tablet: dobre as medidas.</li>
+      <li>Junte os 4 com fita, formando uma pirâmide sem a ponta.</li>
+      <li>Deite o celular, brilho no máximo, e apoie a pirâmide <b>de ponta para baixo</b> no quadradinho do meio.</li>
+      <li>Apague a luz e olhe de lado, na altura da pirâmide: o rosto flutua lá dentro.</li>
+      <li>Para conversar sem tocar, ligue o <b>🎙️ Mãos livres</b> antes e diga "GIDEON". Ou toque na tela.</li>
+      <li>Rosto de cabeça para baixo? Toque em <b>⇅ Inverter</b>. Imagens grandes ou pequenas demais? Use <b>Tamanho</b> e <b>Meio</b>.</li>
+    </ol>
+    <button id="holoOk">Entendi</button>
+  </div></div>
+</section>
 <aside id="historico" aria-label="Histórico das conversas"><header><h1>HISTÓRICO</h1><button id="fecharHist" aria-label="Fechar">✕</button></header><div id="listaHist"></div></aside>
 <div id="aviso"><p>Para abrir o GIDEON Home, mande <code>/home</code> para o GIDEON no Telegram e toque no link que ele enviar.<br><br>O link é pessoal e vale 30 dias.</p></div>
 <script>
@@ -494,6 +534,47 @@ $("btnMaos").addEventListener("click", (e) => {
   if (maosLivres) ouvirChamado();
   else { pararChamado(); if (estado === "esperando") mudar("desligado", "Toque para conversar"); }
 });
+// ---------- holograma de pirâmide ----------
+// O rosto 3D (rosto.js) desenha 4 cópias no #holoCv. A conversa continua igual: toque na tela ou diga "GIDEON" (mãos livres).
+const holoOp = { tamanho: 1, vao: 0.12, invertido: false, guia: true };
+try { Object.assign(holoOp, JSON.parse(localStorage.getItem("gideon_holo") || "{}"), { guia: true }); } catch {}
+let holoTrava = null, holoTimer = 0, holoEstadoTimer = 0;
+const salvarHolo = () => { try { const { tamanho, vao, invertido } = holoOp; localStorage.setItem("gideon_holo", JSON.stringify({ tamanho, vao, invertido })); } catch {} };
+function holoAcordar() { // mostra os botões e o quadradinho do meio; somem depois de 5 s parados
+  $("holo").classList.remove("quieto"); holoOp.guia = true; clearTimeout(holoTimer);
+  holoTimer = setTimeout(() => { if ($("holoAjuda").classList.contains("on")) return; $("holo").classList.add("quieto"); holoOp.guia = false; }, 5000);
+}
+async function abrirHolo() {
+  if (!window.gideonHolo) { mudar(estado, "O holograma precisa do rosto 3D, que este aparelho não abriu"); return; }
+  $("holoTam").value = Math.round(holoOp.tamanho * 100); $("holoVao").value = Math.round(holoOp.vao * 100);
+  $("holo").classList.add("on"); window.gideonHolo($("holoCv"), holoOp); holoAcordar();
+  try { await document.documentElement.requestFullscreen?.({ navigationUI: "hide" }); } catch {}
+  try { holoTrava = await navigator.wakeLock?.request("screen"); } catch {}
+  try { if (!localStorage.getItem("gideon_holo_viu")) { $("holoAjuda").classList.add("on"); localStorage.setItem("gideon_holo_viu", "1"); } } catch {}
+  clearInterval(holoEstadoTimer); holoEstadoTimer = setInterval(() => { $("holoEstado").textContent = $("estado").textContent; }, 300);
+}
+function fecharHolo() {
+  if (!$("holo").classList.contains("on")) return;
+  $("holo").classList.remove("on", "quieto"); $("holoAjuda").classList.remove("on"); clearTimeout(holoTimer); clearInterval(holoEstadoTimer);
+  window.gideonHolo?.(null);
+  try { holoTrava?.release(); } catch {} holoTrava = null;
+  try { if (document.fullscreenElement) document.exitFullscreen(); } catch {}
+}
+$("btnHolo").addEventListener("click", (e) => { e.stopPropagation(); abrirHolo(); });
+$("holoSair").addEventListener("click", fecharHolo);
+$("holoCv").addEventListener("click", () => { holoAcordar(); $("palco").click(); }); // tocar no holograma = tocar no palco (conversar / parar)
+$("holo").addEventListener("pointermove", holoAcordar);
+$("holoInv").addEventListener("click", () => { holoOp.invertido = !holoOp.invertido; salvarHolo(); holoAcordar(); });
+$("holoComo").addEventListener("click", () => { $("holoAjuda").classList.add("on"); holoAcordar(); });
+$("holoOk").addEventListener("click", () => { $("holoAjuda").classList.remove("on"); holoAcordar(); });
+for (const [id, k] of [["holoTam", "tamanho"], ["holoVao", "vao"]])
+  $(id).addEventListener("input", (e) => { holoOp[k] = Number(e.target.value) / 100; salvarHolo(); window.gideonHolo?.($("holoCv"), holoOp); holoAcordar(); });
+document.addEventListener("keydown", (e) => { if (e.key === "Escape") fecharHolo(); });
+document.addEventListener("visibilitychange", async () => { // a trava de tela cai quando a aba some; volta junto
+  if (document.visibilityState === "visible" && $("holo").classList.contains("on") && !holoTrava) { try { holoTrava = await navigator.wakeLock?.request("screen"); } catch {} }
+});
+if (location.hash.includes("holograma")) addEventListener("load", () => setTimeout(abrirHolo, 600)); // link direto: .../#holograma
+
 try { // estava ligado da última vez: liga de novo no primeiro toque (o navegador só libera o som depois de um toque)
   if (Reconhecedor && localStorage.getItem("gideon_maos") === "1") {
     $("dica").textContent = "Toque em qualquer lugar para voltar ao mãos livres";

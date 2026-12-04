@@ -21,7 +21,8 @@ export function iniciarRosto(palco) {
   const renderer = new T.WebGLRenderer({ antialias: true, powerPreference: "high-performance" });
   renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 1.5));
   // #04060c: o composer converte a cor de limpeza para sRGB duas vezes; este valor compensa e o fundo sai igual ao da página
-  renderer.setClearColor(new T.Color().setRGB(0.0012 / 12.92, 0.0018 / 12.92, 0.0037 / 12.92), 1);
+  const corFundo = new T.Color().setRGB(0.0012 / 12.92, 0.0018 / 12.92, 0.0037 / 12.92), preto = new T.Color(0, 0, 0);
+  renderer.setClearColor(corFundo, 1);
   renderer.domElement.id = "rosto";
   document.body.prepend(renderer.domElement);
   const cena = new T.Scene(), camera = new T.PerspectiveCamera(30, 1, 1, 400), cabeca = new T.Group(); cena.add(cabeca);
@@ -103,7 +104,8 @@ export function iniciarRosto(palco) {
   }
   const geoRiscos = new T.BufferGeometry();
   geoRiscos.setAttribute("position", new T.BufferAttribute(posRiscos, 3)); geoRiscos.setAttribute("color", new T.BufferAttribute(corRiscos, 3).setUsage(T.DynamicDrawUsage));
-  cena.add(new T.LineSegments(geoRiscos, new T.LineBasicMaterial({ vertexColors: true, transparent: true, blending: T.AdditiveBlending, depthWrite: false })));
+  const linhasFundo = new T.LineSegments(geoRiscos, new T.LineBasicMaterial({ vertexColors: true, transparent: true, blending: T.AdditiveBlending, depthWrite: false }));
+  cena.add(linhasFundo);
   const QP = 260, posPart = new Float32Array(QP * 3), velPart = new Float32Array(QP);
   for (let i = 0; i < QP; i++) { posPart.set([(Math.random() - 0.5) * 40, (Math.random() - 0.5) * 40, -14 + Math.random() * 20], i * 3); velPart[i] = 0.4 + Math.random() * 1.2; }
   const geoPart = new T.BufferGeometry(); geoPart.setAttribute("position", new T.BufferAttribute(posPart, 3).setUsage(T.DynamicDrawUsage));
@@ -123,6 +125,13 @@ export function iniciarRosto(palco) {
   composer.addPass(new T.OutputPass());
   const MEIO = 0.8;
   function ajustar() {
+    if (holo) { // holograma: o rosto sozinho num quadrado, sem deslocamento; a página copia 4 vezes
+      const pr = renderer.getPixelRatio(), lado = Math.round(Math.min(640 / pr, Math.max(96, medidasHolo().s)));
+      renderer.setSize(lado, lado, false); composer.setSize(lado, lado); bloom.resolution.set(Math.round(lado / 2), Math.round(lado / 2));
+      const tg = Math.tan(T.MathUtils.degToRad(camera.fov / 2));
+      camera.aspect = 1; camera.clearViewOffset(); camera.position.set(0, MEIO, 28 / 2 / tg * 1.02); camera.lookAt(0, MEIO, 0);
+      camera.updateProjectionMatrix(); return;
+    }
     const W = window.innerWidth || 1, H = window.innerHeight || 1, r = palco.getBoundingClientRect(), w = r.width || W, h = Math.max(120, (r.height || H) - 56); // 56 px embaixo para o aviso e a barra do microfone
     renderer.setSize(W, H, false); composer.setSize(W, H); bloom.resolution.set(Math.round(W / 2), Math.round(H / 2));
     camera.aspect = W / H;
@@ -132,6 +141,38 @@ export function iniciarRosto(palco) {
     camera.setViewOffset(W, H, W / 2 - (r.left + w / 2), H / 2 - (r.top + h / 2), W, H); // desloca a imagem até o centro do palco
     camera.updateProjectionMatrix();
   }
+  // ---------- holograma de pirâmide (Pepper's ghost) ----------
+  // O mesmo rosto 4 vezes em cruz, num fundo preto, com o alto da cabeça para fora e espelhado: cada face da pirâmide
+  // (de ponta para baixo no meio da tela) reflete uma cópia, e o rosto parece flutuar dentro dela.
+  let holo = null;
+  function medidasHolo() {
+    const cv = holo.cv, dpr = Math.min(window.devicePixelRatio || 1, 2), W = cv.clientWidth || 1, H = cv.clientHeight || 1;
+    if (cv.width !== Math.round(W * dpr) || cv.height !== Math.round(H * dpr)) { cv.width = Math.round(W * dpr); cv.height = Math.round(H * dpr); }
+    const L = Math.min(W, H) * (holo.op.tamanho ?? 1), c = L * (holo.op.vao ?? 0.12);
+    return { dpr, c, s: (L - c) / 2 };
+  }
+  function desenharHolo() {
+    const { cv, g, op } = holo, m = medidasHolo(), s = m.s * m.dpr, c = m.c * m.dpr, fonte = renderer.domElement;
+    g.setTransform(1, 0, 0, 1, 0, 0); g.globalCompositeOperation = "source-over"; g.fillStyle = "#000"; g.fillRect(0, 0, cv.width, cv.height);
+    g.globalCompositeOperation = "lighter"; // as quinas pretas das cópias se cruzam sem apagar nada
+    for (let i = 0; i < 4; i++) { // 0 embaixo, 1 esquerda, 2 em cima, 3 direita (+y local aponta para fora)
+      g.setTransform(1, 0, 0, 1, cv.width / 2, cv.height / 2); g.rotate(i * Math.PI / 2); g.translate(0, c / 2 + s / 2);
+      if (op.invertido) g.scale(-1, 1); else g.scale(1, -1); // cabeça para fora, espelhada (o reflexo desfaz o espelho)
+      g.drawImage(fonte, -s / 2, -s / 2, s, s); g.drawImage(fonte, -s / 2, -s / 2, s, s); // 2 vezes: o plástico reflete pouca luz, então dobra o brilho
+    }
+    g.setTransform(1, 0, 0, 1, 0, 0); g.globalCompositeOperation = "source-over";
+    if (op.guia) { // quadradinho do meio, onde vai a ponta da pirâmide (só enquanto os botões aparecem)
+      g.strokeStyle = "rgba(90,170,230,.55)"; g.lineWidth = Math.max(1, m.dpr);
+      g.strokeRect(cv.width / 2 - c / 2, cv.height / 2 - c / 2, c, c);
+    }
+  }
+  window.gideonHolo = (cv, op) => { // cv: <canvas> 2D da tela do holograma; null volta ao normal. op: { tamanho, vao, invertido, guia } (a página muda ao vivo)
+    holo = cv ? { cv, g: cv.getContext("2d"), op: op || {} } : null;
+    linhasFundo.visible = particulas.visible = halo.visible = !holo; // só o rosto: preto vira transparente na pirâmide
+    renderer.setClearColor(holo ? preto : corFundo, 1);
+    ajustar(); return true;
+  };
+
   new ResizeObserver(ajustar).observe(palco); window.addEventListener("resize", ajustar); ajustar();
 
   // ---------- animação ----------
@@ -220,6 +261,7 @@ export function iniciarRosto(palco) {
     bloom.strength = 0.55 + abre * 0.15 + nivelOuvido * 0.1;
 
     composer.render();
+    if (holo) desenharHolo(); // logo depois de desenhar, enquanto a imagem do WebGL ainda vale
   }
   requestAnimationFrame(quadro);
   if (location.search.includes("depurar")) window.__rosto = { cena, halo, particulas, bloom, composer, renderer, cabeca, matLinhas, pesos };
