@@ -1954,8 +1954,9 @@ que ganhou piso configurável e trechos de ré.
   amostras (a cada 0,1 s), a menor distância entre aviões no chão (63 m) e o
   console sem erros.
 - `aviao.mjs` com os aviões da IA no jogo: na primeira rodada aqui, 16/17 (só
-  a curva, no limite da verificação; corrigida abaixo); no CI do commit 588a9e5
-  (v0.15.0), 17/17. `regiao.mjs` com a correção abaixo: 17/17 aqui (81 km/h).
+  a curva, no limite da verificação; corrigida abaixo); com a correção, 17/17
+  aqui (curva de 0,70 rad). `regiao.mjs` com a correção abaixo: 17/17 aqui
+  (81 km/h).
 
 **Problemas achados (e corrigidos):**
 - O trem só terminava de recolher no fim da curva sobre o mar, a 227 m de
