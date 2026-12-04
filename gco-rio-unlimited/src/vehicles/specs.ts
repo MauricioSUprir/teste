@@ -156,7 +156,7 @@ export const MOTO_SPECS: readonly MotoSpec[] = [
     topSpeed: 31,
     drive: "rear",
     seatHeight: 0.8,
-    seatZ: -0.16,
+    seatZ: -0.36,
   },
   {
     kind: "moto",
@@ -175,7 +175,7 @@ export const MOTO_SPECS: readonly MotoSpec[] = [
     topSpeed: 44,
     drive: "rear",
     seatHeight: 0.83,
-    seatZ: -0.24,
+    seatZ: -0.34,
   },
 ];
 

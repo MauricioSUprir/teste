@@ -133,6 +133,7 @@ export class PoliceSystem {
   /** Pinta a viatura: faixas, nome nas portas e giroflex no teto. */
   private livery(v: Vehicle): [Mesh, Mesh] {
     const s = v.spec;
+    if (s.kind !== "car") throw new Error("a viatura é sempre um carro");
     const roof = profileAt(s.profile.roof, (s.profile.roofPanel[0] + s.profile.roofPanel[1]) / 2);
     const scene = this.scene;
     const part = (w: number, h: number, d: number, x: number, y: number, z: number, m: PBRMaterial | StandardMaterial) => {

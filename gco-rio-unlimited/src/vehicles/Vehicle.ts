@@ -10,8 +10,10 @@ import { PhysicsRaycastResult } from "@babylonjs/core/Physics/physicsRaycastResu
 import type { PhysicsEngine } from "@babylonjs/core/Physics/v2/physicsEngine";
 import type { Scene } from "@babylonjs/core/scene";
 import { MASK } from "../physics/Physics";
-import { profileAt, type CarSpec } from "./specs";
+import { profileAt, type VehicleSpec } from "./specs";
 import { type CarMasters, wheelMounts } from "./carModel";
+import { type MotoMasters, MotoRig, motoWheelMounts } from "./motoModel";
+import { KICKSTAND_LEAN, MOTO_TANK, RIDER_MASS, bikeRpm, bikeSteer, fallsOnImpact, leanFor, leanStep, motoSoundRpm, uprightAccel } from "./bike";
 import { type CarCondition, type CarState, TANK, applyImpact, burnFuel, carState, enginePower, newCondition } from "./condition";
 import {
   type SuspensionParams,
@@ -46,8 +48,9 @@ interface Wheel {
   mount: Vector3; // espaço do carro, no topo do curso da suspensão
   front: boolean;
   left: boolean;
-  steerNode: TransformNode;
-  spinNode: TransformNode;
+  /** Nós visuais da roda do carro (na moto, quem mexe nas rodas é o MotoRig). */
+  steerNode: TransformNode | null;
+  spinNode: TransformNode | null;
   compression: number;
   contact: boolean;
   fz: number;
@@ -64,13 +67,30 @@ interface Wheel {
  * Um carro: corpo rígido no Havok sustentado por quatro "rodas de raio"
  * (suspensão por raios), com pneus, motor, freios, freio de mão e direção.
  *
+ * A moto (v0.12.0) é o mesmo veículo com duas rodas no meio: o corpo fica de
+ * pé por um torque de equilíbrio, os pneus empurram na altura do centro de
+ * massa e a inclinação nas curvas é desenhada (moto e piloto deitam juntos).
+ * Numa batida forte ela cai de lado.
+ *
  * Parado e longe do jogador, o carro fica "estacionado" (corpo cinemático, sem
  * custo de simulação); perto do carro do jogador ou dirigido, vira dinâmico.
  */
 export class Vehicle {
   readonly root: TransformNode;
   readonly body: PhysicsBody;
-  readonly spec: CarSpec;
+  readonly spec: VehicleSpec;
+  /** Nós da moto (null nos carros). */
+  readonly moto: MotoRig | null = null;
+  /** Moto caída de lado (batida forte): sem equilíbrio nem motor até alguém levantar. */
+  fallen = false;
+  /** A moto caiu (o jogo joga o piloto longe). */
+  onFall: ((v: Vehicle, jolt: number) => void) | null = null;
+  /** Inclinação da moto nas curvas (rad, + para a direita). */
+  lean = 0;
+  private lastYaw = 0;
+  private hasYaw = false;
+  /** Pai das peças da carroceria (o nó do carro, ou o nó que deita na moto). */
+  private readonly visualRoot: TransformNode;
   readonly wheels: Wheel[] = [];
   readonly susp: SuspensionParams;
   readonly input: DriveInput = { throttle: 0, steer: 0, handbrake: false };
@@ -116,10 +136,12 @@ export class Vehicle {
   private hasPrev = false;
   private hitSum = 0;
   private hitGap = 0;
-  private readonly masters: CarMasters;
+  private readonly masters: CarMasters | MotoMasters;
   /** Só para testes: desliga as forças dos pneus / registra as forças de cada roda. */
   debugNoTires = false;
   debugEnabled = false;
+  /** Diagnóstico (testes): trancos por passo acima de 0,3 m/s (x, y, z). */
+  readonly joltLog: number[][] = [];
   /** Diagnóstico do último passo (testes): ponto e forças de cada roda. */
   readonly debug: Array<{ at: number[]; fx: number; fy: number; fz: number; vLat: number; vLong: number }> = [];
   private readonly cgY: number;
@@ -140,7 +162,7 @@ export class Vehicle {
   constructor(
     readonly id: string,
     scene: Scene,
-    masters: CarMasters,
+    masters: CarMasters | MotoMasters,
     color: readonly [number, number, number],
     position: Vector3,
     yaw: number,
@@ -151,16 +173,22 @@ export class Vehicle {
     this.spec = spec;
     this.masters = masters;
     this.paintColor = [color[0], color[1], color[2]];
-    this.cond = newCondition(TANK[spec.body], fuel);
-    this.susp = suspensionFor(spec);
-    this.root = new TransformNode(`carro-${id}`, scene);
+    const isMoto = spec.kind === "moto";
+    this.cond = newCondition(spec.kind === "moto" ? MOTO_TANK[spec.style] : TANK[spec.body], fuel);
+    this.susp = isMoto ? suspensionFor({ mass: spec.mass + RIDER_MASS }, 2) : suspensionFor(spec);
+    this.root = new TransformNode(`${isMoto ? "moto" : "carro"}-${id}`, scene);
     this.root.position.copyFrom(position);
     this.root.rotationQuaternion = Quaternion.RotationYawPitchRoll(yaw, 0, 0);
+    if ("geo" in masters) {
+      this.moto = new MotoRig(id, scene, masters, this.root);
+      this.instances.push(...this.moto.instances);
+    }
+    this.visualRoot = this.moto?.lean ?? this.root;
 
     // ---- visual: instâncias das peças do modelo ----
     for (const m of masters.body) {
       const inst = m.createInstance(`${m.name}-${id}`);
-      inst.parent = this.root;
+      inst.parent = this.visualRoot;
       inst.isPickable = false;
       if (m === masters.paint) {
         inst.instancedBuffers.color = new Color4(color[0], color[1], color[2], 1);
@@ -172,7 +200,25 @@ export class Vehicle {
     this.tailGlow = this.glow(masters.tailGlow);
 
     this.mountY = spec.wheelRadius + this.susp.travel;
-    for (const [i, base] of wheelMounts(spec).entries()) {
+    if (spec.kind === "moto") {
+      for (const base of motoWheelMounts(spec)) {
+        this.wheels.push({
+          mount: new Vector3(0, this.mountY, base.z),
+          front: base.z > 0,
+          left: false,
+          steerNode: null,
+          spinNode: null,
+          compression: this.susp.rest,
+          contact: true,
+          fz: ((spec.mass + RIDER_MASS) * 9.81) / 2,
+          spin: 0,
+          spinSpeed: 0,
+          drop: this.susp.travel,
+          from: new Vector3(),
+        });
+      }
+    }
+    for (const [i, base] of (spec.kind === "car" ? wheelMounts(spec) : []).entries()) {
       const left = base.x < 0;
       const steerNode = new TransformNode(`roda-${id}-${i}`, scene);
       steerNode.parent = this.root;
@@ -204,28 +250,49 @@ export class Vehicle {
       });
     }
 
-    // ---- física: caixa da carroceria + caixa do habitáculo ----
-    const belt = profileAt(spec.profile.belt, 0.5);
-    const roof = profileAt(spec.profile.roof, 0.4);
     const container = new PhysicsShapeContainer(scene);
-    const lowH = belt - spec.clearance - 0.06;
-    container.addChild(
-      new PhysicsShapeBox(Vector3.Zero(), Quaternion.Identity(), new Vector3(spec.width * 0.96, lowH, spec.length * 0.96), scene),
-      new Vector3(0, spec.clearance + 0.06 + lowH / 2, 0),
-    );
-    container.addChild(
-      new PhysicsShapeBox(Vector3.Zero(), Quaternion.Identity(), new Vector3(spec.width * 0.8, (roof - belt) * 0.9, spec.length * 0.42), scene),
-      new Vector3(0, belt + ((roof - belt) * 0.9) / 2, -spec.length * 0.04),
-    );
+    let m: number;
+    let w: number;
+    let h: number;
+    const l = spec.length;
+    if (spec.kind === "moto") {
+      // ---- física da moto: quadro estreito + guidão (caída, ela apoia no guidão e na pedaleira) ----
+      const frameH = spec.seatHeight + 0.06 - spec.clearance;
+      container.addChild(
+        new PhysicsShapeBox(Vector3.Zero(), Quaternion.Identity(), new Vector3(0.36, frameH, spec.length * 0.9), scene),
+        new Vector3(0, spec.clearance + frameH / 2, -0.02),
+      );
+      const g = (masters as MotoMasters).geo;
+      container.addChild(
+        new PhysicsShapeBox(Vector3.Zero(), Quaternion.Identity(), new Vector3(spec.width, 0.1, 0.16), scene),
+        new Vector3(0, g.head.y + 0.02, g.head.z - 0.08),
+      );
+      this.cgY = 0.62;
+      m = spec.mass + RIDER_MASS;
+      [w, h] = [0.5, 1.2];
+    } else {
+      // ---- física: caixa da carroceria + caixa do habitáculo ----
+      const belt = profileAt(spec.profile.belt, 0.5);
+      const roof = profileAt(spec.profile.roof, 0.4);
+      const lowH = belt - spec.clearance - 0.06;
+      container.addChild(
+        new PhysicsShapeBox(Vector3.Zero(), Quaternion.Identity(), new Vector3(spec.width * 0.96, lowH, spec.length * 0.96), scene),
+        new Vector3(0, spec.clearance + 0.06 + lowH / 2, 0),
+      );
+      container.addChild(
+        new PhysicsShapeBox(Vector3.Zero(), Quaternion.Identity(), new Vector3(spec.width * 0.8, (roof - belt) * 0.9, spec.length * 0.42), scene),
+        new Vector3(0, belt + ((roof - belt) * 0.9) / 2, -spec.length * 0.04),
+      );
+      this.cgY = spec.clearance + 0.36;
+      m = spec.mass;
+      [w, h] = [spec.width, 1.1];
+    }
     container.filterMembershipMask = MASK.vehicle;
     this.body = new PhysicsBody(this.root, PhysicsMotionType.ANIMATED, false, scene);
     this.body.shape = container;
-    this.cgY = spec.clearance + 0.36;
-    const m = spec.mass;
-    const [w, h, l] = [spec.width, 1.1, spec.length];
     this.massProps = {
       mass: m,
-      centerOfMass: new Vector3(0, this.cgY, 0.06),
+      centerOfMass: new Vector3(0, this.cgY, isMoto ? 0 : 0.06),
       // caixa equivalente (um pouco abaixo da caixa cheia: massa concentrada no
       // meio). O Havok recebe a inércia POR UNIDADE DE MASSA (sem multiplicar por m).
       inertia: new Vector3((h * h + l * l) / 12, (w * w + l * l) / 12, (w * w + h * h) / 12).scale(0.8),
@@ -235,12 +302,24 @@ export class Vehicle {
     this.body.setLinearDamping(0.02);
     this.body.setAngularDamping(0.12);
     this.body.disablePreStep = false;
+    // moto parada no descanso lateral
+    if (this.moto) this.lean = KICKSTAND_LEAN;
     this.updateWheelVisuals(0);
+  }
+
+  get isMoto(): boolean {
+    return this.moto !== null;
+  }
+
+  /** Rotação para o som do motor (a moto usa outra escala). */
+  get soundRpm(): number {
+    const s = this.spec;
+    return s.kind === "moto" ? motoSoundRpm(gearAndRpm(s, this.speed).rpm, s.style) : this.rpm;
   }
 
   private glow(master: Mesh): InstancedMesh {
     const g = master.createInstance(`${master.name}-${this.id}`);
-    g.parent = this.root;
+    g.parent = this.visualRoot;
     g.isPickable = false;
     g.setEnabled(false);
     return g;
@@ -271,6 +350,30 @@ export class Vehicle {
     applyImpact(this.cond, jolt);
     this.onHit?.(this, jolt);
     this.syncState();
+    // batida forte derruba a moto
+    if (this.moto && !this.fallen && fallsOnImpact(jolt)) this.fall(jolt);
+  }
+
+  /** A moto cai de lado (para o lado em que estava deitando, ou para a esquerda). */
+  fall(jolt = 0): void {
+    if (!this.moto || this.fallen) return;
+    this.fallen = true;
+    const side = this.lean > 0.05 ? 1 : -1;
+    this.lean = 0;
+    if (this.dynamic) {
+      // empurrão de rolagem para o lado da queda (a gravidade termina de deitar)
+      const ang = this.body.getAngularVelocity();
+      const fwd = new Vector3(0, 0, 1).applyRotationQuaternionInPlace(this.root.rotationQuaternion!);
+      this.body.setAngularVelocity(ang.subtract(fwd.scale(side * 3.2)));
+    }
+    this.onFall?.(this, jolt);
+  }
+
+  /** Levanta a moto caída (alguém vai subir nela). */
+  raise(): void {
+    if (!this.fallen) return;
+    this.fallen = false;
+    this.unflip();
   }
 
   /** Tira pontos da lataria direto (tiros). */
@@ -297,7 +400,7 @@ export class Vehicle {
     if (this.paintInst && this.paintInst.sourceMesh !== want) {
       const old = this.paintInst;
       const inst = want.createInstance(`${want.name}-${this.id}`);
-      inst.parent = this.root;
+      inst.parent = this.visualRoot;
       inst.isPickable = false;
       this.instances[this.instances.indexOf(old)] = inst;
       old.dispose();
@@ -406,6 +509,8 @@ export class Vehicle {
     const lin = body.getLinearVelocity();
     const ang = body.getAngularVelocity();
     this.upY = this.up.y;
+    const moto = this.moto !== null;
+    if (moto) this.balance(ang, dt);
     if (this.driven && this.up.y < 0.35 && lin.length() < 2.5) {
       this.flippedFor += dt;
       if (this.flippedFor > 2.5) this.unflip();
@@ -419,7 +524,8 @@ export class Vehicle {
     const inp = this.driven ? this.input : (this.pilot ?? NO_INPUT);
     // gasolina: só o carro do jogador gasta (o trânsito e a polícia andam sempre)
     if (this.driven && burnFuel(this.cond, Math.max(0, inp.throttle), this.rpm, dt)) this.onEmpty?.(this);
-    const motor = enginePower(this.cond, !this.driven);
+    // moto caída: motor desliga
+    const motor = this.fallen ? 0 : enginePower(this.cond, !this.driven);
     let drive = 0;
     let brake = 0;
     this.braking = false;
@@ -444,12 +550,12 @@ export class Vehicle {
     } else {
       brake = 0.06; // freio motor: sem acelerar, o carro perde velocidade aos poucos
     }
-    const target = inp.steer * maxSteer(this.speed);
+    const target = inp.steer * (moto ? bikeSteer(this.speed, this.spec.wheelbase) : maxSteer(this.speed));
     const rate = Math.abs(target) < Math.abs(this.steerAngle) ? 3.2 : 2.2;
     this.steerAngle += Math.max(-rate * dt, Math.min(rate * dt, target - this.steerAngle));
     const geo = gearAndRpm(this.spec, this.speed);
     this.gear = geo.gear;
-    this.rpm = geo.rpm;
+    this.rpm = moto ? bikeRpm(geo.rpm) : geo.rpm;
 
     // ---- suspensão: um raio por roda ----
     const maxLen = this.mountY + this.susp.rest + 0.05;
@@ -472,7 +578,7 @@ export class Vehicle {
       w.fz = w.contact ? suspensionForce(w.compression, comprSpeed, this.susp) : 0;
     }
     // barras estabilizadoras: seguram a rolagem da carroceria nas curvas
-    for (const [a, b] of [[0, 1], [2, 3]] as const) {
+    for (const [a, b] of moto ? [] : ([[0, 1], [2, 3]] as const)) {
       const wa = this.wheels[a]!;
       const wb = this.wheels[b]!;
       const f = (wa.compression - wb.compression) * this.susp.antiRoll;
@@ -481,16 +587,19 @@ export class Vehicle {
     }
 
     // ---- pneus ----
-    const driven = this.wheels.filter((w) => (this.spec.drive === "all" ? true : w.front) && w.contact);
+    const isDrivenWheel = (w: Wheel) => (this.spec.drive === "all" ? true : this.spec.drive === "rear" ? !w.front : w.front);
+    const driven = this.wheels.filter((w) => isDrivenWheel(w) && w.contact);
     const drivePerWheel = driven.length ? drive / driven.length : 0;
-    const brakeMax = this.spec.mass * 9.81 * 0.95;
+    const brakeMax = this.massProps.mass * 9.81 * 0.95;
+    // divisão do freio por roda: carro 30% em cada da frente e 20% em cada de trás; moto 60/40
+    const brakeShare = (w: Wheel) => (moto ? (w.front ? 0.6 : 0.4) : w.front ? 0.3 : 0.2);
     let slip = 0;
     for (const w of this.wheels) {
       // centro da roda: abaixo do ponto de fixação, no fim do raio
       const p = w.from.subtract(this.up.scale(w.drop));
       if (!w.contact) {
         w.spinSpeed *= 0.99;
-        if (ctl && (this.spec.drive === "all" || w.front)) w.spinSpeed += drive * dt * 0.02;
+        if (ctl && isDrivenWheel(w)) w.spinSpeed += drive * dt * 0.02;
         continue;
       }
       // direção da roda
@@ -504,7 +613,7 @@ export class Vehicle {
       const vp = lin.add(Vector3.Cross(ang, rel));
       const vLong = Vector3.Dot(vp, wf);
       const vLat = Vector3.Dot(vp, wr);
-      const isDriven = this.spec.drive === "all" || w.front;
+      const isDriven = isDrivenWheel(w);
       const locked = inp.handbrake && !w.front;
       // derrapagem lateral, roda travada arrastando ou patinando na arrancada
       // (0 a 1; o pneu só canta perto do limite de aderência)
@@ -516,22 +625,49 @@ export class Vehicle {
         vLat,
         fz: w.fz,
         drive: isDriven ? drivePerWheel : 0,
-        brake: brake * brakeMax * (w.front ? 0.3 : 0.2),
+        brake: brake * brakeMax * brakeShare(w),
         mu: Vehicle.roadGrip,
         locked,
       });
       // forças: suspensão no ponto da roda; pneus um pouco acima do chão
-      // (perto do centro de rolagem), para a carroceria não tombar fácil
+      // (perto do centro de rolagem), para a carroceria não tombar fácil.
+      // Na moto, na altura do centro de massa: ela não tomba para fora na curva
+      // (em pé, quem segura é o equilíbrio; a inclinação é desenhada)
       const contact = p.add(this.up.scale(-this.spec.wheelRadius));
       body.applyForce(this.up.scale(w.fz), contact);
-      const tireAt = contact.add(this.up.scale(this.cgY * 0.72));
+      const tireAt = contact.add(this.up.scale(this.cgY * (moto ? 1 : 0.72)));
       if (!this.debugNoTires) body.applyForce(wf.scale(fx).addInPlace(wr.scale(fy)), tireAt);
       if (this.debugEnabled) this.debug[this.wheels.indexOf(w)] = { at: tireAt.asArray(), fx, fy, fz: w.fz, vLat, vLong };
       w.spinSpeed = locked ? 0 : vLong / this.spec.wheelRadius + (isDriven && drivePerWheel > 0 && Math.abs(vLong) < 3 ? drivePerWheel * 0.0004 : 0);
     }
     this.skid += (Math.min(1, Math.max(0, slip)) - this.skid) * Math.min(1, dt * 12);
     // ar
-    body.applyForce(this.fwd.scale(dragForce(this.speed)), this.com);
+    body.applyForce(this.fwd.scale(dragForce(this.speed, moto ? 0.5 : 0.68)), this.com);
+    // moto: inclinação desenhada a partir da curva que ela está fazendo
+    if (moto) {
+      const parked = !ctl && Math.abs(this.speed) < 0.5;
+      const want = this.fallen ? 0 : parked ? KICKSTAND_LEAN : leanFor(this.speed, Vector3.Dot(ang, this.up));
+      this.lean = leanStep(this.lean, want, dt);
+    }
+  }
+
+  /**
+   * Equilíbrio da moto: segura o corpo de pé (rolagem ~0) mexendo direto na
+   * velocidade de rotação em volta do eixo da moto. Desliga com a moto caída.
+   */
+  private balance(ang: Vector3, dt: number): void {
+    if (this.fallen) return;
+    // rolagem: + com o topo indo para a direita (o eixo "direita" desce)
+    const roll = Math.asin(Math.max(-1, Math.min(1, -this.right.y)));
+    // d(rolagem)/dt = −ω·frente (ver notas no teste do equilíbrio)
+    const rollRate = -Vector3.Dot(ang, this.fwd);
+    if (Math.abs(roll) > 1.1) {
+      // passou do ponto (atropelada de lado, por exemplo): cai
+      this.fall();
+      return;
+    }
+    const dw = uprightAccel(roll, rollRate) * dt;
+    this.body.setAngularVelocity(ang.subtract(this.fwd.scale(dw)));
   }
 
   /**
@@ -542,6 +678,7 @@ export class Vehicle {
   private measureJolt(lin: Vector3, dt: number): void {
     if (this.hasPrev && this.poseSteps === 0) {
       const dv = Math.hypot(lin.x - this.prevLin.x, lin.y - this.prevLin.y, lin.z - this.prevLin.z);
+      if (this.debugEnabled && dv > 0.3) this.joltLog.push([Math.round((lin.x - this.prevLin.x) * 100) / 100, Math.round((lin.y - this.prevLin.y) * 100) / 100, Math.round((lin.z - this.prevLin.z) * 100) / 100]);
       if (dv > JOLT_STEP) {
         this.hitSum += dv;
         this.hitGap = JOLT_GAP;
@@ -565,6 +702,15 @@ export class Vehicle {
   setKinematicPose(x: number, z: number, yaw: number, speed: number, steer: number, dt: number, y = 0, pitch = 0): void {
     this.root.position.set(x, y, z);
     this.root.rotationQuaternion = Quaternion.RotationYawPitchRoll(yaw, pitch, 0);
+    if (this.moto && dt > 0) {
+      // moto do trânsito: deita conforme a curva (velocidade de giro medida entre quadros)
+      let dy = yaw - this.lastYaw;
+      dy = Math.atan2(Math.sin(dy), Math.cos(dy));
+      const rate = this.hasYaw ? dy / dt : 0;
+      this.lastYaw = yaw;
+      this.hasYaw = true;
+      this.lean = leanStep(this.lean, leanFor(speed, rate), dt, 3);
+    }
     this.speed = speed;
     this.steerAngle = steer;
     for (const w of this.wheels) {
@@ -582,8 +728,18 @@ export class Vehicle {
   }
 
   private updateWheelVisuals(dt: number): void {
+    if (this.moto) {
+      const [f, r] = this.wheels as [Wheel, Wheel];
+      for (const w of this.wheels) w.spin += w.spinSpeed * dt;
+      const limit = this.susp.travel + this.susp.rest;
+      // quanto cada roda desceu em relação ao repouso (o garfo e a balança acompanham)
+      this.moto.pose(this.lean, this.steerAngle, Math.min(f.drop, limit) - this.susp.travel, Math.min(r.drop, limit) - this.susp.travel);
+      this.moto.spin(f.spin, r.spin);
+      return;
+    }
     for (const w of this.wheels) {
       w.spin += w.spinSpeed * dt;
+      if (!w.steerNode || !w.spinNode) continue;
       w.steerNode.position.y = this.mountY - Math.min(w.drop, this.susp.travel + this.susp.rest);
       w.steerNode.rotation.y = w.front ? this.steerAngle : 0;
       w.spinNode.rotation.x = w.left ? -w.spin : w.spin;

@@ -179,7 +179,7 @@ function loft(
 }
 
 /** Peça simples (caixa/esfera) já posicionada, como VertexData. */
-function partData(mesh: Mesh, pos: Vector3, scale = Vector3.One(), rot = Vector3.Zero()): VertexData {
+export function partData(mesh: Mesh, pos: Vector3, scale = Vector3.One(), rot = Vector3.Zero()): VertexData {
   const m = Matrix.Compose(scale, Quaternion.RotationYawPitchRoll(rot.y, rot.x, rot.z), pos);
   const vd = VertexData.ExtractFromMesh(mesh, true, true);
   vd.transform(m);
@@ -187,13 +187,13 @@ function partData(mesh: Mesh, pos: Vector3, scale = Vector3.One(), rot = Vector3
   return vd;
 }
 
-function mergeData(list: VertexData[]): VertexData {
+export function mergeData(list: VertexData[]): VertexData {
   const base = list[0]!;
   if (list.length > 1) base.merge(list.slice(1), true);
   return base;
 }
 
-function meshFrom(name: string, vd: VertexData, scene: Scene): Mesh {
+export function meshFrom(name: string, vd: VertexData, scene: Scene): Mesh {
   const m = new Mesh(name, scene);
   if (!vd.uvs && vd.positions) vd.uvs = new Array((vd.positions.length / 3) * 2).fill(0);
   vd.applyToMesh(m);

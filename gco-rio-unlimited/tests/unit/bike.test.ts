@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { BIKE_LAT, FALL_JOLT, MAX_LEAN, bikeRpm, bikeSteer, fallsOnImpact, leanFor, leanStep, riderFallDamage, uprightAccel } from "../../src/vehicles/bike";
+import { BIKE_LAT, FALL_JOLT, MAX_LEAN, bikeRpm, bikeSteer, fallsOnImpact, leanFor, leanStep, motoSoundRpm, riderFallDamage, uprightAccel } from "../../src/vehicles/bike";
 
 const deg = (r: number) => (r * 180) / Math.PI;
 
@@ -96,5 +96,16 @@ describe("moto: inclinação, guidão, equilíbrio e queda", () => {
   it("motor da moto gira mais alto que o do carro", () => {
     expect(bikeRpm(850)).toBeCloseTo(1100, 6);
     expect(bikeRpm(6250)).toBeCloseTo(10000, 6);
+  });
+
+  it("som: a Faísca ronca grave, a Ventania grita mais alto que um carro", () => {
+    expect(motoSoundRpm(850, "rua")).toBeCloseTo(650, 6);
+    expect(motoSoundRpm(6250, "rua")).toBeLessThan(4000);
+    expect(motoSoundRpm(850, "esporte")).toBeCloseTo(900, 6);
+    expect(motoSoundRpm(6250, "esporte")).toBeGreaterThan(6250);
+    for (let r = 850; r < 6250; r += 500) {
+      expect(motoSoundRpm(r + 100, "rua")).toBeGreaterThan(motoSoundRpm(r, "rua"));
+      expect(motoSoundRpm(r, "esporte")).toBeGreaterThan(motoSoundRpm(r, "rua"));
+    }
   });
 });

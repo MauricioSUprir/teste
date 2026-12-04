@@ -56,6 +56,7 @@ import { RoutePlanner } from "../world/route";
 import { Guide, type GuideDest, type GuideView, WAYPOINT_REACHED } from "../world/guide";
 import { doorWorld, serviceWorld, toWorld } from "../world/places/places";
 import type { PlayerAvatar } from "../player/PlayerAvatar";
+import { poseRider } from "../player/riderPose";
 import type { CharacterLibrary } from "../characters/CharacterLibrary";
 
 export interface GameOptions {
@@ -73,6 +74,12 @@ const EYE_SWIM = 1.62;
  * Raiz de composição: cria e conecta os módulos. A lógica de cada sistema
  * fica no próprio módulo; aqui só existe a "fiação" e o laço principal.
  */
+/**
+ * Onde fica a origem do corpo (os pés) em relação ao quadril, sentado na moto
+ * com a animação de dirigir: medido no jogo (o quadril cai em cima do banco).
+ */
+const RIDE_OFFSET = new Vector3(0, -1.0, 0.1);
+
 export class Game {
   readonly bus = new EventBus<GameEvents>();
   state: GameState = "loading";
@@ -413,6 +420,14 @@ export class Game {
       }
     });
     scene.onAfterRenderObservable.add(() => this.watchFrame());
+    // piloto de moto: encaixa o corpo na moto depois que a animação do quadro foi aplicada
+    scene.onAfterAnimationsObservable.add(() => {
+      try {
+        this.poseMotoRider();
+      } catch (e) {
+        logError("pose do piloto", e, true);
+      }
+    });
     engine.runRenderLoop(() => {
       // até os gráficos ficarem prontos não desenhamos a cena: desenhar ao
       // mesmo tempo que compila os efeitos atrasa as duas coisas
@@ -646,16 +661,48 @@ export class Game {
     for (const m of old.meshes) m.dispose();
     old.root.dispose();
     this.avatar = a;
-    a.setVisible(!this.vehicles.driven);
+    a.setVisible(!this.vehicles.driven || this.vehicles.driven.isMoto);
+    if (this.vehicles.driven?.isMoto) this.seatRider(this.vehicles.driven);
+  }
+
+  /** Senta o jogador na moto: o corpo vira filho do banco (deita junto nas curvas). */
+  private seatRider(v: Vehicle): void {
+    if (!v.moto) return;
+    const r = this.avatar.root;
+    r.parent = v.moto.seat;
+    r.position.copyFrom(RIDE_OFFSET);
+    r.rotation.set(0, 0, 0);
+    this.avatar.setVisible(true);
+  }
+
+  /** Quanto o quadril do piloto estava fora do banco no último ajuste (m; testes). */
+  private riderMiss = -1;
+
+  /** Mãos nas manoplas, pés nas pedaleiras, tronco inclinado, quadril no banco. */
+  private poseMotoRider(): void {
+    const v = this.vehicles.driven;
+    const a = this.avatar;
+    if (!v?.moto || !("char" in a) || a.root.parent !== v.moto.seat) return;
+    this.riderMiss = poseRider(a.root, a.char.nodes, v.moto.riderTargets());
+  }
+
+  /** Desce da moto: o corpo volta para o mundo. */
+  private unseatRider(): void {
+    const r = this.avatar.root;
+    if (!r.parent) return;
+    r.parent = null;
+    r.rotation.set(0, this.avatar.yaw, 0);
   }
 
   /** Quadro dirigindo: câmera de perseguição, painel e sair do carro. */
   private driveUpdate(dt: number, look: { x: number; y: number }, playing: boolean): void {
     const car = this.vehicles.driven!;
     const s = car.spec;
-    this.rig.updateVehicle(dt, look, { position: car.position, yaw: car.yaw, speed: car.speed, length: s.length, height: s.height });
+    // na moto a câmera mira um pouco mais alto (a cabeça do piloto)
+    this.rig.updateVehicle(dt, look, { position: car.position, yaw: car.yaw, speed: car.speed, length: s.length + (car.isMoto ? 1.2 : 0), height: s.height + (car.isMoto ? 0.6 : 0) });
     this.sceneCamera(dt);
-    this.avatar.setVisible(false);
+    if (car.isMoto) this.avatar.ride(dt);
+    else this.avatar.setVisible(false);
     if (playing && this.story.talking) this.story.menuInput(this.input.takeMenu());
     // painel ~15 vezes por segundo
     this.vehicleHudAt -= dt;
@@ -669,7 +716,7 @@ export class Game {
     this.audio.setListener(cam.x, cam.z, this.rig.yaw);
     this.audio.update(dt, Math.max(0, car.position.z - this.layout.strips.waterEdge), 1);
     // motor morto (sem gasolina, pegando fogo, destruído): sem ronco
-    this.audio.updateEngine(playing && enginePower(car.cond) > 0, car.rpm, car.input.throttle, car.speed, car.skid);
+    this.audio.updateEngine(playing && enginePower(car.cond) > 0 && !car.fallen, car.soundRpm, car.input.throttle, car.speed, car.skid);
     if (playing) this.natureAudio(car.position.z);
     // farol: na frente do carro, apontando um pouco para baixo
     const h = this.headlight;
@@ -738,11 +785,13 @@ export class Game {
       position: v.position,
       radius: 3.2,
       // carro queimado é só cenário
-      getPrompt: () => (this.vehicles.driven || v.cond.wrecked ? null : `Entrar no ${v.spec.name}`),
+      getPrompt: () => (this.vehicles.driven || v.cond.wrecked ? null : v.isMoto ? `Subir na moto ${v.spec.name}` : `Entrar no ${v.spec.name}`),
       interact: () => {
         if (v.cond.wrecked) return "";
         this.enterVehicle(v);
-        return `${v.spec.name}: W/S acelera e freia, A/D vira, Espaço freio de mão, E sai`;
+        return v.isMoto
+          ? `Moto ${v.spec.name}: W/S acelera e freia, A/D vira (ela deita na curva), Espaço trava a roda de trás, E desce`
+          : `${v.spec.name}: W/S acelera e freia, A/D vira, Espaço freio de mão, E sai`;
       },
     });
   }
@@ -751,21 +800,26 @@ export class Game {
     if (this.vehicles.driven) return;
     this.vehicles.enter(v);
     this.player.setDriving(true);
+    if (v.isMoto) this.seatRider(v);
     this.interaction.update({ x: 0, y: -999, z: 0 }, { x: 0, z: 1 });
     this.lastPrompt = null;
     this.bus.emit("interaction:focus", { prompt: null });
     this.bus.emit("vehicle:state", { driving: true, name: v.spec.name, kmh: 0, gear: 1, rpm: 850, fuel: v.cond.fuel / v.cond.tank, health: v.cond.health });
   }
 
-  /** Sai pelo lado do motorista (esquerdo); se estiver bloqueado, pelo outro lado. */
-  exitVehicle(force = false): void {
+  /**
+   * Sai pelo lado do motorista (esquerdo); se estiver bloqueado, pelo outro lado.
+   * `thrown` (m): caiu da moto e foi jogado para a frente essa distância (se não houver parede).
+   */
+  exitVehicle(force = false, thrown = 0): void {
     const v = this.vehicles.driven;
     if (!v || (Math.abs(v.speed) > 6 && !force)) {
-      if (v) this.bus.emit("ui:toast", { message: "Diminua a velocidade para sair do carro" });
+      if (v) this.bus.emit("ui:toast", { message: v.isMoto ? "Diminua a velocidade para descer da moto" : "Diminua a velocidade para sair do carro" });
       return;
     }
     this.vehicles.exit();
     this.player.setDriving(false);
+    if (v.isMoto) this.unseatRider();
     if (this.headlight) this.headlight.intensity = 0;
     const q = v.root.rotationQuaternion!;
     const right = new Vector3(1, 0, 0).applyRotationQuaternionInPlace(q);
@@ -773,6 +827,13 @@ export class Game {
     right.normalize();
     const side = v.spec.width / 2 + 0.75;
     const candidates = [right.scale(-side), right.scale(side), new Vector3(0, 0, 1).applyRotationQuaternionInPlace(q).scale(-(v.spec.length / 2 + 1))];
+    if (thrown > 0) {
+      // jogado da moto: para a frente, na direção em que ia
+      const fwd = new Vector3(0, 0, 1).applyRotationQuaternionInPlace(q);
+      fwd.y = 0;
+      fwd.normalize();
+      candidates.unshift(fwd.scale(thrown), fwd.scale(thrown * 0.5));
+    }
     let spot = v.position.add(candidates[0]!);
     for (const c of candidates) {
       const p = v.position.add(c);
@@ -1238,7 +1299,34 @@ export class Game {
         const v = this.vehicles.driven;
         if (!v) return null;
         const up = new Vector3(0, 1, 0).applyRotationQuaternionInPlace(v.root.rotationQuaternion!);
-        return { id: v.id, model: v.spec.name, x: v.position.x, y: v.position.y, z: v.position.z, yaw: v.yaw, speed: v.speed, kmh: v.kmh, gear: v.gear, upY: up.y, contacts: v.wheels.filter((w) => w.contact).length };
+        return { id: v.id, model: v.spec.name, x: v.position.x, y: v.position.y, z: v.position.z, yaw: v.yaw, speed: v.speed, kmh: v.kmh, gear: v.gear, rpm: v.rpm, upY: up.y, contacts: v.wheels.filter((w) => w.contact).length, moto: v.isMoto, lean: v.lean, fallen: v.fallen, health: v.cond.health, steer: v.steerAngle, yawRate: v.dynamic ? Vector3.Dot(v.body.getAngularVelocity(), up) : 0 };
+      },
+      /** Qualquer veículo pelo id: posição, de pé ou caído, inclinação. */
+      vehicle: (id: string) => {
+        const v = this.vehicles.vehicles.find((o) => o.id === id);
+        if (!v) return null;
+        const up = new Vector3(0, 1, 0).applyRotationQuaternionInPlace(v.root.rotationQuaternion!);
+        return { id: v.id, model: v.spec.name, x: v.position.x, y: v.position.y, z: v.position.z, yaw: v.yaw, speed: v.speed, upY: up.y, moto: v.isMoto, lean: v.lean, fallen: v.fallen, dynamic: v.dynamic, driven: v.driven, rider: v.moto?.hasRider ?? false, health: v.cond.health, lastImpact: v.lastImpact, jolts: v.joltLog.slice(-12) };
+      },
+      /** O corpo do jogador está sentado na moto? (pai do corpo, quadril no mundo, inclinação) */
+      rider: () => {
+        const a = this.avatar;
+        const r = a.root;
+        const char = "char" in a ? a.char : null;
+        const hips = char ? (char.nodes.get("pelvis") ?? char.nodes.get("Hips") ?? null) : null;
+        const seat = this.vehicles.driven?.moto?.seat ?? null;
+        return {
+          seated: !!seat && r.parent === seat,
+          visible: a.meshes.some((m) => m.isEnabled() && m.isVisible),
+          hips: hips ? hips.getAbsolutePosition().asArray() : null,
+          seat: seat ? seat.getAbsolutePosition().asArray() : null,
+          root: r.getAbsolutePosition().asArray(),
+          miss: this.riderMiss,
+          grips: this.vehicles.driven?.moto?.riderTargets().grips.map((g) => g.asArray()) ?? null,
+          pegs: this.vehicles.driven?.moto?.riderTargets().pegs.map((g) => g.asArray()) ?? null,
+          hands: char ? ["hand_l", "hand_r"].map((n) => char.nodes.get(n)?.getAbsolutePosition().asArray() ?? null) : null,
+          feet: char ? ["foot_l", "foot_r"].map((n) => char.nodes.get(n)?.getAbsolutePosition().asArray() ?? null) : null,
+        };
       },
       simTime: () => this.simSeconds,
       /** Variedade dos prédios da cidade: quantos de cada tipo e onde ficam os postos, a igreja e as torres. */
@@ -1278,6 +1366,17 @@ export class Game {
         };
       },
       /** Coloca um carro na frente do jogador e entra nele (testes). */
+      /** Coloca uma moto (0 Faísca, 1 Ventania) 4 m à frente do jogador e sobe nela. */
+      spawnMoto: (index = 0, color = 0, enter = true) => {
+        const f = this.player.feet;
+        const yaw = this.rig.yaw;
+        const px = f.x + Math.sin(yaw) * 4;
+        const pz = f.z + Math.cos(yaw) * 4;
+        const v = this.vehicles.spawnMoto(index, color, new Vector3(px, this.groundAt(px, pz) + 0.05, pz), yaw);
+        this.registerVehicle(v);
+        if (enter) this.enterVehicle(v);
+        return v.id;
+      },
       spawnCar: (spec = 1, color = 4, enter = true) => {
         const f = this.player.feet;
         const yaw = this.rig.yaw;

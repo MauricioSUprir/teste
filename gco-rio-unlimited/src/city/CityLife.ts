@@ -27,6 +27,7 @@ import type { CharacterLibrary } from "../characters/CharacterLibrary";
 import { CombatEffects } from "../combat/effects";
 import { CarFx } from "../vehicles/carFx";
 import { refuel } from "../vehicles/condition";
+import { riderFallDamage } from "../vehicles/bike";
 import type { PostoSpec } from "../world/orla/variedade";
 import { canopyRect, postoAt } from "../world/orla/postoArea";
 import { CombatSystem } from "../combat/CombatSystem";
@@ -60,7 +61,7 @@ export interface CityHost {
   enterVehicle(v: Vehicle): void;
   /** Deixa entrar num carro posto depois (as viaturas paradas nas delegacias). */
   registerVehicle(v: Vehicle): void;
-  exitVehicle(force?: boolean): void;
+  exitVehicle(force?: boolean, thrown?: number): void;
   setAvatar(a: PlayerAvatar): void;
   /** Lojas, bancos, garagens e oficinas. */
   places: PlacesWorld;
@@ -308,19 +309,20 @@ export class CityLife {
         anchor.x = v.position.x;
         anchor.y = v.position.y;
         anchor.z = v.position.z;
-        return `Tirar o motorista do ${v.spec.name}`;
+        return v.isMoto ? `Tirar o piloto da moto ${v.spec.name}` : `Tirar o motorista do ${v.spec.name}`;
       },
       interact: () => {
         const v = nearestTraffic();
         if (!v || !this.traffic || !this.people) return "";
         this.traffic.release(v);
-        // o motorista desce e foge
+        // o motorista desce e foge (na moto, o piloto do trânsito sai de cima dela)
+        v.moto?.setRider(false);
         const yaw = v.yaw;
         const at = v.position.add(new Vector3(Math.cos(yaw) * (v.spec.width / 2 + 0.8), 0.1, -Math.sin(yaw) * (v.spec.width / 2 + 0.8)));
         this.people.spawn("pedestre", at, yaw).scare(h.player.feet);
         this.crime("roubo", this.witnessed(h.player.feet, 40));
         h.enterVehicle(v);
-        return `Você tomou o ${v.spec.name}`;
+        return v.isMoto ? `Você tomou a moto ${v.spec.name}` : `Você tomou o ${v.spec.name}`;
       },
     });
   }
@@ -384,6 +386,7 @@ export class CityLife {
       if ((v.state === "fogo" || v.state === "destruido") && this.traffic?.isTraffic(v)) {
         this.traffic.release(v);
         v.letGo();
+        v.moto?.setRider(false);
         if (v.state === "fogo" && this.people) {
           const side = v.spec.width / 2 + 0.8;
           const at = v.position.add(new Vector3(Math.cos(v.yaw) * side, 0.1, -Math.sin(v.yaw) * side));
@@ -393,6 +396,25 @@ export class CityLife {
       if (v !== h.vehicles.driven) return;
       if (v.state === "fumaca") toast("O motor está soltando fumaça: leve o carro a uma oficina (O no mapa)");
       else if (v.state === "fogo") toast("O carro pegou fogo! Saia antes que exploda");
+    };
+    // moto caiu numa batida forte: o piloto é jogado para a frente e se machuca
+    ev.fell = (v, jolt) => {
+      // piloto do trânsito: cai de cima da moto, machucado, e sai correndo
+      if (v.moto?.hasRider) {
+        v.moto.setRider(false);
+        this.traffic?.release(v);
+        if (this.people) {
+          const side = 1.2;
+          const at = v.position.add(new Vector3(Math.cos(v.yaw) * side, 0.1, -Math.sin(v.yaw) * side));
+          this.people.spawn("pedestre", at, v.yaw).scare(v.position);
+        }
+      }
+      if (v === h.vehicles.driven) {
+        const speed = Math.abs(v.speed);
+        h.exitVehicle(true, Math.min(6, 1.6 + jolt * 0.25));
+        this.playerCombat.damage(riderFallDamage(jolt));
+        if (this.playerCombat.alive) toast(speed > 1 || jolt > 9 ? "Você caiu da moto!" : "A moto caiu");
+      }
     };
     ev.empty = (v) => {
       if (v === h.vehicles.driven) toast("Acabou a gasolina. Procure um posto (C no mapa)");
@@ -480,7 +502,7 @@ export class CityLife {
         s.x = v.position.x;
         s.z = v.position.z;
         s.speed = sp;
-        s.rpm = gearAndRpm(v.spec, v.speed).rpm;
+        s.rpm = v.isMoto ? v.soundRpm : gearAndRpm(v.spec, v.speed).rpm;
         feed.push(s);
       }
     }

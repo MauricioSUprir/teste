@@ -207,6 +207,16 @@ export interface LaneSpot {
 }
 
 const DENSITY: Record<string, number> = { low: 5, medium: 9, high: 14, ultra: 18, cinematic: 18 };
+/** Fração das motos no trânsito (v0.12.0). */
+const MOTO_TRAFFIC = 0.25;
+/** Cores de capacete dos pilotos do trânsito. */
+const HELMETS: ReadonlyArray<[number, number, number]> = [
+  [0.9, 0.9, 0.88],
+  [0.05, 0.05, 0.06],
+  [0.7, 0.05, 0.05],
+  [0.1, 0.25, 0.6],
+  [0.85, 0.7, 0.1],
+];
 
 export class TrafficSystem {
   readonly cars: TrafficCar[] = [];
@@ -245,6 +255,17 @@ export class TrafficSystem {
     const p = sample(seg.path, s);
     const v = this.vehicles.spawn(spec, color, new Vector3(p.x, p.y, p.z), p.yaw);
     return this.attach(v, edge, lane, s, Math.min(edge.speed * 0.6, vmaxAt(seg.path, s)), chase, speedMul);
+  }
+
+  /** Uma moto do trânsito (0 Faísca, 1 Ventania), com piloto de capacete. */
+  addMoto(edge: RoadEdge, s: number, index: number, color: number): TrafficCar {
+    const lane = edge.lanes.length > 1 ? this.rng.int(0, edge.lanes.length - 1) : 0;
+    const seg = laneSegment(this.graph, edge, lane);
+    s = Math.max(0, Math.min(seg.len, s));
+    const p = sample(seg.path, s);
+    const v = this.vehicles.spawnMoto(index, color, new Vector3(p.x, p.y, p.z), p.yaw);
+    v.moto?.setRider(true, HELMETS[this.rng.int(0, HELMETS.length - 1)]!);
+    return this.attach(v, edge, lane, s, Math.min(edge.speed * 0.6, vmaxAt(seg.path, s)), null, 1);
   }
 
   /** Põe um carro que já existe para andar na faixa (a IA passa a mover o carro). */
@@ -407,7 +428,10 @@ export class TrafficSystem {
 
   private spawnOne(): void {
     const q = this.spawnPoint(60, 150);
-    if (q) this.add(q.edge, q.s, this.rng.int(0, 2), this.rng.int(0, 7));
+    if (!q) return;
+    // uma em cada quatro é moto (a Faísca, de entrega, é a mais comum)
+    if (this.rng.next() < MOTO_TRAFFIC) this.addMoto(q.edge, q.s, this.rng.next() < 0.7 ? 0 : 1, this.rng.int(0, 6));
+    else this.add(q.edge, q.s, this.rng.int(0, 2), this.rng.int(0, 7));
   }
 
   /** Próxima aresta ao chegar no fim da faixa (nunca dá meia-volta se houver opção). */

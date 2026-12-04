@@ -77,3 +77,12 @@ export function riderFallDamage(jolt: number): number {
 export function bikeRpm(carRpm: number): number {
   return 1100 + ((carRpm - 850) / 5400) * 8900;
 }
+
+/**
+ * Rotação "do som" (o sintetizador de motor é de 4 cilindros): a Faísca, de
+ * um cilindro, ronca grave e pipocado; a Ventania, de quatro, grita alto.
+ * Recebe a rotação simulada do carro (850 a 6.250).
+ */
+export function motoSoundRpm(carRpm: number, style: "rua" | "esporte"): number {
+  return style === "rua" ? 650 + (carRpm - 850) * 0.55 : 900 + (carRpm - 850) * 1.1;
+}

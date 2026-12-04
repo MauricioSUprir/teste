@@ -88,6 +88,20 @@ export class PlayerAvatar {
     this.anim.play("Idle_Loop");
   }
 
+  /** Montado na moto: sentado, mãos à frente (a moto cuida da posição e da inclinação do corpo). */
+  ride(dt: number): void {
+    if (this.dead) {
+      this.anim.update(dt);
+      return;
+    }
+    if (this.anim.currentUpper) this.anim.playUpper(null);
+    this.anim.play("Driving_Loop");
+    this.anim.update(dt);
+    this.pistol.isVisible = false;
+    this.wasGrounded = true;
+    this.landing = 0;
+  }
+
   update(dt: number, pose: AvatarPose, targetYaw: number): void {
     if (this.dead) {
       this.anim.update(dt);

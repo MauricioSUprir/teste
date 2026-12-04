@@ -10,7 +10,7 @@ import type { Wanted } from "../police/Wanted";
 import type { PlayerCombat } from "../player/PlayerCombat";
 import type { Vehicle } from "../vehicles/Vehicle";
 import type { VehicleSystem } from "../vehicles/VehicleSystem";
-import { CAR_COLORS, CAR_SPECS } from "../vehicles/specs";
+import { CAR_COLORS } from "../vehicles/specs";
 import { FLOOR_Y, type PlaceSpec, type ShopItem, type Spot, doorWorld, toLocal, toWorld, worldYaw } from "../world/places/places";
 import {
   type BankAccount,
@@ -115,10 +115,9 @@ export class Commerce {
     for (const p of host.places) {
       const car = saved.garages?.[p.id];
       if (p.kind !== "garagem" || !p.carSpot || !car) continue;
-      const spec = Math.max(0, CAR_SPECS.findIndex((s) => s.id === car.spec));
       const [x, z] = toWorld(p, p.carSpot.u, p.carSpot.v);
-      // de frente para a porta: é só entrar e sair dirigindo
-      const v = host.vehicles.spawn(spec, car.color, new Vector3(x, FLOOR_Y, z), worldYaw(p, Math.PI));
+      // de frente para a porta: é só entrar e sair dirigindo (carro ou moto guardada)
+      const v = host.vehicles.spawnById(car.spec, car.color, new Vector3(x, FLOOR_Y, z), worldYaw(p, Math.PI));
       // volta com a gasolina e a lataria de quando foi guardado
       if (typeof car.fuel === "number") v.cond.fuel = Math.min(1, Math.max(0, car.fuel)) * v.cond.tank;
       if (typeof car.health === "number" && car.health > 0) {

@@ -97,6 +97,11 @@ export class Avatar {
   }
 
   /** Atualiza a pose a partir do estado físico. `targetYaw` = para onde o corpo deve virar. */
+  /** Na moto: o boneco de cápsulas só aparece sentado (sem animação). */
+  ride(_dt: number): void {
+    this.setVisible(true);
+  }
+
   update(dt: number, pose: AvatarPose, targetYaw: number): void {
     this.time += dt;
     this.yaw = dampAngle(this.yaw, targetYaw, pose.speed > 0.3 ? 12 : 6, dt);

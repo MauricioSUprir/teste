@@ -6,12 +6,15 @@ import { createRng } from "../core/math";
 import type { QualityProfile } from "../render/quality";
 import type { ParkingSpot } from "../world/roads";
 import { type CarMasters, buildCarMasters, createCarMaterials } from "./carModel";
+import { type MotoMasters, buildMotoMasters } from "./motoModel";
 import { type CarState, burnStep } from "./condition";
-import { CAR_COLORS, CAR_SPECS } from "./specs";
+import { CAR_COLORS, CAR_SPECS, MOTO_COLORS, MOTO_SPECS } from "./specs";
 import { type DriveInput, Vehicle } from "./Vehicle";
 
 /** Quantos carros estacionados, por perfil (cada um custa triângulos e sombra). */
 const PARKED_BY_PROFILE: Record<QualityProfile["level"], number> = { low: 14, medium: 22, high: 32, ultra: 40, cinematic: 40 };
+/** Fração das vagas ocupadas por motos (v0.12.0). */
+const MOTO_SHARE = 0.25;
 /** Carros parados num raio deste tamanho em volta do carro do jogador viram dinâmicos (podem ser empurrados). */
 const WAKE_RADIUS = 32;
 /** Explosão: raio (m) em que empurra e estraga os carros em volta. */
@@ -20,6 +23,8 @@ export const BLAST_RADIUS = 8;
 /** Avisos da frota para o jogo (som, efeitos, painel, dano em quem está perto). */
 export interface FleetEvents {
   hit?(v: Vehicle, jolt: number): void;
+  /** Uma moto caiu (batida forte). */
+  fell?(v: Vehicle, jolt: number): void;
   state?(v: Vehicle, from: CarState): void;
   exploded?(v: Vehicle): void;
   empty?(v: Vehicle): void;
@@ -32,6 +37,8 @@ export interface FleetEvents {
 export class VehicleSystem {
   readonly vehicles: Vehicle[] = [];
   readonly masters: CarMasters[];
+  /** Moldes das motos (Faísca, Ventania). */
+  readonly motoMasters: MotoMasters[];
   driven: Vehicle | null = null;
   /** Quem quer saber de batidas, fogo, explosões e tanque vazio. */
   events: FleetEvents = {};
@@ -49,6 +56,7 @@ export class VehicleSystem {
     const mats = createCarMaterials(scene);
     const detail = profile.level === "low" ? "low" : "high";
     this.masters = CAR_SPECS.map((s) => buildCarMasters(scene, s, mats, detail));
+    this.motoMasters = MOTO_SPECS.map((s) => buildMotoMasters(scene, s, mats, detail));
     // vagas ocupadas: espalhadas pela cidade, sempre as mesmas para a mesma semente
     const rng = createRng(seed + 41);
     const want = PARKED_BY_PROFILE[profile.level];
@@ -58,16 +66,22 @@ export class VehicleSystem {
       .slice(0, want)
       .map((e) => e.s);
     chosen.forEach((spot, i) => {
-      const masters = this.masters[rng.int(0, this.masters.length - 1)]!;
-      const color = CAR_COLORS[rng.int(0, CAR_COLORS.length - 1)]!;
-      // carro parado na rua: de um quarto a quase cheio
+      const moto = rng.next() < MOTO_SHARE;
+      // a Faísca (moto pequena) é a mais comum na rua
+      const masters = moto ? this.motoMasters[rng.next() < 0.7 ? 0 : 1]! : this.masters[rng.int(0, this.masters.length - 1)]!;
+      const palette = moto ? MOTO_COLORS : CAR_COLORS;
+      const color = palette[rng.int(0, palette.length - 1)]!;
+      // parado na rua: de um quarto a quase cheio
       this.track(new Vehicle(`v${i}`, scene, masters, color, new Vector3(spot.x, 0, spot.z), spot.yaw, 0.25 + rng.next() * 0.6));
     });
   }
 
   /** Moldes que projetam sombra (as instâncias entram junto). */
   get shadowCasters(): AbstractMesh[] {
-    return this.masters.flatMap((m) => [m.paint, m.paintDent, ...m.body.filter((b) => b !== m.paint), m.tire, m.rim]);
+    return [
+      ...this.masters.flatMap((m) => [m.paint, m.paintDent, ...m.body.filter((b) => b !== m.paint), m.tire, m.rim]),
+      ...this.motoMasters.flatMap((m) => [m.paintDent, ...m.body, ...m.fork, m.arm, m.tire, m.rim, ...m.rider, m.helmet]),
+    ];
   }
 
   /** Coloca um carro novo (ex.: perto do jogador para testes). */
@@ -85,8 +99,23 @@ export class VehicleSystem {
     return this.track(v);
   }
 
+  /** Coloca uma moto nova (0 Faísca, 1 Ventania). */
+  spawnMoto(index: number, color: number | readonly [number, number, number], position: Vector3, yaw: number): Vehicle {
+    const rgb = typeof color === "number" ? MOTO_COLORS[color % MOTO_COLORS.length]! : color;
+    const v = new Vehicle(`m${this.seq++}`, this.scene, this.motoMasters[index % this.motoMasters.length]!, rgb, position, yaw);
+    return this.track(v);
+  }
+
+  /** Coloca um veículo pelo id do modelo (garagem e missões): carro ou moto. */
+  spawnById(id: string, color: readonly [number, number, number], position: Vector3, yaw: number): Vehicle {
+    const moto = this.motoMasters.findIndex((m) => m.spec.id === id);
+    if (moto >= 0) return this.spawnMoto(moto, color, position, yaw);
+    return this.spawn(Math.max(0, this.masters.findIndex((m) => m.spec.id === id)), color, position, yaw);
+  }
+
   /** Entra na frota e passa os avisos do carro adiante. */
   private track(v: Vehicle): Vehicle {
+    v.onFall = (c, j) => this.events.fell?.(c, j);
     v.onHit = (c, j) => this.events.hit?.(c, j);
     v.onState = (c, from) => this.events.state?.(c, from);
     v.onEmpty = (c) => this.events.empty?.(c);
@@ -141,6 +170,8 @@ export class VehicleSystem {
   }
 
   enter(v: Vehicle): void {
+    // moto caída: quem sobe levanta
+    if (v.fallen) v.raise();
     this.driven = v;
     v.driven = true;
     v.setDynamic(true);
