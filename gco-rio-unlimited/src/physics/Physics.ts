@@ -23,7 +23,7 @@ export const GRAVITY = new Vector3(0, -9.81, 0);
  * Camadas de colisão: o cenário está em todas; o personagem só na 2 e os
  * carros só na 4. Raios com `collideWith: MASK.world` enxergam só o cenário.
  */
-export const MASK = { world: 1, character: 2, vehicle: 4, vehicleOnly: 8 } as const;
+export const MASK = { world: 1, character: 2, vehicle: 4, vehicleOnly: 8, personOnly: 16 } as const;
 export const FIXED_STEP = 1 / 60;
 
 /** Inicializa o Havok (WebAssembly) e liga a física à cena em passo fixo. */
@@ -66,6 +66,8 @@ export class StaticCollision {
   private readonly meshes: Mesh[] = [];
   /** Paredes que só os carros enxergam (ex.: o carro não entra no mar, a pessoa entra). */
   private readonly vehicleBoxes: Array<{ center: Vector3; size: Vector3 }> = [];
+  /** Paredes que só seguram gente (ex.: em cima do balcão): a mira, os tiros e os carros passam. */
+  private readonly personBoxes: Array<{ center: Vector3; size: Vector3; rotY: number }> = [];
   private built = false;
   /** Quantos pedaços de colisão estática foram criados (diagnóstico). */
   cellCount = 0;
@@ -87,6 +89,11 @@ export class StaticCollision {
   /** Caixa que bloqueia só veículos: pessoas passam, e raios da câmera e das rodas não a veem. */
   addVehicleBarrier(center: Vector3, size: Vector3): void {
     this.vehicleBoxes.push({ center: center.clone(), size: size.clone() });
+  }
+
+  /** Caixa que segura só o jogador a pé: raios (mira, tiros, câmera) e veículos não a veem. */
+  addPersonBarrier(center: Vector3, size: Vector3, rotY = 0): void {
+    this.personBoxes.push({ center: center.clone(), size: size.clone(), rotY });
   }
 
   /** Malha estática com colisão própria (ex.: areia com relevo). */
@@ -135,6 +142,19 @@ export class StaticCollision {
       only.filterCollideMask = MASK.vehicle;
       const vb = new PhysicsBody(new TransformNode("barreira-carros", scene), PhysicsMotionType.STATIC, false, scene);
       vb.shape = only;
+    }
+    if (this.personBoxes.length) {
+      const only = new PhysicsShapeContainer(scene);
+      for (const b of this.personBoxes) {
+        const box = new PhysicsShapeBox(Vector3.Zero(), Quaternion.Identity(), b.size, scene);
+        box.filterMembershipMask = MASK.personOnly;
+        box.filterCollideMask = MASK.character;
+        only.addChild(box, b.center, Quaternion.RotationYawPitchRoll(b.rotY, 0, 0));
+      }
+      only.filterMembershipMask = MASK.personOnly;
+      only.filterCollideMask = MASK.character;
+      const pb = new PhysicsBody(new TransformNode("barreira-gente", scene), PhysicsMotionType.STATIC, false, scene);
+      pb.shape = only;
     }
     for (const mesh of this.meshes) {
       const mb = new PhysicsBody(mesh, PhysicsMotionType.STATIC, false, scene);

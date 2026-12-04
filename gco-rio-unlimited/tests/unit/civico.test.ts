@@ -92,7 +92,7 @@ describe("prédios públicos (v0.11.0)", () => {
     const amb = CAR_SPECS[AMBULANCE]!;
     const hosp = sites.filter((s) => s.kind === "hospital");
     for (const s of hosp) {
-      const at = stationCarSpot(s);
+      const at = stationCarSpot(s, true);
       // na cidade não há pátio (a ambulância vai para a vaga da rua)
       expect(at === null, s.name).toBe(s.district === "cidade");
       if (!at) continue;
@@ -109,6 +109,19 @@ describe("prédios públicos (v0.11.0)", () => {
       const mw = Math.min(14, s.w * 0.5) + 2;
       expect(Math.abs(lx) - hl, s.name).toBeGreaterThan(mw / 2 + 0.3);
       expect(Math.hypot(at.x - s.exit.x, at.z - s.exit.z), s.name).toBeGreaterThan(4);
+      // de frente para o meio do pátio (v0.17.0): a frente aponta para o outro
+      // lado do lote, e não para a divisa, onde pode haver um prédio colado
+      const fx = Math.sin(at.yaw);
+      const fz = Math.cos(at.yaw);
+      const flx = Math.cos(s.yaw) * fx - Math.sin(s.yaw) * fz;
+      expect(Math.sign(flx), s.name).toBe(-Math.sign(lx));
+      // o caminho pela frente da fachada passa por dentro dos pilares da marquise
+      // (que ficam perto da calçada): sobra pelo menos 0,3 m de cada lado
+      const md = s.yard - 0.8;
+      const pillarZ = s.d / 2 + md - 0.5;
+      expect(pillarZ - 0.15 - (lz + hw), s.name).toBeGreaterThan(0.3);
+      // e há chão livre pela frente: até a outra ponta do pátio, mais de 15 m
+      expect(Math.abs(lx) + s.w / 2 - hl, s.name).toBeGreaterThan(15);
     }
   });
 

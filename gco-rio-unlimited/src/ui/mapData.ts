@@ -171,6 +171,9 @@ export const PLACE_ICON: Record<string, [string, string]> = {
   delegacia: ["D", "#6f9bff"],
   presidio: ["#", "#b8b8b8"],
   posto: ["C", "#9be15d"],
+  loterica: ["$", "#5fd068"],
+  atm: ["24", "#7fc8ff"],
+  ambulante: ["A", "#ffb347"],
 };
 
 /** Nome de cada tipo, para a legenda do mapa grande. */
@@ -178,7 +181,7 @@ export const PLACE_NAME: Record<string, string> = {
   banco: "Banco",
   garagem: "Garagem",
   oficina: "Oficina",
-  tiro: "Clube de tiro",
+  tiro: "Clube de tiro, caça e pesca",
   farmacia: "Farmácia",
   roupas: "Roupas",
   padaria: "Padaria",
@@ -189,6 +192,9 @@ export const PLACE_NAME: Record<string, string> = {
   delegacia: "Delegacia",
   presidio: "Presídio",
   posto: "Posto (combustível)",
+  loterica: "Lotérica (saque e depósito)",
+  atm: "Caixa eletrônico 24h",
+  ambulante: "Ambulante",
 };
 
 /** Cor do traço do guia para cada tipo de destino. */

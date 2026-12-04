@@ -41,6 +41,7 @@ import { PoliceSystem } from "../police/Police";
 import { PlayerCombat } from "../player/PlayerCombat";
 import { PlayerAvatar, playerLook } from "../player/PlayerAvatar";
 import type { PlacesWorld } from "../world/places/buildPlaces";
+import type { Counter } from "../world/balcoes/balcoes";
 import { TerminalCrowd } from "./TerminalCrowd";
 import { Commerce } from "./Commerce";
 import type { HapticEvent } from "../platform/haptics";
@@ -72,6 +73,8 @@ export interface CityHost {
   places: PlacesWorld;
   /** Hospitais, delegacias e o presídio (v0.11.0). */
   civic: readonly CivicSite[];
+  /** Balcões da calçada (v0.17.0): lojas de balcão, caixas eletrônicos e ambulantes. */
+  counters: readonly Counter[];
   /** Hora do relógio do jogo (0–24). */
   hour(): number;
   /** Postos de gasolina da cidade (v0.11.1): parado embaixo da cobertura, abastece. */
@@ -189,6 +192,7 @@ export class CityLife {
       bus: host.bus,
       interaction: host.interaction,
       places: host.places.places,
+      counters: host.counters,
       vehicles: host.vehicles,
       removeVehicle: (v) => host.removeVehicle(v),
       wallet: this.playerCombat,
@@ -644,7 +648,9 @@ export class CityLife {
     const curb = parkingSpots(h.layout);
     for (const s of h.civic) {
       if (s.kind !== "delegacia") continue;
-      let at = stationCarSpot(s);
+      // de frente para o meio do pátio: virada para a divisa, batia no prédio
+      // vizinho quando ele era colado (Hospital do Cais na v0.17.0)
+      let at = stationCarSpot(s, true);
       if (!at) {
         const free = curb
           .filter((p) => Math.abs(p.z - s.exit.z) < 7 && Math.abs(p.x - s.exit.x) < s.w / 2 + 4)
@@ -661,7 +667,8 @@ export class CityLife {
 
   /**
    * Uma ambulância parada em cada hospital (v0.16.0): no pátio, de lado para a
-   * fachada, fora da marquise do pronto-socorro; sem pátio (na cidade), na
+   * fachada e de frente para o meio do pátio, fora da marquise do
+   * pronto-socorro; sem pátio (na cidade), na
    * vaga livre da rua em frente. Dá para entrar e dirigir; o giroflex pisca
    * e a sirene toca enquanto o jogador dirige.
    */
@@ -671,7 +678,9 @@ export class CityLife {
     const livery = new AmbulanceLivery(h.scene);
     for (const s of h.civic) {
       if (s.kind !== "hospital") continue;
-      let at = stationCarSpot(s);
+      // de frente para o meio do pátio: virada para a divisa, batia no prédio
+      // vizinho quando ele era colado (Hospital do Cais na v0.17.0)
+      let at = stationCarSpot(s, true);
       if (!at) {
         const free = curb
           .filter((p) => Math.abs(p.z - s.exit.z) < 7 && Math.abs(p.x - s.exit.x) < s.w / 2 + 4)

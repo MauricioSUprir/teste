@@ -56,6 +56,11 @@ export class LayeredAnimator {
     return this.upper;
   }
 
+  /** Peso do clipe base atual (0 = pose de repouso, 1 = só o clipe); para testes. */
+  get baseWeight(): number {
+    return this.base ? (this.baseW.get(this.base) ?? 0) : 0;
+  }
+
   /** Camada base (corpo inteiro). */
   play(name: string, loop = true, speed = 1, onEnd?: () => void): void {
     const g = this.baseGroups.get(name);

@@ -1320,8 +1320,9 @@ Fotos de referência (`tests/e2e/dano-fotos.mjs`, qualidade alta):
 - Os carros da IA (trânsito e polícia) não gastam gasolina.
 - O frentista não aparece: o tanque enche sozinho.
 - Só os postos da cidade funcionam; os bairros novos ainda não têm posto. Na
-  v0.13.0 o Distrito Industrial ganhou o Posto Gaivota; nos bairros da v0.9.0
-  o posto vem com o comércio nos bairros (item 2 da lista).
+  v0.13.0 o Distrito Industrial ganhou o Posto Gaivota. O comércio nos
+  bairros (v0.17.0) trouxe lojas de balcão, lotéricas e caixas 24h, mas os
+  bairros da v0.9.0 continuam sem posto (ver os limites da v0.17.0).
 - Não conferido num celular de verdade.
 
 #### Correção: a viatura empurrava o carro do jogador parado (04/12/2026)
@@ -2122,6 +2123,127 @@ van estacionada e a ambulância de noite com o giroflex aceso.
 - Só uma van; outros tipos de carro, moto e avião ficam para o item "mais
   tipos de veículos".
 
+### Comércio de balcão, caixas 24h e ambulantes (v0.17.0, 04/12/2026)
+
+Item 2 da lista ("comércio nos bairros novos"), o próximo na ordem depois da
+van e da ambulância. Os bancos, mercados e lojas de entrar já existiam na
+orla (v0.7.0); os bairros novos (v0.9.0 e v0.13.0) só tinham prédios fechados,
+fora os hospitais, delegacias, a oficina e os postos de estrada.
+
+**O que mudou para o jogador:**
+- **12 lojas de balcão** em cinco bairros. A frente do térreo é aberta, com
+  um balcão de granito na altura da cintura; o atendente fica atrás dele e
+  quem compra fica na calçada. Cada loja tem nome, letreiro aceso, toldo
+  listrado com as cores da loja, prateleiras com mercadoria, luz no teto e
+  caixa registradora; o bar e a lanchonete têm vitrine de salgados.
+  - Centro Antigo: Bar do Arlindo, Lotérica Trevo da Sorte, Drogaria Santa
+    Luzia e Lanchonete Matriz.
+  - Cais Velho: Lanchonete do Estivador, Mercadinho Maré Alta e Caça e Pesca
+    Arpão (munição e colete, como o clube de tiro da orla).
+  - Jardim do Alto: Mercadinho do Alto e Farmácia Bem-Estar.
+  - Vila Aurora: Bar da Praça e Lotérica Aurora.
+  - Distrito Industrial: Lanchonete Turno da Noite.
+- **Lotérica:** saque e depósito no balcão, na mesma conta do banco.
+- **8 caixas eletrônicos 24h:** um no pilar da frente de cada lotérica e de
+  cada mercadinho, e quatro cabines na calçada da Avenida Maré Alta, longe
+  das portas das lojas e a mais de 60 m uma da outra. Sem atendente: abrem o
+  painel do banco a qualquer hora.
+- **10 ambulantes:** carrinho com guarda-sol listrado e o vendedor atrás.
+  Seis no calçadão (Pipoca do Tião, Mate do Seu Lino, Milho da Dona Cida,
+  Espetinho do Baixinho, Dogão do Calçadão e Açaí Tropical), dois no Largo
+  da Matriz (pipoca e cachorro-quente) e dois no Largo da Aurora (milho e
+  espetinho). Vendem lanches baratos que recuperam vida. O mate é uma mesa
+  com dois galões de metal e um isopor.
+- **Assalto:** mirar no atendente ou no ambulante até ele entregar o
+  dinheiro, como nas lojas da orla (a polícia é chamada e o lugar fecha por
+  uns minutos). A lotérica rende R$ 500 a 1.200, a loja de caça R$ 300 a
+  650, as outras lojas R$ 120 a 380 e o ambulante R$ 40 a 150.
+- Mapa grande e minimapa: ícones novos para lotérica ("$" verde), caixa 24h
+  ("24" azul) e ambulante ("A" laranja); a legenda do mapa mostra os três.
+
+**Como foi feito:**
+- As lojas são lotes dos bairros (`src/world/regiao/bairros.ts`), como os
+  postos e a padaria: um tipo novo, `balcao`, com o ramo da loja. Cada uma
+  fica numa rua comercial do bairro, com a frente rente à calçada. As
+  contagens mínimas dos outros tipos de prédio continuam valendo (o teste dos
+  bairros pegou uma lanchonete que tirava a vaga de uma fábrica no Distrito
+  Industrial; ela mudou de lugar).
+- Os dados (onde fica o balcão, o atendente, quem compra, o caixa e o
+  ambulante) saem de uma função pura, `src/world/balcoes/balcoes.ts`, testada
+  sem o motor 3D. O modelo 3D fica em `buildBalcoes.ts`, nos mesmos lotes de
+  geometria dos bairros (poucas malhas a mais) e com o letreiro numa textura
+  só para todas as lojas.
+- **Pular o balcão:** um balcão sólido na altura da cintura dá para subir
+  pulando (o boneco pula 1,05 m). Para o jogador não entrar na loja, há uma
+  barreira invisível que só para pessoas, em cima do balcão até a verga. Os
+  tiros, a mira e a câmera passam por ela (é uma camada de colisão nova, só
+  de gente), então dá para mirar no atendente por cima do balcão.
+- O comércio (`src/city/Commerce.ts`) passou a tratar loja de entrar, balcão,
+  caixa e ambulante do mesmo jeito: a mesma compra, o mesmo banco, o mesmo
+  assalto. O atendente aparece quando o jogador chega a 42 m e some a 62 m.
+- Os ambulantes das praças procuram, em volta da praça, o ponto mais longe
+  da igreja e do coreto que não fique no asfalto, perto de poste, banco ou
+  árvore; o segundo fica o mais longe possível do primeiro. Bancos e árvores
+  que ficariam em cima do carrinho ou de quem compra não são plantados.
+
+**Como foi verificado:**
+- Tipos e unidade: 398/398. Testes novos (`balcoes.test.ts`): 12 lojas
+  em cinco bairros, com todos os ramos, ids e nomes únicos; quem compra fica
+  na calçada (fora do asfalto e do lote) e o atendente atrás do balcão,
+  olhando para a rua; os caixas da orla na calçada, longe das portas e
+  espalhados; os ambulantes no calçadão longe dos bancos, e nas praças fora
+  do asfalto e longe dos postes; o assalto rende mais na lotérica e menos no
+  ambulante.
+- Ponta a ponta, `balcoes.mjs` (novo, entrou no CI): 20/20. Contagens; o
+  atendente atrás do balcão e animado; aviso, painel e compra no bar; andar e
+  pular contra o balcão (o jogador fica do lado de fora, 0,33 m na frente);
+  depósito na lotérica; saque no caixa do pilar e depósito no caixa da orla;
+  o ambulante atrás do carrinho, animado, e a compra de pipoca; assalto ao
+  ambulante (R$ 130) e ao Bar da Praça (R$ 300), com a polícia chamada e o
+  bar fechado depois; o ambulante do Largo da Matriz; legenda do mapa; nenhum
+  erro no console.
+- Os testes que mexem no comércio e nos bairros também, aqui: `story.mjs`
+  68/68 (o capítulo 1 tem assalto e compra), `interiors.mjs` 21/21,
+  `oeste.mjs` 15/15, `regiao.mjs` 17/17, `city.mjs` 23/23, `chase.mjs`
+  16/16, `trafego.mjs` 11/11 e `civico.mjs` 28/28 (depois da correção
+  abaixo).
+- Fotos tiradas aqui no perfil Alto (1280×720), de dia e de noite.
+
+**Problemas achados (e corrigidos):**
+- Nenhum ambulante cabia nas praças: a primeira conta pedia 3,5 m de folga do
+  asfalto, mas a praça tem calçada dos dois lados da pista e nenhum ponto
+  passava. O carrinho passou a ficar mais para dentro da praça.
+- Os quatro caixas da orla tinham o mesmo nome; agora levam o nome da rua
+  transversal mais perto.
+- A Lanchonete Turno da Noite ocupava a vaga de uma fábrica (sobravam 1, o
+  mínimo é 3); mudou de lugar.
+- Nas primeiras fotos, o fundo e os lados de dentro das lojas estavam virados
+  para fora (a face visível era a de trás) e não apareciam: via-se a rua de
+  trás pelas prateleiras. Viraram para dentro.
+- Também nas fotos, o atendente e o ambulante apareciam de braços abertos (a
+  pose de repouso do modelo). Era o modo de foto, que congela a cidade antes
+  de a animação entrar; no jogo eles ficam parados respirando. O teste de
+  ponta a ponta agora confere isso (o peso da animação de parado), e as fotos
+  esperam a animação entrar.
+- `civico.mjs` falhou: a ambulância do Hospital do Cais andava 3 m e parava.
+  Com as lojas novas, os lotes do Cais Velho mudaram e o vizinho do hospital
+  passou a ter um prédio colado na divisa; a ambulância ficava de frente para
+  ele. Agora ela fica de frente para o meio do pátio (passa por dentro dos
+  pilares da marquise, com mais de 15 m livres; o teste de unidade confere).
+  O mesmo teste tinha falhado no CI da v0.16.0 em outro passo (o giroflex não
+  apagava): o jogo não deixa sair de um carro a mais de 6 m/s e o teste saía
+  logo depois de soltar o acelerador. Agora ele freia antes de sair.
+
+**Limites:**
+- Não se entra nas lojas de balcão: a loja é rasa, só o espaço atrás do
+  balcão.
+- Os ambulantes ficam parados no lugar (não empurram o carrinho pela cidade
+  nem vão embora à noite).
+- O caixa eletrônico não pode ser arrombado nem explodido.
+- Os bairros da v0.9.0 (Centro Antigo, Cais Velho, Jardim do Alto) ainda não
+  têm posto de gasolina: a rua comercial deles ficou com as lojas de balcão.
+- Não conferido num celular de verdade.
+
 ### Próximas entregas: pedidos de 04/12/2026
 
 Pedidos do proprietário em 04/12: guia de missão e mapa interativo (feitos na
@@ -2161,7 +2283,7 @@ ordem "8, 7, 9, 5, 4, 3, 2, 10":
 | feito | 5. Jatinho (v0.15.0) e aviões da IA no aeroporto grande (v0.15.1) | feito |
 | feito | 4. Avião pequeno para pilotar: Bem-te-vi 4 (v0.15.0) | feito |
 | feito | 3. Furgão e ambulância: van Mutirão (estacionada e no trânsito) e ambulância Socorro parada em cada hospital, com giroflex e sirene (v0.16.0) | feito |
-| 7º | 2. Comércio nos bairros novos | 5 a 7 h |
+| feito | 2. Comércio nos bairros novos: 12 lojas de balcão, lotéricas, 8 caixas 24h e 10 ambulantes (v0.17.0) | feito |
 | 8º | 10. 15 estilos de bonecos | 8 a 12 h |
 | fora da ordem | 6. Aeroporto completo (feito na v0.15.0, pedido "termina o aeroporto primeiro"); 11. Encher o mapa, leste e topo (estádio, marina, shopping, campus, antena, ruas ligando os bairros) | 8 a 10 h; 6 a 8 h |
 

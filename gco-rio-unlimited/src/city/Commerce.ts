@@ -11,6 +11,7 @@ import type { PlayerCombat } from "../player/PlayerCombat";
 import type { Vehicle } from "../vehicles/Vehicle";
 import type { VehicleSystem } from "../vehicles/VehicleSystem";
 import { CAR_COLORS } from "../vehicles/specs";
+import type { Counter } from "../world/balcoes/balcoes";
 import { FLOOR_Y, type PlaceSpec, type ShopItem, type Spot, doorWorld, toLocal, toWorld, worldYaw } from "../world/places/places";
 import {
   type BankAccount,
@@ -39,6 +40,8 @@ export interface CommerceHost {
   bus: EventBus<GameEvents>;
   interaction: InteractionSystem;
   places: readonly PlaceSpec[];
+  /** Balcões da calçada (v0.17.0): lojas de balcão dos bairros, caixas eletrônicos e ambulantes. */
+  counters: readonly Counter[];
   vehicles: VehicleSystem;
   removeVehicle(v: Vehicle): void;
   wallet: PlayerCombat;
@@ -69,6 +72,13 @@ interface PanelOption {
   run: () => Result | null;
 }
 
+/** O que o painel e o assalto precisam saber de uma loja ou de um balcão. */
+interface Desk {
+  id: string;
+  name: string;
+  clerk?: unknown;
+}
+
 interface Staff {
   clerk: Person | null;
   customers: Person[];
@@ -95,12 +105,12 @@ export class Commerce {
   private readonly closedUntil = new Map<string, number>();
   private readonly staff = new Map<string, Staff>();
   private people: PeopleSystem | null = null;
-  private panel: { place: PlaceSpec; anchor: { x: number; z: number }; options: PanelOption[]; selected: number; title: string; subtitle: () => string; atm: boolean } | null = null;
+  private panel: { place: Desk; anchor: { x: number; z: number }; options: PanelOption[]; selected: number; title: string; subtitle: () => string; atm: boolean } | null = null;
   private time = 0;
   private staffTimer = 0;
   private garageTimer = 0;
   private prevHour: number;
-  private robbing: { place: PlaceSpec; progress: number; warned: boolean } | null = null;
+  private robbing: { place: Desk; progress: number; warned: boolean } | null = null;
   private garageHint = "";
   private readonly rng = createRng(2024);
   private visits = 0;
@@ -111,6 +121,7 @@ export class Commerce {
     this.outfit = typeof saved.outfit === "number" ? saved.outfit : 0;
     this.prevHour = host.hour();
     for (const p of host.places) this.register(p);
+    for (const c of host.counters) this.registerCounter(c);
     // carros guardados na última vez
     for (const p of host.places) {
       const car = saved.garages?.[p.id];
@@ -215,21 +226,48 @@ export class Commerce {
     }
   }
 
+  /** Balcão da calçada: compra (loja ou ambulante), saque e depósito (lotérica) ou caixa eletrônico. */
+  private registerCounter(c: Counter): void {
+    const pos = { x: c.x, y: c.y, z: c.z };
+    if (c.kind === "atm") {
+      this.host.interaction.register({ id: c.id, position: pos, radius: c.radius, getPrompt: () => "Usar o caixa eletrônico 24h", interact: () => this.openBank(c, pos, true) });
+      return;
+    }
+    if (c.bank) {
+      this.host.interaction.register({
+        id: c.id,
+        position: pos,
+        radius: c.radius,
+        getPrompt: () => this.closedPrompt(c) ?? `Sacar e depositar na ${c.name}`,
+        interact: () => this.closedMessage(c) ?? this.openBank(c, pos),
+      });
+      return;
+    }
+    const art = /^(lanchonete|farmácia|lotérica|loja|barraca)/.test(c.label) ? "na" : "no";
+    this.host.interaction.register({
+      id: c.id,
+      position: pos,
+      radius: c.radius,
+      getPrompt: () => this.closedPrompt(c) ?? `Comprar ${art} ${c.label} (${c.name})`,
+      interact: () => this.closedMessage(c) ?? this.openShop(c, pos),
+    });
+  }
+
   /** Fechado (assaltado há pouco) ou sem atendente vivo. */
-  private closedPrompt(p: PlaceSpec): string | null {
+  private closedPrompt(p: Desk): string | null {
     if ((this.closedUntil.get(p.id) ?? 0) > this.time) return `${p.name}: fechado depois do assalto`;
     if (!this.clerkOk(p)) return `${p.name}: ninguém no balcão`;
     return null;
   }
 
-  private closedMessage(p: PlaceSpec): string | null {
+  private closedMessage(p: Desk): string | null {
     if ((this.closedUntil.get(p.id) ?? 0) > this.time) return "Fechado depois do assalto. Volte daqui a alguns minutos.";
     if (!this.clerkOk(p)) return "Não tem ninguém para atender.";
     return null;
   }
 
   /** Atendente vivo (ou as pessoas ainda não carregaram: aí o balcão funciona sozinho). */
-  private clerkOk(p: PlaceSpec): boolean {
+  private clerkOk(p: Desk): boolean {
     if (!p.clerk || !this.people) return true;
     const s = this.staff.get(p.id);
     if (!s || s.queue.length) return true;
@@ -254,7 +292,7 @@ export class Commerce {
     }
   }
 
-  private openShop(p: PlaceSpec, anchor: { x: number; z: number }): string {
+  private openShop(p: Desk & { items: readonly ShopItem[] }, anchor: { x: number; z: number }): string {
     const options: PanelOption[] = p.items.map((item) => ({
       label: item.name,
       detail: `${brl(item.price)} · ${effectText(item)}`,
@@ -278,7 +316,7 @@ export class Commerce {
     return "";
   }
 
-  private openBank(p: PlaceSpec, anchor: { x: number; z: number }, atm = false): string {
+  private openBank(p: Desk, anchor: { x: number; z: number }, atm = false): string {
     const pc = this.host.wallet;
     const acc = this.bank;
     const move = (r: Result) => {
@@ -294,11 +332,11 @@ export class Commerce {
       { label: "Sacar tudo", detail: "", dim: () => acc.balance <= 0, run: () => move(withdraw(pc, acc, acc.balance)) },
     ];
     const pct = `${(BANK_RATE * 100).toLocaleString("pt-BR")}%`;
-    this.openPanel(p, anchor, atm ? `${p.name} · caixa eletrônico` : p.name, options, () => `Na conta: ${brl(acc.balance)} · Na mão: ${brl(pc.money)} · rende ${pct} por dia de jogo`, atm);
+    this.openPanel(p, anchor, atm ? (p.name.startsWith("Caixa 24h") ? p.name : `${p.name} · caixa eletrônico`) : p.name, options, () => `Na conta: ${brl(acc.balance)} · Na mão: ${brl(pc.money)} · rende ${pct} por dia de jogo`, atm);
     return "";
   }
 
-  private openPanel(place: PlaceSpec, anchor: { x: number; z: number }, title: string, options: PanelOption[], subtitle: () => string, atm = false): void {
+  private openPanel(place: Desk, anchor: { x: number; z: number }, title: string, options: PanelOption[], subtitle: () => string, atm = false): void {
     options.push({ label: "Sair", detail: "", dim: () => false, run: () => null });
     this.panel = { place, anchor, options, selected: 0, title, subtitle, atm };
     this.emitPanel();
@@ -451,7 +489,7 @@ export class Commerce {
   private updateRobbery(dt: number): void {
     const h = this.host;
     const pc = h.wallet;
-    let target: { place: PlaceSpec; clerk: Person } | null = null;
+    let target: { place: Desk; clerk: Person } | null = null;
     if (h.onFoot() && pc.armed && pc.aiming && this.people) {
       const cam = h.camera();
       for (const [id, s] of this.staff) {
@@ -462,42 +500,49 @@ export class Commerce {
         if (d > 11) continue;
         const cos = Vector3.Dot(to.scale(1 / d), cam.dir);
         if (cos > Math.cos(0.17)) {
-          target = { place: this.placeById(id)!, clerk: c };
+          target = { place: this.deskById(id)!, clerk: c };
           break;
         }
       }
     }
     const r = this.robbing;
-    if (target && (!r || r.place !== target.place)) this.robbing = { place: target.place, progress: 0, warned: false };
+    if (target && (!r || r.place.id !== target.place.id)) this.robbing = { place: target.place, progress: 0, warned: false };
     const cur = this.robbing;
     if (!cur) return;
-    cur.progress = robberyStep(cur.progress, !!target && target.place === cur.place, dt);
+    cur.progress = robberyStep(cur.progress, !!target && target.place.id === cur.place.id, dt);
     const staff = this.staff.get(cur.place.id);
     if (target && staff) {
       // o atendente se abaixa de medo; os clientes também
       target.clerk.cower = Math.max(target.clerk.cower, 4);
       for (const c of staff.customers) if (c.alive) c.cower = Math.max(c.cower, 6);
-      if (this.panel?.place === cur.place) this.closePanel();
+      if (this.panel?.place.id === cur.place.id) this.closePanel();
       if (!cur.warned) {
         cur.warned = true;
-        h.bus.emit("ui:toast", { message: "Assalto! Mantenha a mira no atendente" });
+        h.bus.emit("ui:toast", { message: this.counterById(cur.place.id)?.kind === "ambulante" ? "Assalto! Mantenha a mira no ambulante" : "Assalto! Mantenha a mira no atendente" });
       }
     }
     if (cur.progress >= ROBBERY_TIME) {
-      const p = cur.place;
-      const loot = robberyLoot(p.kind, () => this.rng.next());
-      const spot = p.service ?? p.clerk!;
-      const [x, z] = toWorld(p, spot.u, spot.v);
+      const id = cur.place.id;
+      const place = this.placeById(id);
+      const counter = this.counterById(id);
+      const kind = place?.kind ?? counter?.kind ?? "";
+      const loot = robberyLoot(kind, () => this.rng.next());
       // o dinheiro do caixa cai no balcão, do lado do cliente
+      let at: Vector3;
+      if (place) {
+        const spot = place.service ?? place.clerk!;
+        const [x, z] = toWorld(place, spot.u, spot.v);
+        at = new Vector3(x, FLOOR_Y, z);
+      } else at = new Vector3(counter!.x, counter!.y, counter!.z);
       const half = Math.round(loot / 2);
-      h.dropMoney(new Vector3(x, FLOOR_Y, z), half);
-      h.dropMoney(new Vector3(x, FLOOR_Y, z), loot - half);
-      h.wanted.crime(p.kind === "banco" ? "assalto_banco" : "assalto", true);
-      this.closedUntil.set(p.id, this.time + ROBBERY_CLOSED);
+      h.dropMoney(at, half);
+      h.dropMoney(at.clone(), loot - half);
+      h.wanted.crime(kind === "banco" ? "assalto_banco" : "assalto", true);
+      this.closedUntil.set(id, this.time + ROBBERY_CLOSED);
       if (staff?.clerk) staff.clerk.cower = 30;
       this.robbing = null;
-      h.bus.emit("ui:toast", { message: `O atendente entregou ${brl(loot)}! A polícia foi chamada` });
-      h.bus.emit("commerce:robbed", { id: p.id, name: p.name, kind: p.kind, loot });
+      h.bus.emit("ui:toast", { message: `${kind === "ambulante" ? "O ambulante" : "O atendente"} entregou ${brl(loot)}! A polícia foi chamada` });
+      h.bus.emit("commerce:robbed", { id, name: cur.place.name, kind, loot });
     } else if (cur.progress <= 0 && !target) {
       this.robbing = null;
     }
@@ -505,6 +550,14 @@ export class Commerce {
 
   private placeById(id: string): PlaceSpec | undefined {
     return this.host.places.find((p) => p.id === id);
+  }
+
+  private counterById(id: string): Counter | undefined {
+    return this.host.counters.find((c) => c.id === id);
+  }
+
+  private deskById(id: string): Desk | undefined {
+    return this.placeById(id) ?? this.counterById(id);
   }
 
   // ---------------------------------------------------------------- gente dentro
@@ -523,6 +576,18 @@ export class Commerce {
         if (s.clerk) people.despawn(s.clerk);
         for (const c of s.customers) people.despawn(c);
         this.staff.delete(p.id);
+      }
+    }
+    // balcões da calçada: o atendente (ou o ambulante) e quem está encostado no balcão
+    for (const c of this.host.counters) {
+      if (!c.clerk) continue;
+      const d = Math.hypot(feet.x - c.clerk.x, feet.z - c.clerk.z);
+      const s = this.staff.get(c.id);
+      if (!s && d < STAFF_IN) this.staff.set(c.id, { clerk: null, customers: [], queue: this.planCounterStaff(c, people) });
+      else if (s && d > STAFF_OUT) {
+        if (s.clerk) people.despawn(s.clerk);
+        for (const q of s.customers) people.despawn(q);
+        this.staff.delete(c.id);
       }
     }
     // no máximo uma pessoa nova por vez
@@ -561,6 +626,30 @@ export class Commerce {
       out.push(() => {
         const st = s();
         if (st) st.customers.push(put(pick.spot, seatH, talk));
+      });
+    }
+    return out;
+  }
+
+  /** Quem aparece num balcão da calçada: o atendente parado atrás do balcão e os clientes de pé. */
+  private planCounterStaff(c: Counter, people: PeopleSystem): Array<() => void> {
+    const rng = createRng(hashId(c.id) + 7 * ++this.visits);
+    const put = (spot: { x: number; y: number; z: number; yaw: number }, role: "atendente" | "cliente", talk: boolean) => {
+      const person = people.spawn(role, new Vector3(spot.x, spot.y, spot.z), spot.yaw);
+      person.startInside(spot.yaw, null, talk, () => rng.next());
+      return person;
+    };
+    const s = () => this.staff.get(c.id);
+    const out: Array<() => void> = [];
+    out.push(() => {
+      const st = s();
+      if (st) st.clerk = put(c.clerk!, "atendente", false);
+    });
+    for (const q of c.customers) {
+      const talk = rng.chance(0.6);
+      out.push(() => {
+        const st = s();
+        if (st) st.customers.push(put(q, "cliente", talk));
       });
     }
     return out;
@@ -611,14 +700,14 @@ export class Commerce {
   }
 
   /** Ícones do minimapa (porta de cada estabelecimento). */
-  markers(): Array<{ x: number; z: number; kind: PlaceSpec["kind"] }> {
-    return this.host.places.map((p) => ({ ...doorWorld(p, 0.5), kind: p.kind }));
+  markers(): Array<{ x: number; z: number; kind: string }> {
+    return [...this.host.places.map((p) => ({ ...doorWorld(p, 0.5), kind: p.kind as string })), ...this.host.counters.map((c) => ({ x: c.x, z: c.z, kind: c.kind as string }))];
   }
 
   /** Atendente da loja (testes): posição e estado. */
-  clerkOf(id: string): { x: number; y: number; z: number; alive: boolean; cower: number; anim: string | null } | null {
+  clerkOf(id: string): { x: number; y: number; z: number; alive: boolean; cower: number; anim: string | null; weight: number } | null {
     const c = this.staff.get(id)?.clerk;
-    return c ? { x: c.feet.x, y: c.feet.y, z: c.feet.z, alive: c.alive, cower: c.cower, anim: c.anim.current } : null;
+    return c ? { x: c.feet.x, y: c.feet.y, z: c.feet.z, alive: c.alive, cower: c.cower, anim: c.anim.current, weight: c.anim.baseWeight } : null;
   }
 
   /** Estado para testes e diagnóstico. */
@@ -642,6 +731,13 @@ export class Commerce {
       robbing: this.robbing?.progress ?? 0,
     };
   }
+}
+
+/** Número a partir do id (semente das pessoas de cada balcão). */
+function hashId(id: string): number {
+  let h = 0;
+  for (let i = 0; i < id.length; i++) h = (h * 31 + id.charCodeAt(i)) | 0;
+  return Math.abs(h);
 }
 
 /** O que o item faz, em poucas palavras. */

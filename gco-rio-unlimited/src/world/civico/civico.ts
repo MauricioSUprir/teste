@@ -91,11 +91,13 @@ export function nearestCivic(sites: readonly CivicSite[], kind: CivicKind, x: nu
 }
 
 /**
- * Vaga da viatura parada no pátio de uma delegacia: de lado para a fachada,
- * à direita da porta (longe da saída e dos mastros). Sem pátio (na cidade, a
- * viatura vai para a vaga da rua em frente): null.
+ * Vaga do carro parado no pátio de um prédio público: de lado para a fachada,
+ * à direita da porta (longe da saída e dos mastros). Sem pátio (na cidade, o
+ * carro vai para a vaga da rua em frente): null. `inward`: de frente para o
+ * meio do pátio (a ambulância, que o jogador tira dali), e não para a divisa
+ * do lote, onde o vizinho pode ter um prédio colado a 3 m do para-choque.
  */
-export function stationCarSpot(s: CivicSite): { x: number; y: number; z: number; yaw: number } | null {
+export function stationCarSpot(s: CivicSite, inward = false): { x: number; y: number; z: number; yaw: number } | null {
   if (s.yard < 4.5) return null;
   const lx = s.w / 2 - 3.4;
   const lz = s.d / 2 + s.yard / 2;
@@ -103,6 +105,6 @@ export function stationCarSpot(s: CivicSite): { x: number; y: number; z: number;
     x: s.x + Math.cos(s.yaw) * lx + Math.sin(s.yaw) * lz,
     y: s.y,
     z: s.z - Math.sin(s.yaw) * lx + Math.cos(s.yaw) * lz,
-    yaw: s.yaw + Math.PI / 2,
+    yaw: s.yaw + (inward ? -Math.PI / 2 : Math.PI / 2),
   };
 }

@@ -105,7 +105,8 @@ export function dayTurned(prevHour: number, hour: number): number {
 
 /** Quanto o assalto rende (sorteado) e quanto tempo a loja fica fechada. */
 export function robberyLoot(kind: string, rnd: () => number): number {
-  const [a, b] = kind === "banco" ? [1200, 2600] : kind === "tiro" ? [300, 650] : [120, 380];
+  // a lotérica guarda o dinheiro das apostas e das contas; o ambulante, o troco do dia
+  const [a, b] = kind === "banco" ? [1200, 2600] : kind === "loterica" ? [500, 1200] : kind === "tiro" ? [300, 650] : kind === "ambulante" ? [40, 150] : [120, 380];
   return Math.round((a + (b - a) * rnd()) / 10) * 10;
 }
 /** Segundos que o estabelecimento assaltado fica sem vender. */

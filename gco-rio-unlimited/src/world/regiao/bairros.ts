@@ -22,8 +22,14 @@ import { spans } from "./rotas";
 
 export type LotKind = "sobrado" | "igreja" | "casa" | "armazem" | "escritorio" | "galpao" | "fabrica" | "deposito" | "sitio" | CivicKind | SiteKind;
 
-/** Lugares com nome, postos um a um (v0.13.0): padaria, borracharia e posto de estrada. */
-export type SiteKind = "padaria" | "borracharia" | "posto";
+/**
+ * Lugares com nome, postos um a um (v0.13.0): padaria, borracharia e posto de
+ * estrada; na v0.17.0, as lojas de balcão (compra pela calçada).
+ */
+export type SiteKind = "padaria" | "borracharia" | "posto" | "balcao";
+
+/** O que a loja de balcão vende (v0.17.0). A lotérica faz saque e depósito. */
+export type BalcaoShop = "bar" | "lanchonete" | "mercado" | "farmacia" | "loterica" | "tiro";
 
 /** Prédios públicos (v0.11.0): montados à parte, em buildCivico.ts. */
 export type CivicKind = "hospital" | "delegacia" | "presidio";
@@ -61,8 +67,8 @@ export interface Lot {
   seed: number;
   /** Só nos prédios públicos: nome e o ponto de saída na frente da porta. */
   civic?: { name: string; exit: CivicExit; yard: number };
-  /** Só nos lugares com nome (padaria, borracharia, posto): o nome no letreiro. */
-  site?: { name: string };
+  /** Só nos lugares com nome (padaria, borracharia, posto, balcão): o nome no letreiro e, no balcão, o que vende. */
+  site?: { name: string; shop?: BalcaoShop };
 }
 
 interface KindRule {
@@ -137,6 +143,27 @@ function rowKind(district: DistrictSpec["id"], rng: { chance(p: number): boolean
   }
 }
 
+/** Lojas de balcão dos bairros novos (v0.17.0). Nomes fictícios. */
+const BALCOES: ReadonlyArray<{ name: string; shop: BalcaoShop; district: DistrictSpec["id"]; road: string; near: readonly [number, number]; floors: number; w?: number }> = [
+  // Centro Antigo
+  { name: "Bar do Arlindo", shop: "bar", district: "centro", road: "comercio", near: [1040, 100], floors: 2 },
+  { name: "Lotérica Trevo da Sorte", shop: "loterica", district: "centro", road: "comercio", near: [1075, 140], floors: 2 },
+  { name: "Drogaria Santa Luzia", shop: "farmacia", district: "centro", road: "direita", near: [895, 150], floors: 2 },
+  { name: "Lanchonete Matriz", shop: "lanchonete", district: "centro", road: "matriz-o", near: [960, 205], floors: 2 },
+  // Cais Velho
+  { name: "Lanchonete do Estivador", shop: "lanchonete", district: "porto", road: "cais", near: [-980, 85], floors: 1, w: 10 },
+  { name: "Mercadinho Maré Alta", shop: "mercado", district: "porto", road: "estiva", near: [-1045, 280], floors: 1, w: 10 },
+  { name: "Caça e Pesca Arpão", shop: "tiro", district: "porto", road: "trapiche", near: [-865, 140], floors: 1, w: 10 },
+  // Jardim do Alto
+  { name: "Mercadinho do Alto", shop: "mercado", district: "jardim", road: "ipes", near: [60, 925], floors: 2 },
+  { name: "Farmácia Bem-Estar", shop: "farmacia", district: "jardim", road: "acacias", near: [-60, 1075], floors: 2 },
+  // Vila Aurora
+  { name: "Bar da Praça", shop: "bar", district: "vila", road: "cruzeiro", near: [-330, 705], floors: 2 },
+  { name: "Lotérica Aurora", shop: "loterica", district: "vila", road: "hortensias", near: [-420, 565], floors: 2 },
+  // Distrito Industrial
+  { name: "Lanchonete Turno da Noite", shop: "lanchonete", district: "industria", road: "industrial", near: [-1165, 452], floors: 1, w: 10 },
+];
+
 export interface SitePlan {
   kind: SiteKind;
   name: string;
@@ -147,6 +174,8 @@ export interface SitePlan {
   d: number;
   setback: number;
   floors: number;
+  /** Só nas lojas de balcão: o que vende. */
+  shop?: BalcaoShop;
 }
 
 /**
@@ -158,6 +187,8 @@ export const SITE_PLANS: readonly SitePlan[] = [
   { kind: "posto", name: "Posto Gaivota", district: "industria", road: "industrial", near: [-1092, 446], w: 34, d: 30, setback: 0, floors: 1 },
   { kind: "borracharia", name: "Borracharia do Zeca", district: "industria", road: "industrial", near: [-1130, 452], w: 11, d: 13, setback: 3, floors: 1 },
   { kind: "padaria", name: "Padaria Aurora", district: "vila", road: "aurora", near: [-292, 650], w: 13, d: 12, setback: 0, floors: 2 },
+  // lojas de balcão (v0.17.0): compra pela calçada, com atendente atrás do balcão
+  ...BALCOES.map((b) => ({ kind: "balcao" as const, name: b.name, district: b.district, road: b.road, near: b.near, w: b.w ?? 9, d: 10, setback: 0, floors: b.floors, shop: b.shop })),
 ];
 
 /** Folga mínima até a beira da calçada de qualquer via (m). */
@@ -380,7 +411,7 @@ export function createDistrictLots(net: RegionNetwork, seed: number): Lot[] {
     }
     const off = road.hw + road.sidewalk + c.setback + c.d / 2;
     const l = make(d, c.kind, p.x + nx * off, p.z + nz * off, Math.atan2(-nx, -nz), c.w, c.d, p.y + 0.15, c.floors, srng.int(0, 7));
-    l.site = { name: c.name };
+    l.site = c.shop ? { name: c.name, shop: c.shop } : { name: c.name };
     if (fits(l, d)) lots.push(l);
   }
 

@@ -188,10 +188,15 @@ const near = ambs.map((a) => {
 check("cada ambulância na frente do seu hospital, no chão", near.every((n) => n.d < 22 && n.dy > -0.6 && n.dy < 0.8), near.map((n) => `${n.a.site}: ${n.d.toFixed(1)} m, Δy ${n.dy.toFixed(2)}`).join("; "));
 // entra na ambulância do Hospital do Cais pelo lado da rua e sai dirigindo: giroflex pisca
 const ac = ambs.find((a) => a.site === "Hospital do Cais");
-await page.evaluate((a) => window.__gco.teleport(a.x - Math.cos(a.yaw) * 2.6, a.z + Math.sin(a.yaw) * 2.6, a.yaw + Math.PI / 2), ac);
+// o lado da rua: o mais longe do prédio (a ambulância fica de lado para a fachada)
+const hc = byName["Hospital do Cais"];
+const sideOf = (a, k) => ({ x: a.x - Math.cos(a.yaw) * 2.6 * k, z: a.z + Math.sin(a.yaw) * 2.6 * k });
+const kStreet = Math.hypot(sideOf(ac, 1).x - hc.x, sideOf(ac, 1).z - hc.z) > Math.hypot(sideOf(ac, -1).x - hc.x, sideOf(ac, -1).z - hc.z) ? 1 : -1;
+const door = { ...sideOf(ac, kStreet), yaw: ac.yaw + (kStreet * Math.PI) / 2 };
+await page.evaluate((a) => window.__gco.teleport(a.x, a.z, a.yaw), door);
 await simWait(0.6);
 await shootFacade({ x: ac.x, y: ac.y, z: ac.z, yaw: ac.yaw - Math.PI / 2 }, "civico-ambulancia.png", 9);
-await page.evaluate((a) => window.__gco.teleport(a.x - Math.cos(a.yaw) * 2.6, a.z + Math.sin(a.yaw) * 2.6, a.yaw + Math.PI / 2), ac);
+await page.evaluate((a) => window.__gco.teleport(a.x, a.z, a.yaw), door);
 await simWait(0.6);
 await page.keyboard.press("KeyE");
 const inAmb = await ok(until(() => window.__gco.parkedAmbulances().some((a) => a.site === "Hospital do Cais" && a.driven), null, 30_000));
@@ -208,6 +213,11 @@ await page.keyboard.up("KeyW");
 const ac2 = await page.evaluate(() => window.__gco.parkedAmbulances().find((a) => a.site === "Hospital do Cais"));
 check("a ambulância anda", Math.hypot(ac2.x - ac.x, ac2.z - ac.z) > 4, `${Math.hypot(ac2.x - ac.x, ac2.z - ac.z).toFixed(1)} m em 3 s`);
 await page.screenshot({ path: path.join(OUT, "civico-ambulancia-dirigindo.png") });
+// freia antes de sair: o jogo não deixa sair de um carro a mais de 6 m/s (no CI
+// da v0.16.0 a saída era recusada com a ambulância ainda embalada)
+await page.keyboard.down("KeyS");
+await until(() => Math.abs(window.__gco.carCond()?.speed ?? 0) < 2, null, 30_000).catch(() => null);
+await page.keyboard.up("KeyS");
 await page.evaluate(() => window.__gco.exitCar());
 const offAfter = await ok(until(() => window.__gco.parkedAmbulances().find((a) => a.site === "Hospital do Cais").lights === "off", null, 20_000));
 check("fora da ambulância, o giroflex apaga", offAfter);

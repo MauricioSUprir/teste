@@ -384,6 +384,7 @@ export class Game {
       setAvatar: (a) => this.swapAvatar(a),
       places: this.orla.places,
       civic: this.orla.civic,
+      counters: this.orla.counters,
       postos: this.orla.variety.postos,
       registerVehicle: (v) => this.registerVehicle(v),
       hour: () => this.clockHour,
@@ -1864,6 +1865,9 @@ export class Game {
       /** Viaturas paradas nas delegacias: onde estão e se alguém pegou. */
       parkedPolice: () => this.city.parkedPolice,
       parkedAmbulances: () => this.city.parkedAmbulances,
+      // comércio de balcão (v0.17.0): lojas dos bairros, caixas 24h e ambulantes
+      counters: () => this.orla.counters.map((c) => ({ id: c.id, name: c.name, kind: c.kind, district: c.district, x: c.x, y: c.y, z: c.z, at: c.at, clerk: c.clerk, bank: c.bank, items: c.items.length })),
+      balcoesStats: () => this.orla.bairros.balcoes,
       /** Testes: prende o jogador agora, com o alerta que ele tiver. */
       arrestPlayer: () => this.city.forceDown("preso"),
       /** Última ida ao hospital, à delegacia ou ao presídio. */

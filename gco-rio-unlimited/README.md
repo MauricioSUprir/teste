@@ -47,6 +47,38 @@ Android e iOS com o mesmo código.
 
 ## Estado atual
 
+**v0.17.0 (04/12/2026), comércio nos bairros, caixas 24h e ambulantes:** o
+item 2 da lista.
+- **12 lojas de balcão** nos bairros novos, com nome, letreiro, toldo listrado
+  e a frente do térreo aberta: compra-se pela calçada, com o atendente atrás
+  do balcão. Centro Antigo: Bar do Arlindo, Lotérica Trevo da Sorte, Drogaria
+  Santa Luzia e Lanchonete Matriz; Cais Velho: Lanchonete do Estivador,
+  Mercadinho Maré Alta e Caça e Pesca Arpão (munição e colete); Jardim do
+  Alto: Mercadinho do Alto e Farmácia Bem-Estar; Vila Aurora: Bar da Praça e
+  Lotérica Aurora; Distrito Industrial: Lanchonete Turno da Noite.
+- **Lotérica:** saque e depósito no balcão, como no banco (a mesma conta).
+- **8 caixas eletrônicos 24h:** no pilar das duas lotéricas e dos dois
+  mercadinhos e em quatro cabines na calçada da Avenida Maré Alta.
+- **10 ambulantes com carrinho e guarda-sol:** seis no calçadão (pipoca,
+  mate, milho, espetinho, cachorro-quente e açaí) e dois em cada praça (Largo
+  da Matriz e Largo da Aurora). Vendem lanches que recuperam vida.
+- **Assalto:** as lojas de balcão e os ambulantes também podem ser
+  assaltados (mira no atendente até ele entregar o dinheiro; a polícia é
+  chamada). A lotérica rende mais (R$ 500 a 1.200); o ambulante, pouco
+  (R$ 40 a 150). Depois, o lugar fecha por uns minutos.
+- No mapa e no minimapa: ícones novos para lotérica, caixa 24h e ambulante.
+- **Limites:** não se entra nas lojas de balcão (a loja é rasa, só a parte
+  atrás do balcão); os ambulantes ficam parados no lugar (não empurram o
+  carrinho pela cidade); o caixa eletrônico não pode ser arrombado; os
+  bairros da v0.9.0 ainda não têm posto de gasolina.
+
+![Bar do Arlindo, no Centro Antigo](docs/imagens/v0170-1-bar.jpg)
+![Ambulante de pipoca no calçadão](docs/imagens/v0170-2-ambulante.jpg)
+![Lotérica Aurora, com o caixa 24h no pilar](docs/imagens/v0170-3-loterica.jpg)
+![Espetinho na praça da Vila Aurora](docs/imagens/v0170-4-praca.jpg)
+![Lanchonete Matriz à noite](docs/imagens/v0170-5-noite.jpg)
+![Caixa 24h na calçada da orla](docs/imagens/v0170-6-caixa.jpg)
+
 **v0.16.0 (04/12/2026), van e ambulância:** o item 3 da lista.
 - **Mutirão**, uma van de passageiros (5,25 m, 2,3 m de altura, quatro
   janelas de cada lado), mais pesada e mais lenta que os carros. Aparece

@@ -28,6 +28,7 @@ import { type CivicSite, civicSites } from "../civico/civico";
 import { type BuiltCivico, buildCivico } from "../civico/buildCivico";
 import { buildPostos } from "./posto";
 import { type PlacesWorld, buildPlaces } from "../places/buildPlaces";
+import { type Counter, createCounters } from "../balcoes/balcoes";
 
 export type { KioskAnchor };
 
@@ -52,6 +53,8 @@ export interface BuiltOrla {
   bairros: BuiltBairros;
   /** Lotes dos bairros novos (dados): testes e mapa. */
   districtLots: readonly Lot[];
+  /** Balcões (v0.17.0): lojas de balcão dos bairros, caixas eletrônicos e ambulantes. */
+  counters: readonly Counter[];
   /** Variedade dos prédios da cidade: torres, sobrados, casas, galpões, igreja, postos e jardins. */
   variety: CityVariety;
   /** Hospitais, delegacias e o presídio (v0.11.0). */
@@ -97,7 +100,9 @@ export function buildOrla(scene: Scene, layout: OrlaLayout, collision: StaticCol
   const favelaStats = t("comunidades", () => buildFavela(kit, favela, terrainMat, avoid));
   const roads = t("estradas", () => buildEstradas(kit, region));
   // os sobrados, casas, galpões e a igreja da cidade usam os mesmos construtores dos bairros
-  const bairros = t("bairros", () => buildBairros(kit, region, [...lots, ...cityLotsAsDistrictLots(variety.lots)]));
+  // comércio de balcão (v0.17.0): lojas dos bairros, caixas 24h e ambulantes (dados)
+  const counters = t("balcões (dados)", () => createCounters(layout, region.net, lots, placeSpecs, roadPoles));
+  const bairros = t("bairros", () => buildBairros(kit, region, [...lots, ...cityLotsAsDistrictLots(variety.lots)], counters));
   // hospitais, delegacias e o presídio: os dos bairros e os da cidade
   const civic = civicSites([...lots, ...cityCivicLots(layout, variety.civic)]);
   const civicStats = t("prédios públicos", () => buildCivico(kit, civic));
@@ -133,6 +138,7 @@ export function buildOrla(scene: Scene, layout: OrlaLayout, collision: StaticCol
     regionStats: { ...roads, reliefTriangles: kit.reliefStats.triangles, reliefMeshes: kit.reliefStats.meshes, roadLights: roadPoles.length },
     bairros,
     districtLots: lots,
+    counters,
     variety,
     civic,
     civicStats,

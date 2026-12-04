@@ -18,6 +18,8 @@ import { buildApoio } from "./buildApoio";
 import { buildTerminal } from "./buildTerminal";
 import { buildLagoa } from "./buildLagoa";
 import { type OesteCtx, buildOeste } from "./buildOeste";
+import { type Counter, counterKeepClear } from "../balcoes/balcoes";
+import { type BuiltBalcoes, buildBalcoes } from "../balcoes/buildBalcoes";
 import { DISTRICTS, LARGOS, districtY } from "./plano";
 import { TELHA_M, chapaTextures, gradilTexture, telhaTextures } from "./texturas";
 
@@ -48,6 +50,8 @@ export interface BuiltBairros {
   trees: number;
   /** Bancos do parque da lagoa (0 sem a lagoa). */
   lagoaBenches: number;
+  /** Comércio de balcão (v0.17.0): lojas, carrinhos e caixas eletrônicos montados. */
+  balcoes: BuiltBalcoes;
 }
 
 type RGB = readonly [number, number, number];
@@ -187,7 +191,7 @@ export function lbox(g: Geo, F: Frame, lx: number, y0: number, lz: number, w: nu
   g.box(c[0], y0, c[2], w, h, d, F.yaw, color, faces);
 }
 
-export function buildBairros(kit: OrlaKit, region: Region, lots: readonly Lot[]): BuiltBairros {
+export function buildBairros(kit: OrlaKit, region: Region, lots: readonly Lot[], counters: readonly Counter[] = []): BuiltBairros {
   const { scene, collision, textures } = kit;
   const net = region.net;
   const size = kit.profile.level === "low" ? 256 : 512;
@@ -724,6 +728,10 @@ export function buildBairros(kit: OrlaKit, region: Region, lots: readonly Lot[])
     treeSpots,
   };
   const oeste = buildOeste(oesteCtx, lots);
+  // comércio de balcão (v0.17.0): lojas dos bairros, carrinhos de ambulante e caixas 24h
+  const balcoes = buildBalcoes(oesteCtx, lots, counters);
+  const keep = counterKeepClear(counters);
+  const clearOf = (x: number, z: number, r = 0) => keep.every((k) => Math.hypot(k.x - x, k.z - z) > k.r + r);
   const lagoa = net.roads.some((q) => q.plan.id === "lagoa") ? buildLagoa(oesteCtx, matPedra, matConcreto) : null;
   // aeródromo provisório (v0.15.0): pista, pátio, hangar, torre, biruta e o acesso
   buildAero(oesteCtx);
@@ -842,7 +850,7 @@ export function buildBairros(kit: OrlaKit, region: Region, lots: readonly Lot[])
         const q = net.roadAt(x, z, 20);
         if (!q || net.roads[q.r] !== road || net.clearance(x, z) < -road.sidewalk + 0.5) continue;
         // longe dos portões das casas e da frente da padaria (o letreiro fica à vista)
-        if (lots.some((l) => (l.kind === "casa" || l.kind === "padaria") && Math.hypot(l.x - x, l.z - z) < l.d / 2 + 4.5)) continue;
+        if (lots.some((l) => (l.kind === "casa" || l.kind === "padaria" || l.kind === "balcao") && Math.hypot(l.x - x, l.z - z) < l.d / 2 + 4.5)) continue;
         treeSpots.push({ x, y: y + 0.15, z, s: tr.range(0.8, 1.1), district: road.plan.district });
       }
     }
@@ -941,6 +949,7 @@ export function buildBairros(kit: OrlaKit, region: Region, lots: readonly Lot[])
         const bz = cz + Math.sin(a) * 19;
         if (net.clearance(bx, bz) < 2 || adro(bx, bz) || !insidePoly(largo.pts, bx, bz)) continue;
         if (coreto && Math.hypot(bx - coreto[0], bz - coreto[1]) < 7) continue;
+        if (!clearOf(bx, bz, 1)) continue;
         const F = new Frame(bx, bz, Math.atan2(cx - bx, cz - bz));
         lbox(G(D.id, matMadeira), F, 0, y + 0.42, 0, 1.8, 0.08, 0.5, [0.66, 0.5, 0.38, 1]);
         lbox(G(D.id, matMadeira), F, 0, y + 0.55, -0.27, 1.8, 0.45, 0.06, [0.66, 0.5, 0.38, 1]);
@@ -959,6 +968,8 @@ export function buildBairros(kit: OrlaKit, region: Region, lots: readonly Lot[])
         if (coreto && Math.hypot(x - coreto[0], z - coreto[1]) < 8) continue;
         const tx = x + tr.range(-1, 1);
         const tz = z + tr.range(-1, 1);
+        // longe dos carrinhos de ambulante (e de quem compra neles)
+        if (!clearOf(tx, tz, 0.6)) continue;
         treeSpots.push({ x: tx, y: districtY(D, tz) + 0.13, z: tz, s: tr.range(0.95, 1.2), district: D.id });
       }
     }
@@ -1001,7 +1012,7 @@ export function buildBairros(kit: OrlaKit, region: Region, lots: readonly Lot[])
   });
   const common = lots.filter((l) => !l.civic);
   const city = common.filter((l) => l.district === "cidade").length;
-  return { buildings: common.length - city, cityLots: city, triangles, meshes, containers: containers + oeste.containers, trees, lagoaBenches: lagoa?.benches ?? 0 };
+  return { buildings: common.length - city, cityLots: city, triangles, meshes, containers: containers + oeste.containers, trees, lagoaBenches: lagoa?.benches ?? 0, balcoes };
 }
 
 export interface TreeSpot {
