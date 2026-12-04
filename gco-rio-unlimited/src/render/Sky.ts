@@ -15,6 +15,7 @@ import { SkyMaterial } from "@babylonjs/materials/sky/skyMaterial";
 import { Atmosphere } from "@babylonjs/addons/atmosphere/atmosphere";
 import { createRng, lerp, smoothstep } from "../core/math";
 import { cloudTexture, glowTexture } from "../world/orla/textures";
+import { CLOUD_HEIGHT, CloudShader, cloudThreshold } from "./clouds";
 import type { SunState } from "./sun";
 
 const DEG = Math.PI / 180;
@@ -32,6 +33,8 @@ export class Sky {
   private readonly skyMat: SkyMaterial;
   readonly clouds: Mesh;
   private readonly cloudMat: StandardMaterial;
+  /** Nuvens com volume (WebGL); no WebGPU fica a camada antiga, com textura. */
+  private readonly cloudShader: CloudShader | null = null;
   readonly stars: Mesh;
   private readonly starMat: StandardMaterial;
   readonly sunDisc: Mesh;
@@ -92,7 +95,7 @@ export class Sky {
     // acumula no horizonte como no céu real. Bordas somem por transparência.
     const R = 1050;
     this.clouds = CreateGround("nuvens", { width: 2 * R, height: 2 * R, subdivisions: 24 }, scene);
-    this.clouds.position.y = 330;
+    this.clouds.position.y = CLOUD_HEIGHT;
     this.clouds.infiniteDistance = true;
     this.clouds.isPickable = false;
     const pos = this.clouds.getVerticesData(VertexBuffer.PositionKind)!;
@@ -114,6 +117,10 @@ export class Sky {
     this.cloudMat.fogEnabled = false;
     this.cloudMat.disableDepthWrite = true;
     this.clouds.material = this.cloudMat;
+    if (!scene.getEngine().isWebGPU) {
+      this.cloudShader = new CloudShader(scene);
+      this.clouds.material = this.cloudShader.material;
+    }
     this.clouds.alphaIndex = -10;
     this.clouds.renderingGroupId = 1;
 
@@ -278,6 +285,7 @@ export class Sky {
     this.cloudMat.diffuseColor = c.scale(lerp(0.18, 1, day)).add(glowOnClouds.scale(cityLit));
     this.cloudMat.emissiveColor = Color3.Black();
     this.cloudMat.alpha = Math.min(1, lerp(0.5, 0.95, day) + cover * 0.5);
+    if (this.cloudShader) this.lightClouds(this.cloudShader, s, toSun, sunset, cityLit);
     this.applyOvercast();
 
     // na cidade, o brilho das luzes apaga as estrelas mais fracas
@@ -309,6 +317,37 @@ export class Sky {
     this.sunMat.alpha = 1 - smoothstep(0.35, 0.85, cover);
   }
 
+  /**
+   * Cores das nuvens com volume: sol (branco ao meio-dia, laranja no fim da
+   * tarde, cinza com chuva), céu por cima e luz de baixo (de dia o chão; à
+   * noite a cidade, alaranjada). Valores lineares, antes do ACES.
+   */
+  private lightClouds(cs: CloudShader, s: SunState, toSun: Vector3, sunset: number, cityLit: number): void {
+    const day = s.dayFactor;
+    const gray = smoothstep(0.3, 1, this.cloudCover);
+    cs.sunDir.copyFrom(toSun).normalize();
+    const sunUp = smoothstep(-4 * DEG, 6 * DEG, s.elevation);
+    const sunC = Color3.Lerp(new Color3(1.3, 1.24, 1.12), new Color3(1.35, 0.66, 0.36), sunset);
+    cs.sunCol.copyFrom(sunC.scale(sunUp * (1 - gray * 0.75)));
+    let top = Color3.Lerp(new Color3(0.74, 0.8, 0.92), new Color3(0.5, 0.53, 0.58), gray);
+    let bot = Color3.Lerp(new Color3(0.5, 0.54, 0.62), new Color3(0.3, 0.32, 0.36), gray);
+    top = Color3.Lerp(new Color3(0.03, 0.035, 0.05), top, day);
+    bot = Color3.Lerp(new Color3(0.03, 0.03, 0.04), bot, day);
+    // fim da tarde: base rosada
+    const warm = sunset * 0.6 * (1 - gray * 0.7);
+    top = Color3.Lerp(top, new Color3(0.62, 0.48, 0.52), warm);
+    bot = Color3.Lerp(bot, new Color3(0.4, 0.3, 0.36), warm);
+    // à noite a cidade acende as nuvens por baixo (mais com o céu fechado)
+    const glow = new Color3(0.16, 0.1, 0.065).scale(cityLit * lerp(0.7, 1.2, gray));
+    cs.ambTop.copyFrom(top.add(glow.scale(0.4)));
+    cs.ambBottom.copyFrom(bot.add(glow));
+    let haze = Color3.Lerp(new Color3(0.03, 0.035, 0.05), new Color3(0.72, 0.8, 0.92), day);
+    haze = Color3.Lerp(haze, new Color3(0.95, 0.62, 0.45), warm);
+    cs.haze.copyFrom(Color3.Lerp(haze, new Color3(0.55, 0.57, 0.6).scale(lerp(0.08, 1, day)), gray));
+    cs.threshold = cloudThreshold(this.cloudCover);
+    cs.opacity = lerp(0.88, 0.97, day);
+  }
+
   /** Cobertura de nuvens (0 a 1): chamado quando o clima muda. */
   setCloudCover(cover: number): void {
     this.cloudCover = cover;
@@ -335,6 +374,7 @@ export class Sky {
     this.overcastMat.alpha = Math.min(1, a + this.flash * 0.3 * a);
     this.overcast.setEnabled(this.overcastMat.alpha > 0.01);
     this.cloudMat.emissiveColor = new Color3(0.7, 0.75, 0.9).scale(this.flash * 0.6);
+    if (this.cloudShader) this.cloudShader.flash = this.flash;
   }
 
   /**
@@ -414,6 +454,12 @@ export class Sky {
     const ct = this.cloudMat.diffuseTexture as DynamicTexture;
     ct.uOffset = this.cloudDrift;
     ct.vOffset = this.cloudDrift * 0.35;
+    if (this.cloudShader) {
+      // vento do mar para a serra: de 4 a 13 m/s conforme o vento do clima
+      const ms = (this.cloudSpeed / 0.0009) * 6;
+      this.cloudShader.drift.x += dt * ms * 0.34;
+      this.cloudShader.drift.y += dt * ms * 0.94;
+    }
     if (this.bolt) {
       this.boltLife -= dt;
       // pisca duas vezes antes de sumir
@@ -441,6 +487,7 @@ export class Sky {
     this.atmosphere?.dispose();
     this.skybox.dispose();
     this.clouds.dispose();
+    this.cloudShader?.dispose();
     this.overcast.dispose();
     this.cityGlow.dispose();
     this.moon.dispose();

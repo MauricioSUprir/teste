@@ -152,6 +152,36 @@ export function onAirfield(x: number, z: number, pad = 0): boolean {
   return x >= A.x0 - pad && x <= A.x1 + pad && z >= A.z0 - pad && z <= A.z1 + pad;
 }
 
+/**
+ * Distância (m) até a pista (com a área de giro) e o pátio do aeródromo. Em
+ * volta dele a mata é cortada (grama aparada, área limpa como num aeroporto de
+ * verdade).
+ */
+export function airfieldDistance(x: number, z: number): number {
+  const R = AERO.runway;
+  const A = AERO.apron;
+  const rect = (x0: number, x1: number, z0: number, z1: number) => Math.hypot(Math.max(x0 - x, 0, x - x1), Math.max(z0 - z, 0, z - z1));
+  return Math.min(rect(R.x0, R.x1, R.z - AERO.pad.w / 2, R.z + AERO.pad.w / 2), rect(A.x0, A.x1, A.z0, A.z1));
+}
+
+/** Distância (m) até o eixo do acesso de carro do aeródromo. */
+export function airfieldDriveDistance(x: number, z: number): number {
+  const P = AERO.drive;
+  let d = Infinity;
+  for (let i = 0; i + 1 < P.length; i++) {
+    const [ax, az] = P[i]!;
+    const [bx, bz] = P[i + 1]!;
+    const vx = bx - ax;
+    const vz = bz - az;
+    const t = Math.max(0, Math.min(1, ((x - ax) * vx + (z - az) * vz) / (vx * vx + vz * vz)));
+    d = Math.min(d, Math.hypot(x - ax - vx * t, z - az - vz * t));
+  }
+  return d;
+}
+
+/** Largura da faixa limpa em volta do aeródromo (m), sem contar o acesso. */
+export const AIRFIELD_CLEAR = 110;
+
 export const MAP_LIMITS = { x0: -1350, x1: 1350, z1: 1150 } as const;
 
 /** Onde o mar encontra a terra fora da praia (pontos x, z da linha d'água). */

@@ -2,16 +2,13 @@ import type { BaseTexture } from "@babylonjs/core/Materials/Textures/baseTexture
 import { PBRMaterial } from "@babylonjs/core/Materials/PBR/pbrMaterial";
 import { Color3 } from "@babylonjs/core/Maths/math.color";
 import { Vector3 } from "@babylonjs/core/Maths/math.vector";
-import { CreateCylinder } from "@babylonjs/core/Meshes/Builders/cylinderBuilder";
-import { CreateIcoSphere } from "@babylonjs/core/Meshes/Builders/icoSphereBuilder";
-import { CreateSphere } from "@babylonjs/core/Meshes/Builders/sphereBuilder";
-import type { Mesh } from "@babylonjs/core/Meshes/mesh";
 import { createRng } from "../../core/math";
 import { addWet, addWind } from "../../render/weatherMaterials";
 import { Geo, type RGBA, type V3 } from "../favela/geo";
 import { ROOF_TILE_M, roofTextures } from "../favela/textures";
 import { LIGHT_COLORS } from "../orla/cityLights";
-import { OrlaKit, scaleUVs, template } from "../orla/kit";
+import { OrlaKit, scaleUVs } from "../orla/kit";
+import { branchedTrunk, leafCardMaterial, leafCards, lobedCrown, scaledCrown } from "../orla/trees";
 import * as T from "../orla/textures";
 import type { Lot } from "./bairros";
 import type { Region } from "./regiao";
@@ -1040,30 +1037,19 @@ function buildTrees(kit: OrlaKit, spots: readonly TreeSpot[]): number {
   leaves.albedoColor = new Color3(0.34, 0.55, 0.22);
   addWind(leaves, { height: 6, amplitude: 0.1, flutter: 0.55 });
   addWet(leaves, { darken: 0.8, vertical: 1 });
-  const trunk = CreateCylinder("bairro-tronco", { height: 3.0, diameterTop: 0.22, diameterBottom: 0.36, tessellation: 7 }, scene);
-  trunk.position.y = 1.5;
-  trunk.bakeCurrentTransformIntoVertices();
+  const trunk = branchedTrunk("bairro-tronco", scene, { height: 3.6, r0: 0.24, r1: 0.15, branches: 3, branchFrom: 2.2, branchTo: { y: 4.2, r: 1.9 }, seed: 13, tessellation: 7 });
   scaleUVs(trunk, 0.9, 3);
   trunk.material = bark;
-  // copa completa (só perto da câmera): 576 triângulos no Baixo, 1024 no Médio, 1600 acima
-  const seg = { low: 4, medium: 6, high: 8, ultra: 8, cinematic: 8 }[kit.profile.level];
-  const sphere = (x: number, y: number, z: number, sx: number, sy: number, sz: number): Mesh => {
-    const m = CreateSphere("c", { diameter: 1, segments: seg }, scene);
-    m.position.set(x, y, z);
-    m.scaling.set(sx, sy, sz);
-    return m;
-  };
-  // copa cheia e arredondada, um pouco irregular
-  const crown = template("bairro-copa", [sphere(0, 4.1, 0, 4.4, 3.4, 4.2), sphere(0.9, 4.9, -0.5, 3.2, 2.8, 3.0), sphere(-0.8, 4.6, 0.7, 3.0, 2.6, 3.0), sphere(0.1, 3.4, 0.9, 3.0, 2.0, 2.6)], leaves);
-  // de longe: a mesma silhueta com duas bolas facetadas (40 a 160 triângulos em vez de 576 a 1600)
-  const farSub = kit.profile.level === "low" ? 1 : 2;
-  const ico = (x: number, y: number, z: number, sx: number, sy: number, sz: number): Mesh => {
-    const m = CreateIcoSphere("c", { radius: 0.5, subdivisions: farSub }, scene);
-    m.position.set(x, y, z);
-    m.scaling.set(sx, sy, sz);
-    return m;
-  };
-  const crownFar = template("bairro-copa-longe", [ico(0, 4.2, 0, 4.6, 3.6, 4.4), ico(0.6, 4.9, -0.2, 3.4, 2.8, 3.2)], leaves);
+  // copa (v0.15.0): a mesma família da mata dos morros, mais cheia e
+  // arredondada; perto, miolo + cartões de folhas; longe, a copa em gomos
+  const lv = kit.profile.level;
+  const shape = { cy: 4.6, rx: 4.3, ry: 3.2, rz: 4.1, lobes: 8, bump: 0.3, flatBottom: 0.3, seed: 11 };
+  const cards = lv === "low" ? null : leafCards("bairro-folhas", scene, shape, lv === "medium" ? 30 : 44, 19);
+  const crown = cards ? lobedCrown("bairro-copa", scene, 2, scaledCrown(shape, 0.84), 0.72) : lobedCrown("bairro-copa", scene, 2, shape);
+  const crownFar = lobedCrown("bairro-copa-longe", scene, lv === "low" ? 1 : 2, shape);
+  crown.material = leaves;
+  crownFar.material = leaves;
+  if (cards) cards.material = leafCardMaterial(scene, leaves.albedoColor);
   const m: number[] = [];
   const c: number[] = [];
   const rng = createRng(kit.layout.seed + 917);
@@ -1078,6 +1064,10 @@ function buildTrees(kit: OrlaKit, spots: readonly TreeSpot[]): number {
   const { ranges } = kit;
   kit.thinCells(trunk, "bairro-tronco", m, null, { cell: 200, pad: 6, far: ranges.trunkFar, cast: true });
   kit.thinCells(crown, "bairro-copa", m, c, { cell: 200, pad: 6, far: ranges.fogCut, cast: true, simple: { model: crownFar, near: ranges.treeNear } });
+  if (cards) {
+    kit.thinCells(cards, "bairro-folhas", m, c, { cell: 200, pad: 6, far: ranges.treeNear, cast: true });
+    cards.dispose();
+  }
   crownFar.dispose();
   trunk.dispose();
   crown.dispose();

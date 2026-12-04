@@ -1,5 +1,4 @@
 import { CreateCylinder } from "@babylonjs/core/Meshes/Builders/cylinderBuilder";
-import { CreateIcoSphere } from "@babylonjs/core/Meshes/Builders/icoSphereBuilder";
 import { CreateSphere } from "@babylonjs/core/Meshes/Builders/sphereBuilder";
 import { Mesh } from "@babylonjs/core/Meshes/mesh";
 import { VertexBuffer } from "@babylonjs/core/Buffers/buffer";
@@ -10,12 +9,13 @@ import { Matrix, Quaternion, Vector3 } from "@babylonjs/core/Maths/math.vector";
 import { createRng } from "../../core/math";
 import { ORLA_HALF_LENGTH, sandHeightAt } from "./layout";
 import { OrlaKit, scaleUVs, template } from "./kit";
+import { forestSpots } from "./forest";
+import { branchedTrunk, leafCardMaterial, leafCards, lobedCrown, scaledCrown } from "./trees";
 import { palmFrondTexture } from "./textures";
 import { addWet, addWind } from "../../render/weatherMaterials";
 import type { FavelaLayout } from "../favela/layout";
 import type { Region } from "../regiao/regiao";
 import { buildRelief } from "../regiao/buildRelevo";
-import { MAP_LIMITS } from "../regiao/plano";
 
 /**
  * Morros com mata, pedras nas pontas da praia, palmeiras e árvores de calçada.
@@ -30,64 +30,54 @@ export function buildNature(kit: OrlaKit, fav: FavelaLayout, region: Region): PB
 
 function buildHills(kit: OrlaKit, fav: FavelaLayout, region: Region): PBRMaterial {
   const { scene, layout, textures, profile, collision } = kit;
-  const height = fav.height;
   // relevo da região inteira (comunidades com buraco: lá entra a malha fina)
   const relief = buildRelief(kit, region, fav);
   kit.reliefStats = { triangles: relief.triangles, meshes: relief.meshes };
   const terrainMat = relief.material;
 
-  // mata atlântica: copas baixas e densas espalhadas pelo morro
+  // mata atlântica (v0.15.0): manchas de mata fechada, bordas e pastos
+  // abertos; copas em gomos, tronco com galhos e algumas espécies floridas
   const count = { low: 1500, medium: 3200, high: 6000, ultra: 8500, cinematic: 8500 }[profile.level];
-  const rng = createRng(layout.seed + 9);
-  const trunk = CreateCylinder("mata-tronco", { height: 1, diameterTop: 0.5, diameterBottom: 0.8, tessellation: 5 }, scene);
-  trunk.position.y = 0.5;
-  trunk.bakeCurrentTransformIntoVertices();
-  trunk.material = kit.pbr("mata-tronco", new Color3(0.3, 0.24, 0.18), 0.9);
-  const crownParts = [
-    place(CreateIcoSphere("c1", { radius: 1, subdivisions: 1 }, scene), 0, 1.6, 0, 1.25, 0.9, 1.2),
-    place(CreateIcoSphere("c2", { radius: 1, subdivisions: 1 }, scene), 0.55, 2.1, 0.2, 0.8, 0.7, 0.85),
-    place(CreateIcoSphere("c3", { radius: 1, subdivisions: 1 }, scene), -0.45, 2.0, -0.3, 0.85, 0.75, 0.8),
-  ];
-  const crown = template("mata-copas", crownParts, kit.pbr("mata-folhas", Color3.White(), 0.92));
-  (crown.material as PBRMaterial).environmentIntensity = 0.35;
-  addWind(crown.material!, { height: 3, amplitude: 0.12, flutter: 0.25 });
+  const spots = forestSpots(layout, fav, region, count);
+  const trunk = branchedTrunk("mata-tronco", scene, { height: 6.2, r0: 0.4, r1: 0.22, branches: 4, branchFrom: 3.4, branchTo: { y: 6.4, r: 2.3 }, seed: 5 });
+  scaleUVs(trunk, 0.9, 3.2);
+  trunk.material = textures.surface("casca", { tile: 1, env: 0.3 });
+  const shape = { cy: 6.9, rx: 4.6, ry: 3.4, rz: 4.4, lobes: 7, bump: 0.3, flatBottom: 0.3, seed: 3 };
+  const lv = profile.level;
+  // perto: miolo escuro + cartões de folhas por fora (borda recortada, folha
+  // por folha); longe: a copa em gomos inteira
+  const cards = lv === "low" ? null : leafCards("mata-folhas", scene, shape, lv === "medium" ? 26 : 38, 7);
+  const inner = lobedCrown("mata-copa", scene, 2, scaledCrown(shape, 0.84), 0.72);
+  const far = lobedCrown("mata-copa-longe", scene, lv === "ultra" || lv === "cinematic" ? 2 : 1, shape);
+  // folhagem: relevo das folhas da textura da mata; a cor vem de cada árvore
+  const leaves = textures.surface("mata", { tile: 1.6, env: 0.35, bump: 1.2 });
+  leaves.albedoTexture = null;
+  leaves.albedoColor = Color3.White();
+  addWind(leaves, { height: 8, amplitude: 0.12, flutter: 0.3 });
+  addWet(leaves, { darken: 0.8, vertical: 1 });
+  inner.material = leaves;
+  far.material = leaves;
+  if (cards) cards.material = leafCardMaterial(scene);
   const mats: number[] = [];
   const colors: number[] = [];
-  const greens = [[0.16, 0.32, 0.12], [0.2, 0.38, 0.15], [0.12, 0.27, 0.1], [0.24, 0.36, 0.14], [0.28, 0.4, 0.2]];
-  let placedCount = 0;
-  const A = MAP_LIMITS;
-  for (let tries = 0; tries < count * 4 && placedCount < count; tries++) {
-    const x = rng.range(A.x0 + 10, A.x1 - 10);
-    const z = rng.range(-60, A.z1 + 250);
-    // a cidade da orla tem as árvores de calçada; a praia, as palmeiras
-    if (Math.abs(x) < ORLA_HALF_LENGTH + 2 && z < layout.cityEnd + 4) continue;
-    const y = height(x, z);
-    if (y < 1.5) continue;
-    if (region.terrain.districtAt(x, z, 6)) continue;
-    const q = region.net.roadAt(x, z, 30);
-    if (q && q.d < region.net.roads[q.r]!.hw + region.net.roads[q.r]!.sidewalk + 4) continue;
-    // na comunidade só no alto, longe das casas e dos becos (com tronco sólido)
-    const inFavela = fav.inside(x, z);
-    if (inFavela && (Math.abs(x) - ORLA_HALF_LENGTH < 186 || fav.occupied(x, z, 3))) continue;
-    // inclinação aproximada: pouca árvore no paredão de pedra
-    const slope = Math.abs(height(x + 4, z) - y) + Math.abs(height(x, z + 4) - y);
-    if (slope > 6 && rng.chance(0.75)) continue;
-    // tronco sólido dentro da área jogável (dá para bater o carro); além do limite é só paisagem
-    const solid = z < A.z1;
-    const s = rng.range(3.5, 7.5);
-    if (solid) collision.addCylinder(new Vector3(x, y - 0.4, z), 3, 0.22 * s);
-    Matrix.Compose(new Vector3(s, s * rng.range(0.8, 1.2), s), Quaternion.RotationYawPitchRoll(rng.range(0, 6.28), 0, 0), new Vector3(x, y - 0.4, z)).copyToArray(mats, mats.length);
-    const g = rng.pick(greens);
-    const k = rng.range(0.85, 1.15);
-    colors.push(g[0]! * k, g[1]! * k, g[2]! * k, 1);
-    placedCount++;
+  for (const t of spots) {
+    if (t.solid) collision.addCylinder(new Vector3(t.x, t.y, t.z), 3, 0.4 * t.s);
+    Matrix.Compose(new Vector3(t.s, t.s * t.sy, t.s), Quaternion.RotationYawPitchRoll(t.rot, 0, 0), new Vector3(t.x, t.y, t.z)).copyToArray(mats, mats.length);
+    colors.push(t.color[0], t.color[1], t.color[2], 1);
   }
-  // em pedaços de 400 m: o celular só desenha a mata que está na frente da
-  // câmera; o tronco some de longe (a copa o esconde) e tudo some na névoa
-  kit.thinCells(trunk, "mata-tronco", mats, null, { cell: 400, pad: 8, far: kit.ranges.trunkFar, receive: false });
-  kit.thinCells(crown, "mata-copas", mats, colors, { cell: 400, pad: 8, far: kit.ranges.fogCut, receive: false });
+  // em pedaços de 200 m: copa com folhas perto, simplificada longe; o tronco
+  // some de longe (a copa o esconde) e tudo some na névoa
+  const cell = { cell: 200, pad: 8, receive: false };
+  kit.thinCells(trunk, "mata-tronco", mats, null, { ...cell, far: kit.ranges.trunkFar });
+  if (!cards) kit.thinCells(far, "mata-copas", mats, colors, { ...cell, far: kit.ranges.fogCut });
+  else {
+    kit.thinCells(inner, "mata-copas", mats, colors, { ...cell, far: kit.ranges.fogCut, simple: { model: far, near: kit.ranges.treeNear } });
+    kit.thinCells(cards, "mata-folhas", mats, colors, { ...cell, far: kit.ranges.treeNear });
+    cards.dispose();
+  }
   trunk.dispose();
-  crown.dispose();
+  inner.dispose();
+  far.dispose();
 
   // pedras nas pontas da praia (com mata por cima)
   const rockMat = textures.surface("pedra", { tile: 18, env: 0.3, tint: new Color3(0.82, 0.8, 0.78) });
