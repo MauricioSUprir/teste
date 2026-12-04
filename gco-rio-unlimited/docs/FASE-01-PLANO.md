@@ -1395,6 +1395,108 @@ pedestre um lugar com a linha livre antes de atirar, e diz de onde atirou.
 Nos 10 bloqueados da segunda medida, a procura achou lugar livre em todos
 (5 m a leste, do lado da rua). Aqui, 23/23.
 
+### Moto (v0.12.0, 04/12/2026)
+
+**Pedido.** Em 04/12 o proprietário pediu moto no jogo.
+
+**O que mudou.**
+- **Dois modelos, feitos no código** (`src/vehicles/motoModel.ts`, sem
+  arquivo de fora): a **Faísca**, moto de rua de 10 kW (tanque redondo, farol
+  redondo, raios nas rodas, até ~110 km/h), e a **Ventania**, esportiva de
+  28 kW (carenagem, para-brisa, dois faróis, rodas de liga, até ~160 km/h).
+  Garfo, guidão, retrovisores, balança, corrente e escapamento; a roda da
+  frente vira com o guidão e as suspensões acompanham o chão. Sete cores.
+- **Física própria** (`src/vehicles/bike.ts`, lógica pura, e `Vehicle.ts`):
+  - duas rodas, tração atrás, freio repartido 60/40 entre frente e trás;
+  - o corpo físico fica de pé sozinho (equilíbrio por controle da rolagem),
+    e o desenho da moto deita para dentro da curva conforme a aceleração
+    lateral, até ~46°; parada, apoia no descanso, inclinada para a esquerda;
+  - o guidão fecha com a velocidade (34° parado, ~4° a 50 km/h, menos de 1°
+    a 150 km/h), então a curva com o guidão todo virado fica sempre no limite
+    do pneu (~0,85 g) e a moto deita uns 40°;
+  - batida forte (tranco de 6,5 m/s ou mais) derruba a moto; o piloto é
+    jogado para a frente e perde vida conforme o tranco (de 5 a 90 pontos);
+    tombar de lado demais também derruba;
+  - moto caída: é só subir de novo, quem sobe levanta.
+- **Piloto sentado de verdade** (`src/player/riderPose.ts`): por cima da
+  animação de dirigir, o quadril vai para o banco, o tronco inclina para a
+  frente (mais na esportiva) e braços e pernas dobram até as manoplas e as
+  pedaleiras (cinemática inversa de dois ossos). No teste: quadril a 0 cm do
+  banco, mãos a 5 cm das manoplas, pés a 10 cm das pedaleiras.
+- **Motos na cidade:** uma em cada quatro vagas ocupadas tem moto (a Faísca é
+  70% delas), e uma em cada quatro no trânsito é moto, com piloto de jaqueta
+  e capacete de cor sorteada. A moto do trânsito deita nas curvas também.
+- **Tomar a moto de um piloto:** parado perto de uma moto do trânsito,
+  "Tirar o piloto da moto ..." (E). O piloto desce e foge, e conta como
+  roubo. Carro do jogador ou viatura que bate numa moto do trânsito derruba o
+  piloto, que levanta e sai correndo.
+- **Som:** a Faísca ronca grave (um cilindro), a Ventania grita alto (quatro
+  cilindros), no motor do jogador e no trânsito.
+- **Câmera** um pouco mais alta e mais atrás na moto; tela de Controles com
+  uma linha da moto.
+
+**Limitações.**
+- A inclinação é desenhada: o corpo físico fica sempre de pé, então não dá
+  para empinar, dar "stoppie" nem raspar a pedaleira no chão.
+- O piloto do trânsito é um boneco simples feito no código (jaqueta, calça e
+  capacete), não um dos personagens; quem desce da moto e foge é um pedestre
+  comum, sem capacete.
+- O protagonista pilota sem capacete.
+- Sem garupa.
+- Viatura perseguindo pela faixa de fora pode bater num carro estacionado
+  na beira da calçada e ficar para trás (já era assim; o desvio dela olha
+  paredes e carros, mas não freia a tempo em alta velocidade).
+
+**Correção que veio junto.** Tomar o carro de um motorista do trânsito não
+funcionava desde a v0.6: o ponto da interação só andava para perto do carro
+depois que o jogador já estava perto dele, então o aviso nunca aparecia.
+Agora o ponto segue o carro parado mais perto a cada quadro (vale para carro
+e moto).
+
+**Verificação.**
+Testes de unidade: 296/296 (novos: `bike`, com inclinação, guidão, limite
+do pneu, equilíbrio com a gravidade puxando, queda, dano no piloto e som;
+e `contact`, que confere quando um carro encosta numa moto e quando só passa
+do lado).
+
+Novo `moto.mjs`, 18/18 aqui:
+- há motos estacionadas; subir na Faísca; piloto sentado, mãos no guidão e
+  pés nas pedaleiras; parada, de pé no descanso com as duas rodas no chão;
+- acelera a 46 km/h de pé; numa curva curta para a esquerda deita 0,46 rad
+  (26°) para a esquerda, girando a 0,66 rad/s, e o corpo físico continua de
+  pé; endireita, freia e para de pé (numa curva mais longa, de uns 0,8 s, ela
+  chega a 0,70 rad, 40°);
+- desce, e a moto apoia no descanso (−0,16 rad);
+- bate num carro parado: cai (tranco de 10,5 m/s), o piloto vai de 100 para
+  61 de vida e aparece "Você caiu da moto!"; a moto fica deitada; sobe de novo
+  e ela levanta;
+- moto do trânsito com piloto, na rua; parada na frente do jogador, "Tirar o
+  piloto": o piloto desce (uma pessoa a mais na rua) e o jogador sai
+  pilotando; sem erros no console.
+
+Nas primeiras rodadas o teste achou dois defeitos de verdade, corrigidos
+(e o próprio teste precisou de ajuste: a curva longa jogava a moto na
+calçada ou no canteiro do meio, onde ela batia de verdade, e a interação
+pede estar de frente para a moto):
+subir na moto caída levantava a moto e, logo depois, ligar a física desfazia
+isso (o corpo voltava deitado e a moto caía de novo na hora); e a moto parada
+sem piloto não chegava a apoiar no descanso, porque a física dela desliga
+assim que para. O tomar o carro do trânsito, que nunca funcionava, também
+apareceu aqui.
+
+No CI do PR, o `chase` falhou (a viatura ficou 150 m para trás na fuga,
+chegando a dar ré). Reproduzido aqui e medido quadro a quadro: a viatura
+de teste nascia numa faixa sorteada, e o sorteio das motos mudou a sequência
+dos números; ela passou a nascer na faixa de fora, colada nos carros
+estacionados, e bateu num SUV parado na beira da calçada (a 68 km/h, caiu
+para 17). O gancho de teste (`policeAt`) agora põe a viatura na faixa mais
+perto do ponto pedido, atrás do jogador, como o teste queria; `chase` 16/16
+aqui. A viatura do jogo continua sorteando a faixa, e pode bater num carro
+estacionado do mesmo jeito (ver limitações). Junto, viatura perseguindo que
+bate numa moto do trânsito derruba o piloto, em vez de parar nela como num
+muro; o contato com a moto é conferido com as medidas dos dois (passar do
+lado, na outra faixa, não derruba).
+
 ### Próximas entregas: pedidos de 04/12/2026
 
 Pedidos do proprietário em 04/12: guia de missão e mapa interativo (feitos na
@@ -1412,9 +1514,9 @@ errado (corrigida na v0.10.1).
 | v0.10.1: guia e mapa | Feito: rota pelas ruas, marcador na tela, mapa grande com destino marcado; hospital e delegacia fora dos prédios; ninguém atravessa ninguém | feito |
 | v0.11.0: hospitais, delegacias e presídio | Feito: 4 hospitais, 4 delegacias e o presídio, com fachada, letreiro, viatura parada nas delegacias, muralha e guaritas no presídio; ícones no mapa; volta no mais perto; com 3 estrelas ou mais, presídio. Ficaram de fora: ambulância (precisa de um modelo de furgão, vai junto com a moto) e viaturas saindo da delegacia (ver limitações) | feito |
 | v0.11.1: carro e gasolina | Feito: carro amassa, solta fumaça, pega fogo e explode; a oficina conserta; barras de gasolina e lataria no painel; postos funcionando (parar, abastecer, pagar). Ficaram de fora: peças soltando, vidro quebrando e pneu furado (ver limitações) | feito |
-| v0.12.0: moto | Moto com física própria (inclina na curva, cai em batida forte), dois modelos, motos estacionadas e no trânsito; furgão e ambulância parada nos hospitais | ~9 a 11 h |
+| v0.12.0: moto | Feito: Faísca e Ventania, física própria (de pé sozinha, deita na curva, cai em batida forte), piloto sentado com mãos no guidão, motos estacionadas e no trânsito, tomar a moto de um piloto. Ficaram de fora: furgão e ambulância parada nos hospitais (passam para a v0.13.0) | feito |
 | v0.12.1: 15 estilos de bonecos | Mais corpos (alturas e biotipos), roupas, cabelos e acessórios montados em 15 estilos (praia, trabalho, social, esporte, idosos, polícia e outros), para pedestres, contatos e protagonista | ~8 a 12 h |
-| v0.13.0: comércio nos bairros novos | Bancos, mercados, postos e lojas nos bairros novos, caixas eletrônicos e ambulantes | ~4 a 6 h |
+| v0.13.0: comércio nos bairros novos | Bancos, mercados, postos e lojas nos bairros novos, caixas eletrônicos e ambulantes; furgão e ambulância parada nos hospitais | ~6 a 9 h |
 | v0.14.0: mapa maior e aeroporto | Área nova ligada pela via expressa: aeroporto completo (pista com cabeceiras e luzes, pista de táxi, pátio, terminal com saguão, torre, hangares, estacionamento, cerca), e outros lugares diferentes (marina com barcos, estádio, zona industrial) | ~12 a 16 h |
 | v0.14.1: aviões | Avião pequeno e jatinho para pilotar (decolar, voar, pousar; física simplificada), painel de voo, aviões da IA decolando e pousando | ~12 a 16 h |
 | Fonte própria | Folha com 3 estilos para o proprietário escolher, depois aplicar em todo o jogo | ~4 a 6 h |

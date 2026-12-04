@@ -39,6 +39,18 @@ Android e iOS com o mesmo código.
 
 ## Estado atual
 
+**v0.12.0 (04/12/2026), moto:** dá para pilotar moto. São dois modelos: a
+Faísca, de rua (a mais comum), e a Ventania, esportiva e bem mais rápida. A
+moto fica de pé sozinha e deita para dentro da curva (até uns 46°); parada,
+apoia no descanso. O piloto vai sentado de verdade, com as mãos no guidão e
+os pés nas pedaleiras. Batida forte derruba: o piloto é jogado para a frente
+e se machuca conforme a pancada, e a moto fica deitada na rua (é só subir de
+novo, quem sobe levanta). Uma em cada quatro vagas tem moto, e uma em cada
+quatro no trânsito também, com piloto de capacete; parado perto de uma, dá
+para tirar o piloto e sair com ela. Cada moto tem o seu ronco. Correção que
+veio junto: tomar o carro de um motorista do trânsito agora funciona (o
+aviso nunca aparecia).
+
 **v0.11.1 (04/12/2026), carro estragado, gasolina e postos:** o carro agora
 se estraga. Batida forte, tiro e explosão por perto tiram pontos da lataria
 (0 a 100). Abaixo de 70 o carro fica amassado; abaixo de 35 solta fumaça do

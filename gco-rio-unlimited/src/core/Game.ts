@@ -1377,6 +1377,8 @@ export class Game {
         if (enter) this.enterVehicle(v);
         return v.id;
       },
+      /** Moto do trânsito (com piloto) numa rua perto do jogador. */
+      trafficMoto: (index = 0, min = 25, max = 70) => this.city.traffic?.spawnMotoNear(min, max, index)?.id ?? null,
       spawnCar: (spec = 1, color = 4, enter = true) => {
         const f = this.player.feet;
         const yaw = this.rig.yaw;
@@ -1451,6 +1453,10 @@ export class Game {
           road: c.edge.road === undefined ? null : this.orla.region.net.roads[c.edge.road]!.plan.id,
           turning: c.turning,
           police: !!c.chase,
+          moto: c.v.isMoto,
+          rider: c.v.moto?.hasRider ?? false,
+          lean: c.v.lean,
+          yaw: c.v.yaw,
         })),
       /** Pedestres andando (não atendentes): posição e altura do chão embaixo. */
       pedestrians: () =>

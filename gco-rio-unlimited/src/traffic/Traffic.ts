@@ -248,8 +248,8 @@ export class TrafficSystem {
   ) {}
 
   /** Coloca um carro da IA numa aresta (usado também pela polícia). */
-  add(edge: RoadEdge, s: number, spec: number, color: number, chase: (() => XZ) | null = null, speedMul = 1): TrafficCar {
-    const lane = edge.lanes.length > 1 ? this.rng.int(0, edge.lanes.length - 1) : 0;
+  add(edge: RoadEdge, s: number, spec: number, color: number, chase: (() => XZ) | null = null, speedMul = 1, laneIndex?: number): TrafficCar {
+    const lane = laneIndex ?? (edge.lanes.length > 1 ? this.rng.int(0, edge.lanes.length - 1) : 0);
     const seg = laneSegment(this.graph, edge, lane);
     s = Math.max(0, Math.min(seg.len, s));
     const p = sample(seg.path, s);
@@ -424,6 +424,12 @@ export class TrafficSystem {
 
   isTraffic(v: Vehicle): boolean {
     return this.cars.some((c) => c.v === v);
+  }
+
+  /** Testes: uma moto do trânsito numa rua a esta distância do jogador. */
+  spawnMotoNear(min: number, max: number, index = 0): Vehicle | null {
+    const q = this.spawnPoint(min, max);
+    return q ? this.addMoto(q.edge, q.s, index, this.rng.int(0, 6)).v : null;
   }
 
   private spawnOne(): void {

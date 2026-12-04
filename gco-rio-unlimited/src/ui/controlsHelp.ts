@@ -139,6 +139,7 @@ export const CONTROLS_HELP: readonly HelpSection[] = [
       { keys: ["Celular"], text: "o analógico acelera e vira; botões Freio e Sair" },
       { keys: [], text: "No painel: gasolina e lataria. Batida e tiro amassam; com a lataria baixa sai fumaça e, zerada, o carro pega fogo e explode em segundos: saia logo." },
       { keys: [], text: "Posto (C no mapa): pare embaixo da cobertura e o tanque enche sozinho. Oficina (O): carro amassado no elevador, o balcão conserta." },
+      { keys: [], text: "Moto: os mesmos comandos (E sobe e desce; Espaço trava a roda de trás). Ela deita sozinha na curva; batida forte derruba, e você é jogado longe e se machuca. Moto caída: é só subir de novo." },
     ],
   },
   {

@@ -27,7 +27,8 @@ import type { CharacterLibrary } from "../characters/CharacterLibrary";
 import { CombatEffects } from "../combat/effects";
 import { CarFx } from "../vehicles/carFx";
 import { refuel } from "../vehicles/condition";
-import { riderFallDamage } from "../vehicles/bike";
+import { FALL_JOLT, riderFallDamage } from "../vehicles/bike";
+import { touching } from "../vehicles/contact";
 import type { PostoSpec } from "../world/orla/variedade";
 import { canopyRect, postoAt } from "../world/orla/postoArea";
 import { CombatSystem } from "../combat/CombatSystem";
@@ -295,7 +296,17 @@ export class CityLife {
       }
       return best;
     };
-    const anchor = { x: 0, y: -999, z: 0 };
+    // o ponto da interação vai junto com o carro mais perto (a escolha do foco
+    // só pergunta o texto de quem já está no raio, então ele anda a cada quadro)
+    const anchor = this.jackAnchor;
+    this.jackRefresh = () => {
+      const v = nearestTraffic();
+      if (v) {
+        anchor.x = v.position.x;
+        anchor.y = v.position.y;
+        anchor.z = v.position.z;
+      } else anchor.y = -999;
+    };
     h.interaction.register({
       id: "carro-transito",
       position: anchor,
@@ -738,6 +749,10 @@ export class CityLife {
   }
 
   /** Um quadro da cidade (só com o jogo rodando). */
+  /** Ponto da interação "tomar o carro" do trânsito (segue o carro parado mais perto). */
+  private readonly jackAnchor = { x: 0, y: -999, z: 0 };
+  private jackRefresh: () => void = () => {};
+
   update(dt: number): void {
     const h = this.host;
     const pc = this.playerCombat;
@@ -761,6 +776,7 @@ export class CityLife {
     this.arrest = Math.max(0, this.arrest - dt * 0.25);
     this.people?.update(dt);
     this.traffic?.update(dt);
+    this.jackRefresh();
     this.police?.update(dt);
     this.trafficAudio(dt);
     this.effects.update(dt);
@@ -769,13 +785,22 @@ export class CityLife {
     this.fuelStop(dt);
     this.updatePickups(dt);
     this.commerce.update(dt);
-    // carro do jogador bateu num carro do trânsito: a IA larga e a física assume
+    // carro do jogador bateu num carro do trânsito: a IA larga e a física assume.
+    // Moto do trânsito atingida (pelo jogador ou por uma viatura perseguindo):
+    // o piloto vai ao chão (senão a moto, movida pela IA, seria um muro na rua)
     const mine = h.vehicles.driven;
-    if (mine && this.traffic) {
-      for (const v of this.traffic.all) {
-        if (Vector3.Distance(v.position, mine.position) < (v.spec.length + mine.spec.length) / 2 + 0.3 && Math.abs(mine.speed - v.speed) > 3) {
-          this.traffic.release(v);
-          v.setDynamic(true);
+    if (this.traffic) {
+      for (const hitter of h.vehicles.vehicles) {
+        if (!hitter.dynamic || (hitter !== mine && !hitter.pilot)) continue;
+        for (const v of this.traffic.all) {
+          if (v === hitter || (hitter !== mine && !v.isMoto)) continue;
+          // moto é estreita: confere o contato de verdade (passar do lado, na outra faixa, não derruba)
+          const hit = v.isMoto ? touching(hitter, v) : Vector3.Distance(v.position, hitter.position) < (v.spec.length + hitter.spec.length) / 2 + 0.3;
+          if (hit && Math.abs(hitter.speed - v.speed) > 3) {
+            this.traffic.release(v);
+            v.setDynamic(true);
+            if (v.isMoto) v.fall(FALL_JOLT);
+          }
         }
       }
     }

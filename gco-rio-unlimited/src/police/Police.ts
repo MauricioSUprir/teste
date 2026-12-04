@@ -334,7 +334,8 @@ export class PoliceSystem {
   spawnChaserAt(x: number, z: number, yaw: number): boolean {
     const spot = this.traffic.nearestLane(x, 0, z, yaw, 12);
     if (!spot) return false;
-    const tc = this.traffic.add(spot.edge, spot.s, 1, 1, this.target, ROUTE_SPEED);
+    // na faixa pedida (a mais perto do ponto), não numa sorteada
+    const tc = this.traffic.add(spot.edge, spot.s, 1, 1, this.target, ROUTE_SPEED, spot.lane);
     this.newCar(tc.v, "rota", tc);
     return true;
   }

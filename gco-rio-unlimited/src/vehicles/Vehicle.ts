@@ -359,6 +359,14 @@ export class Vehicle {
     if (!this.moto || this.fallen) return;
     this.fallen = true;
     const side = this.lean > 0.05 ? 1 : -1;
+    if (this.dynamic && Math.abs(this.lean) > 0.02) {
+      // a inclinação era só visual (o corpo físico fica de pé): passa para o
+      // corpo, para a moto não "endireitar" num quadro antes de tombar
+      const q = this.root.rotationQuaternion!;
+      this.root.rotationQuaternion = q.multiply(Quaternion.RotationAxis(Vector3.Forward(), -this.lean));
+      this.body.disablePreStep = false;
+      this.poseSteps = 2;
+    }
     this.lean = 0;
     if (this.dynamic) {
       // empurrão de rolagem para o lado da queda (a gravidade termina de deitar)
@@ -430,7 +438,8 @@ export class Vehicle {
   setDynamic(on: boolean): void {
     if (on === this.dynamic) return;
     this.dynamic = on;
-    this.body.disablePreStep = on;
+    // pose recém-mudada (desvirar, teleporte) ainda indo para a física: não corta
+    this.body.disablePreStep = on && this.poseSteps === 0;
     this.body.setMotionType(on ? PhysicsMotionType.DYNAMIC : PhysicsMotionType.ANIMATED);
     this.hasPrev = false;
     if (on) {
@@ -723,6 +732,13 @@ export class Vehicle {
 
   /** Atualiza rodas (esterço, giro, suspensão) e luzes. Chamado a cada quadro. */
   update(dt: number): void {
+    if (this.moto && !this.dynamic && !this.ai && !this.fallen && this.lean !== KICKSTAND_LEAN) {
+      // estacionou (a física desliga logo que para): termina de apoiar no descanso
+      this.lean = leanStep(this.lean, KICKSTAND_LEAN, dt);
+      if (Math.abs(this.lean - KICKSTAND_LEAN) < 2e-3) this.lean = KICKSTAND_LEAN;
+      this.updateWheelVisuals(0);
+      return;
+    }
     if (!this.dynamic && !this.driven) return;
     this.updateWheelVisuals(dt);
   }

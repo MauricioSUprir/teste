@@ -170,11 +170,12 @@ export class VehicleSystem {
   }
 
   enter(v: Vehicle): void {
+    // a física liga antes: ligar depois desfaria a pose de pé (o corpo voltaria deitado)
+    v.setDynamic(true);
     // moto caída: quem sobe levanta
     if (v.fallen) v.raise();
     this.driven = v;
     v.driven = true;
-    v.setDynamic(true);
     v.setLights(this.headlights);
   }
 
