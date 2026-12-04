@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
-import { CAR_SPECS, profileAt } from "../../src/vehicles/specs";
+import { AMBULANCE, CAR_SPECS, CITY_CARS, VAN, profileAt } from "../../src/vehicles/specs";
+import { ambulancePhase } from "../../src/vehicles/ambulance";
 import { engineForce, gearAndRpm, maxSteer, reverseForce, suspensionFor, suspensionForce, tireForces } from "../../src/vehicles/dynamics";
 
 describe("física do carro (funções puras)", () => {
@@ -62,5 +63,69 @@ describe("física do carro (funções puras)", () => {
       expect(s.wheelbase).toBeLessThan(s.length * 0.7);
       expect(s.track).toBeLessThan(s.width);
     }
+  });
+});
+
+describe("van Mutirão e ambulância Socorro (v0.16.0)", () => {
+  const van = CAR_SPECS[VAN]!;
+  const amb = CAR_SPECS[AMBULANCE]!;
+
+  it("os carros comuns vêm antes da van; van e ambulância são do tipo van e maiores que os carros", () => {
+    expect(CITY_CARS).toBe(3);
+    expect(VAN).toBe(3);
+    expect(AMBULANCE).toBe(4);
+    for (let i = 0; i < CITY_CARS; i++) expect(CAR_SPECS[i]!.body).not.toBe("van");
+    for (const s of [van, amb]) {
+      expect(s.kind).toBe("car");
+      if (s.kind !== "car") continue;
+      expect(s.body).toBe("van");
+      for (let i = 0; i < CITY_CARS; i++) {
+        expect(s.length).toBeGreaterThan(CAR_SPECS[i]!.length);
+        expect(s.height).toBeGreaterThan(CAR_SPECS[i]!.height + 0.5);
+        expect(s.mass).toBeGreaterThan(CAR_SPECS[i]!.mass);
+      }
+      // mais lentas que os carros de passeio
+      expect(s.topSpeed).toBeLessThan(CAR_SPECS[0]!.topSpeed);
+    }
+  });
+
+  it("janelas dentro do habitáculo, em ordem e sem se sobrepor; a ambulância só tem a da cabine", () => {
+    for (const s of [van, amb]) {
+      if (s.kind !== "car") continue;
+      const roof = s.profile.roof;
+      const win = s.windows!;
+      expect(win).toBeDefined();
+      let last = roof[0]![0];
+      for (const [a, b] of win.spans) {
+        expect(a).toBeGreaterThanOrEqual(last);
+        expect(b).toBeGreaterThan(a);
+        last = b;
+      }
+      expect(last).toBeLessThanOrEqual(roof[roof.length - 1]![0]);
+      expect(win.height).toBeGreaterThan(0.4);
+      // a janela não chega no teto (sobra lataria em cima)
+      const t = (s.profile.roofPanel[0] + s.profile.roofPanel[1]) / 2;
+      expect(profileAt(s.profile.belt, t) + win.height).toBeLessThan(profileAt(roof, t) - 0.2);
+      expect(s.cabin).toBeDefined();
+    }
+    if (van.kind === "car" && amb.kind === "car") {
+      expect(van.windows!.spans.length).toBe(4);
+      expect(amb.windows!.spans.length).toBe(1);
+      // a da cabine é a mesma nas duas (mesma carroceria)
+      expect(amb.windows!.spans[0]).toEqual(van.windows!.spans[3]);
+    }
+  });
+
+  it("giroflex: alterna os dois lados, com um apagão curto entre eles", () => {
+    const seen = { a: 0, b: 0, off: 0 };
+    for (let i = 0; i < 1000; i++) seen[ambulancePhase(i / 1000)]++;
+    expect(seen.a).toBeGreaterThan(300);
+    expect(seen.b).toBeGreaterThan(300);
+    expect(seen.off).toBeGreaterThan(150);
+    expect(seen.off).toBeLessThan(300);
+    // troca de lado a cada 0,2 s
+    expect(ambulancePhase(0.05)).toBe("a");
+    expect(ambulancePhase(0.25)).toBe("b");
+    expect(ambulancePhase(0.45)).toBe("a");
   });
 });

@@ -1863,6 +1863,7 @@ export class Game {
       planTrip: (reason: "hospital" | "preso", x: number, z: number, stars = 0) => this.city.planTrip(reason, x, z, stars),
       /** Viaturas paradas nas delegacias: onde estão e se alguém pegou. */
       parkedPolice: () => this.city.parkedPolice,
+      parkedAmbulances: () => this.city.parkedAmbulances,
       /** Testes: prende o jogador agora, com o alerta que ele tiver. */
       arrestPlayer: () => this.city.forceDown("preso"),
       /** Última ida ao hospital, à delegacia ou ao presídio. */

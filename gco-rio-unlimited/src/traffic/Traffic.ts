@@ -3,6 +3,7 @@ import { createRng } from "../core/math";
 import type { Lane, RoadEdge, RoadGraph } from "../world/roads";
 import type { Vehicle } from "../vehicles/Vehicle";
 import type { VehicleSystem } from "../vehicles/VehicleSystem";
+import { CITY_CARS, VAN } from "../vehicles/specs";
 import { chooseChaseEdge, distanceField, incomingEdges } from "../police/pursuit";
 
 /**
@@ -223,6 +224,8 @@ export class TrafficSystem {
   private readonly locks = new Map<number, Vehicle>();
   private spawnPts: Array<{ edge: RoadEdge; s: number; x: number; y: number; z: number }> | null = null;
   private readonly rng = createRng(1357);
+  /** Carros que entraram no trânsito (a van entra de oito em oito). */
+  private carCount = 0;
   private spawnTimer = 0;
   enabled = true;
   /** Rota das viaturas: comprimento de cada rua, ruas que chegam em cada nó e distância de cada nó até o jogador. */
@@ -437,7 +440,11 @@ export class TrafficSystem {
     if (!q) return;
     // uma em cada quatro é moto (a Faísca, de entrega, é a mais comum)
     if (this.rng.next() < MOTO_TRAFFIC) this.addMoto(q.edge, q.s, this.rng.next() < 0.7 ? 0 : 1, this.rng.int(0, 6));
-    else this.add(q.edge, q.s, this.rng.int(0, 2), this.rng.int(0, 7));
+    else {
+      // de cada oito carros, um é a van (a lotação); os outros, carros de passeio
+      const model = this.rng.int(0, CITY_CARS - 1);
+      this.add(q.edge, q.s, ++this.carCount % 8 === 5 ? VAN : model, this.rng.int(0, 7));
+    }
   }
 
   /** Próxima aresta ao chegar no fim da faixa (nunca dá meia-volta se houver opção). */

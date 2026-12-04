@@ -8,7 +8,7 @@ import type { ParkingSpot } from "../world/roads";
 import { type CarMasters, buildCarMasters, createCarMaterials } from "./carModel";
 import { type MotoMasters, buildMotoMasters } from "./motoModel";
 import { type CarState, burnStep } from "./condition";
-import { CAR_COLORS, CAR_SPECS, MOTO_COLORS, MOTO_SPECS } from "./specs";
+import { CAR_COLORS, CAR_SPECS, CITY_CARS, MOTO_COLORS, MOTO_SPECS, VAN } from "./specs";
 import { type DriveInput, Vehicle } from "./Vehicle";
 
 /** Quantos carros estacionados, por perfil (cada um custa triângulos e sombra). */
@@ -34,6 +34,9 @@ export interface FleetEvents {
  * Frota da cidade: modelos, carros estacionados, o carro dirigido pelo
  * jogador e a troca entre estacionado (cinemático) e simulado (dinâmico).
  */
+/** Carro de uma vaga: o sorteado, ou a van numa de cada sete. */
+const pickCar = (drawn: number, i: number): number => (i % 7 === 3 ? VAN : drawn);
+
 export class VehicleSystem {
   readonly vehicles: Vehicle[] = [];
   readonly masters: CarMasters[];
@@ -67,8 +70,9 @@ export class VehicleSystem {
       .map((e) => e.s);
     chosen.forEach((spot, i) => {
       const moto = rng.next() < MOTO_SHARE;
-      // a Faísca (moto pequena) é a mais comum na rua
-      const masters = moto ? this.motoMasters[rng.next() < 0.7 ? 0 : 1]! : this.masters[rng.int(0, this.masters.length - 1)]!;
+      // a Faísca (moto pequena) é a mais comum na rua; carros de passeio
+      // sorteados e, de cada sete vagas, uma com van (sem sorteio a mais: o resto da cidade fica igual)
+      const masters = moto ? this.motoMasters[rng.next() < 0.7 ? 0 : 1]! : this.masters[pickCar(rng.int(0, CITY_CARS - 1), i)]!;
       const palette = moto ? MOTO_COLORS : CAR_COLORS;
       const color = palette[rng.int(0, palette.length - 1)]!;
       // parado na rua: de um quarto a quase cheio

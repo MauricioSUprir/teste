@@ -2,7 +2,7 @@
  * Modelos de carro e de moto fictícios da cidade. Medidas em metros, massa em
  * kg, potência em watts. Os nomes são próprios do jogo (nenhuma marca real).
  */
-export type BodyType = "hatch" | "sedan" | "suv";
+export type BodyType = "hatch" | "sedan" | "suv" | "van";
 export type MotoStyle = "rua" | "esporte";
 
 /** O que motor, câmbio e suspensão precisam saber de qualquer veículo. */
@@ -44,6 +44,16 @@ export interface CarSpec extends BaseSpec {
     /** Trecho do teto pintado (entre o vidro traseiro e o para-brisa). */
     roofPanel: [number, number];
   };
+  /** Quanto o habitáculo estreita para cima (m de recuo por m de altura). Padrão 0,3 (carro); van quase reta. */
+  tumble?: number;
+  /**
+   * Janelas das laterais (trechos de t com vidro; o resto é lataria pintada) e
+   * a altura delas acima da linha de cintura (m; acima disso, lataria até o
+   * teto). Sem isso: vidro do começo ao fim do habitáculo, com a coluna B.
+   */
+  windows?: { spans: Array<[number, number]>; height: number };
+  /** Caixa de colisão do habitáculo: comprimento (fração do carro) e deslocamento para a frente (fração). Padrão [0,42; −0,04]. */
+  cabin?: [number, number];
 }
 
 /** Moto (v0.12.0): duas rodas no meio, tração atrás; `width` é a largura do guidão. */
@@ -131,7 +141,66 @@ export const CAR_SPECS: readonly CarSpec[] = [
       roofPanel: [0.07, 0.6],
     },
   },
+  {
+    // van de passageiros (a "lotação"): alta, frente curta, quatro janelas de cada lado
+    kind: "car",
+    id: "mutirao",
+    name: "Mutirão",
+    body: "van",
+    length: 5.25,
+    width: 1.96,
+    height: 2.3,
+    wheelbase: 3.25,
+    track: 1.7,
+    wheelRadius: 0.35,
+    wheelWidth: 0.22,
+    clearance: 0.2,
+    mass: 2150,
+    power: 110_000,
+    topSpeed: 41,
+    drive: "front",
+    profile: {
+      belt: [[0, 0.74], [0.015, 1.04], [0.035, 1.12], [0.78, 1.14], [0.84, 1.1], [0.9, 1.02], [0.96, 0.94], [0.99, 0.8], [1, 0.6]],
+      roof: [[0.012, 1.13], [0.026, 2.2], [0.05, 2.29], [0.72, 2.3], [0.77, 2.2], [0.865, 1.13]],
+      roofPanel: [0.03, 0.75],
+    },
+    tumble: 0.05,
+    windows: { spans: [[0.07, 0.25], [0.28, 0.45], [0.48, 0.63], [0.67, 0.86]], height: 0.72 },
+    cabin: [0.84, -0.02],
+  },
+  {
+    // ambulância: a mesma van, fechada atrás (só as janelas da cabine); faixa, letreiro e giroflex em `ambulance.ts`
+    kind: "car",
+    id: "socorro",
+    name: "Socorro",
+    body: "van",
+    length: 5.25,
+    width: 1.96,
+    height: 2.3,
+    wheelbase: 3.25,
+    track: 1.7,
+    wheelRadius: 0.35,
+    wheelWidth: 0.22,
+    clearance: 0.2,
+    mass: 2350,
+    power: 120_000,
+    topSpeed: 42,
+    drive: "front",
+    profile: {
+      belt: [[0, 0.74], [0.015, 1.04], [0.035, 1.12], [0.78, 1.14], [0.84, 1.1], [0.9, 1.02], [0.96, 0.94], [0.99, 0.8], [1, 0.6]],
+      roof: [[0.012, 1.13], [0.026, 2.2], [0.05, 2.29], [0.72, 2.3], [0.77, 2.2], [0.865, 1.13]],
+      roofPanel: [0, 0.75],
+    },
+    tumble: 0.05,
+    windows: { spans: [[0.67, 0.86]], height: 0.72 },
+    cabin: [0.84, -0.02],
+  },
 ];
+
+/** Carros comuns de passeio (os três primeiros): estacionados e no trânsito. A van entra de vez em quando; a ambulância só nos hospitais. */
+export const CITY_CARS = 3;
+export const VAN = 3;
+export const AMBULANCE = 4;
 
 /**
  * Motos: a Faísca é a moto pequena de entrega e de trabalho (a mais comum na

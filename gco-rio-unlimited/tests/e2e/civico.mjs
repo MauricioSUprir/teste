@@ -2,6 +2,8 @@
 // quatro delegacias e o presídio pela cidade e pelos bairros. Quem cai ferido
 // acorda no hospital mais perto; preso com alerta baixo vai para a delegacia
 // mais perto; com 3 estrelas ou mais, para o presídio. Ícones no mapa.
+// v0.16.0: vans Mutirão na cidade e uma ambulância parada em cada hospital
+// (entra, dirige, o giroflex pisca e apaga quando sai).
 // Uso: npm run build && node tests/e2e/civico.mjs
 import { chromium } from "playwright";
 import http from "node:http";
@@ -167,6 +169,48 @@ check("no mapa, o ícone vermelho do hospital e o azul da delegacia na porta de 
 await page.screenshot({ path: path.join(OUT, "civico-mapa.png") });
 await page.keyboard.press("KeyM");
 await ok(until(() => window.__gco.state() === "playing", null, 30_000));
+
+// ---- 8. van Mutirão (parada e no trânsito) e ambulância Socorro parada em cada hospital (v0.16.0)
+// (1 em cada 7 carros estacionados e 1 em cada 8 do trânsito; no perfil Baixo há poucos carros)
+const fleet = await page.evaluate(() => {
+  const moving = new Set(window.__gco.trafficCars().map((t) => t.id));
+  const cars = window.__gco.cars();
+  const vans = cars.filter((c) => c.model === "Mutirão");
+  return { total: cars.length, parked: vans.filter((c) => !moving.has(c.id)).length, traffic: vans.filter((c) => moving.has(c.id)).length, trafficCars: moving.size };
+});
+check("vans Mutirão na cidade: estacionadas e no trânsito", fleet.parked >= 1 && fleet.parked + fleet.traffic >= 2, `${fleet.parked} estacionadas, ${fleet.traffic} no trânsito (de ${fleet.trafficCars}), ${fleet.total} veículos`);
+const ambs = await page.evaluate(() => window.__gco.parkedAmbulances());
+check("uma ambulância parada em cada hospital", ambs.length === 4 && ambs.every((a) => a.present && a.spec === "socorro" && !a.driven && a.lights === "off"), ambs.map((a) => `${a.site} (${a.x.toFixed(0)}, ${a.z.toFixed(0)})`).join(", "));
+const near = ambs.map((a) => {
+  const h = byName[a.site];
+  return { a, d: Math.hypot(a.x - h.exit.x, a.z - h.exit.z), dy: a.y - h.exit.y };
+});
+check("cada ambulância na frente do seu hospital, no chão", near.every((n) => n.d < 22 && n.dy > -0.6 && n.dy < 0.8), near.map((n) => `${n.a.site}: ${n.d.toFixed(1)} m, Δy ${n.dy.toFixed(2)}`).join("; "));
+// entra na ambulância do Hospital do Cais pelo lado da rua e sai dirigindo: giroflex pisca
+const ac = ambs.find((a) => a.site === "Hospital do Cais");
+await page.evaluate((a) => window.__gco.teleport(a.x - Math.cos(a.yaw) * 2.6, a.z + Math.sin(a.yaw) * 2.6, a.yaw + Math.PI / 2), ac);
+await simWait(0.6);
+await shootFacade({ x: ac.x, y: ac.y, z: ac.z, yaw: ac.yaw - Math.PI / 2 }, "civico-ambulancia.png", 9);
+await page.evaluate((a) => window.__gco.teleport(a.x - Math.cos(a.yaw) * 2.6, a.z + Math.sin(a.yaw) * 2.6, a.yaw + Math.PI / 2), ac);
+await simWait(0.6);
+await page.keyboard.press("KeyE");
+const inAmb = await ok(until(() => window.__gco.parkedAmbulances().some((a) => a.site === "Hospital do Cais" && a.driven), null, 30_000));
+check("dá para entrar na ambulância", inAmb);
+const phases = new Set();
+for (let i = 0; i < 12; i++) {
+  phases.add(await page.evaluate(() => window.__gco.parkedAmbulances().find((a) => a.site === "Hospital do Cais").lights));
+  await page.waitForTimeout(120);
+}
+check("giroflex piscando com o jogador dentro (os dois lados)", phases.has("a") && phases.has("b"), [...phases].join(", "));
+await page.keyboard.down("KeyW");
+await simWait(3);
+await page.keyboard.up("KeyW");
+const ac2 = await page.evaluate(() => window.__gco.parkedAmbulances().find((a) => a.site === "Hospital do Cais"));
+check("a ambulância anda", Math.hypot(ac2.x - ac.x, ac2.z - ac.z) > 4, `${Math.hypot(ac2.x - ac.x, ac2.z - ac.z).toFixed(1)} m em 3 s`);
+await page.screenshot({ path: path.join(OUT, "civico-ambulancia-dirigindo.png") });
+await page.evaluate(() => window.__gco.exitCar());
+const offAfter = await ok(until(() => window.__gco.parkedAmbulances().find((a) => a.site === "Hospital do Cais").lights === "off", null, 20_000));
+check("fora da ambulância, o giroflex apaga", offAfter);
 
 check("nenhum erro no console", errors.length === 0, errors.slice(0, 3).join(" | "));
 

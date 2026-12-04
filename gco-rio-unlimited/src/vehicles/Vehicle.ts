@@ -279,9 +279,10 @@ export class Vehicle {
         new PhysicsShapeBox(Vector3.Zero(), Quaternion.Identity(), new Vector3(spec.width * 0.96, lowH, spec.length * 0.96), scene),
         new Vector3(0, spec.clearance + 0.06 + lowH / 2, 0),
       );
+      const [cabLen, cabOff] = spec.cabin ?? [0.42, -0.04];
       container.addChild(
-        new PhysicsShapeBox(Vector3.Zero(), Quaternion.Identity(), new Vector3(spec.width * 0.8, (roof - belt) * 0.9, spec.length * 0.42), scene),
-        new Vector3(0, belt + ((roof - belt) * 0.9) / 2, -spec.length * 0.04),
+        new PhysicsShapeBox(Vector3.Zero(), Quaternion.Identity(), new Vector3(spec.width * 0.8, (roof - belt) * 0.9, spec.length * cabLen), scene),
+        new Vector3(0, belt + ((roof - belt) * 0.9) / 2, spec.length * cabOff),
       );
       this.cgY = spec.clearance + 0.36;
       m = spec.mass;

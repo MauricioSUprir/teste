@@ -49,7 +49,7 @@ export const FUEL_PRICE = 6.2;
 export const REPAIR_PER_POINT = 4;
 export const MIN_REPAIR = 60;
 /** Tanque (L) por tipo de carroceria. */
-export const TANK = { hatch: 45, sedan: 50, suv: 60 } as const;
+export const TANK = { hatch: 45, sedan: 50, suv: 60, van: 75 } as const;
 
 export function newCondition(tank = 45, fuelFraction = 1): CarCondition {
   return { health: 100, fuel: tank * Math.max(0, Math.min(1, fuelFraction)), tank, burning: 0, wrecked: false };

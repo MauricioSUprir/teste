@@ -47,6 +47,26 @@ Android e iOS com o mesmo código.
 
 ## Estado atual
 
+**v0.16.0 (04/12/2026), van e ambulância:** o item 3 da lista.
+- **Mutirão**, uma van de passageiros (5,25 m, 2,3 m de altura, quatro
+  janelas de cada lado), mais pesada e mais lenta que os carros. Aparece
+  estacionada (1 em cada 7 vagas) e no trânsito (1 em cada 8 carros); dá para
+  entrar, dirigir e tomar do motorista como qualquer carro.
+- **Socorro**, a ambulância: a mesma van, branca, sem janelas atrás, com faixa
+  vermelha, a palavra AMBULÂNCIA dos dois lados e giroflex vermelho e branco.
+  Fica uma parada em cada um dos quatro hospitais (no pátio, ao lado da
+  marquise do pronto-socorro; no da Orla, que não tem pátio, na vaga da rua).
+  Dá para entrar e sair dirigindo: com o jogador dentro, o giroflex pisca e a
+  sirene toca; ao sair, apaga.
+- **Limites:** a sirene e o giroflex ligam sozinhos com o jogador dentro (não
+  há botão para ligar e desligar); ambulâncias não andam sozinhas pela cidade
+  nem atendem chamados; sem emblemas de serviço real (nada de cruz vermelha
+  nem siglas).
+
+![Ambulância parada no Hospital do Cais](docs/imagens/v0160-1-ambulancia.jpg)
+![Van Mutirão estacionada](docs/imagens/v0160-2-van.jpg)
+![Ambulância de noite, com o giroflex aceso](docs/imagens/v0160-3-noite.jpg)
+
 **v0.15.2 (04/12/2026), fonte própria em todo o jogo:** a opção A, "Placa de
 rua", escolhida pelo proprietário (decisão 30).
 - **Big Shoulders Display** (letra alta e estreita, de placa de rua) nos

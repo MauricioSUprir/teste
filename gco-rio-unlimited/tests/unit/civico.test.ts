@@ -4,6 +4,7 @@ import { cityCivicLots, cityLotsAsDistrictLots, diversifyCity } from "../../src/
 import { createPlaces } from "../../src/world/places/places";
 import { createRegion } from "../../src/world/regiao/regiao";
 import { createDistrictLots, lotCorners } from "../../src/world/regiao/bairros";
+import { AMBULANCE, CAR_SPECS } from "../../src/vehicles/specs";
 import { CIVIC_COST, type CivicSite, PRESIDIO_STARS, arrestKind, civicSites, nearestCivic, stationCarSpot } from "../../src/world/civico/civico";
 
 const layout = createOrlaLayout(2026);
@@ -84,6 +85,30 @@ describe("prédios públicos (v0.11.0)", () => {
       expect(Math.abs(lx) - 2.3, s.name).toBeGreaterThan(3.4 + 0.5);
       expect(at.y).toBe(s.y);
       expect(Math.abs(Math.cos(at.yaw - s.yaw))).toBeLessThan(1e-9);
+    }
+  });
+
+  it("ambulância parada no pátio dos hospitais dos bairros: cabe, fora da marquise e da saída (v0.16.0)", () => {
+    const amb = CAR_SPECS[AMBULANCE]!;
+    const hosp = sites.filter((s) => s.kind === "hospital");
+    for (const s of hosp) {
+      const at = stationCarSpot(s);
+      // na cidade não há pátio (a ambulância vai para a vaga da rua)
+      expect(at === null, s.name).toBe(s.district === "cidade");
+      if (!at) continue;
+      const dx = at.x - s.x;
+      const dz = at.z - s.z;
+      const lx = Math.cos(s.yaw) * dx - Math.sin(s.yaw) * dz;
+      const lz = Math.sin(s.yaw) * dx + Math.cos(s.yaw) * dz;
+      const hl = amb.length / 2;
+      const hw = amb.width / 2;
+      expect(lz - hw, s.name).toBeGreaterThan(s.d / 2 + 0.3);
+      expect(lz + hw, s.name).toBeLessThan(s.d / 2 + s.yard);
+      expect(Math.abs(lx) + hl, s.name).toBeLessThan(s.w / 2);
+      // marquise do pronto-socorro (buildCivico: largura da entrada + 2 m, pilares 0,4 m para dentro)
+      const mw = Math.min(14, s.w * 0.5) + 2;
+      expect(Math.abs(lx) - hl, s.name).toBeGreaterThan(mw / 2 + 0.3);
+      expect(Math.hypot(at.x - s.exit.x, at.z - s.exit.z), s.name).toBeGreaterThan(4);
     }
   });
 

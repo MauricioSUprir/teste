@@ -23,6 +23,8 @@ import { CIVIC_COST, type CivicSite, arrestKind, nearestCivic, stationCarSpot } 
 import { WEAPONS } from "../combat/ballistics";
 import type { VehicleSystem } from "../vehicles/VehicleSystem";
 import type { Vehicle } from "../vehicles/Vehicle";
+import { AMBULANCE } from "../vehicles/specs";
+import { AMBULANCE_WHITE, type AmbulanceLights, AmbulanceLivery, ambulancePhase, setAmbulanceLights } from "../vehicles/ambulance";
 import type { CharacterLibrary } from "../characters/CharacterLibrary";
 import { CombatEffects } from "../combat/effects";
 import { CarFx } from "../vehicles/carFx";
@@ -154,6 +156,9 @@ export class CityLife {
   private moneySaved = 0;
   private markers: Array<{ x: number; z: number; kind: string }> | null = null;
   private readonly stationCars: Array<{ site: string; v: Vehicle }> = [];
+  /** Ambulâncias paradas nos hospitais (v0.16.0), com o giroflex de cada uma. */
+  private readonly ambulances: Array<{ site: string; v: Vehicle; lights: AmbulanceLights; phase: "off" | "a" | "b" }> = [];
+  private ambulanceClock = 0;
   /** Calçada de reserva (sem prédios públicos), calculada na primeira vez. */
   private spots: Record<"hospital" | "preso", Spot> | null = null;
   /** Para onde vai (ou foi) o jogador desta vez. */
@@ -281,7 +286,8 @@ export class CityLife {
     });
     this.police = new PoliceSystem(h.scene, h.vehicles, this.traffic, this.people, this.wanted, h.profileLevel, {
       playerPos: () => (h.vehicles.driven ? h.vehicles.driven.position : h.player.feet),
-      siren: (at) => h.audio.setSiren(at),
+      // a sirene da polícia tem a vez; sem ela, toca a da ambulância que o jogador dirige
+      siren: (at) => h.audio.setSiren(at ?? this.ambulanceSiren()),
       playerCar: () => h.vehicles.driven,
       physics: h.physics,
       camera: () => {
@@ -292,6 +298,7 @@ export class CityLife {
       toast: (message) => h.bus.emit("ui:toast", { message }),
     });
     this.parkStationCars();
+    this.parkAmbulances();
     // tomar o carro de um motorista do trânsito
     const nearestTraffic = (): Vehicle | null => {
       if (!this.traffic || h.vehicles.driven) return null;
@@ -652,6 +659,67 @@ export class CityLife {
     }
   }
 
+  /**
+   * Uma ambulância parada em cada hospital (v0.16.0): no pátio, de lado para a
+   * fachada, fora da marquise do pronto-socorro; sem pátio (na cidade), na
+   * vaga livre da rua em frente. Dá para entrar e dirigir; o giroflex pisca
+   * e a sirene toca enquanto o jogador dirige.
+   */
+  private parkAmbulances(): void {
+    const h = this.host;
+    const curb = parkingSpots(h.layout);
+    const livery = new AmbulanceLivery(h.scene);
+    for (const s of h.civic) {
+      if (s.kind !== "hospital") continue;
+      let at = stationCarSpot(s);
+      if (!at) {
+        const free = curb
+          .filter((p) => Math.abs(p.z - s.exit.z) < 7 && Math.abs(p.x - s.exit.x) < s.w / 2 + 4)
+          .sort((a, b) => Math.abs(a.x - s.exit.x) - Math.abs(b.x - s.exit.x))
+          .find((p) => h.vehicles.vehicles.every((v) => Math.hypot(v.position.x - p.x, v.position.z - p.z) > 6.5));
+        at = free ? { x: free.x, y: 0, z: free.z, yaw: free.yaw } : null;
+      }
+      if (!at) continue;
+      const v = h.vehicles.spawn(AMBULANCE, AMBULANCE_WHITE, new Vector3(at.x, at.y, at.z), at.yaw);
+      const lights = livery.apply(v);
+      h.registerVehicle(v);
+      this.ambulances.push({ site: s.name, v, lights, phase: "off" });
+    }
+  }
+
+  /** Giroflex das ambulâncias: pisca só na que o jogador dirige (e apaga se pegar fogo). */
+  private updateAmbulances(dt: number): void {
+    this.ambulanceClock += dt;
+    for (const a of this.ambulances) {
+      const on = a.v.driven && a.v.state !== "fogo" && a.v.state !== "destruido";
+      const phase = on ? ambulancePhase(this.ambulanceClock) : "off";
+      if (phase === a.phase) continue;
+      a.phase = phase;
+      setAmbulanceLights(a.lights, phase);
+    }
+  }
+
+  /** Onde toca a sirene da ambulância (a que o jogador dirige), ou null. */
+  private ambulanceSiren(): Vector3 | null {
+    for (const a of this.ambulances) if (a.v.driven && a.v.state !== "fogo" && a.v.state !== "destruido") return a.v.position;
+    return null;
+  }
+
+  /** Ambulâncias paradas nos hospitais (testes). */
+  get parkedAmbulances(): Array<{ site: string; x: number; y: number; z: number; yaw: number; driven: boolean; present: boolean; lights: "off" | "a" | "b"; spec: string }> {
+    return this.ambulances.map((a) => ({
+      site: a.site,
+      x: a.v.position.x,
+      y: a.v.position.y,
+      z: a.v.position.z,
+      yaw: a.v.yaw,
+      driven: a.v.driven,
+      present: this.host.vehicles.vehicles.includes(a.v),
+      lights: a.phase,
+      spec: a.v.spec.id,
+    }));
+  }
+
   /** Viaturas paradas nas delegacias (testes). */
   get parkedPolice(): Array<{ site: string; x: number; y: number; z: number; driven: boolean; present: boolean }> {
     return this.stationCars.map((c) => ({ site: c.site, x: c.v.position.x, y: c.v.position.y, z: c.v.position.z, driven: c.v.driven, present: this.host.vehicles.vehicles.includes(c.v) }));
@@ -813,6 +881,7 @@ export class CityLife {
     this.traffic?.update(dt);
     this.jackRefresh();
     this.police?.update(dt);
+    this.updateAmbulances(dt);
     this.trafficAudio(dt);
     this.effects.update(dt);
     this.crashCool -= dt;

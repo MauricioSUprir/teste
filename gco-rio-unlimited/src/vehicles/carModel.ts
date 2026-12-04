@@ -99,8 +99,8 @@ const smooth = (e0: number, e1: number, v: number) => {
   return t * t * (3 - 2 * t);
 };
 
-/** Forma em planta: retângulo de cantos arredondados (superelipse). */
-const plan = (t: number) => Math.pow(Math.max(0, 1 - Math.pow(Math.abs(2 * t - 1), 5)), 1 / 5);
+/** Forma em planta: retângulo de cantos arredondados (superelipse); meia largura relativa em t (0 = trás, 1 = frente). */
+export const plan = (t: number): number => Math.pow(Math.max(0, 1 - Math.pow(Math.abs(2 * t - 1), 5)), 1 / 5);
 
 /** Estações ao longo do carro, mais densas nas pontas (onde a forma muda mais). */
 function stations(t0: number, t1: number, n: number): number[] {
@@ -252,17 +252,28 @@ export function buildCarMasters(scene: Scene, spec: CarSpec, mats: CarMaterials,
   const tg1 = roofPts[roofPts.length - 1]![0];
   const [tp0, tp1] = spec.profile.roofPanel;
   const tB = (tp0 + tp1) / 2 + 0.03; // coluna do meio (B)
+  const tumble = spec.tumble ?? 0.3;
+  const win = spec.windows;
   const greenRing = (t: number) => {
     const yb = belt(t) - 0.012;
     const yt = Math.max(yb + 0.004, profileAt(roofPts, t));
     const h = yt - yb;
     const wb = Math.max(0.2, (W / 2) * plan(t) - 0.06);
-    const wt = Math.max(0.2, wb - h * 0.3);
+    const wt = Math.max(0.2, wb - h * tumble);
     const rc = Math.min(0.11, h / 2, wt * 0.4);
     const pts: Array<[number, number]> = [[wb, yb]];
     const kinds: string[] = [];
-    pts.push([wt + rc * 0.3, yt - rc]);
-    kinds.push("lado");
+    if (win) {
+      // van: janela até uma altura e lataria daí até o teto
+      const yw = Math.min(yb + win.height, yt - rc - 0.002);
+      pts.push([wb - (yw - yb) * tumble, yw]);
+      kinds.push("lado");
+      pts.push([wt + rc * 0.3, yt - rc]);
+      kinds.push("alto");
+    } else {
+      pts.push([wt + rc * 0.3, yt - rc]);
+      kinds.push("lado");
+    }
     arc(pts, wt - rc * 0.7, yt - rc, rc, 0, Math.PI / 2, 3);
     kinds.push("canto", "canto", "canto");
     pts.push([0, yt]);
@@ -270,8 +281,10 @@ export function buildCarMasters(scene: Scene, spec: CarSpec, mats: CarMaterials,
     return { pts, kinds };
   };
   const greenParts = loft(stations(tg0, tg1, hi ? 44 : 22), greenRing, z, (kind, t) => {
-    if (kind === "canto") return "pintura"; // colunas A e C e bordas do teto
+    if (kind === "canto" || kind === "alto") return "pintura"; // colunas A e C e bordas do teto
     if (kind === "topo") return t >= tp0 && t <= tp1 ? "pintura" : "vidro";
+    // van: vidro só nas janelas
+    if (win) return win.spans.some(([a, b]) => t >= a && t <= b) ? "vidro" : "pintura";
     // laterais: vidro, com a coluna B em preto e a coluna C pintada
     if (Math.abs(t - tB) < 0.014) return "plastico";
     if (t < tp0 + 0.01 && spec.body !== "hatch") return "pintura";

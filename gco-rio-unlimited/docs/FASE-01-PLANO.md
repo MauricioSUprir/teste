@@ -2041,6 +2041,87 @@ dirigindo.
   não abrir) já pede as fontes novas, mas mostra a do aparelho enquanto o
   CSS do jogo não chega.
 
+### Van e ambulância (v0.16.0, 04/12/2026)
+
+Item 3 da lista ("furgão e ambulância"), o próximo na ordem depois da fonte.
+O furgão virou uma van de passageiros, que serve de base para a ambulância.
+
+**O que mudou para o jogador:**
+- **Mutirão**, van de passageiros: 5,25 m de comprimento, 1,96 m de largura,
+  2,3 m de altura, 2.150 kg, 110 kW, até ~148 km/h. Quatro janelas de cada
+  lado (a da cabine e três no salão), lataria lisa entre elas e até o teto,
+  e laterais quase retas (pouco caimento, como uma van de verdade). Tanque de
+  75 L. Aparece estacionada (1 em cada 7 vagas da cidade) e no trânsito (1 em
+  cada 8 carros que nascem); dá para entrar, dirigir e tomar do motorista.
+- **Socorro**, a ambulância: a mesma carroceria, branca, só com a janela da
+  cabine; faixa vermelha larga na cintura, de ponta a ponta, e outra fina
+  perto do teto, no baú; a palavra AMBULÂNCIA (na fonte de títulos do jogo)
+  dos dois lados; giroflex no teto da cabine (vermelho e branco) e duas luzes
+  vermelhas nos cantos de cima da traseira. 2.350 kg, 120 kW.
+- Uma ambulância parada em cada um dos quatro hospitais: no pátio, de lado
+  para a fachada, ao lado da marquise do pronto-socorro (Hospital do Cais,
+  Hospital do Centro Antigo e Pronto-Socorro do Alto); no Hospital da Orla,
+  que não tem pátio, na vaga livre da rua em frente.
+- Com o jogador dentro, o giroflex pisca (os dois lados alternando, com um
+  apagão curto entre eles, 2,5 vezes por segundo) e a sirene toca (a mesma
+  da polícia; se houver viatura com sirene, a dela tem a vez). Ao sair, ou se
+  a ambulância pegar fogo, apaga e silencia.
+
+**Como foi feito:**
+- O modelo de carro ganhou três opções que só a van usa: caimento das
+  laterais (`tumble`; os carros seguem com 0,3, a van tem 0,05), janelas em
+  trechos (`windows`: vidro só onde há janela, lataria no resto) e o tamanho
+  da caixa de colisão da cabine (`cabin`). Os três carros de passeio não
+  mudaram.
+- As vans estacionadas não mudam o sorteio das outras vagas (o número
+  sorteado é o mesmo; só a vaga 3, 10, 17... vira van), então a cidade
+  continua igual para quem já conhecia.
+- A pintura da ambulância (`src/vehicles/ambulance.ts`) é feita de peças
+  presas no carro, como a da viatura; as faixas seguem a curva da lataria nas
+  pontas (a van é arredondada vista de cima).
+
+**Como foi verificado:**
+- Tipos e unidade: 393/393. Testes novos: a van e a ambulância são maiores,
+  mais pesadas e mais lentas que os carros; as janelas ficam dentro do
+  habitáculo, em ordem e sem chegar no teto; o giroflex alterna; e a
+  ambulância cabe no pátio de cada hospital sem encostar na fachada, na
+  marquise (pilares) nem no ponto onde o jogador acorda.
+- `civico.mjs` 28/28 (eram 21): vans estacionadas e no trânsito, uma
+  ambulância em cada hospital, no chão (diferença de altura até 0,15 m), entra
+  pela porta da rua, giroflex alternando com o jogador dentro, anda (23,6 m
+  em 3 s), apaga ao sair, sem erros no console.
+- Os testes que mais dependem dos carros também, aqui: `trafego.mjs`
+  11/11, `chase.mjs` 16/16 (perseguição), `drive.mjs` 11/11 e `dano.mjs`
+  19/19. O sorteio dos carros parados não mudou (a van só troca o modelo de
+  algumas vagas), então as posições que os testes usam continuam as mesmas.
+- Fotos tiradas aqui no perfil Alto (1280×720): de dia no pátio do hospital,
+  a van estacionada na rua e de noite com o giroflex aceso, sem erros no
+  console.
+
+**Problemas achados (e corrigidos):**
+- O teste das janelas pegou a janela da cabine passando 5 mm do fim do
+  habitáculo; foi encurtada.
+- Na primeira foto, a faixa fina de cima sumia dentro da lataria (a lateral
+  da van abre um pouco perto do teto); a conta da posição passou a seguir a
+  mesma forma do modelo.
+- Primeira versão do teste pedia 3 vans na cidade; no perfil Baixo há poucos
+  carros (26 veículos, 4 no trânsito) e havia 2. O teste agora confere pelo
+  menos uma estacionada e duas ao todo, e mostra quantas há em cada lugar.
+
+Fotos em `docs/imagens/v0160-*`: a ambulância no Hospital do Cais, a
+van estacionada e a ambulância de noite com o giroflex aceso.
+
+**Limites:**
+- Sirene e giroflex ligam sozinhos com o jogador dentro: não há botão para
+  ligar e desligar (o jogo ainda não tem uma tecla livre para isso no
+  controle e no toque).
+- As ambulâncias não andam pela cidade nem atendem chamados, e não há
+  socorristas: ficam paradas até o jogador pegar uma.
+- Sem emblemas de serviço real (nada de cruz vermelha, que é protegida, nem
+  siglas ou telefones de serviços de verdade).
+- Só uma van; outros tipos de carro, moto e avião ficam para o item "mais
+  tipos de veículos".
+
 ### Próximas entregas: pedidos de 04/12/2026
 
 Pedidos do proprietário em 04/12: guia de missão e mapa interativo (feitos na
@@ -2079,7 +2160,7 @@ ordem "8, 7, 9, 5, 4, 3, 2, 10":
 | feito | 9. Roteiro baseado em crime: aprovado, capítulo 1 "Dívida" reescrito com abertura nova e 5 missões (v0.14.0) | feito |
 | feito | 5. Jatinho (v0.15.0) e aviões da IA no aeroporto grande (v0.15.1) | feito |
 | feito | 4. Avião pequeno para pilotar: Bem-te-vi 4 (v0.15.0) | feito |
-| 6º | 3. Furgão e ambulância | 2 a 3 h |
+| feito | 3. Furgão e ambulância: van Mutirão (estacionada e no trânsito) e ambulância Socorro parada em cada hospital, com giroflex e sirene (v0.16.0) | feito |
 | 7º | 2. Comércio nos bairros novos | 5 a 7 h |
 | 8º | 10. 15 estilos de bonecos | 8 a 12 h |
 | fora da ordem | 6. Aeroporto completo (feito na v0.15.0, pedido "termina o aeroporto primeiro"); 11. Encher o mapa, leste e topo (estádio, marina, shopping, campus, antena, ruas ligando os bairros) | 8 a 10 h; 6 a 8 h |
