@@ -91,6 +91,23 @@ A polícia do Brandão e o Vando descobrem o golpe. Fuga pela estrada da serra
 até o aeroporto, onde a Lia espera com o avião. Final com escolha: levar todo
 o dinheiro e sumir, dividir com quem ajudou ou ficar e tomar o lugar do Vando.
 
+## Com o mapa novo (v0.13.0)
+
+Os bairros do oeste e do meio entram na história:
+
+- **Borracharia da estrada** (Distrito Industrial): fachada do desmanche do
+  Vando. É para lá que vai o carro roubado do capítulo 1.
+- **Pátios de contêineres** (Distrito Industrial): onde os do Cais escondem o
+  contrabando. O tiroteio do capítulo 2 é num galpão dali, e o Posto Gaivota é
+  o ponto de encontro deles.
+- **Vila Aurora**: bairro calmo, onde moram a Contadora e o Inspetor Brandão.
+  A Padaria Aurora lava o dinheiro miúdo da turma. No capítulo 3, o
+  protagonista segue a Contadora até lá.
+- **Sítios do Vale**: um sítio vira o esconderijo do protagonista a partir do
+  capítulo 2 (guardar carro, dinheiro e armas).
+- **Lagoa das Garças**: o píer é o lugar das conversas que ninguém pode ouvir
+  (o acordo com o Moreira pelas costas do Vando, o encontro com a Lia).
+
 ## O que o jogo precisa ganhar para isso
 
 Parte já está no plano pedido pelo proprietário; o resto entra junto com os
