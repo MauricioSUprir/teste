@@ -20,6 +20,23 @@ describe("vias da região no grafo do trânsito e dos pedestres", () => {
   addRegionWalkways(g, net);
   const regionEdges = g.edges.filter((e) => e.road !== undefined);
 
+  it("cada aresta da região tem o eixo da via, de um encontro ao outro (guia da missão)", () => {
+    for (const e of regionEdges) {
+      const c = e.center!;
+      expect(c.length, e.name).toBeGreaterThan(1);
+      const a = g.nodes[e.from]!;
+      const b = g.nodes[e.to]!;
+      expect(Math.hypot(c[0]!.x - a.x, c[0]!.z - a.z), e.name).toBeLessThan(3);
+      expect(Math.hypot(c[c.length - 1]!.x - b.x, c[c.length - 1]!.z - b.z), e.name).toBeLessThan(3);
+      // o eixo acompanha a faixa (mesmo comprimento, tirando o recuo nos encontros)
+      let len = 0;
+      for (let i = 1; i < c.length; i++) len += Math.hypot(c[i]!.x - c[i - 1]!.x, c[i]!.z - c[i - 1]!.z);
+      const lane = laneSegment(g, e, 0).len;
+      expect(len, e.name).toBeGreaterThan(lane - 2);
+      expect(len, e.name).toBeLessThan(lane * 1.25 + 40);
+    }
+  });
+
   it("cada via vira arestas nos dois sentidos (a rotatória e o largo, só num)", () => {
     expect(g.nodes.length).toBeGreaterThan(cityNodes + 30);
     expect(regionEdges.length).toBeGreaterThan(60);

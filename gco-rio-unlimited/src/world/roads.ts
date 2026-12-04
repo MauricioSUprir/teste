@@ -56,6 +56,8 @@ export interface RoadEdge {
   lanes: Lane[];
   /** Via da região (índice em `region.net.roads`); ausente nas ruas da cidade. */
   road?: number;
+  /** Eixo da via, de `from` a `to` (vias da região; nas ruas da cidade é a reta entre os nós). */
+  center?: LanePoint[];
 }
 
 export interface WalkNode {

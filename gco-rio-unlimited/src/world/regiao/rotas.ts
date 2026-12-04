@@ -193,9 +193,16 @@ export function addRegionRoads(g: RoadGraph, net: RegionNetwork): void {
       const to = nodeOf[sp.b.j]!;
       const endB = jb.kind === "passagem" ? null : JUNCTION_SPEED;
       const endA = ja.kind === "passagem" ? null : JUNCTION_SPEED;
-      g.edges.push({ id: g.edges.length, from, to, name: road.plan.name, speed, road: r, lanes: offsets.map((o) => lane(s0, s1, o, endB)) });
+      // eixo da via (guia da missão e minimapa): do encontro de saída ao de chegada
+      const n = Math.max(1, Math.ceil((sp.sb - sp.a.s) / LANE_STEP));
+      const center: LanePoint[] = [];
+      for (let i = 0; i <= n; i++) {
+        const f = frame(sp.a.s + ((sp.sb - sp.a.s) * i) / n);
+        center.push({ x: f.x, z: f.z, y: f.y });
+      }
+      g.edges.push({ id: g.edges.length, from, to, name: road.plan.name, speed, road: r, center, lanes: offsets.map((o) => lane(s0, s1, o, endB)) });
       if (!road.plan.oneWay) {
-        g.edges.push({ id: g.edges.length, from: to, to: from, name: road.plan.name, speed, road: r, lanes: offsets.map((o) => lane(s1, s0, o, endA)) });
+        g.edges.push({ id: g.edges.length, from: to, to: from, name: road.plan.name, speed, road: r, center: [...center].reverse(), lanes: offsets.map((o) => lane(s1, s0, o, endA)) });
       }
     }
   });
