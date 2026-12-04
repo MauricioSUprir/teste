@@ -22,7 +22,25 @@ import type { Vehicle } from "../vehicles/Vehicle";
 import type { VehicleSystem } from "../vehicles/VehicleSystem";
 import { CAR_SPECS } from "../vehicles/specs";
 import { storage } from "../platform/storage";
-import { CHAPTER_1, CONTACTS, MISSIONS } from "./chapter1";
+import { CHAPTER_1, CONTACTS, MISSIONS, PROLOGUE } from "./chapter1";
+import { type FlyShot, flyAt, prologueShots } from "./prologue";
+import {
+  type Beat,
+  DialogueRun,
+  type DialogueView,
+  type Effect,
+  PLAYER,
+  type Shot,
+  type V3,
+  holdTime,
+  mixShot,
+  overShoulder,
+  revealCount,
+  revealTime,
+  sideOf,
+  twoShot,
+  wideShot,
+} from "./dialogue";
 import {
   type ContactDef,
   type GroupDef,
@@ -64,11 +82,13 @@ export interface StoryHost {
   /** Tira um carro da cidade (com o aviso de entrar). */
   removeVehicle(v: Vehicle): void;
   people(): PeopleSystem | null;
-  wallet: { money: number };
+  wallet: { money: number; health: number };
   wanted(): number;
   down(): "hospital" | "preso" | null;
   /** Pés do jogador (a pé). Dirigindo, a posição é a do carro. */
   playerFeet(): Vector3;
+  /** Para onde o jogador (e a câmera do jogo) olha: ângulo a partir de +Z. */
+  playerYaw(): number;
   groundAt(x: number, z: number): number;
 }
 
@@ -80,7 +100,6 @@ interface ContactRt {
   /** Corpo de quando morreu (enquanto ainda está no chão ela não volta). */
   corpse: Person | null;
   dead: boolean;
-  idle: number;
   anchor: { x: number; y: number; z: number };
   diamond: Mesh;
 }
@@ -95,6 +114,37 @@ interface GroupRt {
   anchor: Point;
   members: MemberRt[];
 }
+
+/** Conversa em andamento (fala, narração ou escolha na tela). */
+interface TalkRt {
+  run: DialogueRun;
+  /** Com quem é a conversa (o contato perto do jogador), se houver. */
+  partner: ContactRt | null;
+  /** Cena de cinema: câmera da conversa, faixas e jogador parado. */
+  cinema: boolean;
+  /** Lado da câmera na linha jogador → contato (fica o mesmo a conversa toda). */
+  side: 1 | -1;
+  /** Tempo na fala atual e na conversa toda (s). */
+  t: number;
+  total: number;
+  /** Fala atual: tempo até aparecer inteira e quanto fica na tela depois. */
+  full: number;
+  hold: number;
+  shown: number;
+  /** Opção destacada numa escolha (setas / direcional). */
+  selected: number;
+  /** Abertura da história: planos do sobrevoo, trecho atual e tempo nele (só para a câmera). */
+  prologue: Record<string, FlyShot> | null;
+  piece: number;
+  camT: number;
+}
+
+/** Até onde o contato pode estar para a conversa virar cena (m). */
+const SCENE_RANGE = 12;
+/** Transição para a câmera da conversa e entre enquadramentos (s). */
+const SCENE_IN = 0.7;
+const SHOT_BLEND = 0.35;
+const ease = (k: number): number => k * k * (3 - 2 * k);
 
 interface QueuedLine extends Line {
   /** Fala de conversa (segura o passo); as outras passam junto com o jogo. */
@@ -126,6 +176,13 @@ export class Story {
   private readonly ring: Mesh;
   private readonly beamMat: StandardMaterial;
   private clock = 0;
+  private talk: TalkRt | null = null;
+  /** Câmera da cena: quanto dela está valendo (0 = câmera do jogo) e o enquadramento. */
+  private sceneK = 0;
+  private shotFrom: Shot | null = null;
+  private shotKey = "";
+  private shotK = 1;
+  private lastShot: Shot | null = null;
 
   constructor(private readonly host: StoryHost) {
     this.progress = StoryProgress.load(storage.load(SAVE_KEY), MISSIONS);
@@ -167,7 +224,6 @@ export class Story {
         person: null,
         corpse: null,
         dead: false,
-        idle: 0,
         anchor: { x: home.x, y: -999, z: home.z },
         diamond: def === CONTACTS[0] ? diamond : diamond.clone(`historia-losango-${def.id}`),
       };
@@ -208,7 +264,21 @@ export class Story {
 
   /** Uma conversa está na tela (E/Usar passa a fala em vez de interagir). */
   get talking(): boolean {
-    return (this.line?.block ?? false) || this.queue.some((l) => l.block);
+    return !!this.talk || (this.line?.block ?? false) || this.queue.some((l) => l.block);
+  }
+
+  /** Cena de conversa: o jogador fica parado e a câmera é a da conversa. */
+  get inScene(): boolean {
+    return !!this.talk?.cinema;
+  }
+
+  /** Numa cena, para onde o jogador olha (para quem conversa com ele). */
+  faceYaw(): number | null {
+    const t = this.talk;
+    const n = t?.cinema ? t.partner?.person : null;
+    if (!n) return null;
+    const p = this.here();
+    return Math.atan2(n.feet.x - p.x, n.feet.z - p.z);
   }
 
   private here(): Vector3 {
@@ -298,8 +368,7 @@ export class Story {
   private talkTo(c: ContactRt): string {
     const m = this.missionOf(c);
     if (!m) {
-      const line = c.def.idle[c.idle++ % c.def.idle.length];
-      if (line) this.say([line], false);
+      if (!this.talk) this.startTalk(c.def.talk, c);
       return "";
     }
     if (this.host.wanted() > 0) return "Com a polícia atrás não dá para conversar: despiste primeiro";
@@ -325,17 +394,18 @@ export class Story {
         p.startInside(c.yaw, null, false, Math.random);
         c.person = p;
         c.dead = false;
-        if (!this.hinted && c.def.id === CONTACTS[0]!.id && this.progress.done.size === 0) {
-          this.hinted = true;
-          this.host.bus.emit("ui:toast", { message: `${c.def.name} tem serviço para você no quiosque: siga o losango amarelo no minimapa` });
-        }
       }
       const p = c.person;
+      // primeira vez: avisa quem tem serviço (depois da abertura, não no meio de uma cena)
+      if (p && !this.hinted && !this.talk && c.def.id === CONTACTS[0]!.id && this.progress.done.size === 0) {
+        this.hinted = true;
+        this.host.bus.emit("ui:toast", { message: `${c.def.name} tem serviço para você no quiosque: siga o losango amarelo no minimapa` });
+      }
       if (p) {
         // vira para quem chega para conversar; fala gesticulando
         const near = onFoot && Math.hypot(here.x - p.feet.x, here.z - p.feet.z) < 6;
         p.faceTo(near ? Math.atan2(here.x - p.feet.x, here.z - p.feet.z) : c.yaw);
-        p.setTalking(this.line?.who === c.def.name);
+        p.setTalking(this.speaking() === c.def.name);
         c.anchor.x = p.feet.x;
         c.anchor.y = p.feet.y + 1;
         c.anchor.z = p.feet.z;
@@ -365,11 +435,256 @@ export class Story {
     this.host.bus.emit("story:line", this.line ? { who: this.line.who, text: this.line.text, skip: this.line.block } : null);
   }
 
-  /** E/Usar durante uma conversa: passa para a próxima fala. Devolve se usou a tecla. */
+  /**
+   * E/Usar durante uma conversa: mostra a fala inteira, depois passa para a
+   * próxima; numa escolha, confirma a opção destacada. Devolve se usou a tecla.
+   */
   skipLine(): boolean {
+    const t = this.talk;
+    if (t) {
+      const v = t.run.view;
+      if (v.kind === "escolha") this.choose(t.selected);
+      else if (t.t < t.full) t.t = t.full;
+      else this.advance();
+      return true;
+    }
     if (!this.line?.block) return false;
     this.nextLine();
     return true;
+  }
+
+  // ------------------------------------------------------------ conversa
+
+  /** Quem está falando agora (nome), na conversa ou numa fala solta. */
+  private speaking(): string | null {
+    const v = this.talk?.run.view;
+    if (v?.kind === "fala") return v.who;
+    return this.line?.who ?? null;
+  }
+
+  /** Contato vivo mais perto do jogador, até a distância da cena. */
+  private nearestContact(): ContactRt | null {
+    const here = this.here();
+    let best: ContactRt | null = null;
+    let bd = SCENE_RANGE;
+    for (const c of this.contacts.values()) {
+      const p = c.person;
+      if (!p || !p.alive) continue;
+      const d = Math.hypot(p.feet.x - here.x, p.feet.z - here.z);
+      if (d < bd) {
+        bd = d;
+        best = c;
+      }
+    }
+    return best;
+  }
+
+  private startTalk(beats: readonly Beat[], partner: ContactRt | null): void {
+    const host = this.host;
+    const run = new DialogueRun(beats, {
+      flags: this.progress.flags,
+      money: () => host.wallet.money,
+      apply: (e) => this.applyEffect(e),
+    });
+    // cena de cinema com alguém perto e o jogador parado (a pé, ou com o carro quase parado)
+    const car = host.vehicles.driven;
+    const cinema = !!partner?.person && (!car || Math.abs(car.speed) < 4);
+    const here = this.here();
+    const n = partner?.person?.feet ?? here;
+    const cam = host.scene.activeCamera?.position ?? here;
+    this.talk = { run, partner, cinema, side: sideOf(here, n, cam), t: 0, total: 0, full: 0, hold: 0, shown: 0, selected: 0, prologue: null, piece: -1, camT: 0 };
+    // fala solta que estava na tela dá lugar à conversa
+    this.queue = this.queue.filter((l) => !l.block);
+    if (this.line) {
+      this.line = null;
+      this.host.bus.emit("story:line", null);
+    }
+    if (cinema) {
+      this.shotKey = "";
+      host.bus.emit("story:cinema", true);
+    }
+    this.onView(run.view);
+  }
+
+  private applyEffect(e: Effect): void {
+    const w = this.host.wallet;
+    if (e.money) w.money = Math.max(0, w.money + e.money);
+    if (e.health) w.health = Math.min(100, Math.max(1, w.health + e.health));
+    if (e.leave) this.groupLeave(e.leave.group, e.leave.count);
+  }
+
+  /** Membros de uma turma vão embora andando, sem brigar (os últimos da lista primeiro). */
+  private groupLeave(id: string, count: number): void {
+    const g = this.groups.get(id);
+    const people = this.host.people();
+    if (!g || !people) return;
+    const here = this.here();
+    let left = count;
+    for (let i = g.members.length - 1; i >= 0 && left > 0; i--) {
+      const m = g.members[i]!;
+      const p = m.person;
+      if (m.gone || !this.present(p, people) || !p.alive) continue;
+      m.gone = true;
+      left--;
+      // para longe do jogador, pela calçada
+      const dx = p.feet.x - here.x;
+      const dz = p.feet.z - here.z;
+      const d = Math.hypot(dx, dz) || 1;
+      const tx = p.feet.x + (dx / d) * 70;
+      const tz = p.feet.z + (dz / d) * 70;
+      p.walkTo(tx, tz, Math.atan2(dx, dz), 1.7);
+    }
+  }
+
+  /** Mostra o que a conversa tem agora (e termina quando acaba). */
+  private onView(v: DialogueView): void {
+    const t = this.talk!;
+    t.t = 0;
+    t.camT = 0;
+    t.shown = -1;
+    const bus = this.host.bus;
+    if (v.kind === "fim") return this.endTalk();
+    if (v.kind === "escolha") {
+      t.selected = 0;
+      bus.emit("story:talk", { kind: "escolha", options: v.options, selected: 0 });
+      return;
+    }
+    const text = v.text;
+    const narr = v.kind === "narracao";
+    t.full = revealTime(text);
+    t.hold = holdTime(text, narr);
+    if (narr) {
+      if (t.prologue) t.piece++;
+      bus.emit("story:talk", { kind: "narracao", text, abertura: !!t.prologue });
+    }
+    else {
+      bus.emit("story:talk", { kind: "fala", who: v.who, text, voce: v.who === PLAYER });
+      if (v.g) this.personNamed(v.who)?.gesture(v.g);
+    }
+    this.reveal(0);
+  }
+
+  private reveal(n: number): void {
+    const t = this.talk!;
+    if (n === t.shown) return;
+    t.shown = n;
+    this.host.bus.emit("story:reveal", n);
+  }
+
+  private advance(): void {
+    const t = this.talk;
+    if (t) this.onView(t.run.next());
+  }
+
+  /** Escolhe a opção `k` da escolha na tela (toque, clique, número ou E). */
+  choose(k: number): boolean {
+    const t = this.talk;
+    if (!t || t.run.view.kind !== "escolha" || k < 0 || k >= t.run.view.options.length) return false;
+    this.onView(t.run.choose(k));
+    return true;
+  }
+
+  /** Setas / direcional e números numa escolha. */
+  menuInput(menu: { digits: number[]; nav: number }): void {
+    const t = this.talk;
+    if (!t) return;
+    const v = t.run.view;
+    if (v.kind !== "escolha") return;
+    for (const d of menu.digits) if (this.choose(d - 1)) return;
+    if (menu.nav) {
+      const n = v.options.length;
+      t.selected = (t.selected + menu.nav + n) % n;
+      this.host.bus.emit("story:talk", { kind: "escolha", options: v.options, selected: t.selected });
+    }
+  }
+
+  private endTalk(): void {
+    const t = this.talk;
+    this.talk = null;
+    this.host.bus.emit("story:talk", null);
+    if (t?.cinema) this.host.bus.emit("story:cinema", false);
+    if (t?.prologue) this.progress.prologue = true;
+    if (t && (t.run.choices > 0 || t.prologue)) storage.save(SAVE_KEY, this.progress.toJSON());
+  }
+
+  private updateTalk(dt: number): void {
+    const t = this.talk;
+    if (!t) return;
+    t.total += dt;
+    t.camT += dt;
+    // conversa de cena some se o contato morrer ou o jogador for parar longe
+    const v = t.run.view;
+    if (v.kind === "fala" || v.kind === "narracao") {
+      t.t += dt;
+      this.reveal(revealCount(v.text, t.t));
+      if (t.t >= t.full + t.hold) this.advance();
+    }
+  }
+
+  /** Pessoa com este nome (contato ou membro de turma) que está em cena. */
+  private personNamed(name: string): Person | null {
+    const people = this.host.people();
+    if (!people) return null;
+    for (const c of this.contacts.values()) if (c.def.name === name && c.person && c.person.alive) return c.person;
+    for (const g of this.groups.values())
+      for (let i = 0; i < g.members.length; i++) {
+        const m = g.members[i]!;
+        if (g.def.members[i]?.name === name && !m.gone && m.person.alive && this.present(m.person, people)) return m.person;
+      }
+    return null;
+  }
+
+  /** Enquadramento da conversa agora (null fora de cena). */
+  private sceneShot(): { key: string; shot: Shot } | null {
+    const t = this.talk;
+    if (t?.prologue) {
+      const piece = PROLOGUE[Math.max(0, Math.min(PROLOGUE.length - 1, t.piece))]!;
+      const fly = t.prologue[piece.shot]!;
+      return { key: `abertura:${t.piece}`, shot: flyAt(fly, t.camT / Math.max(1, t.full + t.hold)) };
+    }
+    const n = t?.cinema ? t.partner?.person : null;
+    if (!t || !n) return null;
+    const here = this.here();
+    const p: V3 = { x: here.x, y: here.y, z: here.z };
+    const q: V3 = { x: n.feet.x, y: n.feet.y, z: n.feet.z };
+    // no carro, a câmera fica de lado (por cima do ombro cairia dentro do carro)
+    if (this.host.vehicles.driven) return { key: "dois", shot: twoShot(p, q, t.side) };
+    const v = t.run.view;
+    if (v.kind === "narracao") return { key: "aberto", shot: wideShot(p, q, t.side, t.total) };
+    if (v.kind === "fala") {
+      if (v.who === PLAYER) return { key: "voce", shot: overShoulder(p, q, p, q, t.side) };
+      const s = this.personNamed(v.who);
+      if (!s) return { key: "dois", shot: twoShot(p, q, t.side) };
+      const sp: V3 = { x: s.feet.x, y: s.feet.y, z: s.feet.z };
+      return { key: `fala:${v.who}`, shot: overShoulder(sp, p, p, q, t.side) };
+    }
+    if (v.kind === "escolha") return { key: `fala:${t.partner!.def.name}`, shot: overShoulder(q, p, p, q, t.side) };
+    return null;
+  }
+
+  /**
+   * Câmera da cena por cima da câmera do jogo (`game` é a pose que o jogo
+   * calculou neste quadro). Devolve null quando a cena não manda na câmera.
+   */
+  camera(dt: number, game: Shot): Shot | null {
+    const cur = this.sceneShot();
+    if (cur) {
+      if (cur.key !== this.shotKey) {
+        // primeiro enquadramento: entra direto (a mistura com a câmera do jogo faz a transição);
+        // na abertura, cada plano entra com corte seco
+        this.shotFrom = this.shotKey && this.lastShot && !this.talk?.prologue ? this.lastShot : cur.shot;
+        this.shotKey = cur.key;
+        this.shotK = this.shotFrom === cur.shot ? 1 : 0;
+      }
+      this.shotK = Math.min(1, this.shotK + dt / SHOT_BLEND);
+      this.lastShot = mixShot(this.shotFrom ?? cur.shot, cur.shot, ease(this.shotK));
+      this.sceneK = Math.min(1, this.sceneK + dt / SCENE_IN);
+    } else {
+      this.sceneK = Math.max(0, this.sceneK - dt / SCENE_IN);
+      this.shotKey = "";
+    }
+    if (this.sceneK <= 0 || !this.lastShot) return null;
+    return mixShot(game, this.lastShot, ease(this.sceneK));
   }
 
   private updateLines(dt: number): void {
@@ -396,7 +711,7 @@ export class Story {
       if (run.def.groups?.[id]) this.spawnGroup(id, run.def.groups[id]);
       else if (run.def.vehicles?.[id]) this.spawnCar(id, run.def);
     }
-    if (s.kind === "conversa") this.say(s.lines, true);
+    if (s.kind === "conversa") this.startTalk(s.beats, this.nearestContact());
     if (s.kind === "expulsar") {
       // quem já fugiu (ex.: com um tiro durante a conversa) não volta para a briga
       this.groupLeft(s.group);
@@ -532,6 +847,7 @@ export class Story {
       // a conversa da missão para; o motivo aparece na faixa
       this.queue = this.queue.filter((l) => !l.block);
       if (this.line?.block) this.nextLine();
+      if (this.talk) this.endTalk();
       const giver = this.contacts.get(def.giver)?.def.name ?? "o contato";
       this.banner({ kind: "falhou", title: "Missão falhou", detail: `${reason}. Fale com ${giver} para tentar de novo.` });
       return;
@@ -635,6 +951,7 @@ export class Story {
     this.clock += dt;
     this.updateContacts(dt, people);
     this.updateLines(dt);
+    this.updateTalk(dt);
     if (this.run) {
       const e = this.run.update(dt, this.view());
       if (e) this.onEvent(e);
@@ -669,6 +986,12 @@ export class Story {
       done: [...this.progress.done],
       available: this.progress.available(MISSIONS).map((m) => m.id),
       line: this.line ? { who: this.line.who, text: this.line.text, block: this.line.block } : null,
+      talk: this.talk
+        ? { view: this.talk.run.view, cinema: this.talk.cinema, partner: this.talk.partner?.def.id ?? null, shown: this.talk.shown, selected: this.talk.selected, choices: this.talk.run.choices, prologue: !!this.talk.prologue, piece: this.talk.piece }
+        : null,
+      scene: this.sceneK,
+      flags: [...this.progress.flags],
+      prologue: this.progress.prologue,
       queued: this.queue.length,
       talking: this.talking,
       target: this.target()?.p ?? null,
@@ -690,10 +1013,63 @@ export class Story {
     };
   }
 
-  /** Testes: passa a conversa inteira. */
+  /** Testes (e "pular"): passa a conversa inteira, com as escolhas padrão. */
   skipTalk(): void {
     this.queue = this.queue.filter((l) => !l.block);
     if (this.line?.block) this.nextLine();
+    const t = this.talk;
+    if (t) {
+      t.run.skipAll();
+      this.onView(t.run.view);
+    }
+  }
+
+  // ------------------------------------------------------------ abertura
+
+  /** A abertura da história está passando (sobrevoo com narração). */
+  get inPrologue(): boolean {
+    return !!this.talk?.prologue;
+  }
+
+  /**
+   * Abertura de jogo novo: sobrevoo pela cidade com a narração do capítulo 1,
+   * terminando nas costas do jogador. E/Usar passa um trecho; `skipPrologue`
+   * pula tudo. No fim fica gravado que a abertura já passou.
+   */
+  startPrologue(): boolean {
+    if (this.talk || this.run) return false;
+    const host = this.host;
+    const zel = this.contacts.get(CONTACTS[0]!.id)!;
+    const feet = host.playerFeet();
+    const shots = prologueShots({ x: zel.home.x, y: zel.home.y, z: zel.home.z }, { x: feet.x, y: feet.y, z: feet.z }, host.playerYaw(), (x, z) => host.groundAt(x, z));
+    const run = new DialogueRun(
+      PROLOGUE.map((p) => ({ narr: p.text })),
+      { flags: this.progress.flags, money: () => host.wallet.money, apply: () => undefined },
+    );
+    this.talk = { run, partner: null, cinema: true, side: 1, t: 0, total: 0, full: 0, hold: 0, shown: 0, selected: 0, prologue: shots, piece: -1, camT: 0 };
+    // entra direto no primeiro plano (sem misturar com a câmera do jogo)
+    this.shotKey = "";
+    this.sceneK = 1;
+    host.bus.emit("story:cinema", true);
+    this.onView(run.view);
+    return true;
+  }
+
+  /** Pula a abertura inteira (Espaço / A / botão "Pular abertura"). */
+  skipPrologue(): void {
+    const t = this.talk;
+    if (!t?.prologue) return;
+    t.run.skipAll();
+    this.onView(t.run.view);
+  }
+
+  /** Novo jogo: apaga missões, escolhas e abertura vistas (o resto do jogo é zerado por quem chama). */
+  resetProgress(): void {
+    if (this.talk) this.endTalk();
+    if (this.run) this.abort();
+    this.progress.reset();
+    this.hinted = false;
+    storage.save(SAVE_KEY, this.progress.toJSON());
   }
 
   /** Testes: começa uma missão pelo id (se estiver disponível). */

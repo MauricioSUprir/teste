@@ -48,6 +48,10 @@ export class CameraRig {
   }
 
   private portrait = false;
+  /** Celular em pé (campo de visão medido na horizontal). */
+  get isPortrait(): boolean {
+    return this.portrait;
+  }
 
   /**
    * Aponta a mira para `target` (testes e capturas). Em terceira pessoa a

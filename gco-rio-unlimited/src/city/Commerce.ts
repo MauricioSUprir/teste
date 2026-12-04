@@ -39,6 +39,7 @@ export interface CommerceHost {
   interaction: InteractionSystem;
   places: readonly PlaceSpec[];
   vehicles: VehicleSystem;
+  removeVehicle(v: Vehicle): void;
   wallet: PlayerCombat;
   wanted: Wanted;
   profileLevel: string;
@@ -119,6 +120,24 @@ export class Commerce {
       const v = host.vehicles.spawn(spec, car.color, new Vector3(x, FLOOR_Y, z), worldYaw(p, Math.PI));
       this.garages.set(p.id, v);
     }
+  }
+
+  /** Carros guardados nas garagens. */
+  get storedCars(): number {
+    return this.garages.size;
+  }
+
+  /** Novo jogo: saldo zerado, roupa de antes e garagens vazias (os carros guardados somem). */
+  resetProgress(): void {
+    this.bank.balance = 0;
+    if (this.outfit !== 0) {
+      this.outfit = 0;
+      this.host.setOutfit(0);
+    }
+    const vs = this.host.vehicles;
+    for (const v of this.garages.values()) if (vs.vehicles.includes(v) && vs.driven !== v) this.host.removeVehicle(v);
+    this.garages.clear();
+    this.save();
   }
 
   /** Pessoas carregadas: atendentes e clientes passam a aparecer. */

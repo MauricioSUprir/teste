@@ -105,9 +105,17 @@ src/
                           assalto, atendente e clientes dentro, garagem que guarda o carro, oficina, gravação
   story/missions.ts       missões como dados e o andamento delas (puro, testado): passos, objetivo,
                           tempo, falha, progresso gravado, tempo de leitura das falas
-  story/chapter1.ts       capítulo 1 "Maré Alta": contatos, falas, turmas, carro e as 3 missões
+  story/dialogue.ts       conversas como dados (v0.10.0, puro, testado): falas, narração, escolhas com
+                          condição (marcas, dinheiro), efeitos (dinheiro, vida, turma que vai embora),
+                          gestos, texto aos poucos (letras por segundo) e os enquadramentos da cena
+                          (por cima do ombro, os dois de lado, plano aberto, regra dos 180°)
+  story/prologue.ts       abertura da história (v0.10.0, puro, testado): os planos do sobrevoo pela
+                          cidade, altura acima do relevo, e a descida até as costas do jogador
+  story/chapter1.ts       capítulo 1 "Maré Alta": abertura, contatos e bate-papo com assuntos, conversas
+                          com escolhas de cada missão, turmas, carro e as 3 missões
   story/Story.ts          missões no jogo: contatos parados no lugar, marcadores (anel, facho, losango),
-                          turma e carro da missão, legendas, faixas, objetivo, minimapa, gravação
+                          turma e carro da missão, conversa em cena (câmera, faixas de cinema, gestos,
+                          escolhas), abertura, legendas, faixas, objetivo, minimapa, gravação
   world/sky-time.ts       relógio do jogo e máquina de clima (puros, testados)
   world/pedacos.ts        mapa desenhado por pedaços (v0.9.1): distância até o pedaço, nível de detalhe
                           com folga, distâncias por perfil, grupos por célula (puro, testado)
@@ -168,7 +176,9 @@ tests/
   unit/                   Vitest (Node, sem GPU)
   e2e/                    Playwright (Chromium headless): smoke, ui, drive (carro), city (cidade viva),
                           sea (mar e praia), weather (clima), interiors (lojas, banco, assalto,
-                          garagem, oficina), story (as 3 missões do capítulo 1, PC e celular), boot
+                          garagem, oficina), chase (perseguição da polícia), story (as 3 missões
+                          do capítulo 1 com conversas em cena e escolhas, PC e celular), abertura
+                          (abertura da história, Continuar e Novo jogo), regiao (mapa novo), boot
                           (partida: arquivo que não chega, vídeo travado, placa de vídeo desligada,
                           sem WebGL), render (vigia da imagem e erros) e capturas
 tools/pipeline/           texturas CC0 (textures.sh, pack_detail.py) e marca: vídeo, logo, ícones (brand.sh)

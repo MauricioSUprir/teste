@@ -1,4 +1,5 @@
-import { Vector3 } from "@babylonjs/core/Maths/math.vector";
+import { Quaternion, Vector3 } from "@babylonjs/core/Maths/math.vector";
+import type { TransformNode } from "@babylonjs/core/Meshes/transformNode";
 import type { AbstractMesh } from "@babylonjs/core/Meshes/abstractMesh";
 import type { PhysicsEngine } from "@babylonjs/core/Physics/v2/physicsEngine";
 import { PhysicsRaycastResult } from "@babylonjs/core/Physics/physicsRaycastResult";
@@ -20,6 +21,7 @@ import { buildPistol, dropPistol, placePistol } from "../player/PlayerCombat";
 import { PEOPLE_SHORE_Z, seaSurfaceAt, waterDepthAt } from "../world/orla/sea";
 import { beachChairs, sandHeightAt } from "../world/orla/layout";
 import type { Scene } from "@babylonjs/core/scene";
+import type { Observer } from "@babylonjs/core/Misc/observable";
 import { type BeachActivity, type BeachSpot, pickActivityBalanced, pickBeachSpot } from "./beach";
 import { type TowelSpot, Towels } from "./towels";
 
@@ -71,7 +73,11 @@ const CLIPS_BASE = [...CLIPS_COMMON, ...UPPER_CIVIL];
 const CLIPS_BEACH = [...CLIPS_BASE, "Sitting_Idle_Loop", "Sitting_Talking_Loop", "Sitting_Exit", "Fixing_Kneeling", "Swim_Idle_Loop", "Swim_Fwd_Loop"];
 const CLIPS_POLICE = [...CLIPS_COMMON, "Pistol_Idle_Loop", "Pistol_Aim_Neutral", "Pistol_Shoot"];
 const UPPER_POLICE = ["Pistol_Aim_Neutral", "Pistol_Shoot"];
-const UPPER_ALL = [...UPPER_POLICE, ...UPPER_CIVIL];
+/** Contato da história: estende a mão para entregar algo (gesto "entrega" da conversa). */
+const UPPER_CONTACT = [...UPPER_CIVIL, "Interact"];
+const UPPER_ALL = [...UPPER_POLICE, ...UPPER_CONTACT];
+/** Gesto de cabeça da conversa ("sim", "não"): duração (s). */
+const NOD_TIME = 0.95;
 /** Dano do soco de quem revida (o do jogador é 14). */
 const NPC_PUNCH = { ...WEAPONS.punhos, damage: 7, range: 1.25 };
 
@@ -189,7 +195,7 @@ export class Person implements Target {
     this.walkSpeed = 1.15 + rnd() * 0.4;
     this.offset = (rnd() - 0.5) * 1.2;
     this.temper = rnd();
-    const upper = upperGroupsFor(char, role === "policial" ? UPPER_POLICE : UPPER_CIVIL);
+    const upper = upperGroupsFor(char, role === "policial" ? UPPER_POLICE : role === "contato" ? UPPER_CONTACT : UPPER_CIVIL);
     const base = new Map([...char.animatorGroups].filter(([n]) => !UPPER_ALL.includes(n)));
     this.anim = new LayeredAnimator(base, upper);
   }
@@ -330,6 +336,48 @@ export class Person implements Target {
   setTalking(on: boolean): void {
     if (this.seated) return;
     this.idleClip = on ? "Idle_Talking_Loop" : "Idle_Loop";
+  }
+
+  /** Gesto de cabeça em andamento (conversa da história). */
+  private nod: "sim" | "nao" | null = null;
+  private nodT = 0;
+
+  get gesturing(): boolean {
+    return this.nod !== null;
+  }
+
+  /**
+   * Gesto da conversa: "sim" balança a cabeça, "nao" nega, "entrega" estende
+   * a mão (só contatos da história têm esse clipe).
+   */
+  gesture(g: "sim" | "nao" | "entrega"): void {
+    if (!this.alive) return;
+    if (g === "entrega") {
+      if (this.role === "contato") this.anim.playUpper("Interact", false, 1, () => this.anim.playUpper(null), true);
+      return;
+    }
+    this.nod = g;
+    this.nodT = 0;
+  }
+
+  /**
+   * Aplica o gesto de cabeça por cima da animação (chamado depois que as
+   * animações do quadro foram calculadas). O giro é pensado no mundo (para os
+   * lados no "sim", em pé no "não") e levado para o espaço do pescoço.
+   */
+  applyGesture(): void {
+    const g = this.nod;
+    const head = this.char.nodes.get("Head");
+    const neck = head?.parent as TransformNode | null | undefined;
+    if (!g || !head || !neck || !head.rotationQuaternion) return;
+    const t = this.nodT;
+    const env = Math.sin(Math.min(1, t / NOD_TIME) * Math.PI);
+    const yes = g === "sim";
+    const angle = (yes ? 0.2 : 0.3) * env * Math.sin(t * Math.PI * 2 * (yes ? 2.1 : 2.5));
+    const axis = yes ? new Vector3(Math.cos(this.yaw), 0, -Math.sin(this.yaw)) : new Vector3(0, 1, 0);
+    neck.computeWorldMatrix(true);
+    const local = axis.applyRotationQuaternion(Quaternion.Inverse(neck.absoluteRotationQuaternion));
+    head.rotationQuaternion = Quaternion.RotationAxis(local.normalize(), angle).multiply(head.rotationQuaternion);
   }
 
   /** Pessoa parada: vira para este lado (ex.: para quem chega para conversar). */
@@ -486,6 +534,10 @@ export class Person implements Target {
   // ---- comportamento ----
 
   update(dt: number, sys: PeopleSystem): void {
+    if (this.nod) {
+      this.nodT += dt;
+      if (this.nodT >= NOD_TIME) this.nod = null;
+    }
     if (this.state === "morto") {
       this.deadFor += dt;
       this.applyTransform(dt);
@@ -980,7 +1032,12 @@ export class PeopleSystem {
       this.gunfire = false;
     });
     ctx.bus.on("combat:melee", ({ x, y, z }) => this.alarm(new Vector3(x, y, z), 10));
+    // gestos de cabeça da conversa vão por cima da animação já calculada no quadro
+    this.gestureObs = ctx.scene.onAfterAnimationsObservable.add(() => {
+      for (const p of this.people) if (p.gesturing) p.applyGesture();
+    });
   }
+  private readonly gestureObs: Observer<Scene> | null;
 
   isCrossing(a: number, b: number): boolean {
     return this.crossingSet.has(`${Math.min(a, b)}-${Math.max(a, b)}`);
@@ -1076,7 +1133,8 @@ export class PeopleSystem {
   spawn(role: PersonRole, at: Vector3, yaw: number, look?: LookContext, fixed?: Look): Person {
     const id = `${role === "policial" ? "pm" : role === "contato" ? "h" : "p"}${this.seq++}`;
     const ctx: LookContext = look ?? (role === "banhista" ? "praia" : role === "policial" ? "policia" : "rua");
-    const clips = role === "policial" ? CLIPS_POLICE : role === "banhista" || role === "cliente" || role === "atendente" || role === "contato" ? CLIPS_BEACH : CLIPS_BASE;
+    const clips =
+      role === "policial" ? CLIPS_POLICE : role === "contato" ? [...CLIPS_BEACH, "Interact"] : role === "banhista" || role === "cliente" || role === "atendente" ? CLIPS_BEACH : CLIPS_BASE;
     const char = this.ctx.lib.create(id, fixed ?? randomLook(createRng(9000 + this.seq * 31), ctx), clips);
     const person = new Person(id, role, char, () => this.rng.next());
     person.feet.copyFrom(at);
@@ -1264,6 +1322,7 @@ export class PeopleSystem {
   }
 
   dispose(): void {
+    this.gestureObs?.remove();
     this.towels.dispose();
     for (const p of this.people) p.dispose();
     this.people.length = 0;

@@ -6,6 +6,7 @@
  */
 import type { Look } from "../characters/looks";
 import type { PlaceKind } from "../world/places/places";
+import type { Beat } from "./dialogue";
 
 export interface Point {
   x: number;
@@ -37,8 +38,11 @@ export interface ContactDef {
   at: TargetRef;
   /** Para onde olha (rad; 0 = +z, para o lado da cidade). "rua": de costas para a porta do lugar. */
   yaw: number | "rua";
-  /** O que diz quando não tem missão para dar (uma das falas, em rodízio). */
-  idle: Line[];
+  /**
+   * Conversa quando não tem missão para dar: em geral uma escolha de
+   * assuntos (`loop`), que muda conforme a história anda (condições).
+   */
+  talk: readonly Beat[];
 }
 
 /** Membro de uma turma que aparece numa missão. */
@@ -77,7 +81,7 @@ interface StepBase {
 
 export type StepDef = StepBase &
   (
-    | { kind: "conversa"; lines: Line[] }
+    | { kind: "conversa"; beats: readonly Beat[] }
     | { kind: "ir"; objective: string; target: TargetRef; radius: number; onFoot?: boolean }
     | { kind: "interagir"; objective: string; target: TargetRef; prompt: string }
     | { kind: "entrar"; objective: string; vehicle: string }
@@ -242,16 +246,32 @@ export class MissionRun {
   }
 }
 
-/** Missões concluídas (gravadas no aparelho). */
+/** Missões concluídas, marcas das escolhas e se a abertura já passou (gravados no aparelho). */
 export class StoryProgress {
   readonly done = new Set<string>();
+  /** Marcas das escolhas feitas nas conversas (ex.: "pagou-taxa"). */
+  readonly flags = new Set<string>();
+  /** A abertura da história já foi vista (ou pulada) neste jogo. */
+  prologue = false;
 
+  /** Lê o que foi gravado. Aceita o formato antigo (só `done`, até a v0.9.1). */
   static load(raw: unknown, missions: readonly MissionDef[]): StoryProgress {
     const p = new StoryProgress();
     const ids = new Set(missions.map((m) => m.id));
-    const list = raw && typeof raw === "object" && Array.isArray((raw as { done?: unknown }).done) ? (raw as { done: unknown[] }).done : [];
-    for (const id of list) if (typeof id === "string" && ids.has(id)) p.done.add(id);
+    const o = raw && typeof raw === "object" ? (raw as { done?: unknown; flags?: unknown; prologue?: unknown }) : {};
+    for (const id of Array.isArray(o.done) ? o.done : []) if (typeof id === "string" && ids.has(id)) p.done.add(id);
+    for (const f of Array.isArray(o.flags) ? o.flags : []) if (typeof f === "string" && f.length < 60 && !f.startsWith("_")) p.flags.add(f);
+    for (const id of p.done) p.flags.add(`feito:${id}`);
+    // quem já tinha começado a história antes da abertura existir não precisa vê-la
+    p.prologue = o.prologue === true || p.done.size > 0;
     return p;
+  }
+
+  /** Começa um jogo novo (zera missões, marcas e a abertura). */
+  reset(): void {
+    this.done.clear();
+    this.flags.clear();
+    this.prologue = false;
   }
 
   /** Próxima missão disponível de cada contato (a primeira que falta, na ordem dos dados). */
@@ -271,6 +291,7 @@ export class StoryProgress {
   complete(id: string): boolean {
     if (this.done.has(id)) return false;
     this.done.add(id);
+    this.flags.add(`feito:${id}`);
     return true;
   }
 
@@ -280,12 +301,12 @@ export class StoryProgress {
     return of.length > 0 && of.every((m) => this.done.has(m.id));
   }
 
-  toJSON(): { done: string[] } {
-    return { done: [...this.done] };
+  toJSON(): { done: string[]; flags: string[]; prologue: boolean } {
+    return { done: [...this.done], flags: [...this.flags], prologue: this.prologue };
   }
 }
 
-/** Quanto tempo uma fala fica na tela (s): dá para ler com calma. */
+/** Quanto tempo uma fala solta (fora de conversa) fica na tela (s): dá para ler com calma. */
 export function lineDuration(text: string): number {
   return Math.min(9, Math.max(2.4, 1.1 + text.length * 0.058));
 }

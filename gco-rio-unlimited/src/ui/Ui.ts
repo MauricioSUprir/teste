@@ -59,6 +59,7 @@ export class Ui {
         ${LOGO}
         <nav class="menu">
           <button class="btn primary" data-act="play">Jogar</button>
+          <button class="btn hidden" data-act="new-game">Novo jogo</button>
           <button class="btn" data-act="settings">Configurações</button>
           <button class="btn" data-act="bench">Testar desempenho</button>
           <button class="btn" data-act="device">Meu aparelho</button>
@@ -67,6 +68,7 @@ export class Ui {
         <p class="foot">${GAME.franchise} · v${GAME.version} · ${GAME.milestone}<br>Protótipo: gráficos, corpo do personagem e sons provisórios.</p>
       </div>
       <div id="hud" class="hidden">
+        <div class="cinema" aria-hidden="true"><i></i><i></i></div>
         <div class="fps hidden"></div>
         <div class="toast hidden"></div>
         <div class="crosshair hidden"></div>
@@ -89,8 +91,26 @@ export class Ui {
         <div class="hint hidden"></div>
         <div class="objetivo hidden"><small></small><span></span><b class="timer hidden"></b></div>
         <div class="legenda hidden"><b></b><span></span><kbd class="hidden">E</kbd></div>
+        <div class="narracao hidden" role="status"><p><span class="dito"></span><span class="falta"></span></p></div>
+        <div class="dialogo hidden" role="dialog">
+          <ol class="escolhas hidden"></ol>
+          <div class="conversa"><b class="quem"></b><p><span class="dito"></span><span class="falta"></span></p><kbd>E</kbd></div>
+        </div>
         <div class="faixa hidden"><small></small><h2></h2><p></p></div>
+        <div class="pular hidden"><span></span><button data-act="skip-prologue">Pular abertura</button></div>
         <div class="rotate-tip">Deite o celular para jogar melhor ↻</div>
+      </div>
+      <div id="novo" class="screen dim hidden" role="dialog">
+        <div class="card">
+          <h2>Começar do zero?</h2>
+          <p>Isto apaga o jogo salvo neste aparelho:</p>
+          <ul></ul>
+          <p>As configurações continuam como estão.</p>
+          <nav class="menu">
+            <button class="btn" data-act="close-new">Voltar</button>
+            <button class="btn primary" data-act="confirm-new">Apagar e começar</button>
+          </nav>
+        </div>
       </div>
       <div id="pause" class="screen dim hidden">
         <div class="card">
@@ -98,6 +118,7 @@ export class Ui {
           <nav class="menu">
             <button class="btn primary" data-act="resume">Continuar</button>
             <button class="btn hidden" data-act="abort-mission">Desistir da missão</button>
+            <button class="btn hidden" data-act="skip-prologue">Pular abertura</button>
             <button class="btn" data-act="settings">Configurações</button>
             <button class="btn" data-act="controls">Controles</button>
             <button class="btn" data-act="device">Meu aparelho</button>
@@ -129,6 +150,8 @@ export class Ui {
       if (act) this.onAction(act);
       const opt = (e.target as HTMLElement).closest<HTMLElement>("[data-opt]")?.dataset.opt;
       if (opt !== undefined) this.game?.city.commerce.choose(Number(opt));
+      const esc = (e.target as HTMLElement).closest<HTMLElement>("[data-escolha]")?.dataset.escolha;
+      if (esc !== undefined) this.game?.story.choose(Number(esc));
     });
   }
 
@@ -202,6 +225,9 @@ export class Ui {
     game.bus.on("player:down", ({ reason, cost }) => this.showDown(reason, cost));
     game.bus.on("story:objective", (o) => this.setObjective(o));
     game.bus.on("story:line", (l) => this.setLine(l));
+    game.bus.on("story:talk", (t) => this.setTalk(t));
+    game.bus.on("story:reveal", (n) => this.setReveal(n));
+    game.bus.on("story:cinema", (on) => this.root.classList.toggle("em-cena", on));
     game.bus.on("story:banner", (b) => this.showBanner(b));
     // relógio e clima aparecem desde o início; dinheiro, vida e arma quando os personagens chegam
     const showVitals = () => {
@@ -228,18 +254,52 @@ export class Ui {
 
   /** Enquanto os gráficos terminam de preparar, os botões que entram no jogo esperam. */
   private setPlayReady(ready: boolean): void {
-    for (const act of ["play", "bench"]) {
+    this.playReady = ready;
+    for (const act of ["play", "new-game", "bench"]) {
       const b = this.$<HTMLButtonElement>(`#title [data-act="${act}"]`);
       b.disabled = !ready;
-      if (act === "play") b.textContent = ready ? "Jogar" : "Preparando gráficos…";
     }
+    this.refreshTitle();
+  }
+
+  private playReady = false;
+
+  /** Com jogo salvo: "Continuar" e "Novo jogo"; sem: só "Jogar" (que começa pela abertura). */
+  private refreshTitle(): void {
+    const save = this.game?.saveSummary();
+    const has = !!save?.any;
+    this.$("#title [data-act=\"play\"]").textContent = !this.playReady ? "Preparando gráficos…" : has ? "Continuar" : "Jogar";
+    this.$("#title [data-act=\"new-game\"]").classList.toggle("hidden", !has);
+  }
+
+  /** Confirmação do novo jogo: diz exatamente o que será apagado. */
+  private openNewGame(): void {
+    const s = this.game!.saveSummary();
+    const brl = (v: number) => `R$ ${Math.round(v).toLocaleString("pt-BR")}`;
+    const items = [
+      `Missões concluídas: ${s.missions} de ${s.totalMissions}${s.prologue ? " (e a abertura da história já vista)" : ""}`,
+      ...(s.choices ? [`O que você escolheu nas conversas (${s.choices} ${s.choices === 1 ? "escolha" : "escolhas"})`] : []),
+      `Dinheiro: ${brl(s.money)} (volta para ${brl(s.startMoney)})`,
+      ...(s.bank ? [`Saldo no banco: ${brl(s.bank)}`] : []),
+      ...(s.cars ? [`${s.cars === 1 ? "O carro guardado" : `Os ${s.cars} carros guardados`} na garagem`] : []),
+      ...(s.outfit ? ["A roupa comprada na loja"] : []),
+    ];
+    const ul = this.$("#novo ul");
+    ul.innerHTML = items.map(() => "<li></li>").join("");
+    ul.querySelectorAll("li").forEach((li, i) => (li.textContent = items[i]!));
+    this.hideAll();
+    this.show("novo");
   }
 
   private onState(state: string): void {
     const game = this.game!;
     this.hideAll();
-    if (state === "title") this.show("title");
+    if (state === "title") {
+      this.refreshTitle();
+      this.show("title");
+    }
     if (state === "paused") {
+      this.$("#pause [data-act=\"skip-prologue\"]").classList.toggle("hidden", !game.story?.inPrologue);
       this.show("pause");
       // desistir só aparece com uma missão em andamento
       const m = game.story?.active ?? null;
@@ -274,6 +334,24 @@ export class Ui {
       case "resume":
         if (this.touch) void enterFullscreenLandscape();
         game.resume();
+        break;
+      case "new-game":
+        this.openNewGame();
+        break;
+      case "close-new":
+        this.hideAll();
+        this.show("title");
+        break;
+      case "confirm-new":
+        if (this.touch) void enterFullscreenLandscape();
+        game.newGame();
+        break;
+      case "skip-prologue":
+        game.story.skipPrologue();
+        if (game.state === "paused") {
+          if (this.touch) void enterFullscreenLandscape();
+          game.resume();
+        }
         break;
       case "abort-mission":
         game.story.abort();
@@ -758,6 +836,83 @@ export class Ui {
     el.classList.add("nova");
   }
 
+  /** Texto da fala ou narração que está aparecendo aos poucos. */
+  private talkText = "";
+  private talkEl: HTMLElement | null = null;
+
+  /** Conversa da história: fala, narração ou escolha de resposta. */
+  private setTalk(t: GameEvents["story:talk"]): void {
+    const box = this.$(".dialogo");
+    const narr = this.$(".narracao");
+    const list = this.$(".escolhas");
+    const talk = this.$(".conversa");
+    this.talkSkip = !!t;
+    this.touch?.setInteractAvailable(this.talkSkip || this.promptOn);
+    const dev = this.game?.input.lastDevice;
+    const key = dev === "gamepad" ? "X" : dev === "touch" ? "Usar" : "E";
+    const pular = this.$(".pular");
+    const abertura = t?.kind === "narracao" && t.abertura;
+    pular.classList.toggle("hidden", !abertura);
+    if (abertura) {
+      const span = pular.querySelector("span")!;
+      if (dev === "touch") span.textContent = "Toque em Usar para continuar";
+      else span.innerHTML = dev === "gamepad" ? "<kbd>X</kbd> continuar · <kbd>A</kbd> pular abertura" : "<kbd>E</kbd> continuar · <kbd>Espaço</kbd> pular abertura";
+      pular.querySelector("button")!.classList.toggle("hidden", dev !== "touch");
+    }
+    if (!t) {
+      box.classList.add("hidden");
+      narr.classList.add("hidden");
+      list.classList.add("hidden");
+      this.talkEl = null;
+      return;
+    }
+    if (t.kind === "escolha") {
+      // a última fala fica na tela, inteira, em cima das opções
+      box.classList.remove("hidden");
+      narr.classList.add("hidden");
+      if (this.talkEl === narr) talk.classList.add("hidden");
+      list.classList.remove("hidden");
+      const kb = dev !== "touch" && dev !== "gamepad";
+      list.innerHTML = t.options
+        .map((_, i) => `<li><button class="${i === t.selected ? "sel" : ""}" data-escolha="${i}">${kb ? `<kbd>${i + 1}</kbd>` : ""}<span></span></button></li>`)
+        .join("");
+      list.querySelectorAll("span").forEach((sp, i) => (sp.textContent = t.options[i]!));
+      talk.querySelector("kbd")!.classList.add("hidden");
+      if (this.talkEl) this.setReveal(this.talkText.length);
+      return;
+    }
+    list.classList.add("hidden");
+    this.talkText = t.text;
+    if (t.kind === "narracao") {
+      box.classList.add("hidden");
+      narr.classList.remove("hidden");
+      narr.classList.toggle("abertura", t.abertura);
+      this.talkEl = narr;
+    } else {
+      narr.classList.add("hidden");
+      box.classList.remove("hidden");
+      talk.classList.remove("hidden");
+      talk.classList.toggle("voce", t.voce);
+      talk.querySelector(".quem")!.textContent = t.who;
+      const k = talk.querySelector("kbd")!;
+      k.classList.remove("hidden");
+      k.textContent = key;
+      this.talkEl = talk;
+    }
+    this.setReveal(0);
+    this.talkEl.classList.remove("nova");
+    void this.talkEl.offsetWidth;
+    this.talkEl.classList.add("nova");
+  }
+
+  /** Mostra as primeiras `n` letras; o resto ocupa o lugar, invisível (a caixa não cresce enquanto aparece). */
+  private setReveal(n: number): void {
+    const el = this.talkEl;
+    if (!el) return;
+    el.querySelector(".dito")!.textContent = this.talkText.slice(0, n);
+    el.querySelector(".falta")!.textContent = this.talkText.slice(n);
+  }
+
   /** Faixa grande: missão começou, terminou, falhou ou capítulo concluído. */
   private showBanner(b: GameEvents["story:banner"]): void {
     const el = this.$(".faixa");
@@ -794,7 +949,7 @@ export class Ui {
   }
 
   private hideAll(): void {
-    for (const id of ["loading", "title", "pause", "settings", "controls", "device", "bench", "hud"]) this.$(`#${id}`).classList.add("hidden");
+    for (const id of ["loading", "title", "novo", "pause", "settings", "controls", "device", "bench", "hud"]) this.$(`#${id}`).classList.add("hidden");
     this.touch?.setVisible(false);
   }
 

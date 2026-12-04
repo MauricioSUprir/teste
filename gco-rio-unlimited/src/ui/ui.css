@@ -313,3 +313,51 @@ kbd { display: inline-block; min-width: 26px; padding: 3px 7px; border-radius: 6
   .card { max-height: 94vh; padding: 14px 16px; gap: 10px; }
   .card h2 { font-size: 20px; }
 }
+
+/* ---------- conversa da história (v0.10.0) ---------- */
+/* faixas de cinema: entram de cima e de baixo na cena de conversa e na abertura */
+.cinema i { position: absolute; left: 0; right: 0; height: 10.5vh; background: #000; pointer-events: none; transform: scaleY(0); transition: transform 0.6s ease; }
+.cinema i:first-child { top: 0; transform-origin: top; }
+.cinema i:last-child { bottom: 0; transform-origin: bottom; }
+.em-cena .cinema i { transform: scaleY(1); }
+/* na cena, some o que é de jogar: status, minimapa, objetivo, mira, painel do carro, avisos */
+.status, .minimap, .objetivo, .speedo, .prompt, .hint { transition: opacity 0.4s; }
+.em-cena .status, .em-cena .minimap, .em-cena .objetivo, .em-cena .crosshair, .em-cena .mira, .em-cena .speedo,
+.em-cena .prompt, .em-cena .hint, .em-cena .legenda { opacity: 0; pointer-events: none; }
+.em-cena .joy-zone, .em-cena .joy-base, .em-cena .look-zone, .em-cena .tbtns .tbtn:not(.t-use) { display: none; }
+.dialogo { position: absolute; left: 50%; bottom: calc(10.5vh + 16px); transform: translateX(-50%); width: min(820px, 88vw);
+  display: flex; flex-direction: column; gap: 8px; pointer-events: none; }
+.conversa { position: relative; background: rgba(10, 14, 12, 0.84); border-radius: 12px; padding: 10px 52px 13px 18px; text-align: left;
+  box-shadow: 0 6px 24px rgba(0, 0, 0, 0.35); }
+.conversa .quem { display: block; font: 800 12px/1.3 var(--font); letter-spacing: 1.4px; text-transform: uppercase; color: #ffd12e; margin-bottom: 3px; }
+.conversa.voce .quem { color: var(--turquoise); }
+.conversa p { margin: 0; font-size: 18px; line-height: 1.45; text-shadow: 0 1px 2px rgba(0, 0, 0, 0.45); }
+.conversa kbd, .escolhas kbd { font: 700 11px/18px var(--font); padding: 0 6px; border-radius: 5px; background: rgba(255, 255, 255, 0.14); color: rgba(255, 255, 255, 0.8); }
+.conversa kbd { position: absolute; right: 12px; bottom: 11px; }
+.falta { opacity: 0; }
+.conversa.nova, .narracao.nova { animation: aparece 0.18s; }
+.escolhas { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 6px; pointer-events: auto; }
+.escolhas button { width: 100%; display: flex; gap: 10px; align-items: baseline; text-align: left; cursor: pointer; color: #fff;
+  background: rgba(10, 14, 12, 0.86); border: 2px solid rgba(255, 255, 255, 0.08); border-radius: 10px; padding: 9px 14px; font: 600 16px/1.35 var(--font); }
+.escolhas button:hover, .escolhas button.sel { border-color: #ffd12e; background: rgba(46, 40, 10, 0.92); }
+.escolhas kbd { color: #ffd12e; flex: none; }
+.narracao { position: absolute; left: 50%; top: 50%; transform: translate(-50%, -50%); width: min(760px, 84vw); text-align: center; pointer-events: none; }
+.narracao p { margin: 0; font: 600 22px/1.5 var(--font); color: #fff; text-shadow: 0 2px 12px rgba(0, 0, 0, 0.85), 0 0 2px rgba(0, 0, 0, 0.9); }
+.narracao.abertura p { font-size: 25px; }
+.touch-ui .dialogo { width: min(620px, 64vw); left: 46%; bottom: calc(10.5vh + 8px); gap: 6px; }
+.touch-ui .conversa { padding: 7px 46px 9px 12px; }
+.touch-ui .conversa p { font-size: 15px; }
+.touch-ui .escolhas button { padding: 8px 12px; font-size: 14px; }
+.touch-ui .narracao p { font-size: 18px; }
+/* na cena, a faixa da missão fica logo abaixo da faixa de cinema (a narração usa o meio da tela) */
+.em-cena .faixa, .touch-ui.em-cena .faixa { top: calc(10.5vh + 4px); }
+/* abertura: como passar e como pular */
+.pular { position: absolute; right: 18px; bottom: calc(10.5vh + 14px); display: flex; gap: 14px; align-items: center; font: 600 13px/1.4 var(--font);
+  color: rgba(255, 255, 255, 0.78); text-shadow: 0 1px 3px rgba(0, 0, 0, 0.8); }
+.pular kbd { font: 700 11px/18px var(--font); padding: 0 6px; border-radius: 5px; background: rgba(255, 255, 255, 0.16); color: #fff; }
+.pular button { pointer-events: auto; cursor: pointer; font: 700 14px/1 var(--font); color: #fff; background: rgba(10, 14, 12, 0.7);
+  border: 1px solid rgba(255, 255, 255, 0.3); border-radius: 18px; padding: 9px 16px; }
+.touch-ui .pular { right: max(14px, env(safe-area-inset-right)); bottom: calc(10.5vh + 8px); }
+/* novo jogo: o que vai ser apagado */
+#novo ul { text-align: left; margin: 6px 0 14px; padding-left: 22px; line-height: 1.6; }
+#novo .menu { flex-direction: row; justify-content: center; }

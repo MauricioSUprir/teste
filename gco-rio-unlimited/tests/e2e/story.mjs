@@ -1,7 +1,9 @@
 // Teste de ponta a ponta da história (capítulo 1): contatos no mundo,
-// conversa com E, marcadores, as três missões, carro da missão, turma hostil,
-// falha (hospital), desistir pela pausa, recompensa gravada, e a interface
-// (objetivo, legendas, faixa) sem cobrir o resto do HUD no PC e no celular.
+// conversa em cena com E (câmera de cinema, texto aos poucos, escolhas com
+// números e o que elas mudam), marcadores, as três missões, carro da missão,
+// turma hostil, falha (hospital), desistir pela pausa, recompensa gravada,
+// bate-papo com tópicos depois do capítulo, e a interface (objetivo,
+// conversa, faixa) sem cobrir o resto do HUD no PC e no celular.
 // Uso: npm run build && node tests/e2e/story.mjs
 import { chromium, devices } from "playwright";
 import http from "node:http";
@@ -56,7 +58,8 @@ const rects = (page, sels) =>
     const out = {};
     for (const s of list) {
       const el = document.querySelector(s);
-      if (!el || el.classList.contains("hidden") || getComputedStyle(el).display === "none" || getComputedStyle(el).visibility === "hidden") continue;
+      const cs = el && getComputedStyle(el);
+      if (!el || el.classList.contains("hidden") || cs.display === "none" || cs.visibility === "hidden" || cs.opacity === "0") continue;
       const r = el.getBoundingClientRect();
       if (r.width && r.height) out[s] = { x: r.left, y: r.top, w: r.width, h: r.height };
     }
@@ -79,6 +82,28 @@ try {
   const press = async (key) => {
     await page.keyboard.press(key);
     await page.waitForTimeout(150);
+  };
+  /** Vista da conversa agora (null fora dela). */
+  const view = async () => (await st()).talk?.view ?? null;
+  /**
+   * Passa as falas com E até aparecer uma escolha (ou a conversa acabar).
+   * Só aperta E fora da escolha, para não confirmar uma opção sem querer.
+   */
+  const toChoice = async () => {
+    for (let i = 0; i < 40; i++) {
+      const v = await view();
+      if (!v || v.kind === "escolha") return v;
+      await press("KeyE");
+      await page.waitForTimeout(200);
+    }
+    return view();
+  };
+  /** Escolhe a opção `n` (1, 2, 3…) com a tecla do número e espera a resposta aparecer. */
+  const pick = async (n) => {
+    const v = await view();
+    await press(`Digit${n}`);
+    await until((t) => window.__gco.story().talk?.view.text === t || !window.__gco.story().talk, v.options[n - 1], 20_000).catch(() => null);
+    return view();
   };
   /** Fica a `d` metros da Dona Zélia, olhando para ela (do lado do calçadão). */
   const faceZelia = async (d = 1.9) => {
@@ -107,21 +132,69 @@ try {
   check("aviso para falar com ela e o nome da missão", prompt === "Falar com Dona Zélia (missão: Primeiro dia)", prompt);
   await press("KeyE");
   await until(() => window.__gco.story().active === "primeiro-dia", null, 20_000).catch(() => null);
+  await until(() => window.__gco.story().scene > 0.99, null, 30_000).catch(() => null);
   s = await st();
   const faixa = await gco(() => (document.querySelector(".faixa:not(.hidden)") ? document.querySelector(".faixa").textContent : ""));
-  const leg1 = await gco(() => document.querySelector(".legenda:not(.hidden)")?.textContent ?? "");
-  check("E começa a missão: faixa e primeira fala na tela", s.active === "primeiro-dia" && /Primeiro dia/.test(faixa) && /Dona Zélia/.test(leg1) && s.talking, `faixa: ${faixa} | legenda: ${leg1.slice(0, 60)}`);
-  const r1 = await rects(page, [".legenda", ".faixa", ".objetivo", ".prompt", ".status", ".minimap", ".toast"]);
+  const cena = await gco(() => ({ on: !!document.querySelector(".em-cena"), narr: document.querySelector(".narracao:not(.hidden)")?.textContent ?? "" }));
+  check(
+    "E começa a missão em cena: faixa, faixas de cinema e a narração da missão",
+    s.active === "primeiro-dia" && /Primeiro dia/.test(faixa) && !!s.talk?.cinema && s.talk.partner === "zelia" && s.talk.view.kind === "narracao" && cena.on && cena.narr.length > 10,
+    `faixa: ${faixa} | narração: ${cena.narr.slice(0, 50)}`,
+  );
+  const cam = await gco(() => window.__gco.cameraPose());
+  const me = await gco(() => window.__gco.player());
+  check("a câmera da cena sai das costas do jogador (plano aberto, mais alto)", cam.y > me.y + 3 && Math.hypot(cam.x - me.x, cam.z - me.z) > 3, `câmera a ${(cam.y - me.y).toFixed(1)} m de altura`);
+  const r1 = await rects(page, [".narracao", ".dialogo", ".faixa", ".objetivo", ".prompt", ".status", ".minimap", ".toast"]);
   await shot("conversa");
-  const ov1 = overlapList(r1, [[".legenda", ".prompt"], [".legenda", ".minimap"], [".legenda", ".faixa"], [".objetivo", ".status"], [".objetivo", ".minimap"], [".faixa", ".status"], [".legenda", ".toast"], [".objetivo", ".toast"]]);
-  check("PC: legenda, faixa e objetivo não cobrem o resto da tela", ov1.length === 0, ov1.join(", ") || Object.keys(r1).join(" "));
-  // E passa a fala
-  const line0 = s.line?.text;
+  const ov1 = overlapList(r1, [[".narracao", ".faixa"], [".dialogo", ".faixa"], [".narracao", ".toast"], [".dialogo", ".toast"]]);
+  const hud1 = [".status", ".minimap", ".objetivo", ".prompt"].filter((k) => r1[k]);
+  check("PC: na cena, narração e faixa não se cobrem e o HUD some", ov1.length === 0 && hud1.length === 0, ov1.join(", ") || hud1.join(", ") || Object.keys(r1).join(" "));
+  // E mostra a fala inteira; outro E passa para a próxima. O E precisa chegar
+  // com a fala ainda aparecendo: se ela já apareceu inteira (o teste levou
+  // tempo para tirar a captura), um E passa para a próxima fala e o teste
+  // tenta nela, logo no começo.
+  let t0 = "";
+  let revealed = null;
+  for (let i = 0; i < 4 && !revealed; i++) {
+    const q = (await st()).talk;
+    if (!q || q.view.kind === "escolha") break;
+    const txt = q.view.text;
+    if (q.shown < txt.length - 12) {
+      t0 = txt;
+      const before = q.shown;
+      await press("KeyE");
+      await until((t) => { const r = window.__gco.story().talk; return !!r && (r.view.text !== t || r.shown >= t.length); }, t0, 30_000).catch(() => null);
+      const r = (await st()).talk;
+      revealed = { ok: r?.view.text === t0 && r.shown >= t0.length, note: `${before} → ${r?.shown}/${t0.length} letras` };
+    } else {
+      await press("KeyE");
+      await until((t) => window.__gco.story().talk?.view.text !== t, txt, 30_000).catch(() => null);
+    }
+  }
+  check("E mostra a fala inteira de uma vez", !!revealed?.ok, revealed?.note ?? "nenhuma fala pega ainda aparecendo");
   await press("KeyE");
-  await until((t) => window.__gco.story().line?.text !== t, line0, 15_000).catch(() => null);
+  await until((t) => window.__gco.story().talk?.view.text !== t, t0, 30_000).catch(() => null);
   s = await st();
-  check("E passa para a próxima fala", s.line?.text !== line0 && s.active === "primeiro-dia" && s.step === 0, `${line0?.slice(0, 30)} → ${s.line?.text?.slice(0, 30)}`);
-  for (let i = 0; i < 6 && (await st()).step === 0; i++) await press("KeyE");
+  check("outro E passa para a próxima fala", !!s.talk && s.talk.view.text !== t0 && s.active === "primeiro-dia" && s.step === 0, `${t0.slice(0, 30)} → ${s.talk?.view.text?.slice(0, 30)}`);
+  // primeira escolha: as opções na tela, com o número de cada uma
+  let v = await toChoice();
+  const opts = await gco(() => [...document.querySelectorAll(".escolhas:not(.hidden) button")].map((b) => b.textContent));
+  check(
+    "escolha de resposta na tela, com números",
+    v?.kind === "escolha" && v.options.length >= 2 && opts.length === v.options.length && opts.every((o, i) => o === `${i + 1}${v.options[i]}`),
+    opts.join(" | "),
+  );
+  await shot("escolha");
+  const want = v.options[1];
+  v = await pick(2);
+  check("a tecla 2 escolhe a segunda resposta, que o jogador fala", v?.kind === "fala" && v.who === "Você" && v.text === want, `${v?.who}: ${v?.text}`);
+  await page.waitForTimeout(600);
+  await shot("fala-do-jogador");
+  // vai até o fim da conversa (as outras escolhas com 1)
+  for (let i = 0; i < 6 && (await st()).step === 0; i++) {
+    v = await toChoice();
+    if (v?.kind === "escolha") await pick(1);
+  }
   await step("primeiro-dia", 1).catch(() => null);
   s = await st();
   const obj = await gco(() => document.querySelector(".objetivo:not(.hidden)")?.textContent ?? "");
@@ -231,7 +304,11 @@ try {
   await step("entrega-no-morro", 3).catch(() => null);
   s = await st();
   const ani = s.contacts.find((c) => c.id === "anibal");
-  check("chegou de carro ao Boteco Saideira: o Seu Aníbal está na porta e fala", s.step === 3 && !!ani.person && /Seu Aníbal/.test(s.line?.who ?? ""), ani.person ? `Aníbal em (${ani.person.x.toFixed(1)}, ${ani.person.z.toFixed(1)}), ${s.line?.who}` : "Aníbal não apareceu");
+  check(
+    "chegou de carro ao Boteco Saideira: o Seu Aníbal está na porta e conversa em cena",
+    s.step === 3 && !!ani.person && s.talk?.view.who === "Seu Aníbal" && s.talk.partner === "anibal" && s.talk.cinema,
+    ani.person ? `Aníbal em (${ani.person.x.toFixed(1)}, ${ani.person.z.toFixed(1)}), ${s.talk?.view.who}, cena: ${s.talk?.cinema}` : "Aníbal não apareceu",
+  );
   const cityAtBar = await gco(() => window.__gco.people().filter((p) => p.alive));
   const nearBar = cityAtBar.filter((p) => Math.hypot(p.x - o.x, p.z - o.z) < 130).length;
   check("dirigindo, a cidade ganha vida em volta do carro (não só onde o jogador desceu)", nearBar >= 3, `${nearBar} pessoas a menos de 130 m do boteco`);
@@ -257,6 +334,25 @@ try {
   s = await st();
   const first = s.groups.find((g) => g.id === "tubaroes");
   check("Taxa de proteção: o Cação chega com dois Tubarões", !!first && first.members.length === 3 && first.members.every((m) => m.alive), first ? first.members.map((m) => m.state).join(", ") : "sem turma");
+  // a escolha muda a briga: "Calma…" faz um dos três desistir
+  v = await toChoice();
+  const calma = v?.kind === "escolha" ? v.options.findIndex((o) => /^Calma/.test(o)) : -1;
+  const pagar = v?.kind === "escolha" && v.options.some((o) => /Pagar a taxa: R\$ 200/.test(o));
+  check("Cação pergunta e há a opção de pagar a taxa (com R$ 200 no bolso)", calma >= 0 && pagar, v?.options?.join(" | "));
+  if (calma >= 0) await pick(calma + 1);
+  for (let i = 0; i < 6 && (await st()).step === 0; i++) {
+    v = await toChoice();
+    if (v?.kind === "escolha") await pick(1);
+  }
+  await step("taxa-de-protecao", 1).catch(() => null);
+  await page.waitForTimeout(800);
+  s = await st();
+  const calm = s.groups.find((g) => g.id === "tubaroes");
+  check(
+    "escolheu \"Calma\": um Tubarão vai embora andando e só dois brigam",
+    !!calm && calm.members.filter((m) => m.gone).length === 1 && calm.members.filter((m) => !m.gone && m.hostile).length === 2,
+    calm ? calm.members.map((m) => `${m.gone ? "foi" : m.state}${m.hostile ? "/hostil" : ""}`).join(", ") : "sem turma",
+  );
   await press("Escape");
   await until(() => window.__gco.state() === "paused", null, 20_000).catch(() => null);
   const abortBtn = await gco(() => {
@@ -319,9 +415,20 @@ try {
   await until(() => window.__gco.focus() === "historia-zelia", null, 30_000).catch(() => null);
   const p3 = await gco(() => document.querySelector(".prompt span")?.textContent ?? "");
   await press("KeyE");
-  await page.waitForTimeout(300);
+  await until(() => !!window.__gco.story().talk, null, 20_000).catch(() => null);
   s = await st();
-  check("depois do capítulo: \"Conversar com Dona Zélia\" e uma fala solta", p3 === "Conversar com Dona Zélia" && !!s.line && !s.line.block && !s.active, `${p3} · ${s.line?.text?.slice(0, 50)}`);
+  check("depois do capítulo: \"Conversar com Dona Zélia\" abre um bate-papo (sem missão)", p3 === "Conversar com Dona Zélia" && s.talk?.view.who === "Dona Zélia" && !s.active, `${p3} · ${s.talk?.view.text?.slice(0, 50)}`);
+  v = await toChoice();
+  const topics = v?.options ?? [];
+  check("o bate-papo tem assuntos e um jeito de encerrar", topics.includes("Como anda o bairro?") && topics.includes("Até mais, Dona Zélia."), topics.join(" | "));
+  v = await pick(topics.indexOf("Como anda o bairro?") + 1);
+  v = await toChoice();
+  check("depois de falar de um assunto, ele sai da lista", v?.kind === "escolha" && !v.options.includes("Como anda o bairro?") && v.options.includes("Até mais, Dona Zélia."), v?.options?.join(" | "));
+  if (v?.kind === "escolha") await pick(v.options.indexOf("Até mais, Dona Zélia.") + 1);
+  for (let i = 0; i < 6 && (await st()).talk; i++) await toChoice();
+  await until(() => !window.__gco.story().talk && window.__gco.story().scene === 0, null, 30_000).catch(() => null);
+  s = await st();
+  check("\"Até mais\" encerra o bate-papo e a câmera volta", !s.talk && s.scene === 0, JSON.stringify(s.talk?.view ?? null));
 
   // recarrega: o progresso continua
   await page.reload();
@@ -340,17 +447,33 @@ try {
   await mp.evaluate(([x, z]) => window.__gco.teleport(x, z + 2, Math.PI), [mz.x, mz.z]);
   await mp.waitForFunction(() => !!window.__gco.story().contacts.find((c) => c.id === "zelia").person, null, { timeout: 120_000, polling: 250 }).catch(() => null);
   await mp.evaluate(() => window.__gco.storyStart("primeiro-dia"));
-  await mp.waitForFunction(() => !!document.querySelector(".legenda:not(.hidden)"), null, { timeout: 30_000, polling: 200 }).catch(() => null);
-  const kbd = await mp.evaluate(() => document.querySelector(".legenda kbd")?.textContent ?? "");
+  await mp.waitForFunction(() => !!document.querySelector(".narracao:not(.hidden)"), null, { timeout: 30_000, polling: 200 }).catch(() => null);
   const useLit = await mp.evaluate(() => document.querySelector(".t-use")?.classList.contains("ready") ?? false);
-  check("celular: a legenda mostra \"Usar\" para passar e o botão Usar acende", kbd === "Usar" && useLit, `tecla: ${kbd}, botão aceso: ${useLit}`);
-  // medido logo que a fala aparece, com a faixa da missão ainda na tela
-  const sels = [".legenda", ".faixa", ".objetivo", ".status", ".minimap", ".toast", ".prompt", ".t-use", ".t-jump", ".t-fire", ".t-sprint", ".t-crouch", ".t-weapon", ".t-camera", ".t-pause"];
+  // o botão Usar passa a conversa: mostra o texto inteiro, depois a próxima, até a primeira fala
+  for (let i = 0; i < 8 && (await mst()).talk?.view.kind === "narracao"; i++) {
+    await mp.tap(".t-use");
+    await mp.waitForTimeout(300);
+  }
+  await mp.waitForFunction(() => window.__gco.story().talk?.view.kind === "fala", null, { timeout: 30_000, polling: 200 }).catch(() => null);
+  const kbd = await mp.evaluate(() => document.querySelector(".conversa kbd")?.textContent ?? "");
+  check("celular: o botão Usar acende e passa a conversa; a fala mostra \"Usar\"", useLit && kbd === "Usar" && (await mst()).talk?.view.kind === "fala", `tecla: ${kbd}, botão aceso: ${useLit}, agora: ${(await mst()).talk?.view.kind}`);
+  // na cena só fica o botão Usar; a conversa não cobre ele
+  const sels = [".dialogo", ".faixa", ".objetivo", ".status", ".minimap", ".toast", ".prompt", ".t-use", ".t-jump", ".t-fire", ".t-sprint", ".t-crouch", ".t-weapon", ".t-camera", ".t-pause"];
   const mr1 = await rects(mp, sels);
   await mp.screenshot({ path: path.join(OUT, "historia-celular-conversa.png") });
-  const pairsTalk = [".t-use", ".t-jump", ".t-fire", ".t-sprint", ".t-crouch", ".t-weapon", ".t-camera", ".status", ".minimap", ".toast"].map((b) => [".legenda", b]);
-  const mo1 = overlapList(mr1, [...pairsTalk, [".faixa", ".status"], [".faixa", ".minimap"]]);
-  check("celular: legenda e faixa não cobrem botões nem o painel", mo1.length === 0 && !!mr1[".legenda"] && !!mr1[".faixa"], mo1.join(", ") || `legenda em x ${mr1[".legenda"]?.x.toFixed(0)}–${(mr1[".legenda"]?.x + mr1[".legenda"]?.w).toFixed(0)}`);
+  const mo1 = overlapList(mr1, [[".dialogo", ".t-use"], [".dialogo", ".faixa"], [".dialogo", ".toast"]]);
+  const left = [".t-jump", ".t-fire", ".t-sprint", ".t-crouch", ".t-weapon", ".t-camera", ".status", ".minimap"].filter((k) => mr1[k]);
+  check("celular: na cena só o botão Usar fica, e a conversa não cobre ele", mo1.length === 0 && !!mr1[".dialogo"] && !!mr1[".t-use"] && left.length === 0, mo1.join(", ") || left.join(", ") || `conversa em x ${mr1[".dialogo"]?.x.toFixed(0)}–${(mr1[".dialogo"]?.x + mr1[".dialogo"]?.w).toFixed(0)}`);
+  // escolha pelo toque
+  for (let i = 0; i < 12 && (await mst()).talk?.view.kind !== "escolha"; i++) {
+    await mp.tap(".t-use");
+    await mp.waitForTimeout(300);
+  }
+  const mv = (await mst()).talk?.view;
+  if (mv?.kind === "escolha") await mp.tap('.escolhas [data-escolha="2"]');
+  await mp.waitForFunction((t) => window.__gco.story().talk?.view.text === t, mv?.options?.[2], { timeout: 20_000, polling: 200 }).catch(() => null);
+  const mv2 = (await mst()).talk?.view;
+  check("celular: tocar numa resposta escolhe ela", mv?.kind === "escolha" && mv2?.who === "Você" && mv2.text === mv.options[2], `${mv2?.who}: ${mv2?.text}`);
   await mp.evaluate(() => window.__gco.storySkip());
   await mp.waitForFunction(() => window.__gco.story().step === 1 && !!document.querySelector(".objetivo:not(.hidden) span:not(.hidden)"), null, { timeout: 30_000, polling: 200 }).catch(() => null);
   // a faixa some (conta o tempo do jogo: num aparelho lento demora mais)

@@ -44,7 +44,8 @@ import { addFavelaWalkways, buildRoadGraph, parkingSpots, type RoadGraph } from 
 import { WEAPONS } from "../combat/ballistics";
 import type { BeachActivity } from "../npc/beach";
 import { seaSurfaceAt, waterDepthAt } from "../world/orla/sea";
-import { CityLife } from "../city/CityLife";
+import { CityLife, START_MONEY } from "../city/CityLife";
+import { MISSIONS } from "../story/chapter1";
 import { Story } from "../story/Story";
 import { ORLA_HALF_LENGTH, sandHeightAt } from "../world/orla/layout";
 import { pointAtLength } from "../world/regiao/spline";
@@ -298,6 +299,10 @@ export class Game {
       layout: this.layout,
       graph: this.graph,
       vehicles: this.vehicles,
+      removeVehicle: (v) => {
+        this.vehicles.remove(v);
+        this.interaction.unregister(`carro-${v.id}`);
+      },
       input: this.input,
       rig: this.rig,
       player: this.player,
@@ -307,7 +312,8 @@ export class Game {
       profileLevel: this.profile.level,
       isTouch: this.device.isTouch,
       addShadow: (m) => this.env.addShadowCaster(m),
-      isPlaying: () => this.state === "playing",
+      // numa cena de conversa o jogador não briga nem atira
+      isPlaying: () => this.state === "playing" && !this.story?.inScene,
       enterVehicle: (v) => this.enterVehicle(v),
       exitVehicle: (force) => this.exitVehicle(force),
       setAvatar: (a) => this.swapAvatar(a),
@@ -334,6 +340,7 @@ export class Game {
       wanted: () => this.city.wanted.level,
       down: () => this.city.downState,
       playerFeet: () => this.player.feet,
+      playerYaw: () => this.rig.yaw,
       groundAt: (x, z) => this.groundAt(x, z),
     });
     this.input.sensitivity = this.settings.mouseSensitivity;
@@ -420,9 +427,11 @@ export class Game {
     this.simSeconds += dt;
     const i = this.input;
     const car = this.vehicles.driven;
+    const scene = this.story.inScene;
     if (car) {
       const d = i.getDrive();
-      this.vehicles.setDriveInput({ throttle: d.throttle, steer: d.steer, handbrake: i.isHeld("jump") });
+      if (scene) this.vehicles.setDriveInput({ throttle: 0, steer: 0, handbrake: true });
+      else this.vehicles.setDriveInput({ throttle: d.throttle, steer: d.steer, handbrake: i.isHeld("jump") });
       this.vehicles.fixedStep(dt, this.player.feet);
       return;
     }
@@ -430,12 +439,18 @@ export class Game {
     // a pé (o carro pode ter sumido sem passar pela saída: garagem, prisão)
     this.player.setDriving(false);
     const aiming = this.city.aiming;
-    const mv = i.getMove();
+    // cena de conversa: o jogador fica parado (as teclas não andam nem pulam)
+    const mv = scene ? { x: 0, y: 0 } : i.getMove();
+    const jumped = i.consumePressed("jump");
+    // na abertura, Espaço (A no controle) pula o sobrevoo inteiro
+    if (jumped && this.story.inPrologue) this.story.skipPrologue();
+    const jump = jumped && !scene;
+    const crouch = i.consumePressed("crouch") && !scene;
     this.player.fixedStep(dt, {
       move: aiming ? { x: mv.x * 0.45, y: mv.y * 0.45 } : mv,
-      sprint: i.isHeld("sprint") && !aiming,
-      jump: i.consumePressed("jump"),
-      crouchToggle: i.consumePressed("crouch"),
+      sprint: i.isHeld("sprint") && !aiming && !scene,
+      jump,
+      crouchToggle: crouch,
       walkToggle: i.consumePressed("walk"),
       yaw: this.rig.yaw,
     });
@@ -488,12 +503,13 @@ export class Game {
       eyeHeight: this.player.crouched ? EYE_CROUCH : this.player.swimming ? EYE_SWIM : EYE_STAND,
       sprinting: this.player.sprinting,
     });
+    this.sceneCamera(dt);
     // a câmera não mergulha: fica sempre um pouco acima da superfície do mar
     const camPos = this.rig.camera.position;
     const sea = seaSurfaceAt(camPos.x, camPos.z);
     if (camPos.y < sea + 0.3) camPos.y = sea + 0.3;
     const fp = this.rig.firstPersonAmount;
-    this.avatar.setVisible(fp < 0.6);
+    this.avatar.setVisible(fp < 0.6 || this.story.inScene);
     // degrau pequeno (meio-fio): o corpo sobe suave em vez de saltar num quadro
     const dy = feet.y - this.avatarY;
     this.avatarY = this.player.grounded && Math.abs(dy) < 0.45 ? this.avatarY + dy * Math.min(1, dt * 16) : feet.y;
@@ -502,14 +518,22 @@ export class Game {
     this.avatar.update(
       dt,
       { speed: this.player.horizontalSpeed, grounded: this.player.grounded, crouched: this.player.crouched, verticalSpeed: this.player.verticalSpeed, swimming: this.player.swimming },
-      fp > 0.5 || this.city.aiming ? this.rig.yaw : !moving ? this.avatar.yaw : this.player.heading,
+      this.story.faceYaw() ?? (fp > 0.5 || this.city.aiming ? this.rig.yaw : !moving ? this.avatar.yaw : this.player.heading),
     );
 
     if (playing) {
       const fwd = { x: Math.sin(this.rig.yaw), z: Math.cos(this.rig.yaw) };
       const shop = this.city.commerce;
       const menu = this.input.takeMenu();
-      if (shop.panelOpen) {
+      if (this.story.talking) {
+        // conversa: E/Usar passa a fala ou confirma a escolha; números e setas escolhem
+        this.story.menuInput(menu);
+        if (this.lastPrompt !== null) {
+          this.lastPrompt = null;
+          this.bus.emit("interaction:focus", { prompt: null });
+        }
+        if (this.input.consumePressed("interact")) this.story.skipLine();
+      } else if (shop.panelOpen) {
         // balcão aberto: números/direcional escolhem; E (ou Usar) fecha; no controle, X confirma
         const pad = this.input.lastDevice === "gamepad";
         const want = pad ? "Confirmar" : "Fechar";
@@ -572,6 +596,27 @@ export class Game {
     if (this.settings.dynamicResolution && this.dynRes.update(frameMs, dt)) this.applyRenderScale();
   }
 
+  /**
+   * Cena de conversa (ou abertura da história): a câmera da história vale por
+   * cima da câmera do jogo, com transição suave na entrada e na saída.
+   */
+  private sceneCamera(dt: number): void {
+    const cam = this.rig.camera;
+    const dir = cam.getDirection(Vector3.Forward());
+    const game = { pos: { x: cam.position.x, y: cam.position.y, z: cam.position.z }, target: { x: cam.position.x + dir.x * 4, y: cam.position.y + dir.y * 4, z: cam.position.z + dir.z * 4 }, fov: this.rig.isPortrait ? cam.fov / 1.7 : cam.fov };
+    const shot = this.story.camera(dt, game);
+    if (!shot) return;
+    cam.position.set(shot.pos.x, shot.pos.y, shot.pos.z);
+    const dx = shot.target.x - shot.pos.x;
+    const dy = shot.target.y - shot.pos.y;
+    const dz = shot.target.z - shot.pos.z;
+    const len = Math.hypot(dx, dy, dz) || 1;
+    cam.rotation.set(-Math.asin(dy / len), Math.atan2(dx, dz), 0);
+    // celular em pé: o campo de visão é medido na horizontal (abre mais para caber os dois)
+    cam.fov = this.rig.isPortrait ? Math.min(1.35, shot.fov * 1.7) : shot.fov;
+    cam.minZ = 0.1;
+  }
+
   /** Troca o boneco de cápsulas pelo corpo com esqueleto (quando os personagens carregam). */
   private swapAvatar(a: PlayerAvatar): void {
     const old = this.avatar;
@@ -588,7 +633,9 @@ export class Game {
     const car = this.vehicles.driven!;
     const s = car.spec;
     this.rig.updateVehicle(dt, look, { position: car.position, yaw: car.yaw, speed: car.speed, length: s.length, height: s.height });
+    this.sceneCamera(dt);
     this.avatar.setVisible(false);
+    if (playing && this.story.talking) this.story.menuInput(this.input.takeMenu());
     // painel ~15 vezes por segundo
     this.vehicleHudAt -= dt;
     if (this.vehicleHudAt <= 0) {
@@ -748,6 +795,47 @@ export class Game {
     this.input.clearTransient();
     this.setState("playing");
     this.lockPointer();
+    // jogo novo começa pela abertura da história (nos testes, só se a URL pedir: ?prologo=1)
+    const want = this.testMode ? this.opts.params.get("prologo") === "1" : true;
+    if (want && !this.story.progress.prologue) this.story.startPrologue();
+  }
+
+  /** O que está salvo neste aparelho (tela de título e confirmação do novo jogo). */
+  saveSummary(): {
+    any: boolean;
+    missions: number;
+    totalMissions: number;
+    prologue: boolean;
+    choices: number;
+    money: number;
+    startMoney: number;
+    bank: number;
+    cars: number;
+    outfit: boolean;
+  } {
+    const p = this.story.progress;
+    const shop = this.city.commerce;
+    const money = this.city.playerCombat.money;
+    const s = {
+      missions: p.done.size,
+      totalMissions: MISSIONS.length,
+      prologue: p.prologue,
+      choices: [...p.flags].filter((f) => !f.startsWith("feito:")).length,
+      money,
+      startMoney: START_MONEY,
+      bank: shop.bank.balance,
+      cars: shop.storedCars,
+      outfit: shop.outfit !== 0,
+    };
+    const any = s.missions > 0 || s.prologue || s.choices > 0 || money !== START_MONEY || s.bank > 0 || s.cars > 0 || s.outfit;
+    return { any, ...s };
+  }
+
+  /** Novo jogo: apaga história, dinheiro, banco, garagens e roupa; começa pela abertura. */
+  newGame(): void {
+    this.story.resetProgress();
+    this.city.resetProgress();
+    this.play();
   }
 
   pause(): void {
@@ -1005,6 +1093,11 @@ export class Game {
         return { x: f.x, y: f.y, z: f.z, grounded: this.player.grounded, crouched: this.player.crouched, speed: this.player.horizontalSpeed, swimming: this.player.swimming, waterDepth: this.player.waterDepth, sea: seaSurfaceAt(f.x, f.z) };
       },
       camera: () => ({ mode: this.rig.mode, fp: this.rig.firstPersonAmount, yaw: this.rig.yaw }),
+      /** Onde a câmera está de fato neste quadro (com a câmera das cenas por cima). */
+      cameraPose: () => {
+        const c = this.rig.camera.position;
+        return { x: c.x, y: c.y, z: c.z };
+      },
       focus: () => this.interaction.focused?.id ?? null,
       teleport: (x: number, z: number, yaw: number) => {
         // nos morros o chão é alto: começa um pouco acima do piso

@@ -32,6 +32,19 @@ export interface GameEvents {
   "story:objective": { title: string; text: string; timer: number | null } | null;
   /** Legenda de uma fala (null some). `skip`: fala de conversa, E/Usar passa para a próxima. */
   "story:line": { who: string; text: string; skip: boolean } | null;
+  /**
+   * Conversa da história (null some): fala de alguém, narração ou escolha de
+   * resposta. A fala aparece aos poucos: "story:reveal" diz quantas letras.
+   */
+  "story:talk":
+    | { kind: "fala"; who: string; text: string; voce: boolean }
+    | { kind: "narracao"; text: string; abertura: boolean }
+    | { kind: "escolha"; options: string[]; selected: number }
+    | null;
+  /** Letras da fala ou narração atual que já apareceram. */
+  "story:reveal": number;
+  /** Cena de conversa ou abertura: faixas de cinema e HUD escondido. */
+  "story:cinema": boolean;
   /** Faixa grande no meio da tela: missão começou, terminou, falhou ou capítulo concluído. */
   "story:banner": { kind: "inicio" | "concluida" | "falhou" | "capitulo"; title: string; detail: string } | null;
   /** Dirigindo: nome do carro, velocidade e marcha (null = a pé). */

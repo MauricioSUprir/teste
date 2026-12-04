@@ -106,9 +106,31 @@ Recompensa: R$ 400 e o fim do capítulo 1.
   despistar.
 - As missões concluídas ficam gravadas no aparelho. Uma missão no meio não fica
   gravada: recomeça do início.
-- Sem missão para dar, a Dona Zélia e o Seu Aníbal puxam conversa solta.
-- As legendas passam sozinhas. **E** (ou **Usar**, no celular) pula para a
-  próxima fala.
+- Sem missão para dar, a Dona Zélia e o Seu Aníbal têm bate-papo com uma
+  lista de assuntos, que muda com o que já aconteceu na história.
+- As conversas são cenas (v0.10.0): faixas de cinema, câmera em quem fala e
+  texto que aparece aos poucos. **E** (ou **Usar**, no celular) mostra a fala
+  inteira e depois passa para a próxima. Nas escolhas, números, setas, toque
+  ou clique.
+
+### Abertura e escolhas (v0.10.0)
+
+Um jogo novo começa com uma abertura de seis trechos de narração, enquanto a
+câmera sobrevoa o mar, a estrada da serra, o Centro Antigo, o morro e o
+quiosque, e desce até o protagonista. A narração apresenta o bairro e os
+Tubarões e termina com a volta do protagonista ao bairro, sem dinheiro, indo
+pedir ajuda à Dona Zélia. Dá para pular (Espaço, botão "Pular abertura" ou
+pela pausa).
+
+O capítulo 1 tem 12 momentos de escolha de resposta. As que mudam o jogo:
+- Missão 1, no fim: prometer "Se o Cação aparecer de novo, eu resolvo." A Zélia
+  cobra a promessa no começo da missão 3.
+- Missão 3, diante do Cação: "Vaza, Cação" (briga com os três), "Calma.
+  Ninguém precisa se machucar." (um dos Tubarões desiste e vão dois) ou
+  "[Pagar a taxa: R$ 200]", só com R$ 200 no bolso (os três vão embora sem
+  briga, a Zélia reprova e o fim do capítulo muda).
+- Missão 2: o Seu Aníbal pode desabafar sobre o neto, se o jogador perguntar;
+  depois ele lembra disso no bate-papo.
 
 ## Esboço dos próximos capítulos (para aprovação)
 

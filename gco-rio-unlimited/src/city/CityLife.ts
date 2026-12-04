@@ -38,6 +38,8 @@ export interface CityHost {
   layout: OrlaLayout;
   graph: RoadGraph;
   vehicles: VehicleSystem;
+  /** Tira um carro da cidade (e o "entrar" dele). */
+  removeVehicle(v: Vehicle): void;
   input: Input;
   rig: CameraRig;
   player: PlayerController;
@@ -75,6 +77,9 @@ const DELEGACIA = { x: 150, z: 206, name: "Delegacia do Bairro", cost: 150 };
 /** Vozes de motor para os carros em volta, por perfil de qualidade. */
 const TRAFFIC_VOICES: Record<string, number> = { low: 2, medium: 3, high: 4, ultra: 4, cinematic: 4 };
 
+/** Dinheiro de quem começa o jogo. */
+export const START_MONEY = 500;
+
 export class CityLife {
   readonly effects: CombatEffects;
   readonly combat: CombatSystem;
@@ -109,7 +114,7 @@ export class CityLife {
     this.effects = new CombatEffects(host.scene, host.profileLevel);
     this.combat = new CombatSystem(host.physics, this.effects, host.audio, host.bus, () => host.rig.camera.position);
     const saved = storage.load("progresso") as { money?: number } | null;
-    this.playerCombat = new PlayerCombat(typeof saved?.money === "number" ? saved.money : 500);
+    this.playerCombat = new PlayerCombat(typeof saved?.money === "number" ? saved.money : START_MONEY);
     this.moneySaved = this.playerCombat.money;
     this.playerCombat.onDown = (r) => this.goDown(r);
     this.combat.add(this.playerCombat);
@@ -119,6 +124,7 @@ export class CityLife {
       interaction: host.interaction,
       places: host.places.places,
       vehicles: host.vehicles,
+      removeVehicle: (v) => host.removeVehicle(v),
       wallet: this.playerCombat,
       wanted: this.wanted,
       profileLevel: host.profileLevel,
@@ -157,6 +163,14 @@ export class CityLife {
   }
 
   /** Hospital ou delegacia em andamento (a tela escurece e o jogador reaparece lá). */
+  /** Novo jogo: dinheiro do começo, banco zerado, garagens vazias e a roupa de antes. */
+  resetProgress(): void {
+    this.playerCombat.money = START_MONEY;
+    this.moneySaved = START_MONEY;
+    storage.save("progresso", { money: START_MONEY });
+    this.commerce.resetProgress();
+  }
+
   get downState(): "hospital" | "preso" | null {
     return this.downReason;
   }

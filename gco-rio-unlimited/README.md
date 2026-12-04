@@ -5,6 +5,8 @@ aberto 3D, ambientado numa cidade fictícia inspirada no Rio de Janeiro.
 Feito para a web (TypeScript + Babylon.js + Havok) e preparado para Windows,
 Android e iOS com o mesmo código.
 
+![Abertura da história: a orla vista do mar (v0.10.0)](docs/imagens/v0100-90-abertura-mar.jpg)
+![Conversa em cena com escolha de resposta (v0.10.0)](docs/imagens/v0100-91-conversa-escolha.jpg)
 ![Posto Farol à noite (v0.9.1)](docs/imagens/v091-90-posto-noite.jpg)
 ![Sobrados na rua comercial (v0.9.1)](docs/imagens/v091-92-sobrados.jpg)
 ![Via Expressa Serra-Mar (v0.9.0)](docs/imagens/v090-90-via-expressa.jpg)
@@ -27,6 +29,24 @@ Android e iOS com o mesmo código.
 `claude/tender-cerf-30guoq`).
 
 ## Estado atual
+
+**v0.10.0 (04/12/2026), abertura da história e conversas em cena:** um jogo
+novo começa com uma abertura: a câmera sobrevoa a cidade (mar, estrada da
+serra, Centro Antigo, morro, quiosque) enquanto a narração conta quem são os
+Tubarões, e desce até as costas do protagonista. E passa um trecho, Espaço
+pula tudo (no celular, o botão "Pular abertura"; na pausa também). As
+conversas das missões viraram cenas: faixas pretas de cinema, o HUD some, o
+jogador para de andar e a câmera enquadra quem fala, por cima do ombro de
+quem ouve. O texto aparece aos poucos (E mostra tudo, outro E passa) e os
+personagens gesticulam e balançam a cabeça. Em vários momentos o jogador
+escolhe a resposta (números, setas, toque ou clique), e a escolha muda coisas:
+na Taxa de proteção, "Calma…" faz um dos Tubarões desistir da briga, e pagar
+os R$ 200 manda os três embora, mas a Dona Zélia não gosta. Fora das missões,
+ela e o Seu Aníbal têm bate-papo com assuntos que mudam com a história. Na
+tela de título, com um jogo salvo, aparecem "Continuar" e "Novo jogo"; o novo
+jogo pergunta antes e lista o que vai ser apagado (missões, escolhas,
+dinheiro, banco, carro na garagem, roupa). As falas ainda não têm voz: isso e
+o protagonista aguardam a decisão do proprietário.
 
 **v0.9.3 (04/12/2026), polícia perseguindo de carro:** a viatura agora
 persegue de verdade. Ela vem pelas ruas pelo caminho mais curto até o

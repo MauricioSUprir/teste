@@ -15,7 +15,7 @@ trabalho intensivo, não versões simplificadas):
 | **1. Gráfico** | Texturas fotográficas, sombras suaves, céu físico com pôr do sol, nuvens, noite com janelas e postes acesos, mar turquesa com espuma, mata nos morros, praia com guarda-sóis, ciclovia, prédios em 5 estilos | **Concluída em 02/12/2026** |
 | **2. Cidade viva e jogável** | Pedido ampliado em 02/12/2026: NPCs, carros, trânsito, armas, polícia, mapa além da orla e o laço de jogo de mundo aberto (ver plano abaixo) | **Em andamento** |
 | **3. Realismo** | Ciclo dia/noite automático com relógio, clima que muda sozinho (nublado, chuva, tempestade), chão molhado com poças e reflexos, ondas do mar e vento nas árvores, faróis que iluminam a rua, sons de chuva, vento, trovão, bichos e passos (carro dirigível e trânsito já entraram na Etapa 2) | **Primeira versão pronta em 03/12/2026** (ver abaixo) |
-| **4. História** | Protagonista (para aprovação), primeiro capítulo, primeira missão | **Capítulo 1 com 3 missões no jogo em 03/12/2026 (v0.8.0)**; protagonista e roteiro aguardam aprovação (ver abaixo e `design/historia.md`) |
+| **4. História** | Protagonista (para aprovação), primeiro capítulo, primeira missão | **Capítulo 1 com 3 missões no jogo em 03/12/2026 (v0.8.0)**; abertura da história e conversas em cena com escolhas em 04/12/2026 (v0.10.0); protagonista, roteiro e vozes aguardam aprovação (ver abaixo e `design/historia.md`) |
 | 5. Extensão do mapa | Novos bairros fictícios além da orla (centro histórico, lagoa, morro com comunidade, túnel, porto, rodovia), carregamento por regiões (streaming) para o mapa crescer sem pesar | Pedido em 02/12/2026 |
 | 6. Fontes | Tipografia própria do jogo: fonte de títulos com a cara do logo e fonte de interface bem legível no celular, ambas com licença livre (OFL) ou criadas para o jogo, embutidas no pacote (sem depender de servidores externos) | Pedido em 02/12/2026 |
 | 8. Qualidade dos personagens | Personagens realistas (protagonista e NPCs): corpo com esqueleto e pele, rostos, cabelos e roupas; personalizáveis (roupas, acessórios, cabelo, tom de pele) e adaptáveis (altura, biotipo, idade) por um gerador paramétrico, com níveis de detalhe para rodar no celular | Pedido em 02/12/2026: trabalho intensivo |
@@ -857,6 +857,87 @@ corrigidos antes desta versão. Sem regressão em `drive.mjs` (11/11) e
 - Não conferimos no teste a batida do jogador contra o bloqueio.
 - Tudo foi medido no Chromium de testes, sem placa de vídeo, a cerca de
   1 quadro por segundo (a simulação anda em passos fixos de 1/60 s).
+
+### Abertura da história e conversas em cena (v0.10.0, 04/12/2026)
+
+**Problema.** No pedido de 03/12 o proprietário disse que a história não tinha
+introdução e que os diálogos tinham que ser mais longos, interativos e
+legais, "além das legendas". Até a v0.9.3 o jogo começava direto na orla, e
+as falas das missões eram só legendas que passavam sozinhas no rodapé, sem
+câmera, sem escolha e sem consequência.
+
+**O que mudou.**
+- **Abertura (jogo novo).** Seis trechos de narração com um sobrevoo pela
+  cidade: o mar com a orla e os morros atrás, a estrada da serra vista do
+  alto, o Centro Antigo, a entrada do morro, o quiosque da Dona Zélia e, por
+  fim, a câmera desce até as costas do protagonista e o jogo assume dali sem
+  salto. Em cada trecho a câmera desliza devagar entre duas poses e corta
+  seco para o próximo. A narração apresenta o bairro e os Tubarões, sem dar
+  nome nem gênero ao protagonista. E passa um trecho; Espaço (A no controle)
+  pula a abertura inteira. No celular há o botão "Pular abertura", e ele
+  também aparece na pausa. A abertura vista fica gravada e não se repete.
+- **Conversas em cena.** As conversas das missões e o bate-papo viraram
+  cenas: faixas pretas de cinema, o HUD some, o jogador para e a câmera
+  enquadra quem fala por cima do ombro de quem ouve (planos de dois, plano
+  aberto na narração). O texto aparece aos poucos; E mostra a fala inteira e
+  outro E passa. Os personagens gesticulam ao falar, balançam a cabeça
+  ("não") e confirmam ("sim"), e a Zélia faz o gesto de entregar o envelope
+  e o pagamento.
+- **Escolhas de resposta.** O capítulo 1 foi reescrito com falas mais
+  longas, uma introdução antes de cada missão e 12 momentos de escolha
+  (números, setas, toque ou clique). Parte das escolhas só muda a resposta;
+  algumas mudam o jogo. Na Taxa de proteção, "Calma. Ninguém precisa se
+  machucar." faz um dos três Tubarões desistir da briga, e "[Pagar a taxa:
+  R$ 200]" (só aparece com R$ 200 no bolso) manda os três embora, mas a Zélia
+  reage e o fim do capítulo muda. Uma promessa feita na missão 1 é cobrada na
+  missão 3. As escolhas ficam gravadas com o progresso.
+- **Bate-papo com assuntos.** Fora das missões, a Zélia e o Seu Aníbal têm
+  uma lista de assuntos ("Como anda o bairro?", "Me conta dos Tubarões."…);
+  o assunto escolhido sai da lista, e as respostas mudam com o que já
+  aconteceu na história.
+- **Continuar e Novo jogo.** Na tela de título, com um jogo salvo, aparecem
+  "Continuar" e "Novo jogo". O novo jogo pergunta antes e lista o que vai ser
+  apagado (missões, escolhas, dinheiro, saldo no banco, carro na garagem,
+  roupa comprada). As configurações continuam. Confirmado, tudo volta ao
+  começo (R$ 500 no bolso) e a abertura passa de novo.
+- A faixa de início de missão descia sobre a narração da cena; agora fica no
+  alto quando há cena.
+
+**Verificação.** Testes de unidade: 235/235 (novos: `dialogue.test.ts`, com o
+andamento das falas, escolhas, condições, efeitos, conversas em laço e os
+planos de câmera; `prologue.test.ts`, com os planos da abertura; e
+`missions.test.ts` atualizado para o capítulo reescrito, conferindo também
+que nenhuma fala cita nome ou gênero do protagonista). Novo teste de ponta a
+ponta `tests/e2e/abertura.mjs`, 21/21 aqui:
+- com jogo salvo, "Continuar" e "Novo jogo"; o Novo jogo lista o que será
+  apagado, "Voltar" não apaga nada e "Apagar e começar" zera história,
+  dinheiro, banco, roupa e garagem (na memória e no aparelho) e tira da
+  cidade o carro guardado;
+- o jogo novo começa pela abertura: narração, faixas de cinema, HUD
+  escondido, dica de como passar e pular, câmera sobre o mar, jogador parado;
+- E passa para a estrada da serra (câmera a 80 m de altura); Espaço pula, a
+  câmera volta para trás do jogador (3,9 m) e fica gravado; o jogador anda;
+- ao recarregar, "Continuar" não repete a abertura; sem jogo salvo só há
+  "Jogar", que começa pela abertura, e "Pular abertura" funciona pela pausa;
+- sem erros no console.
+
+`tests/e2e/story.mjs` foi reescrito para as cenas (começo em cena, câmera, E que mostra a fala inteira e passa, escolhas por número e por toque, a escolha "Calma…" na Taxa de proteção, bate-papo com assuntos). Resultado: em andamento.
+
+Demais testes de ponta a ponta nesta versão: `smoke` 10/10 e `interiors` 21/21 aqui; os outros em andamento.
+
+![Abertura: a orla vista do mar, com a narração](imagens/v0100-90-abertura-mar.jpg)
+![Conversa em cena: a Dona Zélia e as respostas para escolher](imagens/v0100-91-conversa-escolha.jpg)
+
+**Limitações.**
+- As falas não têm voz. A escolha (sem voz, voz do aparelho ou vozes de IA
+  pagas) e o protagonista aguardam a decisão do proprietário.
+- O plano da estrada da serra, no gráfico Baixo, sai enevoado: a estrada
+  aparece, mas os cotovelos não ficam nítidos.
+- Nos planos de longe da abertura não aparece gente: pedestres e trânsito só
+  existem perto do jogador.
+- Tudo foi medido no Chromium de testes, sem placa de vídeo, a cerca de 1
+  quadro por segundo. O ritmo da abertura e do texto não foi conferido num
+  celular de verdade.
 
 ## Etapa 1: gráfico, detalhes (02/12/2026)
 

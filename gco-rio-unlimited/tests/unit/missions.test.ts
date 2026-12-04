@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { MissionRun, StoryProgress, type MissionDef, type Point, type TargetRef, type WorldView, formatTimer, lineDuration } from "../../src/story/missions";
-import { CONTACTS, MISSIONS } from "../../src/story/chapter1";
+import { CONTACTS, MISSIONS, PROLOGUE } from "../../src/story/chapter1";
+import { beatTexts } from "../../src/story/dialogue";
 
 const SPOTS: Record<string, Point> = { zelia: { x: 21.8, z: -3.4 }, banco: { x: -121, z: 35 }, carro: { x: 20, z: 120 }, bar: { x: 107, z: 334 }, quiosque: { x: 19.5, z: 16 } };
 const where = (t: TargetRef): Point | null => {
@@ -27,16 +28,21 @@ describe("missões: dados do capítulo 1", () => {
         for (const g of s.spawn ?? []) expect(!!m.groups?.[g] || !!m.vehicles?.[g], `${m.id}: ${g}`).toBe(true);
         if (s.kind === "expulsar") expect(m.groups?.[s.group]?.behavior).toBe("hostil");
         if (s.kind === "entrar" || s.kind === "levar") expect(m.vehicles?.[s.vehicle]).toBeTruthy();
-        if (s.kind === "conversa") expect(s.lines.length).toBeGreaterThan(0);
+        if (s.kind === "conversa") expect(s.beats.length).toBeGreaterThan(0);
       }
       expect(m.reward).toBeGreaterThan(0);
     }
   });
 
   it("as falas não chamam o protagonista pelo nome nem marcam o gênero dele", () => {
-    const lines = [...MISSIONS.flatMap((m) => m.steps.flatMap((s) => [...(s.say ?? []), ...(s.kind === "conversa" ? s.lines : [])])), ...CONTACTS.flatMap((c) => c.idle)];
-    const text = lines.map((l) => l.text).join("\n");
-    for (const w of ["Rafa", "Duda", "Téo", "sozinho", "sozinha", "cansado", "cansada", "obrigado,", "meu filho", "minha filha", "rapaz,", "moça"]) expect(text, w).not.toContain(w);
+    const lines = [
+      ...MISSIONS.flatMap((m) => m.steps.flatMap((s) => [...(s.say ?? []), ...(s.kind === "conversa" ? beatTexts(s.beats) : [])])),
+      ...CONTACTS.flatMap((c) => beatTexts(c.talk)),
+      ...PROLOGUE,
+    ];
+    const text = lines.map((l) => l.text).join("\n").toLowerCase();
+    const words = ["rafa", "duda", "téo", "sozinho", "sozinha", "cansado", "cansada", "obrigado", "obrigada", "meu filho", "minha filha", "rapaz,", "moça", "tranquilo", "tranquila", "descalço", "descalça", "louco", "louca", "pronto", "pronta", "querido", "querida", "ajudante novo", "folgado", "folgada", "esperto,", "esperta,"];
+    for (const w of words) expect(text, w).not.toContain(w);
   });
 });
 
@@ -121,7 +127,27 @@ describe("missões: progresso gravado", () => {
     expect(p.available(MISSIONS)).toEqual([]);
     expect(StoryProgress.load(null, MISSIONS).available(MISSIONS).map((m) => m.id)).toEqual(["primeiro-dia"]);
     expect(StoryProgress.load({ done: "x" }, MISSIONS).done.size).toBe(0);
-    expect(JSON.parse(JSON.stringify(p))).toEqual({ done: ["primeiro-dia", "entrega-no-morro", "taxa-de-protecao"] });
+    expect(JSON.parse(JSON.stringify(p))).toEqual({
+      done: ["primeiro-dia", "entrega-no-morro", "taxa-de-protecao"],
+      flags: ["feito:primeiro-dia", "feito:entrega-no-morro", "feito:taxa-de-protecao"],
+      prologue: true,
+    });
+  });
+
+  it("marcas e abertura: grava, lê, aceita o formato antigo e zera num jogo novo", () => {
+    // formato antigo (até a v0.9.1): quem já tinha missão feita não vê a abertura
+    const old = StoryProgress.load({ done: ["primeiro-dia"] }, MISSIONS);
+    expect(old.prologue).toBe(true);
+    expect(old.flags.has("feito:primeiro-dia")).toBe(true);
+    const fresh = StoryProgress.load(null, MISSIONS);
+    expect(fresh.prologue).toBe(false);
+    const p = StoryProgress.load({ done: [], flags: ["pagou-taxa", 3, "_temporaria", "x".repeat(90)], prologue: true }, MISSIONS);
+    expect([...p.flags]).toEqual(["pagou-taxa"]);
+    expect(p.prologue).toBe(true);
+    p.complete("primeiro-dia");
+    p.reset();
+    expect(p.done.size + p.flags.size).toBe(0);
+    expect(p.prologue).toBe(false);
   });
 
   it("tempo de leitura das falas e relógio", () => {
