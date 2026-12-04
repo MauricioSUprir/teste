@@ -251,6 +251,29 @@ describe("perseguição: motorista da viatura", () => {
     }
   });
 
+  it("jogador freando forte a 115 km/h: a viatura atrás freia junto e não bate", () => {
+    // como no teste de ponta a ponta: viatura 19 m atrás, as duas a 32 m/s; o
+    // jogador freia a 10 m/s² até parar. Antes a viatura seguia acelerando
+    // ("a velocidade dele + 4 m/s"), batia e empurrava o carro freado
+    const v0 = 32;
+    const a = 10;
+    const tStop = v0 / a;
+    const pos = (t: number) => (t < tStop ? v0 * t - (a * t * t) / 2 : (v0 * v0) / (2 * a));
+    const vel = (t: number) => Math.max(0, v0 - a * t);
+    const r = simulate(new PursuitDriver(), { x: 0, z: -19, yaw: 0, speed: v0 }, (t) => ({ x: 0, z: pos(t), vx: 0, vz: vel(t) }), 10, 45);
+    // carros de 4,5 m: de centro a centro, menos de 5 m é batida
+    expect(r.minD).toBeGreaterThan(5);
+    expect(Math.abs(r.car.speed)).toBeLessThan(0.85);
+  });
+
+  it("freada curta: a viatura volta a perseguir quando o jogador acelera de novo", () => {
+    // freia 1 s (de 30 para 20 m/s) e segue a 20 m/s: a viatura volta a encostar
+    const pos = (t: number) => (t < 1 ? 30 * t - 5 * t * t : 25 + 20 * (t - 1));
+    const vel = (t: number) => (t < 1 ? 30 - 10 * t : 20);
+    const r = simulate(new PursuitDriver(), { x: 0, z: -25, yaw: 0, speed: 30 }, (t) => ({ x: 0, z: pos(t), vx: 0, vz: vel(t) }), 15, 45);
+    expect(r.minD).toBeLessThan(4);
+  });
+
   it("jogador parando na frente: a viatura chega e para atrás dele, sem encostar", () => {
     // jogador já devagar (4 m/s) parando em 2 s; viatura 30 m atrás a 54 km/h
     // (a simulação não tem batida: o que se confere é onde a viatura para)

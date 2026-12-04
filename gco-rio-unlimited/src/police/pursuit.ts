@@ -173,6 +173,12 @@ export interface PursuitCommand {
 export const RAM_RANGE = 14;
 /** Com o jogador parando, a viatura para a esta distância dele (centro a centro, m): uns 2,5 m entre os para-choques. */
 export const STOP_GAP = 7;
+/** Jogador freando com mais que isto (m/s²): a viatura atrás dele freia junto. */
+export const YIELD_DECEL = 3.5;
+/** Depois que ele solta o freio, a viatura ainda espera este tempo (s) para voltar a acelerar. */
+export const YIELD_TIME = 1;
+/** Até esta distância atrás do jogador (m) a viatura freia junto. */
+export const YIELD_RANGE = 45;
 
 /**
  * Motorista da viatura: mira onde o carro do jogador vai estar (um pouco à
@@ -187,12 +193,28 @@ export class PursuitDriver {
   reversing = 0;
   /** Lado da quina traseira que a viatura tenta encostar (+1 direita do jogador, −1 esquerda). */
   private side: 1 | -1 = 1;
+  /** Velocidade do jogador na leitura anterior (m/s). */
+  private lastTSpeed = Number.NaN;
+  /** Aceleração do jogador, suavizada (m/s²; negativa = freando). */
+  private tAcc = 0;
+  /** Segundos que a viatura ainda freia junto com o jogador. */
+  private yieldFor = 0;
 
   update(dt: number, s: PursuitSense): PursuitCommand {
     const dx = s.target.x - s.pos.x;
     const dz = s.target.z - s.pos.z;
     const d = Math.hypot(dx, dz);
     const tSpeed = Math.hypot(s.targetVel.x, s.targetVel.z);
+    // o jogador freando forte: por um tempo a viatura atrás dele não acelera e
+    // freia junto. Antes ela seguia querendo "a velocidade dele + 4 m/s" até ele
+    // cair abaixo de 5 m/s, batia na traseira e empurrava o carro freado
+    // (CI: carro a 13 km/h depois de 2 minutos segurando S)
+    if (Number.isFinite(this.lastTSpeed) && dt > 0) {
+      const a = (tSpeed - this.lastTSpeed) / dt;
+      this.tAcc += (a - this.tAcc) * Math.min(1, dt * 6);
+    }
+    this.lastTSpeed = tSpeed;
+    this.yieldFor = this.tAcc < -YIELD_DECEL ? YIELD_TIME : Math.max(0, this.yieldFor - dt);
     // onde o jogador vai estar: à frente dele, mais quanto mais longe
     const lead = clamp(d / Math.max(8, Math.abs(s.speed)), 0, 1.2);
     let aim = { x: s.target.x + s.targetVel.x * lead, z: s.target.z + s.targetVel.z * lead };
@@ -238,8 +260,16 @@ export class PursuitDriver {
     // de 2,5 m/s o jogador nunca contava como parado e os policiais não desciam
     const stopping = d < 30 && tSpeed < 5;
     if (stopping) want = Math.min(want, Math.max(0, (d - STOP_GAP) * 0.7));
+    // freando junto: só quando está atrás dele, na mesma faixa
+    const tfx = Math.sin(s.targetYaw);
+    const tfz = Math.cos(s.targetYaw);
+    const behind = dx * tfx + dz * tfz;
+    const across = Math.abs(dx * tfz - dz * tfx);
+    const yielding = !stopping && this.yieldFor > 0 && behind > 0 && behind < YIELD_RANGE && across < 3;
+    if (yielding) want = Math.min(want, Math.max(0, tSpeed - 1));
     let throttle = s.speed < want - 1 ? 1 : s.speed > want + 2 ? -1 : 0.35;
     if (stopping) throttle = s.speed > want + 0.8 ? -1 : s.speed < want - 1 ? 1 : 0;
+    else if (yielding) throttle = s.speed > want + 0.3 ? -1 : 0;
     // jogador atrás e perto, a viatura quase parada: manobra de ré
     if (turn > 2.2 && d < 18 && Math.abs(s.speed) < 4) {
       this.reversing = 1.1;

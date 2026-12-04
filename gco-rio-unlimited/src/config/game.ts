@@ -6,7 +6,7 @@ export const GAME = {
   franchise: "Grand City Odyssey",
   short: "GCO",
   title: "Rio Unlimited",
-  version: "0.12.1",
+  version: "0.13.0",
   milestone: "Fase 01: hospitais, delegacias e presídio",
 } as const;
 
