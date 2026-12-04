@@ -1,6 +1,6 @@
 import { smoothstep } from "../../core/math";
 import { ORLA_HALF_LENGTH, SAND_PROFILE, sandHeightAt } from "../orla/layout";
-import { COAST_EAST, COAST_WEST, DISTRICTS, type DistrictSpec, PEDRA_DO_FAROL, ROAD_PLANS, districtY } from "./plano";
+import { COAST_EAST, COAST_WEST, DISTRICTS, type DistrictSpec, LAGOA, LAGOA_BANK, PEDRA_DO_FAROL, ROAD_PLANS, districtY, lagoaDist, lagoaE } from "./plano";
 import { createNoise2, fbm } from "./ruido";
 import { type P2, smoothLine } from "./spline";
 
@@ -209,6 +209,15 @@ export function createRegionTerrain(hill: (x: number, z: number) => number, seed
       const w = 1 - smoothstep(0, d.margin, dd);
       const y = districtY(d, Math.min(d.z1, Math.max(d.z0, z))) - 0.35;
       h = h + (y - h) * w;
+    }
+    // bacia da Lagoa das Garças: o chão do parque desce até a margem e o fundo
+    // fica `depth` m abaixo da água (mais fundo no meio)
+    // (o barranco tem a mesma largura em metros em toda a volta)
+    const e = lagoaE(x, z);
+    if (e < 1.5) {
+      const shore = LAGOA.water - LAGOA.shore;
+      const bottom = e <= 1 ? shore - LAGOA.depth * (1 - smoothstep(0.35, 1, e)) : shore + (h - shore) * smoothstep(0, LAGOA_BANK, lagoaDist(x, z));
+      h = Math.min(h, bottom);
     }
     const dr = coastRoads(x, z);
     if (dr < 220) {

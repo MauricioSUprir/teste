@@ -44,9 +44,18 @@ describe("viaturas: encaixe na rua e bloqueio", () => {
     for (const e of g.edges) {
       const seg = laneSegment(g, e, 0);
       if (seg.len < 120) continue;
-      long++;
       const a = sample(seg.path, 5);
       const dir = { x: Math.sin(a.yaw), z: Math.cos(a.yaw) };
+      // só as ruas que seguem retas à frente (o anel da lagoa e as curvas
+      // da Subida da Aurora não têm onde parar uma viatura atravessada à vista)
+      let straight = false;
+      for (let s = 65; s <= Math.min(seg.len - 12, 180); s += 5) {
+        const q = sample(seg.path, s);
+        const d = Math.hypot(q.x - a.x, q.z - a.z);
+        if (d >= 60 && ((q.x - a.x) * dir.x + (q.z - a.z) * dir.z) / d >= 0.93 && Math.cos(q.yaw - a.yaw) >= 0.8) straight = true;
+      }
+      if (!straight) continue;
+      long++;
       const spot = t.roadAhead(a, dir, 60, 180);
       if (!spot) continue;
       found++;

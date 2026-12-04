@@ -44,6 +44,12 @@ export interface PostoSpec {
   /** Lado da rua transversal: −1 = x0, +1 = x1. */
   corner: -1 | 1;
   row: RowKind;
+  /**
+   * Só nos postos dos bairros novos (v0.13.0): piso na altura da calçada da
+   * frente, sobre uma base que desce até `base` (o terreno em ladeira fica
+   * embaixo), e mureta também do lado da cobertura (lá não há rua transversal).
+   */
+  level?: { y: number; base: number };
 }
 
 export type VarietyKind = "torre" | "jardim" | CityLotKind | "posto" | "hospital" | "delegacia";

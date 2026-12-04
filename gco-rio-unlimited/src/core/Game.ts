@@ -47,6 +47,7 @@ import { WEAPONS } from "../combat/ballistics";
 import { canopyRect } from "../world/orla/postoArea";
 import type { BeachActivity } from "../npc/beach";
 import { seaSurfaceAt, waterDepthAt } from "../world/orla/sea";
+import { lagoaDepthAt, lagoaSurfaceAt } from "../world/regiao/plano";
 import { CityLife, START_MONEY } from "../city/CityLife";
 import { MISSIONS } from "../story/chapter1";
 import { Story } from "../story/Story";
@@ -269,7 +270,12 @@ export class Game {
     onProgress(0.7, "Criando o protagonista");
     await nextFrame();
     this.player = new PlayerController(scene, new Vector3(sp.x, 0.15, sp.z), sp.yaw);
-    this.player.water = { depth: waterDepthAt, surface: seaSurfaceAt };
+    // mar e a Lagoa das Garças (v0.13.0): nada nos dois
+    const ground = this.orla.region.height;
+    this.player.water = {
+      depth: (x, z) => Math.max(waterDepthAt(x, z), lagoaDepthAt(x, z, ground)),
+      surface: (x, z) => Math.max(seaSurfaceAt(x, z), lagoaSurfaceAt(x, z)),
+    };
     this.avatar = new Avatar(scene);
     this.avatar.yaw = sp.yaw;
     for (const m of this.avatar.meshes) this.env.addShadowCaster(m);
@@ -549,7 +555,7 @@ export class Game {
     this.sceneCamera(dt);
     // a câmera não mergulha: fica sempre um pouco acima da superfície do mar
     const camPos = this.rig.camera.position;
-    const sea = seaSurfaceAt(camPos.x, camPos.z);
+    const sea = Math.max(seaSurfaceAt(camPos.x, camPos.z), lagoaSurfaceAt(camPos.x, camPos.z));
     if (camPos.y < sea + 0.3) camPos.y = sea + 0.3;
     const fp = this.rig.firstPersonAmount;
     this.avatar.setVisible(fp < 0.6 || this.story.inScene);
@@ -1231,7 +1237,7 @@ export class Game {
       state: () => this.state,
       player: () => {
         const f = this.player.feet;
-        return { x: f.x, y: f.y, z: f.z, grounded: this.player.grounded, crouched: this.player.crouched, speed: this.player.horizontalSpeed, swimming: this.player.swimming, waterDepth: this.player.waterDepth, sea: seaSurfaceAt(f.x, f.z) };
+        return { x: f.x, y: f.y, z: f.z, grounded: this.player.grounded, crouched: this.player.crouched, speed: this.player.horizontalSpeed, swimming: this.player.swimming, waterDepth: this.player.waterDepth, sea: this.player.water ? this.player.water.surface(f.x, f.z) : seaSurfaceAt(f.x, f.z) };
       },
       camera: () => ({ mode: this.rig.mode, fp: this.rig.firstPersonAmount, yaw: this.rig.yaw }),
       /** Onde a câmera está de fato neste quadro (com a câmera das cenas por cima). */
@@ -1618,6 +1624,8 @@ export class Game {
       /** Postos: nome e a cobertura onde abastece. */
       postos: () => this.orla.variety.postos.map((p) => ({ id: p.id, name: p.name, ...canopyRect(p) })),
       /** Hospitais, delegacias e o presídio: nome, tipo, centro, frente e saída. */
+      /** Lotes dos bairros novos (galpões, sítios, padaria...), de um tipo ou todos. */
+      lots: (kind?: string) => this.orla.districtLots.filter((l) => !kind || l.kind === kind).map((l) => ({ kind: l.kind, district: l.district, x: l.x, z: l.z, yaw: l.yaw, w: l.w, d: l.d, y: l.y, name: l.site?.name ?? null })),
       civic: () => this.orla.civic.map((c) => ({ id: c.id, kind: c.kind, name: c.name, district: c.district, x: c.x, z: c.z, y: c.y, yaw: c.yaw, w: c.w, d: c.d, yard: c.yard, exit: c.exit })),
       /** Distância (m) do jogador até a parede de prédio mais perto (0 = dentro de um prédio). */
       wallGap: () => {

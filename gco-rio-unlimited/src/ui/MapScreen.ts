@@ -370,6 +370,12 @@ export class MapScreen {
     geo.sea.forEach(([x, z], i) => (i ? g.lineTo(sx(x), sz(z)) : g.moveTo(sx(x), sz(z))));
     g.closePath();
     g.fill();
+    for (const lake of geo.lakes) {
+      g.beginPath();
+      lake.forEach(([x, z], i) => (i ? g.lineTo(sx(x), sz(z)) : g.moveTo(sx(x), sz(z))));
+      g.closePath();
+      g.fill();
+    }
     // pedras (Pedra do Farol)
     g.fillStyle = "#4b4a40";
     for (const r of geo.rocks) {

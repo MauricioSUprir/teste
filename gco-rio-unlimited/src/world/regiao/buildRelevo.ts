@@ -6,9 +6,10 @@ import type { OrlaKit } from "../orla/kit";
 import { WATER_Y } from "../orla/sea";
 import type { FavelaLayout } from "../favela/layout";
 import { Geo, type RGBA, type V3 } from "../favela/geo";
-import { TERRAIN_GRID } from "../favela/terrain";
+import { TERRAIN_GRID, terrainNormal } from "../favela/terrain";
 import { HILL_TINT } from "../favela/buildFavela";
 import { createNoise2 } from "./ruido";
+import { LAGOA_BANK, lagoaDist, lagoaE } from "./plano";
 import { SHOULDER_FLAT } from "./rede";
 import type { Region } from "./regiao";
 
@@ -160,6 +161,58 @@ export function buildRelief(kit: OrlaKit, region: Region, fav: FavelaLayout): Bu
     return t;
   };
   const WHITE: RGBA = [1, 1, 1, 1];
+
+  // margem da Lagoa das Garças: o barranco (6 m) e a beira são miúdos para a
+  // grade de 10 m (a malha cortava a margem e o boneco tropeçava nela). As
+  // células perto da margem viram 4×4 células de 2,5 m; onde encostam numa
+  // célula normal, os vértices da emenda seguem a reta dela (sem fresta).
+  const SUB = 4;
+  const fine = new Uint8Array((nx - 1) * (nz - 1));
+  for (let k = 0; k + 1 < nz; k++) {
+    for (let i = 0; i + 1 < nx; i++) {
+      if (lagoaE((xs[i]! + xs[i + 1]!) / 2, (zs[k]! + zs[k + 1]!) / 2) > 2) continue;
+      const near = [[i, k], [i + 1, k], [i, k + 1], [i + 1, k + 1]].some(([a, b]) => Math.abs(lagoaDist(xs[a]!, zs[b]!)) < LAGOA_BANK + 8);
+      if (near) fine[k * (nx - 1) + i] = 1;
+    }
+  }
+  const isFine = (i: number, k: number) => i >= 0 && k >= 0 && i + 1 < nx && k + 1 < nz && fine[k * (nx - 1) + i] === 1;
+  const fineCell = (i: number, k: number) => {
+    const x0 = xs[i]!;
+    const x1 = xs[i + 1]!;
+    const z0 = zs[k]!;
+    const z1 = zs[k + 1]!;
+    const t = tileOf((x0 + x1) / 2, (z0 + z1) / 2);
+    const step = (x1 - x0) / SUB;
+    const ids: number[] = [];
+    for (let b = 0; b <= SUB; b++) {
+      for (let a = 0; a <= SUB; a++) {
+        const x = x0 + ((x1 - x0) * a) / SUB;
+        const z = z0 + ((z1 - z0) * b) / SUB;
+        const u = a / SUB;
+        const w = b / SUB;
+        let y: number;
+        if ((a === 0 || a === SUB) && (b === 0 || b === SUB)) y = H(i + a / SUB, k + b / SUB);
+        else if (a === 0 && !isFine(i - 1, k)) y = H(i, k) + (H(i, k + 1) - H(i, k)) * w;
+        else if (a === SUB && !isFine(i + 1, k)) y = H(i + 1, k) + (H(i + 1, k + 1) - H(i + 1, k)) * w;
+        else if (b === 0 && !isFine(i, k - 1)) y = H(i, k) + (H(i + 1, k) - H(i, k)) * u;
+        else if (b === SUB && !isFine(i, k + 1)) y = H(i, k + 1) + (H(i + 1, k + 1) - H(i, k + 1)) * u;
+        else y = height(x, z);
+        const n = terrainNormal(height, x, z, step);
+        const cut = Math.abs(y - region.terrain.natural(x, z));
+        ids.push(t.grass.vertex([x, y, z], n, x, z, colorAt(x, z, y, n, cut)));
+      }
+    }
+    for (let b = 0; b < SUB; b++) {
+      for (let a = 0; a < SUB; a++) {
+        const v0 = ids[b * (SUB + 1) + a]!;
+        const v1 = ids[b * (SUB + 1) + a + 1]!;
+        const v2 = ids[(b + 1) * (SUB + 1) + a]!;
+        const v3 = ids[(b + 1) * (SUB + 1) + a + 1]!;
+        t.grass.indices.push(v0, v1, v2, v1, v3, v2);
+      }
+    }
+  };
+
   for (let k = 0; k + 1 < nz; k++) {
     for (let i = 0; i + 1 < nx; i++) {
       const x0 = xs[i]!;
@@ -167,6 +220,10 @@ export function buildRelief(kit: OrlaKit, region: Region, fav: FavelaLayout): Bu
       const z0 = zs[k]!;
       const z1 = zs[k + 1]!;
       if (hole(x0, x1, z0, z1)) continue;
+      if (isFine(i, k)) {
+        fineCell(i, k);
+        continue;
+      }
       const ids = [k * nx + i, k * nx + i + 1, (k + 1) * nx + i, (k + 1) * nx + i + 1] as const;
       const h = ids.map((id) => hs[id]!);
       const slope = Math.max(Math.abs(h[1]! - h[0]!), Math.abs(h[3]! - h[2]!)) / (x1 - x0) + Math.max(Math.abs(h[2]! - h[0]!), Math.abs(h[3]! - h[1]!)) / (z1 - z0);

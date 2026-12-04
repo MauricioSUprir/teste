@@ -15,10 +15,15 @@ import type { P2 } from "./spline";
  *   (porto)      (curvas fechadas)    (sobrados, praça)
  *     │                 │                  │
  *   estrada do costão ─ cidade da orla ─ estrada da Pedra do Farol
+ *
+ * No oeste e no meio (v0.13.0): o Distrito Industrial colado no Cais Velho
+ * (a via expressa passa por dentro dele), a Lagoa das Garças com o parque no
+ * vale da via, os Sítios do Vale entre a lagoa e o Jardim do Alto, e a Vila
+ * Aurora no alto da crista, com saída no alto da Estrada do Mirante.
  */
 
 export interface DistrictSpec {
-  id: "porto" | "centro" | "jardim";
+  id: "porto" | "centro" | "jardim" | "industria" | "lagoa" | "sitios" | "vila";
   name: string;
   x0: number;
   x1: number;
@@ -35,7 +40,65 @@ export const DISTRICTS: readonly DistrictSpec[] = [
   { id: "porto", name: "Cais Velho", x0: -1320, x1: -820, z0: -40, z1: 400, y0: 2.5, y1: 2.5, margin: 80 },
   { id: "centro", name: "Centro Antigo", x0: 820, x1: 1320, z0: -40, z1: 450, y0: 3, y1: 15, margin: 80 },
   { id: "jardim", name: "Jardim do Alto", x0: -250, x1: 250, z0: 905, z1: 1095, y0: 46, y1: 54, margin: 70 },
+  // ---- oeste e meio (v0.13.0) ----
+  { id: "industria", name: "Distrito Industrial", x0: -1320, x1: -970, z0: 420, z1: 640, y0: 3.6, y1: 16.8, margin: 80 },
+  { id: "lagoa", name: "Lagoa das Garças", x0: -850, x1: -515, z0: 806, z1: 962, y0: 39, y1: 39, margin: 60 },
+  { id: "sitios", name: "Sítios do Vale", x0: -505, x1: -262, z0: 838, z1: 935, y0: 39.3, y1: 44.7, margin: 60 },
+  { id: "vila", name: "Vila Aurora", x0: -510, x1: -200, z0: 550, z1: 722, y0: 86, y1: 86, margin: 70 },
 ];
+
+/**
+ * Lagoa das Garças (v0.13.0): elipse de água no meio do parque, com a pista
+ * de caminhada em volta e a Avenida da Lagoa por fora. `water` é a altura da
+ * superfície; o fundo desce até `depth` m abaixo dela.
+ */
+export const LAGOA = { x: -682, z: 884, rx: 112, rz: 40, water: 38.35, depth: 3.2, shore: 0.25 } as const;
+
+/** Distância "elíptica" até o centro da lagoa (1 = margem da água). */
+export const lagoaE = (x: number, z: number): number => Math.hypot((x - LAGOA.x) / LAGOA.rx, (z - LAGOA.z) / LAGOA.rz);
+
+/**
+ * Distância aproximada (m) até a margem da lagoa, positiva fora e negativa
+ * dentro: (e − 1) / |∇e|. Boa perto da margem, onde ela é usada (barranco,
+ * borda de pedra e até onde vai a água).
+ */
+export function lagoaDist(x: number, z: number): number {
+  const dx = x - LAGOA.x;
+  const dz = z - LAGOA.z;
+  const e = Math.hypot(dx / LAGOA.rx, dz / LAGOA.rz);
+  if (e < 1e-6) return -LAGOA.rz;
+  const g = Math.hypot(dx / (LAGOA.rx * LAGOA.rx), dz / (LAGOA.rz * LAGOA.rz)) / e;
+  return (e - 1) / g;
+}
+
+/** Ponto a `d` m da margem (para fora), no ângulo `a` da elipse (o mesmo parâmetro de `lagoaE`). */
+export function lagoaAt(a: number, d: number): [number, number] {
+  const c = Math.cos(a);
+  const s = Math.sin(a);
+  const nx = c / LAGOA.rx;
+  const nz = s / LAGOA.rz;
+  const l = Math.hypot(nx, nz);
+  return [LAGOA.x + LAGOA.rx * c + (d * nx) / l, LAGOA.z + LAGOA.rz * s + (d * nz) / l];
+}
+
+/** Largura (m) do barranco gramado: da beira da água ao plano do parque. */
+export const LAGOA_BANK = 6;
+/** Borda de pedra: de `d0` (dentro da água) a `d1` m da margem; tampo `top` m acima da água. */
+export const LAGOA_BORDA = { d0: -0.25, d1: 3.4, top: 0.1 } as const;
+/** Até onde a água da lagoa chega (m além da margem): fica embaixo da borda de pedra. */
+export const LAGOA_EDGE = 0.5;
+
+/** Nível da água da lagoa em (x, z), ou −∞ fora dela. */
+export function lagoaSurfaceAt(x: number, z: number): number {
+  return lagoaDist(x, z) < LAGOA_EDGE ? LAGOA.water : -Infinity;
+}
+
+/** Profundidade da lagoa em (x, z) sobre o chão dado (0 fora dela). */
+export function lagoaDepthAt(x: number, z: number, ground: (x: number, z: number) => number): number {
+  return lagoaDist(x, z) < LAGOA_EDGE ? Math.max(0, LAGOA.water - ground(x, z)) : 0;
+}
+
+export const LAGOA_PISTA = { e0: 1.1, e1: 1.15 } as const;
 
 export const districtY = (d: DistrictSpec, z: number): number => d.y0 + ((d.y1 - d.y0) * (z - d.z0)) / (d.z1 - d.z0);
 
@@ -109,6 +172,16 @@ const D = Math.PI / 180;
 
 /** Passagem na calçada do fim da cidade por onde sai a Estrada do Mirante (x = 71, 9,8 m de asfalto). */
 export const MIRANTE_GATE = { x0: 65.5, x1: 76.5 } as const;
+
+/** Pontos de uma elipse fechada (anel de rua), começando embaixo (z mínimo) e girando no sentido anti-horário visto de cima. */
+export function ellipse(cx: number, cz: number, rx: number, rz: number, n: number): P2[] {
+  const out: P2[] = [];
+  for (let i = 0; i < n; i++) {
+    const a = -Math.PI / 2 + (2 * Math.PI * i) / n;
+    out.push([Math.round((cx + rx * Math.cos(a)) * 10) / 10, Math.round((cz + rz * Math.sin(a)) * 10) / 10]);
+  }
+  return out;
+}
 
 /** Centro e raio da rotatória do alto. */
 export const ROTATORIA = { x: 0, z: 842, r: 24 } as const;
@@ -225,6 +298,51 @@ export const ROAD_PLANS: readonly RoadPlan[] = [
   { id: "acacias", name: "Rua das Acácias", cls: "rua", district: "jardim", ctrl: [[-214, 1052], [-110, 1040], [-4, 1060], [100, 1036], [212, 1046]] },
   { id: "trav-oeste", name: "Travessa das Pitangueiras", cls: "rua", district: "jardim", start: { on: "ipes" }, end: { on: "acacias" }, ctrl: [[-226, 958], [-240, 1004], [-214, 1052]] },
   { id: "trav-leste", name: "Travessa dos Coqueiros", cls: "rua", district: "jardim", start: { on: "ipes" }, end: { on: "acacias" }, ctrl: [[224, 972], [238, 1010], [212, 1046]] },
+
+  // ---- Distrito Industrial (v0.13.0): galpões e fábricas; a via expressa passa por dentro ----
+  { id: "industrial", name: "Avenida da Indústria", cls: "rua", district: "industria", end: { on: "via-oeste" }, ctrl: [[-1300, 470], [-1180, 470], [-1052, 470]] },
+  { id: "caldeiras", name: "Rua das Caldeiras", cls: "rua", district: "industria", end: { on: "via-oeste" }, ctrl: [[-1300, 592], [-1150, 592], [-1064, 598], [-1012, 610], [-982, 596]] },
+  { id: "fundicao", name: "Rua da Fundição", cls: "rua", district: "industria", start: { on: "industrial" }, end: { on: "caldeiras" }, ctrl: [[-1300, 470], [-1300, 531], [-1300, 592]] },
+  { id: "gasometro", name: "Rua do Gasômetro", cls: "rua", district: "industria", start: { on: "industrial" }, end: { on: "caldeiras" }, ctrl: [[-1150, 470], [-1150, 531], [-1150, 592]] },
+  // sai da Rua da Alfândega (Cais Velho) e sobe até a Avenida da Indústria
+  { id: "usina", name: "Rua da Usina", cls: "rua", start: { on: "alfandega" }, end: { on: "industrial" }, ctrl: [[-1150, 322], [-1150, 396], [-1150, 470]] },
+
+  // ---- Lagoa das Garças: avenida em volta do parque, mão única ----
+  { id: "lagoa", name: "Avenida da Lagoa", cls: "rua", district: "lagoa", closed: true, oneWay: true, ctrl: ellipse(LAGOA.x, LAGOA.z, LAGOA.rx + 30, LAGOA.rz + 30, 16) },
+  { id: "lagoa-acesso", name: "Acesso da Lagoa", cls: "rua", start: { on: "via-oeste" }, end: { on: "lagoa" }, ctrl: [[-682, 758], [-682, 786], [-682, 814]] },
+
+  // ---- Sítios do Vale: estrada no fundo do vale, entre a lagoa e o Jardim do Alto ----
+  { id: "sitios", name: "Estrada dos Sítios", cls: "estrada", district: "sitios", ctrl: [[-500, 884], [-440, 879], [-380, 887], [-320, 881], [-268, 886]] },
+  { id: "sitios-lagoa", name: "Estrada dos Sítios", cls: "estrada", start: { on: "lagoa" }, end: { on: "sitios" }, ctrl: [[-540, 884], [-520, 884], [-500, 884]] },
+  { id: "sitios-jardim", name: "Subida do Jardim", cls: "estrada", start: { on: "sitios" }, end: { on: "ipes" }, ctrl: [[-268, 886], [-256, 914], [-240, 940], [-226, 958]] },
+  { id: "sitios-acesso", name: "Acesso dos Sítios", cls: "estrada", start: { on: "via-oeste" }, end: { on: "sitios" }, ctrl: [[-400, 817], [-400, 850], [-400, 883]] },
+
+  // ---- Vila Aurora: no alto da crista, quadras em volta do largo da capela ----
+  { id: "hortensias", name: "Rua das Hortênsias", cls: "rua", district: "vila", ctrl: [[-492, 580], [-356, 580], [-220, 580]] },
+  { id: "cruzeiro", name: "Rua do Cruzeiro", cls: "rua", district: "vila", ctrl: [[-492, 692], [-356, 692], [-220, 692]] },
+  { id: "poco", name: "Rua do Poço", cls: "rua", district: "vila", start: { on: "hortensias" }, end: { on: "cruzeiro" }, ctrl: [[-492, 580], [-492, 636], [-492, 692]] },
+  { id: "sol", name: "Rua do Sol", cls: "rua", district: "vila", start: { on: "hortensias" }, end: { on: "cruzeiro" }, ctrl: [[-220, 580], [-220, 636], [-220, 692]] },
+  {
+    id: "largo-aurora",
+    name: "Largo da Aurora",
+    cls: "rua",
+    district: "vila",
+    closed: true,
+    oneWay: true,
+    ctrl: [[-356, 606], [-328, 607], [-318, 616], [-316, 636], [-318, 656], [-328, 665], [-356, 666], [-384, 665], [-394, 656], [-396, 636], [-394, 616], [-384, 607]],
+  },
+  { id: "aurora", name: "Rua da Aurora", cls: "rua", district: "vila", start: { on: "largo-aurora" }, end: { on: "sol" }, ctrl: [[-316, 636], [-268, 636], [-220, 636]] },
+  { id: "capela", name: "Rua da Capela", cls: "rua", district: "vila", start: { on: "poco" }, end: { on: "largo-aurora" }, ctrl: [[-492, 636], [-444, 636], [-396, 636]] },
+  { id: "forno", name: "Travessa do Forno", cls: "rua", district: "vila", start: { on: "largo-aurora" }, end: { on: "cruzeiro" }, ctrl: [[-356, 666], [-356, 679], [-356, 692]] },
+  { id: "bica", name: "Travessa da Bica", cls: "rua", district: "vila", start: { on: "hortensias" }, end: { on: "largo-aurora" }, ctrl: [[-356, 580], [-356, 593], [-356, 606]] },
+  // sai do alto da Estrada do Mirante (perto do mirante) e entra na vila pela Rua do Sol
+  { id: "subida-aurora", name: "Subida da Aurora", cls: "rua", start: { on: "mirante" }, end: { on: "sol" }, ctrl: [[-72, 645], [-82, 668], [-116, 684], [-162, 680], [-192, 652], [-220, 636]] },
+];
+
+/** Praças com igreja no meio do largo: o largo (rua fechada em volta) e o bairro. */
+export const LARGOS: ReadonlyArray<{ road: string; district: DistrictSpec["id"]; church: { w: number; d: number; back: number } }> = [
+  { road: "largo", district: "centro", church: { w: 18, d: 26, back: 6 } },
+  { road: "largo-aurora", district: "vila", church: { w: 15, d: 21, back: 9 } },
 ];
 
 /** Praça do Centro Antigo (dentro do Largo da Matriz) e a igreja no fundo dela. */

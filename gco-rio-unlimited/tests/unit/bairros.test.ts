@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import { createOrlaLayout } from "../../src/world/orla/layout";
 import { createRegion } from "../../src/world/regiao/regiao";
 import { DISTRICTS } from "../../src/world/regiao/plano";
-import { CIVIC_PLANS, createDistrictLots, lotCorners, lotsOverlap, withYard } from "../../src/world/regiao/bairros";
+import { CIVIC_PLANS, SITE_PLANS, createDistrictLots, lotCorners, lotsOverlap, withYard } from "../../src/world/regiao/bairros";
 import { PATIO } from "../../src/world/regiao/buildBairros";
 
 describe("lotes dos bairros novos", () => {
@@ -17,10 +17,38 @@ describe("lotes dos bairros novos", () => {
     expect(count("jardim", "casa")).toBeGreaterThan(70);
     expect(count("porto", "armazem")).toBeGreaterThan(30);
     expect(count("porto", "escritorio")).toBeGreaterThan(5);
-    // sem mistura: casa só no Jardim, armazém só no porto (os prédios públicos ficam à parte)
-    const common = lots.filter((l) => !l.civic);
-    expect(common.every((l) => (l.kind === "casa") === (l.district === "jardim"))).toBe(true);
-    expect(common.every((l) => (l.kind === "armazem" || l.kind === "escritorio") === (l.district === "porto"))).toBe(true);
+    // oeste e meio (v0.13.0)
+    expect(count("vila", "casa")).toBeGreaterThan(50);
+    expect(count("vila", "igreja")).toBe(1);
+    expect(count("industria", "galpao")).toBeGreaterThan(6);
+    expect(count("industria", "fabrica")).toBeGreaterThan(1);
+    expect(count("industria", "deposito")).toBeGreaterThan(1);
+    expect(count("sitios", "sitio")).toBeGreaterThan(4);
+    expect(count("lagoa")).toBe(0);
+    // sem mistura: cada tipo só no seu bairro (os prédios públicos e os lugares com nome ficam à parte)
+    const common = lots.filter((l) => !l.civic && !l.site);
+    const home: Record<string, readonly string[]> = {
+      casa: ["jardim", "vila"],
+      sobrado: ["centro"],
+      armazem: ["porto"],
+      escritorio: ["porto"],
+      galpao: ["industria"],
+      fabrica: ["industria"],
+      deposito: ["industria"],
+      sitio: ["sitios"],
+      igreja: ["centro", "vila"],
+    };
+    for (const l of common) expect(home[l.kind], `${l.kind} no bairro ${l.district}`).toContain(l.district);
+  });
+
+  it("lugares com nome (v0.13.0): posto de estrada e borracharia no Distrito Industrial, padaria na Vila Aurora", () => {
+    const sites = lots.filter((l) => l.site);
+    expect(sites.map((l) => `${l.kind}:${l.district}`).sort()).toEqual(SITE_PLANS.map((c) => `${c.kind}:${c.district}`).sort());
+    const posto = sites.find((l) => l.kind === "posto")!;
+    // o posto fica alinhado com os eixos (montado como o da cidade), de frente para a rua
+    expect(Math.abs(Math.sin(posto.yaw))).toBeLessThan(1e-9);
+    const q = region.net.roadAt(posto.x, posto.z + Math.cos(posto.yaw) * (posto.d / 2 + 3), 12)!;
+    expect(region.net.roads[q.r]!.plan.id).toBe("industrial");
   });
 
   it("hospitais, delegacias e o presídio (v0.11.0): todos no lugar, com pátio livre e saída na calçada", () => {
@@ -84,13 +112,18 @@ describe("lotes dos bairros novos", () => {
     }
   });
 
-  it("igreja no meio da praça do largo, de frente para o mar", () => {
-    const igreja = lots.find((l) => l.kind === "igreja")!;
-    const largo = region.net.roads.find((r) => r.plan.id === "largo")!;
-    const xs = largo.pts.map((p) => p[0]);
-    expect(igreja.x).toBeGreaterThan(Math.min(...xs));
-    expect(igreja.x).toBeLessThan(Math.max(...xs));
-    expect(Math.cos(igreja.yaw)).toBeLessThan(-0.99); // olha para -z (o mar)
+  it("igreja no meio da praça de cada largo (Centro Antigo e Vila Aurora), de frente para o sul", () => {
+    for (const [d, id] of [["centro", "largo"], ["vila", "largo-aurora"]] as const) {
+      const igreja = lots.find((l) => l.kind === "igreja" && l.district === d)!;
+      const largo = region.net.roads.find((r) => r.plan.id === id)!;
+      const xs = largo.pts.map((p) => p[0]);
+      const zs = largo.pts.map((p) => p[1]);
+      expect(igreja.x).toBeGreaterThan(Math.min(...xs));
+      expect(igreja.x).toBeLessThan(Math.max(...xs));
+      expect(igreja.z).toBeGreaterThan(Math.min(...zs));
+      expect(igreja.z).toBeLessThan(Math.max(...zs));
+      expect(Math.cos(igreja.yaw)).toBeLessThan(-0.99); // olha para -z (o mar)
+    }
   });
 
   it("pátio do porto: fora das vias e dos lotes, com o cais na beira da água", () => {

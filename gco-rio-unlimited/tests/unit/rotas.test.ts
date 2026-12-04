@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import { createOrlaLayout } from "../../src/world/orla/layout";
 import { createRegion } from "../../src/world/regiao/regiao";
 import { MIRANTE_GATE } from "../../src/world/regiao/plano";
-import { addRegionRoads, addRegionWalkways, laneOffsets } from "../../src/world/regiao/rotas";
+import { addRegionRoads, addRegionWalkways, laneOffsets, spans } from "../../src/world/regiao/rotas";
 import { addFavelaWalkways, buildRoadGraph, parkingSpots, reachableFrom, reachableWalk } from "../../src/world/roads";
 import { createFavelaLayout } from "../../src/world/favela/layout";
 import { laneSegment, makePath, pathLength, sample, turnCurve, vmaxAt } from "../../src/traffic/Traffic";
@@ -37,14 +37,16 @@ describe("vias da região no grafo do trânsito e dos pedestres", () => {
     }
   });
 
-  it("cada via vira arestas nos dois sentidos (a rotatória e o largo, só num)", () => {
+  it("cada via vira arestas nos dois sentidos (a rotatória, os largos e a lagoa, só num)", () => {
     expect(g.nodes.length).toBeGreaterThan(cityNodes + 30);
     expect(regionEdges.length).toBeGreaterThan(60);
     net.roads.forEach((road, r) => {
       const edges = regionEdges.filter((e) => e.road === r);
       expect(edges.length, road.plan.id).toBeGreaterThan(0);
       for (const e of edges) expect(e.lanes.length).toBe(laneOffsets(road).length);
-      if (road.plan.oneWay) expect(edges.every((e) => !edges.some((o) => o.from === e.to && o.to === e.from))).toBe(true);
+      // mão única: uma aresta por trecho entre encontros; mão dupla: duas
+      expect(edges.length, road.plan.id).toBe(spans(road).length * (road.plan.oneWay ? 1 : 2));
+      if (road.plan.oneWay && spans(road).length > 2) expect(edges.every((e) => !edges.some((o) => o.from === e.to && o.to === e.from))).toBe(true);
     });
     // a Estrada do Mirante continua a transversal de x = 71: o cruzamento com a última rua ganha uma saída
     const gate = g.nodes.find((n) => Math.abs(n.x - 71) < 0.5 && Math.abs(n.z - 335.6) < 0.5)!;

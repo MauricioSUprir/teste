@@ -634,6 +634,12 @@ export class Ui {
     geo.sea.forEach(([x, z], i) => (i ? g.lineTo(tx(x), tz(z)) : g.moveTo(tx(x), tz(z))));
     g.closePath();
     g.fill();
+    for (const lake of geo.lakes) {
+      g.beginPath();
+      lake.forEach(([x, z], i) => (i ? g.lineTo(tx(x), tz(z)) : g.moveTo(tx(x), tz(z))));
+      g.closePath();
+      g.fill();
+    }
     g.strokeStyle = "rgba(232,213,174,0.85)";
     g.lineCap = "round";
     g.lineJoin = "round";

@@ -12,7 +12,11 @@ export type P2 = readonly [number, number];
  * Curva Catmull-Rom (centrípeta) pelos pontos, amostrada a cada `step` metros.
  * Fechada: o último ponto liga no primeiro e a linha devolvida termina onde começa.
  */
-export function smoothLine(ctrl: readonly P2[], step = 4, closed = false): P2[] {
+export function smoothLine(
+  ctrl: readonly P2[],
+  step = 4,
+  closed = false,
+): P2[] {
   if (ctrl.length < 2) return ctrl.slice();
   const pts: P2[] = [];
   const n = ctrl.length;
@@ -35,7 +39,8 @@ export function smoothLine(ctrl: readonly P2[], step = 4, closed = false): P2[] 
 const extend = (a: P2, b: P2): P2 => [2 * a[0] - b[0], 2 * a[1] - b[1]];
 
 function centripetal(p0: P2, p1: P2, p2: P2, p3: P2, u: number): P2 {
-  const t = (a: P2, b: P2) => Math.max(1e-4, Math.sqrt(Math.hypot(b[0] - a[0], b[1] - a[1])));
+  const t = (a: P2, b: P2) =>
+    Math.max(1e-4, Math.sqrt(Math.hypot(b[0] - a[0], b[1] - a[1])));
   const t0 = 0;
   const t1 = t0 + t(p0, p1);
   const t2 = t1 + t(p1, p2);
@@ -64,7 +69,8 @@ export function resample(pts: readonly P2[], step: number): P2[] {
 
 export function lineLength(pts: readonly P2[]): number {
   let s = 0;
-  for (let i = 1; i < pts.length; i++) s += Math.hypot(pts[i]![0] - pts[i - 1]![0], pts[i]![1] - pts[i - 1]![1]);
+  for (let i = 1; i < pts.length; i++)
+    s += Math.hypot(pts[i]![0] - pts[i - 1]![0], pts[i]![1] - pts[i - 1]![1]);
   return s;
 }
 
@@ -109,7 +115,9 @@ export function curveRadii(pts: readonly P2[], span = 2): number[] {
     const ab = Math.hypot(b[0] - a[0], b[1] - a[1]);
     const bc = Math.hypot(c[0] - b[0], c[1] - b[1]);
     const ca = Math.hypot(a[0] - c[0], a[1] - c[1]);
-    const cross = Math.abs((b[0] - a[0]) * (c[1] - a[1]) - (b[1] - a[1]) * (c[0] - a[0]));
+    const cross = Math.abs(
+      (b[0] - a[0]) * (c[1] - a[1]) - (b[1] - a[1]) * (c[0] - a[0]),
+    );
     return cross < 1e-9 ? Infinity : (ab * bc * ca) / (2 * cross);
   });
 }
@@ -122,7 +130,11 @@ export class LineIndex {
     readonly pts: readonly P2[],
     private readonly cell = 24,
   ) {
-    for (let i = 1; i < pts.length; i++) this.s.push(this.s[i - 1]! + Math.hypot(pts[i]![0] - pts[i - 1]![0], pts[i]![1] - pts[i - 1]![1]));
+    for (let i = 1; i < pts.length; i++)
+      this.s.push(
+        this.s[i - 1]! +
+          Math.hypot(pts[i]![0] - pts[i - 1]![0], pts[i]![1] - pts[i - 1]![1]),
+      );
     for (let i = 0; i + 1 < pts.length; i++) {
       const a = pts[i]!;
       const b = pts[i + 1]!;
@@ -130,12 +142,13 @@ export class LineIndex {
       const x1 = Math.floor(Math.max(a[0], b[0]) / cell);
       const z0 = Math.floor(Math.min(a[1], b[1]) / cell);
       const z1 = Math.floor(Math.max(a[1], b[1]) / cell);
-      for (let x = x0; x <= x1; x++) for (let z = z0; z <= z1; z++) {
-        const k = `${x},${z}`;
-        const l = this.buckets.get(k);
-        if (l) l.push(i);
-        else this.buckets.set(k, [i]);
-      }
+      for (let x = x0; x <= x1; x++)
+        for (let z = z0; z <= z1; z++) {
+          const k = `${x},${z}`;
+          const l = this.buckets.get(k);
+          if (l) l.push(i);
+          else this.buckets.set(k, [i]);
+        }
     }
   }
 
@@ -147,7 +160,11 @@ export class LineIndex {
    * Ponto da linha mais perto de (x, z), procurando até `reach` metros.
    * Devolve a distância, a posição ao longo da linha (s) e o lado (+ = direita).
    */
-  nearest(x: number, z: number, reach: number): { d: number; s: number; side: number } | null {
+  nearest(
+    x: number,
+    z: number,
+    reach: number,
+  ): { d: number; s: number; side: number } | null {
     const c = this.cell;
     const r = Math.ceil(reach / c);
     const cx = Math.floor(x / c);
@@ -166,14 +183,21 @@ export class LineIndex {
           const dx = b[0] - a[0];
           const dz = b[1] - a[1];
           const l2 = dx * dx + dz * dz || 1;
-          const t = Math.max(0, Math.min(1, ((x - a[0]) * dx + (z - a[1]) * dz) / l2));
+          const t = Math.max(
+            0,
+            Math.min(1, ((x - a[0]) * dx + (z - a[1]) * dz) / l2),
+          );
           const px = a[0] + dx * t;
           const pz = a[1] + dz * t;
           const d = Math.hypot(x - px, z - pz);
           if (d <= reach && (!best || d < best.d)) {
             // lado: produto com a direita do trecho
             const side = (x - px) * dz - (z - pz) * dx;
-            best = { d, s: this.s[seg]! + Math.sqrt(l2) * t, side: side >= 0 ? 1 : -1 };
+            best = {
+              d,
+              s: this.s[seg]! + Math.sqrt(l2) * t,
+              side: side >= 0 ? 1 : -1,
+            };
           }
         }
       }
@@ -183,7 +207,11 @@ export class LineIndex {
 }
 
 /** Valor amostrado a cada ponto da linha, lido numa distância `s` qualquer. */
-export function sampleAt(s: readonly number[], values: readonly number[], at: number): number {
+export function sampleAt(
+  s: readonly number[],
+  values: readonly number[],
+  at: number,
+): number {
   if (at <= 0) return values[0]!;
   const n = s.length;
   if (at >= s[n - 1]!) return values[n - 1]!;
@@ -206,7 +234,12 @@ export function sampleAt(s: readonly number[], values: readonly number[], at: nu
 export function roadProfile(
   ground: readonly number[],
   s: readonly number[],
-  opts: { window: number; maxGrade: number; pins?: ReadonlyArray<{ i: number; y: number }>; min?: number },
+  opts: {
+    window: number;
+    maxGrade: number;
+    pins?: ReadonlyArray<{ i: number; y: number }>;
+    min?: number;
+  },
 ): number[] {
   const n = ground.length;
   const out = new Array<number>(n);
@@ -219,7 +252,8 @@ export function roadProfile(
     while (s[lo]! < s[i]! - opts.window / 2) sum -= ground[lo++]!;
     out[i] = sum / (hi - lo);
   }
-  if (opts.min !== undefined) for (let i = 0; i < n; i++) out[i] = Math.max(opts.min, out[i]!);
+  if (opts.min !== undefined)
+    for (let i = 0; i < n; i++) out[i] = Math.max(opts.min, out[i]!);
   const pinned = new Uint8Array(n);
   // perto de um ponto preso o perfil vai até ele em rampa suave (sem degrau)
   for (const p of opts.pins ?? []) {
@@ -227,37 +261,43 @@ export function roadProfile(
     pinned[p.i] = 1;
   }
   // rampa máxima: relaxa a partir dos pontos presos (várias passadas)
-  for (let pass = 0; pass < 200; pass++) {
-    let changed = false;
-    for (let i = 1; i < n; i++) {
-      const lim = (s[i]! - s[i - 1]!) * opts.maxGrade;
-      if (pinned[i]) continue;
-      if (out[i]! > out[i - 1]! + lim) {
-        out[i] = out[i - 1]! + lim;
-        changed = true;
-      } else if (out[i]! < out[i - 1]! - lim) {
-        out[i] = out[i - 1]! - lim;
-        changed = true;
+  const relax = () => {
+    for (let pass = 0; pass < 200; pass++) {
+      let changed = false;
+      for (let i = 1; i < n; i++) {
+        const lim = (s[i]! - s[i - 1]!) * opts.maxGrade;
+        if (pinned[i]) continue;
+        if (out[i]! > out[i - 1]! + lim) {
+          out[i] = out[i - 1]! + lim;
+          changed = true;
+        } else if (out[i]! < out[i - 1]! - lim) {
+          out[i] = out[i - 1]! - lim;
+          changed = true;
+        }
       }
-    }
-    for (let i = n - 2; i >= 0; i--) {
-      const lim = (s[i + 1]! - s[i]!) * opts.maxGrade;
-      if (pinned[i]) continue;
-      if (out[i]! > out[i + 1]! + lim) {
-        out[i] = out[i + 1]! + lim;
-        changed = true;
-      } else if (out[i]! < out[i + 1]! - lim) {
-        out[i] = out[i + 1]! - lim;
-        changed = true;
+      for (let i = n - 2; i >= 0; i--) {
+        const lim = (s[i + 1]! - s[i]!) * opts.maxGrade;
+        if (pinned[i]) continue;
+        if (out[i]! > out[i + 1]! + lim) {
+          out[i] = out[i + 1]! + lim;
+          changed = true;
+        } else if (out[i]! < out[i + 1]! - lim) {
+          out[i] = out[i + 1]! - lim;
+          changed = true;
+        }
       }
+      if (!changed) break;
     }
-    if (!changed) break;
-  }
-  // suaviza as quebras de rampa (sem mexer nos pontos presos); a média de
-  // vizinhos não aumenta a rampa máxima
+  };
+  relax();
+  // suaviza as quebras de rampa (sem mexer nos pontos presos)
   for (let pass = 0; pass < 6; pass++) {
     const prev = out.slice();
-    for (let i = 1; i + 1 < n; i++) if (!pinned[i]) out[i] = (prev[i - 1]! + 2 * prev[i]! + prev[i + 1]!) / 4;
+    for (let i = 1; i + 1 < n; i++)
+      if (!pinned[i]) out[i] = (prev[i - 1]! + 2 * prev[i]! + prev[i + 1]!) / 4;
   }
+  // com pontos a espaços diferentes (o ponto exato de cada encontro) a média
+  // pode passar da rampa máxima perto de um ponto preso: relaxa de novo
+  relax();
   return out;
 }

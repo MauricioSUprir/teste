@@ -15,7 +15,9 @@ import { OrlaKit, scaleUVs, template } from "../orla/kit";
 import * as T from "../orla/textures";
 import type { Lot } from "./bairros";
 import type { Region } from "./regiao";
-import { DISTRICTS, districtY } from "./plano";
+import { buildLagoa } from "./buildLagoa";
+import { type OesteCtx, buildOeste } from "./buildOeste";
+import { DISTRICTS, LARGOS, districtY } from "./plano";
 import { TELHA_M, chapaTextures, gradilTexture, telhaTextures } from "./texturas";
 
 /**
@@ -43,6 +45,8 @@ export interface BuiltBairros {
   meshes: number;
   containers: number;
   trees: number;
+  /** Bancos do parque da lagoa (0 sem a lagoa). */
+  lagoaBenches: number;
 }
 
 type RGB = readonly [number, number, number];
@@ -151,7 +155,7 @@ export function wall(g: Geo, F: Frame, ax: number, az: number, bx: number, bz: n
 }
 
 /** Oitão: triângulo vertical sobre a linha A–B (A à esquerda de quem olha de fora), com o topo em (tx, ty, tz). */
-function gable(g: Geo, F: Frame, ax: number, az: number, bx: number, bz: number, y0: number, tx: number, ty: number, tz: number, uv: readonly number[], color: RGBA = WHITE): void {
+export function gable(g: Geo, F: Frame, ax: number, az: number, bx: number, bz: number, y0: number, tx: number, ty: number, tz: number, uv: readonly number[], color: RGBA = WHITE): void {
   const n = F.dir(bz - az, -(bx - ax));
   const [u0, v0, u1, v1] = uv as [number, number, number, number];
   g.tri(F.p(ax, y0, az), F.p(bx, y0, bz), F.p(tx, ty, tz), n, [u0, v0, u1, v0, (u0 + u1) / 2, v1], color);
@@ -705,8 +709,21 @@ export function buildBairros(kit: OrlaKit, region: Region, lots: readonly Lot[])
     else if (l.kind === "casa") casa(l);
     else if (l.kind === "armazem") armazem(l);
     else if (l.kind === "escritorio") escritorio(l);
-    // hospitais, delegacias e o presídio: buildCivico.ts
+    // hospitais, delegacias e o presídio: buildCivico.ts; o posto de estrada: posto.ts
   }
+  // oeste e meio (v0.13.0): zona industrial, sítios, padaria, borracharia e o parque da lagoa
+  const oesteCtx: OesteCtx = {
+    kit,
+    region,
+    G,
+    solid,
+    mats: { casa: casaMat, armazem: armazemMat, escritorio: escritorioMat, telha: matTelha, fibro: matFibro, chapa: matChapa, pedra: matPedra, cimalha: matCimalha, madeira: matMadeira, concreto: matConcreto, metal: matMetal, escuro: matEscuro, gradil: matGradil },
+    plain: { casa: plain.classic, armazem: plain.armazem, escritorio: plain.deco },
+    emissive,
+    treeSpots,
+  };
+  const oeste = buildOeste(oesteCtx, lots);
+  const lagoa = net.roads.some((q) => q.plan.id === "lagoa") ? buildLagoa(oesteCtx, matPedra, matConcreto) : null;
 
   // ------------------------------------------- cais, pátio, contêineres, guindastes
   const cais = net.roads.find((q) => q.plan.id === "cais");
@@ -795,7 +812,7 @@ export function buildBairros(kit: OrlaKit, region: Region, lots: readonly Lot[])
   // --------------------------------------------- árvores das calçadas e da praça
   const tr = createRng(kit.layout.seed + 913);
   net.roads.forEach((road) => {
-    if (road.plan.district !== "jardim" || road.sidewalk <= 0) return;
+    if ((road.plan.district !== "jardim" && road.plan.district !== "vila") || road.sidewalk <= 0) return;
     const L = road.s[road.s.length - 1]!;
     for (let s = 8; s < L - 8; s += tr.range(14, 20)) {
       let i = 1;
@@ -817,15 +834,19 @@ export function buildBairros(kit: OrlaKit, region: Region, lots: readonly Lot[])
         // longe das esquinas (outra via perto) e dos portões das casas
         const q = net.roadAt(x, z, 20);
         if (!q || net.roads[q.r] !== road || net.clearance(x, z) < -road.sidewalk + 0.5) continue;
-        if (lots.some((l) => l.kind === "casa" && Math.hypot(l.x - x, l.z - z) < l.d / 2 + 4.5)) continue;
-        treeSpots.push({ x, y: y + 0.15, z, s: tr.range(0.8, 1.1), district: "jardim" });
+        // longe dos portões das casas e da frente da padaria (o letreiro fica à vista)
+        if (lots.some((l) => (l.kind === "casa" || l.kind === "padaria") && Math.hypot(l.x - x, l.z - z) < l.d / 2 + 4.5)) continue;
+        treeSpots.push({ x, y: y + 0.15, z, s: tr.range(0.8, 1.1), district: road.plan.district });
       }
     }
   });
-  const largo = net.roads.find((q) => q.plan.id === "largo");
-  const igrejaLot = lots.find((l) => l.kind === "igreja" && l.district === "centro");
-  const centro = DISTRICTS.find((q) => q.id === "centro")!;
-  if (largo) {
+  // praças dos largos (Centro Antigo e Vila Aurora): piso de pedra portuguesa e árvores
+  const largos = LARGOS.flatMap((g) => {
+    const road = net.roads.find((q) => q.plan.id === g.road);
+    const D = DISTRICTS.find((q) => q.id === g.district);
+    return road && D ? [{ g, road, D, igrejaLot: lots.find((l) => l.kind === "igreja" && l.district === g.district) }] : [];
+  });
+  for (const { road: largo, D, igrejaLot, g } of largos) {
     // piso da praça: calçada de pedra no miolo do largo, na altura do meio-fio
     // (segue a ladeira do bairro: o centro sobe para o morro)
     const n = largo.pts.length;
@@ -856,36 +877,89 @@ export function buildBairros(kit: OrlaKit, region: Region, lots: readonly Lot[])
       return [ix, largo.y[i]! + 0.12, iz];
     });
     const piso = new Geo();
-    const c: V3 = [cx, districtY(centro, cz) + 0.13, cz];
+    const c: V3 = [cx, districtY(D, cz) + 0.13, cz];
     for (let i = 0; i < n; i++) {
       const a = ring[i]!;
       const b = ring[(i + 1) % n]!;
       piso.tri(c, a, b, [0, 1, 0], [c[0], c[2], a[0], a[2], b[0], b[2]]);
     }
     // malha própria: também é o chão da física (o relevo fica 0,5 m abaixo)
-    const pm = piso.toMesh("praca-piso", scene, false);
+    const pm = piso.toMesh(g.road === "largo" ? "praca-piso" : `praca-piso-${g.district}`, scene, false);
     if (pm) {
       pm.material = matCalcada;
       kit.register(pm, { far: kit.ranges.fogCut });
       collision.addMesh(pm);
+    }
+    const adro = (x: number, z: number) => {
+      if (!igrejaLot) return false;
+      // fora do adro da igreja (a frente dela olha para o lado do yaw)
+      const f = (x - igrejaLot.x) * Math.sin(igrejaLot.yaw) + (z - igrejaLot.z) * Math.cos(igrejaLot.yaw);
+      const r = (x - igrejaLot.x) * Math.cos(igrejaLot.yaw) - (z - igrejaLot.z) * Math.sin(igrejaLot.yaw);
+      return Math.abs(r) < igrejaLot.w / 2 + 3 && f > -igrejaLot.d / 2 - 3 && f < igrejaLot.d / 2 + 14;
+    };
+    // coreto e bancos na praça da vila (do lado oposto ao da capela)
+    let coreto: [number, number] | null = null;
+    if (g.district === "vila") {
+      const y = districtY(D, cz) + 0.13;
+      const F = new Frame(cx - 22, cz - 4, 0);
+      if (net.clearance(F.x, F.z) > 7 && !adro(F.x, F.z)) {
+        coreto = [F.x, F.z];
+        const cimC = G(D.id, matCimalha);
+        const branco: RGBA = [0.96, 0.95, 0.92, 1];
+        cimC.prism(F.x, y - 0.3, F.z, 4.2, 1.1, 8, [0.86, 0.82, 0.74, 1]);
+        for (let k = 0; k < 3; k++) lbox(cimC, F, 0, y - 0.3, 4.3 + k * 0.35, 2.2, 0.8 - k * 0.27, 0.36, [0.8, 0.77, 0.7, 1]);
+        for (let k = 0; k < 8; k++) {
+          const a = ((k + 0.5) / 8) * Math.PI * 2;
+          const px = F.x + Math.cos(a) * 3.8;
+          const pz = F.z + Math.sin(a) * 3.8;
+          cimC.prism(px, y + 0.8, pz, 0.14, 3.1, 8, branco);
+          collision.addCylinder(new Vector3(px, y + 0.8, pz), 3.1, 0.16);
+        }
+        G(D.id, matGradil, false, false).prism(F.x, y + 0.8, F.z, 3.8, 0.9, 8, WHITE, false);
+        cimC.prism(F.x, y + 3.9, F.z, 4.3, 0.3, 8, branco);
+        const roofC = G(D.id, matTelha);
+        const peak: V3 = [F.x, y + 6.3, F.z];
+        for (let k = 0; k < 8; k++) {
+          const a0 = (k / 8) * Math.PI * 2;
+          const a1 = ((k + 1) / 8) * Math.PI * 2;
+          slope(roofC, [[F.x + Math.cos(a1) * 4.7, y + 4.1, F.z + Math.sin(a1) * 4.7], [F.x + Math.cos(a0) * 4.7, y + 4.1, F.z + Math.sin(a0) * 4.7], peak], TELHA_M, [0.66, 0.7, 0.78, 1]);
+        }
+        collision.addCylinder(new Vector3(F.x, y - 0.3, F.z), 1.1, 4.2);
+        kit.cityLights.add({ position: new Vector3(F.x, y + 3.6, F.z), direction: new Vector3(0, -1, 0), color: LIGHT_COLORS.street, intensity: 260, range: 10, angle: 2.6, inner: 1.6 });
+      }
+      // bancos em volta, de frente para o miolo da praça
+      for (let k = 0; k < 10; k++) {
+        const a = (k / 10) * Math.PI * 2 + 0.2;
+        const bx = cx + Math.cos(a) * 28;
+        const bz = cz + Math.sin(a) * 19;
+        if (net.clearance(bx, bz) < 2 || adro(bx, bz) || !insidePoly(largo.pts, bx, bz)) continue;
+        if (coreto && Math.hypot(bx - coreto[0], bz - coreto[1]) < 7) continue;
+        const F = new Frame(bx, bz, Math.atan2(cx - bx, cz - bz));
+        lbox(G(D.id, matMadeira), F, 0, y + 0.42, 0, 1.8, 0.08, 0.5, [0.66, 0.5, 0.38, 1]);
+        lbox(G(D.id, matMadeira), F, 0, y + 0.55, -0.27, 1.8, 0.45, 0.06, [0.66, 0.5, 0.38, 1]);
+        for (const sx of [-0.7, 0.7]) lbox(G(D.id, matCimalha), F, sx, y, 0, 0.14, 0.42, 0.5, [0.55, 0.55, 0.55, 1]);
+        collision.addBox(new Vector3(bx, y + 0.25, bz), new Vector3(1.3, 0.5, 1.3), F.yaw);
+      }
     }
     const xs = largo.pts.map((p) => p[0]);
     const zs = largo.pts.map((p) => p[1]);
     for (let x = Math.min(...xs) + 4; x < Math.max(...xs) - 4; x += 8) {
       for (let z = Math.min(...zs) + 4; z < Math.max(...zs) - 4; z += 8) {
         if (net.clearance(x, z) < 1.5) continue;
-        // dentro do anel do largo e fora do adro da igreja
-        if (igrejaLot && Math.abs(x - igrejaLot.x) < igrejaLot.w / 2 + 3 && z > igrejaLot.z - igrejaLot.d / 2 - 14 && z < igrejaLot.z + igrejaLot.d / 2 + 3) continue;
+        // dentro do anel do largo e fora do adro da igreja e do coreto
+        if (adro(x, z)) continue;
         if (!insidePoly(largo.pts, x, z)) continue;
+        if (coreto && Math.hypot(x - coreto[0], z - coreto[1]) < 8) continue;
         const tx = x + tr.range(-1, 1);
         const tz = z + tr.range(-1, 1);
-        treeSpots.push({ x: tx, y: districtY(centro, tz) + 0.13, z: tz, s: tr.range(0.95, 1.2), district: "centro" });
+        treeSpots.push({ x: tx, y: districtY(D, tz) + 0.13, z: tz, s: tr.range(0.95, 1.2), district: D.id });
       }
     }
   }
   // quintais: árvores no miolo das quadras, atrás dos sobrados e das casas
   for (const d of DISTRICTS) {
-    if (d.id === "porto") continue;
+    // porto e indústria: pátios; lagoa: o parque tem as suas
+    if (d.id === "porto" || d.id === "industria" || d.id === "lagoa") continue;
     const deep = d.id === "centro" ? 19 : 17;
     for (let x = d.x0 + 8; x < d.x1 - 8; x += 9) {
       for (let z = d.z0 + 8; z < d.z1 - 8; z += 9) {
@@ -893,7 +967,7 @@ export function buildBairros(kit: OrlaKit, region: Region, lots: readonly Lot[])
         const tx = x + tr.range(-3, 3);
         const tz = z + tr.range(-3, 3);
         if (net.clearance(tx, tz) < deep) continue;
-        if (largo && insidePoly(largo.pts, tx, tz)) continue;
+        if (largos.some((q) => insidePoly(q.road.pts, tx, tz))) continue;
         if (lots.some((l) => Math.abs(l.x - tx) < l.w / 2 + l.d / 2 + 2 && Math.abs(l.z - tz) < l.w / 2 + l.d / 2 + 2 && insideLot(l, tx, tz, 2))) continue;
         // no miolo da quadra ninguém chega: sem colisão (deixa a física mais leve)
         treeSpots.push({ x: tx, y: region.height(tx, tz), z: tz, s: tr.range(0.8, 1.15), district: d.id, collide: false });
@@ -920,10 +994,10 @@ export function buildBairros(kit: OrlaKit, region: Region, lots: readonly Lot[])
   });
   const common = lots.filter((l) => !l.civic);
   const city = common.filter((l) => l.district === "cidade").length;
-  return { buildings: common.length - city, cityLots: city, triangles, meshes, containers, trees };
+  return { buildings: common.length - city, cityLots: city, triangles, meshes, containers: containers + oeste.containers, trees, lagoaBenches: lagoa?.benches ?? 0 };
 }
 
-interface TreeSpot {
+export interface TreeSpot {
   x: number;
   y: number;
   z: number;
@@ -942,7 +1016,7 @@ function insideLot(l: Lot, x: number, z: number, pad: number): boolean {
   return Math.abs(f) < l.d / 2 + pad && Math.abs(r) < l.w / 2 + pad;
 }
 
-function insidePoly(poly: ReadonlyArray<readonly [number, number]>, x: number, z: number): boolean {
+export function insidePoly(poly: ReadonlyArray<readonly [number, number]>, x: number, z: number): boolean {
   let c = false;
   for (let i = 0, j = poly.length - 1; i < poly.length; j = i++) {
     const [xi, zi] = poly[i]!;

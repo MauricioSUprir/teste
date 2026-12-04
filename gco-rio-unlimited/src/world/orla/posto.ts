@@ -151,10 +151,12 @@ export function buildPostos(kit: OrlaKit, postos: readonly PostoSpec[]): number 
     const innerX = c === -1 ? x1 : x0;
     /** Ponto a `a` m da esquina (para dentro do lote) e `b` m da calçada. */
     const at = (a: number, b: number) => [cornerX - c * a, line - f * b] as const;
-    const g = 0.15;
+    const g = p.level ? p.level.y : 0.15;
 
     // piso de concreto do lote inteiro
     box(matPiso, W, 0.05, D, (x0 + x1) / 2, g, (z0 + z1) / 2, false, true);
+    // nos bairros novos: base maciça até o terreno (o piso é o chão da física)
+    if (p.level) box(matWall, W, g - p.level.base, D, (x0 + x1) / 2, p.level.base, (z0 + z1) / 2, true, true);
 
     // ---- cobertura sobre as bombas ----
     // mesma conta de `canopyRect` (onde o carro abastece)
@@ -241,6 +243,8 @@ export function buildPostos(kit: OrlaKit, postos: readonly PostoSpec[]): number 
     const mh = 2.6;
     box(matWall, W, mh, 0.25, (x0 + x1) / 2, g, back + f * 0.125, true, true);
     box(matWall, 0.25, mh, D - 0.25, innerX + c * 0.35, g, (z0 + z1) / 2 + f * 0.125, true, true);
+    // sem rua transversal: mureta do lado da cobertura, do fundo até perto da calçada
+    if (p.level) box(matWall, 0.25, 1, D - 3, cornerX - c * 0.15, g, (z0 + z1) / 2 - f * 1.5, true, true);
   }
 
   for (const [m, meshes] of byMat) {

@@ -66,6 +66,7 @@ describe("guia da missão: rota pelas ruas", () => {
   });
 
   it("entre cruzamentos sorteados: sai do jogador, chega no alvo e vai sempre por cima das ruas", () => {
+    const vila = DISTRICTS.find((d) => d.id === "vila")!;
     const r = rng(2026);
     const nodes = g.nodes.filter((n) => n.kind !== "borda");
     let tried = 0;
@@ -82,7 +83,10 @@ describe("guia da missão: rota pelas ruas", () => {
       expect(pts[pts.length - 1]).toEqual(to);
       const straight = Math.hypot(to.x - from.x, to.z - from.z);
       expect(route!.length).toBeGreaterThanOrEqual(straight - 0.01);
-      expect(route!.length).toBeLessThan(straight * 4 + 200);
+      // a Vila Aurora fica no alto da crista e só tem a saída pelo alto do
+      // Mirante: de lá até o vale do outro lado (lagoa, sítios) a estrada dá a volta
+      const ridge = [a, b].some((n) => n.x > vila.x0 && n.x < vila.x1 && n.z > vila.z0 && n.z < vila.z1);
+      expect(route!.length).toBeLessThan(straight * (ridge ? 6 : 4) + 200);
       // tirando os pedacinhos fora da rua (começo e fim), é tudo rua
       onRoads(pts, 1, pts.length - 2);
       tried++;

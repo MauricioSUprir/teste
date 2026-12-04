@@ -3,7 +3,7 @@
  * becos das comunidades, litoral e nomes dos lugares. Montado uma vez.
  */
 import type { Game } from "../core/Game";
-import { COAST_EAST, COAST_WEST, DISTRICTS, MAP_LIMITS, PEDRA_DO_FAROL } from "../world/regiao/plano";
+import { COAST_EAST, COAST_WEST, DISTRICTS, MAP_LIMITS, PEDRA_DO_FAROL, lagoaAt } from "../world/regiao/plano";
 
 export type P = readonly [number, number];
 
@@ -28,6 +28,8 @@ export interface MapGeometry {
   paths: Array<{ w: number; pts: P[] }>;
   /** Contorno do mar (polígono). */
   sea: P[];
+  /** Lagos (polígonos): a Lagoa das Garças. */
+  lakes: P[][];
   /** Faixa de areia da praia: x0, x1, z da calçada (0) e da linha d'água. */
   beach: { x0: number; x1: number; z0: number; z1: number };
   /** Retângulos dos bairros e das comunidades (fundo um pouco mais claro). */
@@ -96,6 +98,7 @@ export function mapGeometry(game: Game): MapGeometry {
     roads: [...city, ...region],
     paths,
     sea,
+    lakes: game.orla.region.net.roads.some((r) => r.plan.id === "lagoa") ? [Array.from({ length: 48 }, (_, i): P => lagoaAt((i / 48) * Math.PI * 2, 0))] : [],
     beach: { x0: -ORLA_HALF, x1: ORLA_HALF, z0: 0, z1: w },
     areas,
     labels,

@@ -169,6 +169,13 @@ export function buildRegionNetwork(terrain: RegionTerrain): RegionNetwork {
 
   // ---- 2) encontros: pontas e cruzamentos, juntando os que ficam a menos de 4 m ----
   type Cand = { x: number; z: number; members: Array<{ r: number; s: number }>; city: boolean };
+  // numa via fechada o fim é o começo: s perto do comprimento vira 0
+  const lenOf = (r: number) => sOf[r]![sOf[r]!.length - 1]!;
+  const norm = (r: number, s: number) => (plans[r]!.closed && s > lenOf(r) - 1 ? 0 : s);
+  const sameStop = (r: number, a: number, b: number) => {
+    const d = Math.abs(a - b);
+    return (plans[r]!.closed ? Math.min(d, lenOf(r) - d) : d) < 6;
+  };
   const cands: Cand[] = [];
   plans.forEach((p, i) => {
     if (p.closed) return;
@@ -179,7 +186,7 @@ export function buildRegionNetwork(terrain: RegionTerrain): RegionNetwork {
       const members = [{ r: i, s }];
       if (end && "on" in end) {
         const j = target(end.on);
-        members.push({ r: j, s: nearestOn(lines[j]!, sOf[j]!, P[0], P[1]).s });
+        members.push({ r: j, s: norm(j, nearestOn(lines[j]!, sOf[j]!, P[0], P[1]).s) });
       }
       cands.push({ x: P[0], z: P[1], members, city: !!end && "city" in end });
     }
@@ -203,8 +210,8 @@ export function buildRegionNetwork(terrain: RegionTerrain): RegionNetwork {
             x: a0[0] + (a1[0] - a0[0]) * x.t,
             z: a0[1] + (a1[1] - a0[1]) * x.t,
             members: [
-              { r: i, s: sOf[i]![a]! + (sOf[i]![a + 1]! - sOf[i]![a]!) * x.t },
-              { r: j, s: sOf[j]![b]! + (sOf[j]![b + 1]! - sOf[j]![b]!) * x.u },
+              { r: i, s: norm(i, sOf[i]![a]! + (sOf[i]![a + 1]! - sOf[i]![a]!) * x.t) },
+              { r: j, s: norm(j, sOf[j]![b]! + (sOf[j]![b + 1]! - sOf[j]![b]!) * x.u) },
             ],
             city: false,
           });
@@ -221,7 +228,7 @@ export function buildRegionNetwork(terrain: RegionTerrain): RegionNetwork {
     }
     m.city ||= c.city;
     for (const mem of c.members) {
-      if (!m.members.some((o) => o.r === mem.r && Math.abs(o.s - mem.s) < 6)) m.members.push(mem);
+      if (!m.members.some((o) => o.r === mem.r && sameStop(mem.r, o.s, mem.s))) m.members.push(mem);
     }
   }
 
@@ -239,13 +246,26 @@ export function buildRegionNetwork(terrain: RegionTerrain): RegionNetwork {
     ringY /= n;
   }
   const districtOf = (p: RoadPlan) => (p.district ? DISTRICTS.find((d) => d.id === p.district)! : null);
+  /** A via passa pelo encontro (não termina nele). */
+  const through = (m: { r: number; s: number }) => !plans[m.r]!.closed && m.s > 1 && m.s < sOf[m.r]![sOf[m.r]!.length - 1]! - 1;
+  /**
+   * Encontro "solto" (v0.13.0): uma estrada passa por ele e as outras só
+   * chegam (acessos). A altura dele é a da estrada que passa, calculada antes
+   * sem ele: um acesso novo não entorta o perfil da via expressa nem o do
+   * Mirante (que já sobem no limite da rampa).
+   */
+  const softOf = new Map<number, number>();
   const junctions: RegionJunction[] = merged.map((c, id) => {
     let y: number;
     const dist = c.members.map((m) => districtOf(plans[m.r]!)).find((d) => d);
+    const main = c.members.filter(through);
     if (c.city) y = 0;
     else if (dist) y = districtY(dist, c.z);
     else if (c.members.some((m) => m.r === ringIdx)) y = ringY;
-    else {
+    else if (main.length === 1) {
+      softOf.set(id, main[0]!.r);
+      y = NaN; // preenchida no passo 4, com o perfil da estrada que passa
+    } else {
       let sum = 0;
       let n = 0;
       for (let a = 0; a < 8; a++) {
@@ -277,7 +297,11 @@ export function buildRegionNetwork(terrain: RegionTerrain): RegionNetwork {
   });
 
   // ---- 4) perfis das vias ----
-  const roads: RegionRoad[] = plans.map((p, i) => {
+  // primeiro as estradas que passam pelos encontros soltos (sem eles), depois
+  // a altura desses encontros, e por fim as outras vias, presas em todos
+  const main = new Set(softOf.values());
+  const built = new Map<number, RegionRoad>();
+  const profileOf = (p: RoadPlan, i: number): RegionRoad => {
     const cls = ROAD_CLASS[p.cls];
     const district = districtOf(p);
     const stops: RoadStop[] = [];
@@ -309,18 +333,29 @@ export function buildRegionNetwork(terrain: RegionTerrain): RegionNetwork {
     else if (p.cls === "anel") y = pts.map(() => ringY);
     else {
       const ground = pts.map((q) => terrain.natural(q[0], q[1]));
-      const pins = stops.map((st) => {
-        let k = 0;
-        while (k + 1 < s.length && s[k + 1]! <= st.s) k++;
-        if (k + 1 < s.length && st.s - s[k]! > s[k + 1]! - st.s) k++;
-        return { i: k, y: junctions[st.j]!.y };
-      });
+      const pins = stops
+        .filter((st) => Number.isFinite(junctions[st.j]!.y))
+        .map((st) => {
+          let k = 0;
+          while (k + 1 < s.length && s[k + 1]! <= st.s) k++;
+          if (k + 1 < s.length && st.s - s[k]! > s[k + 1]! - st.s) k++;
+          return { i: k, y: junctions[st.j]!.y };
+        });
       y = roadProfile(ground, s, { window: p.cls === "expressa" ? 160 : 70, maxGrade: p.maxGrade ?? cls.maxGrade, pins, min: 1.2 });
       // pontas presas: a cidade fica em 0 (o mínimo acima não vale ali)
       for (const pin of pins) y[pin.i] = pin.y;
     }
     return { plan: p, pts, s, y, hw: roadHalfWidth(p.cls), sidewalk: cls.sidewalk, closed: !!p.closed, district, stops };
+  };
+  plans.forEach((p, i) => {
+    if (main.has(i)) built.set(i, profileOf(p, i));
   });
+  for (const [id, r] of softOf) {
+    const j = junctions[id]!;
+    const road = built.get(r)!;
+    j.y = sampleAt(road.s, road.y, j.members.find((m) => m.r === r)!.s);
+  }
+  const roads: RegionRoad[] = plans.map((p, i) => built.get(i) ?? profileOf(p, i));
 
   // ---- 5) relevo final: corte e aterro em volta de cada via ----
   // grade de trechos: cada célula lista os trechos que podem influir nela

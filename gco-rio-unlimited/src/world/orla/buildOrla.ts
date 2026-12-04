@@ -10,7 +10,7 @@ import { type Region, createRegion } from "../regiao/regiao";
 import { MAP_LIMITS } from "../regiao/plano";
 import { SHOULDER_FLAT } from "../regiao/rede";
 import { type BuiltRoads, buildEstradas } from "../regiao/buildEstradas";
-import { createDistrictLots } from "../regiao/bairros";
+import { type Lot, createDistrictLots, postoFromLot } from "../regiao/bairros";
 import { createRoadLights } from "../regiao/postes";
 import { type BuiltBairros, buildBairros } from "../regiao/buildBairros";
 import { type FavelaLayout, createFavelaLayout } from "../favela/layout";
@@ -50,6 +50,8 @@ export interface BuiltOrla {
   regionStats: BuiltRoads & { reliefTriangles: number; reliefMeshes: number; roadLights: number };
   /** Prédios, cais e árvores dos bairros novos. */
   bairros: BuiltBairros;
+  /** Lotes dos bairros novos (dados): testes e mapa. */
+  districtLots: readonly Lot[];
   /** Variedade dos prédios da cidade: torres, sobrados, casas, galpões, igreja, postos e jardins. */
   variety: CityVariety;
   /** Hospitais, delegacias e o presídio (v0.11.0). */
@@ -76,6 +78,9 @@ export function buildOrla(scene: Scene, layout: OrlaLayout, collision: StaticCol
   setSeabed(region.height);
   const terrainMat = t("natureza", () => buildNature(kit, favela, region));
   t("prédios", () => buildBuildings(kit, placeSpecs, variety.buildings));
+  // lotes dos bairros novos: o posto de estrada entra junto com os postos da cidade
+  const lots = t("bairros (dados)", () => createDistrictLots(region.net, layout.seed));
+  lots.filter((l) => l.kind === "posto").forEach((l, i) => variety.postos.push(postoFromLot(l, i)));
   t("postos", () => buildPostos(kit, variety.postos));
   const places = t("estabelecimentos", () => buildPlaces(kit, placeSpecs));
   // postes da cidade e das vias novas (ruas dos bairros e via expressa)
@@ -91,7 +96,6 @@ export function buildOrla(scene: Scene, layout: OrlaLayout, collision: StaticCol
   };
   const favelaStats = t("comunidades", () => buildFavela(kit, favela, terrainMat, avoid));
   const roads = t("estradas", () => buildEstradas(kit, region));
-  const lots = t("bairros (dados)", () => createDistrictLots(region.net, layout.seed));
   // os sobrados, casas, galpões e a igreja da cidade usam os mesmos construtores dos bairros
   const bairros = t("bairros", () => buildBairros(kit, region, [...lots, ...cityLotsAsDistrictLots(variety.lots)]));
   // hospitais, delegacias e o presídio: os dos bairros e os da cidade
@@ -128,6 +132,7 @@ export function buildOrla(scene: Scene, layout: OrlaLayout, collision: StaticCol
     region,
     regionStats: { ...roads, reliefTriangles: kit.reliefStats.triangles, reliefMeshes: kit.reliefStats.meshes, roadLights: roadPoles.length },
     bairros,
+    districtLots: lots,
     variety,
     civic,
     civicStats,
