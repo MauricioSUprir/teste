@@ -162,8 +162,16 @@ for (const [idx, name] of [[2, "Cometa"], [3, "Poeira"]]) {
 }
 // o trânsito sorteia os modelos novos: espera aparecer um carro novo rodando
 // (o trânsito se renova devagar com o jogador parado; a proporção é conferida no teste de unidade)
+// no CI lento o trânsito em volta quase não se renova: a cada tanto o jogador vai para
+// a outra ponta da orla (a mais de 190 m os carros saem e entram outros, sorteados de novo)
 const seen = new Set();
-for (let i = 0; i < 40 && !NEW_CARS.some((m) => seen.has(m)); i++) {
+const ends = [START, { x: -150, z: START.z }];
+for (let i = 0; i < 60 && !NEW_CARS.some((m) => seen.has(m)); i++) {
+  if (i > 0 && i % 8 === 0) {
+    const e = ends[(i / 8) % 2];
+    await gco((a) => window.__gco.teleport(a.x, a.z, a.y), { x: e.x, z: e.z, y: W });
+    await simWait(2);
+  }
   const models = await gco(() => window.__gco.trafficCars().filter((c) => !c.police).map((c) => window.__gco.vehicle(c.id)?.model ?? ""));
   for (const m of models) seen.add(m);
   await simWait(1.5);
