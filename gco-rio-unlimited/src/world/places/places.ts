@@ -12,7 +12,7 @@ import type { BuildingSpec, OrlaLayout, RowKind } from "../orla/layout";
  * espelho, então as peças não viram do avesso.
  */
 
-export type PlaceKind = "padaria" | "lanchonete" | "mercado" | "farmacia" | "roupas" | "banco" | "tiro" | "bar" | "garagem" | "oficina";
+export type PlaceKind = "padaria" | "lanchonete" | "mercado" | "farmacia" | "roupas" | "banco" | "tiro" | "bar" | "garagem" | "oficina" | "imovel";
 export type FloorKind = "ladrilho" | "ceramica" | "porcelanato" | "madeira" | "cimento";
 export type RGB = readonly [number, number, number];
 
@@ -60,7 +60,14 @@ export type ModuleType =
   | "gunCase"
   | "targets"
   | "boxes"
-  | "coffee";
+  | "coffee"
+  // imóvel (v0.20.0)
+  | "bed"
+  | "sofa"
+  | "wardrobe"
+  | "stove"
+  | "curtain"
+  | "rug";
 
 /** Um móvel ou objeto da sala, em coordenadas locais. */
 export interface Module {
@@ -129,6 +136,8 @@ export interface PlaceSpec {
   items: ShopItem[];
   vehicle: boolean;
   seed: number;
+  /** Imóvel à venda (v0.20.0): preço e onde ficam a cama e o armário. */
+  home?: { price: number; tier: 0 | 1 | 2; bed: Spot; stash: Spot };
 }
 
 interface KindInfo {
@@ -337,7 +346,25 @@ export const KINDS: Readonly<Record<PlaceKind, KindInfo>> = {
     lampColor: COOL,
     items: [{ id: "pintura", name: "Pintura nova (cor sorteada)", price: 120 }],
   },
+  imovel: {
+    label: "Imóvel",
+    names: ["Quitinete da Ladeira", "Apartamento do Jardim", "Loft da Orla"],
+    floor: "madeira",
+    wall: [0.93, 0.88, 0.8],
+    accent: [0.24, 0.32, 0.3],
+    depth: [7.5, 9.5],
+    minWidth: 7.6,
+    width: [7.4, 8.6],
+    door: 1.2,
+    vehicle: false,
+    lamp: "pendente",
+    lampColor: WARM,
+    items: [],
+  },
 };
+
+/** Imóveis à venda (v0.20.0): do mais barato (no morro) ao mais caro (de frente para o mar). */
+export const HOME_PRICES: readonly [number, number, number] = [1500, 6000, 18000];
 
 /** Quantos de cada tipo, em que fileiras e para que lado a fachada pode olhar. */
 const PLAN: ReadonlyArray<{ kind: PlaceKind; rows: RowKind[]; facing: -1 | 1 | 0; near?: [number, number] }> = [
@@ -366,6 +393,10 @@ const PLAN: ReadonlyArray<{ kind: PlaceKind; rows: RowKind[]; facing: -1 | 1 | 0
   { kind: "garagem", rows: ["residencial", "encosta"], facing: 1 },
   { kind: "oficina", rows: ["comercial", "residencial"], facing: 1 },
   { kind: "oficina", rows: ["residencial", "encosta"], facing: 1 },
+  // imóveis à venda (v0.20.0), no fim da lista: as lojas de antes continuam nos mesmos prédios
+  { kind: "imovel", rows: ["encosta"], facing: 0 },
+  { kind: "imovel", rows: ["residencial"], facing: 0 },
+  { kind: "imovel", rows: ["orla"], facing: -1 },
 ];
 
 export const FLOOR_Y = 0.16;
@@ -511,6 +542,10 @@ function makePlace(layout: OrlaLayout, b: BuildingSpec, row: number, kind: Place
     vehicle: info.vehicle,
     seed: layout.seed * 31 + index * 101,
   };
+  if (kind === "imovel") {
+    const tier = (KINDS.imovel.names.indexOf(name) % 3) as 0 | 1 | 2;
+    p.home = { price: HOME_PRICES[tier], tier, bed: { u: 0, v: 0, yaw: 0 }, stash: { u: 0, v: 0, yaw: 0 } };
+  }
   furnish(p, rng);
   return p;
 }
@@ -805,6 +840,45 @@ function furnish(p: PlaceSpec, rng: Rng): void {
       p.service = { u: uc, v: p.carSpot.v + cd / 2 + 0.6, yaw: Math.PI };
       p.clerk = { u: uc + cw / 2 - 0.2, v: p.carSpot.v - cd / 4, yaw: -Math.PI / 2 };
       f.add("board", r.u1 - 0.03, r.v0 + D * 0.55, 1.2, 0.05, 0.9, -Math.PI / 2, { y: 1.5, solid: false, variant: 5 });
+      f.lamps(2.6);
+      break;
+    }
+    case "imovel": {
+      // um cômodo só: cama e armário de armas no fundo, guarda-roupa e TV num lado,
+      // cozinha no outro, sofá no meio; cortinas atrás do vidro
+      const tier = p.home!.tier;
+      const s = p.door.u > uc ? -1 : 1; // a cama vai para o lado mais longe da porta
+      const e = (x: number) => (s < 0 ? r.u0 + x : r.u1 - x); // medida a partir da parede da cama
+      const k = (x: number) => (s < 0 ? r.u1 - x : r.u0 + x); // a partir da parede da cozinha
+      const faceIn = s < 0 ? Math.PI / 2 : -Math.PI / 2; // de costas para a parede da cama
+      const bedW = tier === 0 ? 1.0 : 1.5;
+      f.add("bed", e(0.2 + bedW / 2), r.v1 - 1.05, bedW, 2.0, 0.55, Math.PI, { variant: tier });
+      p.home!.bed = { u: e(0.2 + bedW + 0.45), v: r.v1 - 1.2, yaw: -faceIn };
+      f.keep(Math.min(e(0.25 + bedW), e(1.05 + bedW)), Math.max(e(0.25 + bedW), e(1.05 + bedW)), r.v1 - 1.7, r.v1 - 0.7);
+      // armário de armas (o "cofre" do esconderijo) na parede do fundo, ao lado da cama
+      const gunU = e(bedW + 1.6);
+      f.add("gunCase", gunU, r.v1 - 0.25, 0.9, 0.45, 1.9, Math.PI, { variant: 1 });
+      p.home!.stash = { u: gunU, v: r.v1 - 1.0, yaw: 0 };
+      f.keep(gunU - 0.45, gunU + 0.45, r.v1 - 1.45, r.v1 - 0.5);
+      // guarda-roupa na parede da cama, na frente dela
+      f.add("wardrobe", e(0.32), r.v1 - 2.9, 1.3, 0.6, 2.1, faceIn, { variant: tier });
+      // cozinha na outra parede: balcão com fogão e pia, e a geladeira
+      f.add("stove", k(0.32), r.v1 - 1.1, 1.6, 0.62, 0.92, -faceIn, { variant: tier });
+      f.add("fridge", k(0.38), r.v1 - 2.35, 0.8, 0.72, 1.8, -faceIn, { variant: 2 });
+      // sala: televisão na parede da cama, sofá de frente para ela e tapete no meio
+      const tvV = r.v0 + D * 0.36;
+      f.add("tv", e(0.05), tvV, 1.1, 0.08, 0.66, faceIn, { y: 1.0, solid: false, force: true });
+      f.add("sofa", e(2.3), tvV, 1.9, 0.85, 0.85, -faceIn, { variant: tier });
+      if (tier > 0) f.table(k(1.9), r.v0 + D * 0.46, 2);
+      p.seats.length = 0; // casa do jogador: ninguém aparece sentado à mesa
+      f.add("plant", k(0.45), r.v0 + 0.6, 0.5, 0.5, 1.2, 0, { variant: 1 });
+      f.add("rug", e(1.2), tvV, 1.6, 1.3, 0.01, faceIn, { solid: false, force: true, variant: tier });
+      // cortinas atrás da vitrine (de fora não dá para ver quem está dentro)
+      const dl = p.door.u - p.door.w / 2;
+      const dr = p.door.u + p.door.w / 2;
+      for (const [a, b] of [[r.u0, dl - 0.1], [dr + 0.1, r.u1]] as const) {
+        if (b - a > 0.4) f.add("curtain", (a + b) / 2, r.v0 + 0.06, b - a, 0.06, 2.4, 0, { solid: false, force: true, variant: tier });
+      }
       f.lamps(2.6);
       break;
     }

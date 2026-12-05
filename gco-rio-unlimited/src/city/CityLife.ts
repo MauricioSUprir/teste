@@ -44,6 +44,8 @@ import type { PlacesWorld } from "../world/places/buildPlaces";
 import type { Counter } from "../world/balcoes/balcoes";
 import { TerminalCrowd } from "./TerminalCrowd";
 import { Commerce } from "./Commerce";
+import { MAX_HEALTH } from "./commerceRules";
+import { wakeHour } from "./homeRules";
 import type { HapticEvent } from "../platform/haptics";
 
 export interface CityHost {
@@ -77,6 +79,8 @@ export interface CityHost {
   counters: readonly Counter[];
   /** Hora do relógio do jogo (0–24). */
   hour(): number;
+  /** Acerta o relógio (dormir no esconderijo, v0.20.0). */
+  setHour(h: number): void;
   /** Postos de gasolina da cidade (v0.11.1): parado embaixo da cobertura, abastece. */
   postos: readonly PostoSpec[];
   /** Vibra o celular ou o controle (v0.12.1). */
@@ -158,6 +162,8 @@ export class CityLife {
   private lastSeen = false;
   private moneySaved = 0;
   private markers: Array<{ x: number; z: number; kind: string }> | null = null;
+  /** Quantos imóveis o jogador tinha quando os ícones foram montados (comprou um: o ícone vira esconderijo). */
+  private markersOwned = -1;
   private readonly stationCars: Array<{ site: string; v: Vehicle }> = [];
   /** Ambulâncias paradas nos hospitais (v0.16.0), com o giroflex de cada uma. */
   private readonly ambulances: Array<{ site: string; v: Vehicle; lights: AmbulanceLights; phase: "off" | "a" | "b" }> = [];
@@ -208,6 +214,11 @@ export class CityLife {
       setOutfit: (i) => this.setOutfit(i),
       dropMoney: (at, amount) => this.dropMoney(at, amount),
       currentPlace: () => host.places.current,
+      sleep: (hours) => {
+        host.setHour(wakeHour(host.hour(), hours));
+        this.playerCombat.health = MAX_HEALTH;
+      },
+      setLocked: (id, on) => host.places.setLocked(id, on),
     });
     this.terminalCrowd = new TerminalCrowd(() => this.playerPos(), host.profileLevel);
   }
@@ -301,6 +312,7 @@ export class CityLife {
       arrestProgress: (a) => (this.arrest = Math.min(1, this.arrest + a)),
       toast: (message) => h.bus.emit("ui:toast", { message }),
     });
+    this.police.hideAtHome = () => this.commerce.inOwnHome();
     this.parkStationCars();
     this.parkAmbulances();
     // tomar o carro de um motorista do trânsito
@@ -938,6 +950,10 @@ export class CityLife {
 
   /** Dados do minimapa. */
   minimap(): { police: Array<{ x: number; z: number }>; cars: Array<{ x: number; z: number }>; places: Array<{ x: number; z: number; kind: string }> } {
+    if (this.markersOwned !== this.commerce.homes.size) {
+      this.markersOwned = this.commerce.homes.size;
+      this.markers = null;
+    }
     return {
       // lojas e, junto, os prédios públicos (hospital, delegacia, presídio) na porta
       places: (this.markers ??= [

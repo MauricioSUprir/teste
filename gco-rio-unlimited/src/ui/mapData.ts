@@ -174,6 +174,8 @@ export const PLACE_ICON: Record<string, [string, string]> = {
   loterica: ["$", "#5fd068"],
   atm: ["24", "#7fc8ff"],
   ambulante: ["A", "#ffb347"],
+  imovel: ["V", "#d8d2c4"],
+  esconderijo: ["E", "#7ee08a"],
 };
 
 /** Nome de cada tipo, para a legenda do mapa grande. */
@@ -195,6 +197,8 @@ export const PLACE_NAME: Record<string, string> = {
   loterica: "Lotérica (saque e depósito)",
   atm: "Caixa eletrônico 24h",
   ambulante: "Ambulante",
+  imovel: "Imóvel à venda (vira esconderijo)",
+  esconderijo: "Seu esconderijo",
 };
 
 /** Cor do traço do guia para cada tipo de destino. */

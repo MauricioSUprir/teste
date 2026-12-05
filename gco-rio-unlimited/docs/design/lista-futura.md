@@ -21,7 +21,10 @@ aérea. Cada categoria vira entregas pequenas, publicadas uma de cada vez.
 
 ## 2. Imóveis e moradia
 
-Junta com o "comprar casas" da decisão 31.
+Junta com o "comprar casas" da decisão 31. **Primeira parte feita na v0.20.0:**
+três imóveis à venda que viram esconderijo (cama que salva, armário de
+munição e colete, a polícia perde o rastro mais rápido lá dentro). Falta o
+resto desta lista.
 
 - Comprar, vender e alugar imóveis (virtuais, só dentro do jogo).
 - Plantas diferentes, decoração com móveis em posição livre, reformas predefinidas.

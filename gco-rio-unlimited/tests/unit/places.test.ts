@@ -111,7 +111,7 @@ describe("estabelecimentos: mobília", () => {
         expect(f.v1).toBeLessThanOrEqual(p.room.v1 + 0.05);
         expect(m.y + m.h).toBeLessThan(p.room.h);
       }
-      if (p.kind !== "garagem") expect(p.service).not.toBeNull();
+      if (p.kind !== "garagem" && p.kind !== "imovel") expect(p.service).not.toBeNull();
     }
   });
 

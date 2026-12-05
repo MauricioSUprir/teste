@@ -1,3 +1,4 @@
+import { hideBoost } from "../city/homeRules";
 import { Vector3 } from "@babylonjs/core/Maths/math.vector";
 import { Color3 } from "@babylonjs/core/Maths/math.color";
 import { CreateBox } from "@babylonjs/core/Meshes/Builders/boxBuilder";
@@ -80,6 +81,8 @@ const BACK_TO_ROUTE = 90;
 export class PoliceSystem {
   readonly cars: PoliceCar[] = [];
   seen = false;
+  /** O jogador está escondido num imóvel dele? (v0.20.0) */
+  hideAtHome: () => boolean = () => false;
   private spawnTimer = 0;
   private blockTimer = 8;
   private flash = 0;
@@ -542,7 +545,8 @@ export class PoliceSystem {
         break;
       }
     }
-    this.wanted.update(dt, this.seen);
+    // escondido num imóvel seu (v0.20.0), longe da vista: a polícia perde o rastro mais rápido
+    this.wanted.update(dt * hideBoost(this.hideAtHome(), this.seen), this.seen);
     this.ctx.siren(level > 0 && sirenDist < 200 ? sirenAt : null);
     if (level === 0) return;
     // bloqueio na rua à frente (alerta 3+), com o jogador correndo de carro

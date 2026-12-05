@@ -34,6 +34,7 @@ import {
   uselessReason,
   withdraw,
 } from "./commerceRules";
+import { type Stash, SLEEP_HOURS, emptyStash, loadStash, payHome, sleepBlocked, stashAmmo, stashArmor, takeAmmo, wearArmor } from "./homeRules";
 
 /** O que o comércio precisa do resto do jogo. */
 export interface CommerceHost {
@@ -57,12 +58,19 @@ export interface CommerceHost {
   dropMoney(at: Vector3, amount: number): void;
   /** O lugar onde o jogador está (sala da loja), ou null. */
   currentPlace(): PlaceSpec | null;
+  /** Dorme `hours` horas: o relógio anda e a vida enche (v0.20.0). */
+  sleep(hours: number): void;
+  /** Tranca ou destranca a porta de um imóvel (v0.20.0). */
+  setLocked(id: string, locked: boolean): void;
 }
 
 interface SavedCommerce {
   bank?: number;
   outfit?: number;
   garages?: Record<string, StoredCar | null>;
+  /** Imóveis comprados (ids) e o armário dos esconderijos (v0.20.0). */
+  homes?: string[];
+  stash?: Stash;
 }
 
 interface PanelOption {
@@ -101,6 +109,9 @@ const SAVE_KEY = "comercio";
 export class Commerce {
   readonly bank: BankAccount;
   outfit: number;
+  /** Imóveis do jogador (esconderijos) e o armário deles. */
+  readonly homes = new Set<string>();
+  stash: Stash;
   private readonly garages = new Map<string, Vehicle>();
   private readonly closedUntil = new Map<string, number>();
   private readonly staff = new Map<string, Staff>();
@@ -119,6 +130,10 @@ export class Commerce {
     const saved = storage.load<SavedCommerce>(SAVE_KEY) ?? {};
     this.bank = { balance: typeof saved.bank === "number" ? Math.max(0, saved.bank) : 0 };
     this.outfit = typeof saved.outfit === "number" ? saved.outfit : 0;
+    this.stash = loadStash(saved.stash);
+    const homeIds = new Set(host.places.filter((p) => p.home).map((p) => p.id));
+    for (const id of saved.homes ?? []) if (homeIds.has(id)) this.homes.add(id);
+    for (const id of homeIds) host.setLocked(id, !this.homes.has(id));
     this.prevHour = host.hour();
     for (const p of host.places) this.register(p);
     for (const c of host.counters) this.registerCounter(c);
@@ -154,6 +169,9 @@ export class Commerce {
     const vs = this.host.vehicles;
     for (const v of this.garages.values()) if (vs.vehicles.includes(v) && vs.driven !== v) this.host.removeVehicle(v);
     this.garages.clear();
+    for (const id of this.homes) this.host.setLocked(id, true);
+    this.homes.clear();
+    this.stash = emptyStash();
     this.save();
   }
 
@@ -174,6 +192,10 @@ export class Commerce {
       const [x, z] = toWorld(p, s.u, s.v);
       return { x, y: FLOOR_Y, z };
     };
+    if (p.home) {
+      this.registerHome(p, at);
+      return;
+    }
     if (p.kind === "banco" && p.service) {
       h.interaction.register({
         id: `${p.id}-caixa`,
@@ -224,6 +246,99 @@ export class Commerce {
         interact: () => this.closedMessage(p) ?? this.openShop(p, at(p.service!)),
       });
     }
+  }
+
+  // ---------------------------------------------------------------- imóveis e esconderijos (v0.20.0)
+
+  private registerHome(p: PlaceSpec, at: (s: Spot) => { x: number; y: number; z: number }): void {
+    const h = this.host;
+    const home = p.home!;
+    const door = doorWorld(p, 0.9);
+    h.interaction.register({
+      id: `${p.id}-venda`,
+      position: { x: door.x, y: FLOOR_Y, z: door.z },
+      radius: 1.9,
+      getPrompt: () => (this.homes.has(p.id) ? null : `Comprar ${p.name} (${brl(home.price)})`),
+      interact: () => this.openHomeSale(p, door),
+    });
+    h.interaction.register({
+      id: `${p.id}-cama`,
+      position: at(home.bed),
+      radius: 1.3,
+      getPrompt: () => (this.homes.has(p.id) ? `Dormir (${SLEEP_HOURS} horas: vida cheia, jogo salvo)` : null),
+      interact: () => this.sleepAt(p),
+    });
+    h.interaction.register({
+      id: `${p.id}-armario`,
+      position: at(home.stash),
+      radius: 1.3,
+      getPrompt: () => (this.homes.has(p.id) ? `Abrir o armário (munição ${this.stash.ammo}, colete ${this.stash.armor}/100)` : null),
+      interact: () => this.openStash(p, at(home.stash)),
+    });
+  }
+
+  private openHomeSale(p: PlaceSpec, anchor: { x: number; z: number }): string {
+    if (this.homes.has(p.id)) return "";
+    const pc = this.host.wallet;
+    const price = p.home!.price;
+    const options: PanelOption[] = [
+      {
+        label: `Comprar por ${brl(price)}`,
+        detail: "Paga com o dinheiro na mão; o que faltar sai do banco",
+        dim: () => this.homes.has(p.id) || pc.money + this.bank.balance < price,
+        run: () => {
+          if (this.homes.has(p.id)) return { ok: false, message: "Este imóvel já é seu" };
+          const r = payHome(pc, this.bank, price, p.name);
+          if (r.ok) this.ownHome(p);
+          return r;
+        },
+      },
+    ];
+    this.openPanel({ id: p.id, name: p.name }, anchor, `${p.name} · à venda`, options, () =>
+      this.homes.has(p.id)
+        ? "Comprado! Entre: cama para dormir e salvar, armário para guardar munição e colete"
+        : `Esconderijo: dormir e salvar, armário que a polícia não leva, e lá dentro ela perde o seu rastro bem mais rápido · Na mão: ${brl(pc.money)} · No banco: ${brl(this.bank.balance)}`,
+    );
+    return "";
+  }
+
+  private ownHome(p: PlaceSpec): void {
+    this.homes.add(p.id);
+    this.host.setLocked(p.id, false);
+    this.save();
+  }
+
+  private sleepAt(p: PlaceSpec): string {
+    if (!this.homes.has(p.id)) return "";
+    const blocked = sleepBlocked(this.host.wanted.level);
+    if (blocked) return blocked;
+    this.host.sleep(SLEEP_HOURS);
+    this.save();
+    return `Você dormiu ${SLEEP_HOURS} horas. Vida cheia e jogo salvo.`;
+  }
+
+  private openStash(p: PlaceSpec, anchor: { x: number; z: number }): string {
+    if (!this.homes.has(p.id)) return "";
+    const pc = this.host.wallet;
+    const st = this.stash;
+    const keep = (r: Result) => {
+      if (r.ok) this.save();
+      return r;
+    };
+    const options: PanelOption[] = [
+      { label: "Guardar a munição de reserva", detail: "", dim: () => pc.reserve <= 0, run: () => keep(stashAmmo(pc, st)) },
+      { label: "Pegar a munição guardada", detail: "", dim: () => st.ammo <= 0, run: () => keep(takeAmmo(pc, st)) },
+      { label: "Guardar o colete", detail: "", dim: () => pc.armor < 1 || st.armor >= 100, run: () => keep(stashArmor(pc, st)) },
+      { label: "Vestir o colete guardado", detail: "", dim: () => st.armor <= 0 || pc.armor >= 100, run: () => keep(wearArmor(pc, st)) },
+    ];
+    this.openPanel({ id: p.id, name: p.name }, anchor, `Armário · ${p.name}`, options, () => `No armário: ${st.ammo} balas, colete ${st.armor}/100 · Com você: ${pc.reserve} balas, colete ${Math.round(pc.armor)}/100 · o que fica aqui a polícia não leva`);
+    return "";
+  }
+
+  /** O jogador está dentro de um esconderijo dele (a polícia perde o rastro mais rápido). */
+  inOwnHome(): boolean {
+    const p = this.host.currentPlace();
+    return !!p && this.homes.has(p.id) && this.host.onFoot();
   }
 
   /** Balcão da calçada: compra (loja ou ambulante), saque e depósito (lotérica) ou caixa eletrônico. */
@@ -481,7 +596,7 @@ export class Commerce {
       garages[id] = { spec: v.spec.id, color: v.color, fuel: Math.round((v.cond.fuel / v.cond.tank) * 1000) / 1000, health: Math.round(v.cond.health) };
       this.savedColor.set(id, savedSig(v));
     }
-    storage.save(SAVE_KEY, { bank: this.bank.balance, outfit: this.outfit, garages } satisfies SavedCommerce);
+    storage.save(SAVE_KEY, { bank: this.bank.balance, outfit: this.outfit, garages, homes: [...this.homes], stash: { ...this.stash } } satisfies SavedCommerce);
   }
 
   // ---------------------------------------------------------------- assalto
@@ -701,7 +816,8 @@ export class Commerce {
 
   /** Ícones do minimapa (porta de cada estabelecimento). */
   markers(): Array<{ x: number; z: number; kind: string }> {
-    return [...this.host.places.map((p) => ({ ...doorWorld(p, 0.5), kind: p.kind as string })), ...this.host.counters.map((c) => ({ x: c.x, z: c.z, kind: c.kind as string }))];
+    const kind = (p: PlaceSpec): string => (p.home ? (this.homes.has(p.id) ? "esconderijo" : "imovel") : p.kind);
+    return [...this.host.places.map((p) => ({ ...doorWorld(p, 0.5), kind: kind(p) })), ...this.host.counters.map((c) => ({ x: c.x, z: c.z, kind: c.kind as string }))];
   }
 
   /** Atendente da loja (testes): posição e estado. */

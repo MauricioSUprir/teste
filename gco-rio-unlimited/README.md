@@ -47,6 +47,27 @@ Android e iOS com o mesmo código.
 
 ## Estado atual
 
+**v0.20.0 (05/12/2026), imóveis e esconderijos:** primeira parte dos
+pedidos novos, "comprar casas", com o foco no crime.
+- **Três imóveis à venda**, trancados e com placa VENDE-SE: Quitinete da
+  Ladeira (R$ 1.500, na encosta), Apartamento do Jardim (R$ 6.000) e Loft da
+  Orla (R$ 18.000, de frente para o mar). Paga com o dinheiro na mão e o
+  resto sai do banco.
+- **Vira esconderijo:** a porta abre, o ícone do mapa vira **E**, e dentro
+  tem cama, armário de aço, cozinha, sofá, TV e cortinas.
+- **Cama:** dormir passa 8 horas, enche a vida e salva o jogo (com a polícia
+  atrás, não dá).
+- **Armário:** guarda munição e colete, que a polícia não leva.
+- **Sumir da polícia:** dentro de casa, sem ser visto, o alerta some 4 vezes
+  mais rápido.
+- **Limites:** os imóveis ficam na frente de loja dos prédios, são só três e
+  ainda não dá para vender nem alugar.
+
+![Quitinete à venda](docs/imagens/v0200-1-fachada-quitinete.jpg)
+![Dentro do apartamento](docs/imagens/v0200-5-dentro-apartamento.jpg)
+![Dentro do loft](docs/imagens/v0200-6-dentro-loft.jpg)
+![Esconderijo no mapa](docs/imagens/v0200-7-mapa.jpg)
+
 **v0.19.1 (05/12/2026), aviões novos:** a segunda parte do pedido "mais
 tipos de carros, motos e aviões".
 - **Garça 10**, bimotor turboélice executivo (asa baixa, cauda em T, duas

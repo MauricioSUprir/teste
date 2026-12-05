@@ -2,15 +2,22 @@ import { StandardMaterial } from "@babylonjs/core/Materials/standardMaterial";
 import { PBRMaterial } from "@babylonjs/core/Materials/PBR/pbrMaterial";
 import type { Material } from "@babylonjs/core/Materials/material";
 import type { BaseTexture } from "@babylonjs/core/Materials/Textures/baseTexture";
+import { DynamicTexture } from "@babylonjs/core/Materials/Textures/dynamicTexture";
 import { Color3 } from "@babylonjs/core/Maths/math.color";
-import { Vector3 } from "@babylonjs/core/Maths/math.vector";
+import { Quaternion, Vector3 } from "@babylonjs/core/Maths/math.vector";
 import type { Mesh } from "@babylonjs/core/Meshes/mesh";
+import { CreatePlane } from "@babylonjs/core/Meshes/Builders/planeBuilder";
+import { TransformNode } from "@babylonjs/core/Meshes/transformNode";
+import { PhysicsBody } from "@babylonjs/core/Physics/v2/physicsBody";
+import { PhysicsShapeBox } from "@babylonjs/core/Physics/v2/physicsShape";
+import { PhysicsMotionType } from "@babylonjs/core/Physics/v2/IPhysicsEnginePlugin";
 import type { OrlaKit } from "../orla/kit";
 import { createBaker } from "./light";
 import { type FurnitureGeos, PlaceGeo, type ShellGeos, buildDoorLeaf, buildFurniture, buildRollUp, buildShell } from "./interiorGeo";
 import { FLOOR_Y, type FloorKind, type PlaceSpec, doorWorld, insideRoom, toWorld } from "./places";
 import { FLOOR_TILE, floorTexture, paintTexture, productAtlas, rollUpTexture, signAtlas, woodTexture } from "./placeTextures";
-import { placeColliders } from "./structure";
+import { FRONT_DEPTH, localBox, placeColliders } from "./structure";
+import { brl } from "../../city/commerceRules";
 
 /** Estabelecimentos já montados na cidade. */
 export interface PlacesWorld {
@@ -27,6 +34,12 @@ export interface PlacesWorld {
   readonly furnished: number;
   /** Abertura atual da porta (0 a 1). */
   doorOpen(id: string): number;
+  /**
+   * Imóvel trancado (v0.20.0): a porta não abre, uma parede invisível fecha o vão
+   * e a placa "VENDE-SE" fica na fachada. Comprado, destranca.
+   */
+  setLocked(id: string, locked: boolean): void;
+  isLocked(id: string): boolean;
 }
 
 const FLOOR_KINDS: FloorKind[] = ["ladrilho", "ceramica", "porcelanato", "madeira", "cimento"];
@@ -192,6 +205,73 @@ export function buildPlaces(kit: OrlaKit, places: PlaceSpec[]): PlacesWorld {
     s.enabled = true;
   };
 
+  // ---- imóveis à venda: tranca (física) e placa VENDE-SE ----
+  const locked = new Set(places.filter((p) => p.kind === "imovel").map((p) => p.id));
+  const lockBodies = new Map<string, PhysicsBody>();
+  const plaques = new Map<string, Mesh>();
+  for (const p of places) {
+    if (!p.home) continue;
+    const tex = new DynamicTexture(`placa-venda-${p.id}`, { width: 256, height: 160 }, scene, true);
+    const ctx = tex.getContext() as unknown as CanvasRenderingContext2D;
+    ctx.fillStyle = "#c8261e";
+    ctx.fillRect(0, 0, 256, 160);
+    ctx.fillStyle = "#ffffff";
+    ctx.fillRect(8, 8, 240, 144);
+    ctx.fillStyle = "#c8261e";
+    ctx.fillRect(14, 14, 228, 70);
+    ctx.textAlign = "center";
+    // o texto encolhe até caber (a largura da fonte muda de aparelho para aparelho)
+    const fit = (text: string, weight: number, size: number, max: number) => {
+      let s = size;
+      ctx.font = `${weight} ${s}px sans-serif`;
+      while (s > 16 && ctx.measureText(text).width > max) ctx.font = `${weight} ${(s -= 2)}px sans-serif`;
+    };
+    ctx.fillStyle = "#ffffff";
+    fit("VENDE-SE", 900, 54, 212);
+    ctx.fillText("VENDE-SE", 128, 68);
+    ctx.fillStyle = "#1b1b1b";
+    fit(brl(p.home.price), 800, 44, 220);
+    ctx.fillText(brl(p.home.price), 128, 134);
+    tex.update();
+    const mat = new StandardMaterial(`placa-venda-${p.id}`, scene);
+    mat.disableLighting = true;
+    mat.emissiveTexture = tex;
+    mat.diffuseColor = Color3.Black();
+    mat.specularColor = Color3.Black();
+    const m = CreatePlane(`placa-venda-${p.id}`, { width: 0.8, height: 0.5 }, scene);
+    m.material = mat;
+    // na vitrine, ao lado da porta, virada para a calçada
+    const du = p.door.u + (p.door.u > (p.room.u0 + p.room.u1) / 2 ? -1 : 1) * (p.door.w / 2 + 0.75);
+    const [x, z] = toWorld(p, du, -0.03);
+    m.position.set(x, FLOOR_Y + 1.5, z);
+    m.rotation.y = p.facing === -1 ? 0 : Math.PI;
+    m.isPickable = false;
+    plaques.set(p.id, m);
+  }
+  const syncLocks = () => {
+    if (!scene.isPhysicsEnabled()) return;
+    for (const p of places) {
+      if (!p.home) continue;
+      const want = locked.has(p.id);
+      const body = lockBodies.get(p.id);
+      if (want && !body) {
+        // parede invisível no vão da porta (do piso até a verga)
+        const b = localBox(p, p.door.u - p.door.w / 2 - 0.05, p.door.u + p.door.w / 2 + 0.05, FLOOR_Y, p.door.h, -0.06, FRONT_DEPTH + 0.06);
+        const node = new TransformNode(`tranca-${p.id}`, scene);
+        node.position.set(...b.center);
+        const nb = new PhysicsBody(node, PhysicsMotionType.STATIC, false, scene);
+        nb.shape = new PhysicsShapeBox(Vector3.Zero(), Quaternion.Identity(), new Vector3(...b.size), scene);
+        lockBodies.set(p.id, nb);
+      } else if (!want && body) {
+        const node = body.transformNode;
+        body.shape?.dispose();
+        body.dispose();
+        node.dispose();
+        lockBodies.delete(p.id);
+      }
+    }
+  };
+
   let timer = 0;
   let indoor = 0;
   let current: PlaceSpec | null = null;
@@ -213,6 +293,15 @@ export function buildPlaces(kit: OrlaKit, places: PlaceSpec[]): PlacesWorld {
     doorOpen(id: string) {
       return doors.find((d) => d.p.id === id)?.open ?? 0;
     },
+    setLocked(id: string, on: boolean) {
+      if (on) locked.add(id);
+      else locked.delete(id);
+      plaques.get(id)?.setEnabled(on);
+      syncLocks();
+    },
+    isLocked(id: string) {
+      return locked.has(id);
+    },
     update(dt, player, car) {
       // dentro/fora (o olho se adapta aos poucos)
       current = null;
@@ -226,12 +315,14 @@ export function buildPlaces(kit: OrlaKit, places: PlaceSpec[]): PlacesWorld {
 
       // portas: abrem quando alguém chega perto (o carro do jogador, nas garagens)
       const extra = extraDoorOpeners.flatMap((f) => f());
+      if (lockBodies.size < locked.size) syncLocks(); // a física termina de carregar depois da cidade
       for (const d of doors) {
         const c = doorWorld(d.p, 0);
         const near = (x: number, z: number, r: number) => (x - c.x) ** 2 + (z - c.z) ** 2 < r * r;
         let want = near(player.x, player.z, d.p.vehicle ? 3.2 : 2.6) && Math.abs(player.y - FLOOR_Y) < 2.5;
         if (!want && car && d.p.vehicle) want = near(car.x, car.z, 9);
         if (!want) for (const e of extra) if (near(e.x, e.z, 2.2)) want = true;
+        if (locked.has(d.p.id)) want = false;
         const target = want ? 1 : 0;
         if (d.open === target) continue;
         const speed = d.p.vehicle ? (want ? 0.9 : 0.6) : want ? 2.6 : 1.4;

@@ -60,7 +60,7 @@ import { pointAtLength } from "../world/regiao/spline";
 import { addRegionRoads, addRegionWalkways } from "../world/regiao/rotas";
 import { RoutePlanner } from "../world/route";
 import { Guide, type GuideDest, type GuideView, WAYPOINT_REACHED } from "../world/guide";
-import { doorWorld, serviceWorld, toWorld } from "../world/places/places";
+import { type PlaceSpec, doorWorld, serviceWorld, toWorld, worldYaw } from "../world/places/places";
 import type { PlayerAvatar } from "../player/PlayerAvatar";
 import { poseRider } from "../player/riderPose";
 import type { Character, CharacterLibrary } from "../characters/CharacterLibrary";
@@ -393,6 +393,7 @@ export class Game {
       postos: this.orla.variety.postos,
       registerVehicle: (v) => this.registerVehicle(v),
       hour: () => this.clockHour,
+      setHour: (h) => this.setHour(h),
       haptic: (e) => this.haptics.play(e),
       flying: () => !!this.aircraft.driven,
       exitAircraft: (force) => this.exitAircraft(force),
@@ -1834,9 +1835,49 @@ export class Game {
       /** Carro guardado na garagem `placeId` (id, para `carCond`). */
       garageCar: (placeId: string) => this.city.commerce.garageCarId(placeId),
       panelChoose: (i: number) => this.city.commerce.choose(i),
+      /** Imóveis à venda e esconderijos (v0.20.0): onde ficam porta, cama e armário, e de quem são. */
+      homes: () => {
+        const c = this.city.commerce;
+        const w = (p: PlaceSpec, u: number, v: number) => (([x, z]) => ({ x, z }))(toWorld(p, u, v));
+        return {
+          stash: { ...c.stash },
+          inOwnHome: c.inOwnHome(),
+          hiding: this.city.police?.hideAtHome() ?? false,
+          wanted: this.city.wanted.level,
+          unseen: this.city.wanted.unseen,
+          markers: this.city.minimap().places.filter((m) => m.kind === "imovel" || m.kind === "esconderijo"),
+          current: this.orla.places.current?.id ?? null,
+          list: this.orla.places.places
+            .filter((p) => p.home)
+            .map((p) => ({
+              id: p.id,
+              name: p.name,
+              price: p.home!.price,
+              tier: p.home!.tier,
+              owned: c.homes.has(p.id),
+              locked: this.orla.places.isLocked(p.id),
+              door: doorWorld(p, 0.9),
+              doorIn: w(p, p.door.u, 1.2),
+              doorOpen: this.orla.places.doorOpen(p.id),
+              plaque: this.scene.getMeshByName(`placa-venda-${p.id}`)?.isEnabled() ?? false,
+              inwardYaw: worldYaw(p, 0),
+              bed: w(p, p.home!.bed.u, p.home!.bed.v),
+              stash: w(p, p.home!.stash.u, p.home!.stash.v),
+              center: w(p, (p.room.u0 + p.room.u1) / 2, p.room.v1 / 2),
+              row: p.row,
+            })),
+        };
+      },
       clerk: (id: string) => this.city.commerce.clerkOf(id),
       setMoney: (n: number) => (this.city.playerCombat.money = n),
       setHealth: (n: number) => (this.city.playerCombat.health = n),
+      /** Munição de reserva e colete do jogador (testes do armário do esconderijo). */
+      gear: () => ({ reserve: this.city.playerCombat.reserve, armor: this.city.playerCombat.armor }),
+      setBank: (n: number) => (this.city.commerce.bank.balance = n),
+      setGear: (reserve: number, armor: number) => {
+        this.city.playerCombat.reserve = reserve;
+        this.city.playerCombat.armor = armor;
+      },
       outfit: () => ({ index: this.city.commerce.outfit, top: this.city.avatar?.char.look.topColor ?? null }),
       /** Tiro do jogador numa pessoa, sem precisar mirar (testes do sangue). */
       shootPerson: (id: string, head = false) => {

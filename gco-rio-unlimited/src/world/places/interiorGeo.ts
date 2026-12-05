@@ -460,6 +460,17 @@ function module(p: PlaceSpec, m: Module, g: FurnitureGeos, k: number): void {
       break;
     }
     case "fridge": {
+      if (p.kind === "imovel") {
+        // geladeira de casa: duas portas (congelador em cima), puxadores e pezinhos
+        const col = m.variant === 2 ? rgba(C.steel) : rgba(C.white);
+        F.box(P, 0, 0.04, 0, w, h - 0.04, d, col);
+        F.box(P, 0, 0, 0, w - 0.06, 0.04, d - 0.06, rgba(C.dark));
+        const split = h * 0.68;
+        F.box(P, 0, split, d / 2 + 0.002, w - 0.02, 0.012, 0.01, rgba(C.dark));
+        F.box(P, w / 2 - 0.1, split - 0.62, d / 2 + 0.02, 0.025, 0.5, 0.03, rgba(C.chrome));
+        F.box(P, w / 2 - 0.1, split + 0.08, d / 2 + 0.02, 0.025, 0.28, 0.03, rgba(C.chrome));
+        break;
+      }
       const body = m.variant === 1 ? rgba([0.7, 0.1, 0.1]) : rgba(C.white);
       F.box(P, 0, 0, 0, w, h, d, body);
       F.strip(A, [m.variant === 1 ? CELL.cervejas : CELL.refrigerantes], -w / 2 + 0.06, w / 2 - 0.06, 0.16, h - 0.3, d / 2 + 0.004, true, 0.7, 1.08);
@@ -678,12 +689,88 @@ function module(p: PlaceSpec, m: Module, g: FurnitureGeos, k: number): void {
       break;
     }
     case "gunCase": {
+      if (p.kind === "imovel") {
+        // armário de aço com duas portas, frestas de ventilação, puxador com cadeado
+        const steel = rgba(m.variant === 2 ? [0.2, 0.22, 0.24] : [0.3, 0.36, 0.32]);
+        F.box(P, 0, 0, 0, w, h, d, steel);
+        F.box(P, 0, 0.06, d / 2 + 0.002, 0.012, h - 0.12, 0.01, rgba(C.black));
+        for (const sx of [-1, 1]) for (let k = 0; k < 4; k++) F.box(P, sx * w * 0.25, h - 0.2 - k * 0.05, d / 2 + 0.002, w * 0.3, 0.012, 0.01, rgba(C.black));
+        F.box(P, 0.05, h * 0.5, d / 2 + 0.012, 0.03, 0.22, 0.02, rgba(C.chrome));
+        F.box(P, -0.05, h * 0.5, d / 2 + 0.012, 0.03, 0.22, 0.02, rgba(C.chrome));
+        F.box(P, 0, h * 0.5 - 0.06, d / 2 + 0.03, 0.06, 0.07, 0.03, rgba([0.78, 0.62, 0.2]));
+        // caixa de munição em cima
+        F.box(P, -w * 0.18, h, 0, 0.3, 0.16, 0.18, rgba([0.33, 0.38, 0.22]));
+        break;
+      }
       const baseH = h - 0.32;
       F.box(Wd, 0, 0, -0.02, w, baseH, d - 0.04, rgba([0.4, 0.3, 0.24]));
       F.box(P, 0, 0.1, d / 2 - 0.03, w - 0.02, baseH - 0.2, 0.02, darker(p.accent, 0.9));
       F.lid(A, atlasUV(CELL.municao), -w / 2 + 0.05, w / 2 - 0.05, -d / 2 + 0.05, d / 2 - 0.05, baseH + 0.004);
       F.box(G, 0, baseH, 0, w - 0.02, 0.3, d - 0.02, WHITE, { top: true });
       F.box(P, 0, h - 0.02, 0, w, 0.02, d, rgba(C.alu));
+      break;
+    }
+    // ---- imóvel (v0.20.0) ----
+    case "bed": {
+      const cover: RGB = m.variant === 0 ? [0.32, 0.42, 0.62] : m.variant === 1 ? [0.36, 0.52, 0.4] : [0.52, 0.16, 0.2];
+      const wood = m.variant === 2 ? rgba([0.32, 0.22, 0.16]) : rgba([0.62, 0.48, 0.36]);
+      F.box(Wd, 0, 0, 0, w, 0.28, d, wood);
+      F.box(P, 0, 0.28, 0.01, w - 0.06, 0.18, d - 0.08, rgba(C.offWhite));
+      // coberta do meio até os pés (+z), dobrada na ponta
+      F.box(P, 0, 0.44, 0.18, w - 0.02, 0.05, d * 0.66, rgba(cover));
+      F.box(P, 0, 0.3, d / 2 - 0.03, w - 0.02, 0.16, 0.03, rgba(cover, 0.85));
+      // travesseiros e cabeceira (−z, na parede)
+      const nP = w > 1.2 ? 2 : 1;
+      for (let i = 0; i < nP; i++) F.box(P, nP === 1 ? 0 : (i - 0.5) * (w / 2), 0.45, -d / 2 + 0.3, w / nP - 0.14, 0.1, 0.34, rgba(C.white));
+      F.box(Wd, 0, 0, -d / 2 + 0.03, w + 0.04, 1.0, 0.06, wood);
+      break;
+    }
+    case "sofa": {
+      const fab: RGB = m.variant === 0 ? [0.42, 0.38, 0.34] : m.variant === 1 ? [0.2, 0.32, 0.42] : [0.72, 0.66, 0.58];
+      for (const sx of [-1, 1]) for (const sz of [-1, 1]) F.box(P, sx * (w / 2 - 0.08), 0, sz * (d / 2 - 0.08), 0.05, 0.1, 0.05, rgba(C.dark));
+      F.box(P, 0, 0.1, 0, w, 0.3, d, rgba(fab, 0.9));
+      // almofadas do assento, encosto (−z) e braços
+      for (const sx of [-1, 1]) F.box(P, sx * (w / 4 - 0.05), 0.4, 0.06, w / 2 - 0.26, 0.11, d - 0.3, rgba(fab));
+      F.box(P, 0, 0.1, -d / 2 + 0.12, w, 0.72, 0.24, rgba(fab, 0.95));
+      for (const sx of [-1, 1]) F.box(P, sx * (w / 2 - 0.1), 0.1, 0.02, 0.2, 0.5, d - 0.04, rgba(fab, 0.92));
+      break;
+    }
+    case "wardrobe": {
+      const body = m.variant === 2 ? rgba([0.9, 0.88, 0.84]) : rgba([0.55, 0.42, 0.3]);
+      F.box(Wd, 0, 0, 0, w, h, d, body);
+      // duas portas com o vão no meio, puxadores e rodapé
+      F.box(P, 0, 0.08, d / 2 + 0.002, 0.012, h - 0.16, 0.01, rgba(C.dark));
+      for (const sx of [-1, 1]) F.box(P, sx * 0.07, h * 0.45, d / 2 + 0.012, 0.025, 0.28, 0.02, rgba(C.chrome));
+      F.box(P, 0, 0, d / 2 - 0.02, w - 0.02, 0.08, 0.02, rgba(C.dark));
+      break;
+    }
+    case "stove": {
+      // balcão de cozinha: pia (−x) e fogão de quatro bocas (+x), tampo de granito
+      F.box(P, 0, 0, -0.01, w, h - 0.04, d - 0.02, rgba(C.white));
+      F.box(P, 0, 0.06, d / 2 - 0.01, w - 0.02, 0.06, 0.02, rgba(C.dark));
+      F.box(P, 0, h - 0.04, 0, w + 0.02, 0.04, d + 0.02, rgba(m.variant === 2 ? C.graniteLight : C.granite));
+      F.box(P, -w / 4, h - 0.035, 0.02, w * 0.36, 0.04, d * 0.6, rgba(C.chrome));
+      F.prism(P, -w / 4, h, -d / 2 + 0.1, 0.02, 0.28, 6, rgba(C.chrome));
+      F.box(P, w / 4, h, 0.0, w * 0.4, 0.015, d * 0.75, rgba(C.black));
+      for (const [bx, bz] of [[-1, -1], [1, -1], [1, 1], [-1, 1]] as const) F.prism(P, w / 4 + bx * w * 0.09, h + 0.015, bz * d * 0.17, 0.07, 0.012, 10, rgba(C.steelDark));
+      // porta do forno embaixo do fogão
+      F.box(P, w / 4, 0.18, d / 2 + 0.002, w * 0.38, h * 0.55, 0.012, rgba(C.dark));
+      break;
+    }
+    case "curtain": {
+      // tecido com pregas: faixas alternando para frente e para trás
+      const col: RGB = m.variant === 0 ? [0.78, 0.7, 0.46] : m.variant === 1 ? [0.84, 0.84, 0.8] : [0.62, 0.6, 0.58];
+      const n = Math.max(2, Math.round(w / 0.22));
+      const sw = w / n;
+      for (let i = 0; i < n; i++) F.box(P, -w / 2 + sw * (i + 0.5), 0.02, i % 2 ? 0.02 : -0.02, sw + 0.01, h - 0.02, 0.025, rgba(col, i % 2 ? 0.9 : 1));
+      F.prism(P, 0, h - 0.02, 0, 0.015, 0.03, 4, rgba(C.dark));
+      F.box(P, 0, h - 0.01, 0, w, 0.03, 0.03, rgba(C.dark));
+      break;
+    }
+    case "rug": {
+      const col: RGB = m.variant === 0 ? [0.55, 0.22, 0.18] : m.variant === 1 ? [0.28, 0.36, 0.5] : [0.82, 0.78, 0.7];
+      F.box(P, 0, 0.002, 0, w, 0.012, d, rgba(col, 0.7));
+      F.box(P, 0, 0.006, 0, w - 0.16, 0.012, d - 0.16, rgba(col));
       break;
     }
     case "targets": {
@@ -706,6 +793,7 @@ function decor(p: PlaceSpec, g: FurnitureGeos): void {
     oficina: [CELL.poster],
     garagem: [CELL.fotoPraia],
     mercado: [CELL.fotoPraia],
+    imovel: [CELL.fotoPraia, CELL.poster],
   };
   const cells = picks[p.kind];
   if (!cells) return;

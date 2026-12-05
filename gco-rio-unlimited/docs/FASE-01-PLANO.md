@@ -2600,6 +2600,135 @@ monomotor Bem-te-vi 4), e os três aviões da IA eram todos Albatroz.
 - A ponte de embarque não se move até a porta do avião.
 - As hélices do Garça giram no mesmo sentido e não têm o disco borrado.
 
+### Imóveis e esconderijos (v0.20.0, 05/12/2026)
+
+Primeira parte dos pedidos que ficaram no fim da fila (decisão 31):
+"comprar casas". Sem tirar o foco do crime: a casa comprada vira
+**esconderijo**, um lugar para sumir da polícia, guardar munição e colete
+e salvar o jogo.
+
+**O que mudou para o jogador:**
+- **Três imóveis à venda** pela cidade, cada um num prédio de verdade, com
+  a porta trancada e uma placa **VENDE-SE** com o preço na vitrine:
+  - **Quitinete da Ladeira**, R$ 1.500, na encosta (cama de solteiro);
+  - **Apartamento do Jardim**, R$ 6.000, no bairro residencial (cama de
+    casal, mesa);
+  - **Loft da Orla**, R$ 18.000, de frente para o mar (móveis mais finos).
+- **Comprar:** na porta aparece "Comprar … (R$ X)"; o painel mostra o que o
+  esconderijo dá e quanto há na mão e no banco. Paga primeiro com o dinheiro
+  na mão e o que faltar sai do banco. Sem dinheiro, nada muda.
+- **Depois de comprar:** a placa sai, a porta abre sozinha para o jogador e
+  o ícone no mapa troca de **V** (à venda) para **E** (seu esconderijo).
+- **Dentro:** cama, guarda-roupa, armário de aço com cadeado, cozinha com
+  pia e fogão, geladeira, sofá, TV, tapete, cortinas na vitrine, mesa (nos
+  dois maiores), quadros e luz pendente. Ninguém entra nem senta lá.
+- **Cama:** dormir passa 8 horas, enche a vida e salva o jogo. Com a polícia
+  atrás não dá para dormir.
+- **Armário:** guardar e pegar a munição de reserva (até 720 balas) e o
+  colete. O que fica no armário a polícia não leva (nem preso, nem no
+  hospital), e serve em qualquer casa sua.
+- **Esconderijo:** dentro de casa, a pé e longe da vista da polícia, o
+  alerta some 4 vezes mais rápido (com 1 estrela: uns 6 s em vez de 23 s).
+- Tudo fica gravado: depois de recarregar, as casas continuam suas e o
+  armário com o que foi guardado.
+
+**Como foi feito:**
+- `places.ts`: o tipo de lugar `imovel`, os móveis novos (cama, sofá,
+  guarda-roupa, cozinha, cortina e tapete) e a planta de cada imóvel,
+  medida a partir das paredes (cama no fundo, armário ao lado, cozinha do
+  outro lado, sala na frente). Os imóveis entram no fim da lista de lugares,
+  então as lojas de antes continuam nos mesmos prédios.
+- `interiorGeo.ts`: o desenho dos móveis, com cores que mudam com o preço;
+  geladeira de casa e armário de aço no lugar da geladeira de bebidas e da
+  vitrine de armas das lojas.
+- `buildPlaces.ts`: a placa VENDE-SE (o texto encolhe até caber) e a tranca
+  da porta, uma caixa de colisão que só existe enquanto o imóvel não é seu.
+- `homeRules.ts` (novo, funções puras): pagar, armário, dormir e o quanto
+  mais rápido a polícia perde o rastro.
+- `Commerce.ts`: os avisos e painéis de compra, cama e armário, e a
+  gravação (casas e armário junto com banco, roupa e garagens).
+- `Police.ts` e `CityLife.ts`: o alerta some mais rápido com o jogador
+  escondido em casa; dormir avança o relógio e enche a vida; os ícones do
+  mapa são refeitos quando o jogador compra uma casa.
+
+**Como foi verificado:**
+- Tipos e unidade: `tsc` sem erros; 52 arquivos e 438 testes de unidade
+  passaram. Teste novo `imoveis.test.ts` (10 testes):
+  - três imóveis, um de cada preço, no fim da lista (as lojas não mudam de
+    prédio), na encosta, no residencial e na orla;
+  - cada um com cama, guarda-roupa, armário, cozinha, geladeira, sofá, TV,
+    cortinas e tapete; sem cadeira para NPC, sem balcão e sem atendente;
+  - móveis dentro do cômodo e sem um furar o outro; as cortinas não tampam
+    a porta;
+  - dá para andar da porta até a cama e até o armário (busca em grade de
+    10 cm com a largura do corpo), e esses pontos ficam livres;
+  - pagar: só com a mão, mão mais banco, e sem dinheiro (nada muda);
+  - armário: guardar e pegar munição e colete, com os limites; o armário
+    gravado é lido com segurança (valores estranhos viram zero ou o máximo);
+  - dormir: bloqueado com polícia; o relógio dá a volta na meia-noite;
+  - escondido em casa o alerta some 4 vezes mais rápido (e visto, não).
+- Ponta a ponta, `casas.mjs` (novo, entrou no CI): 24/24 verificações:
+  - três imóveis trancados, com a placa e o ícone de à venda no mapa;
+  - andando contra a porta trancada o jogador fica na calçada (−0,39 m);
+  - o aviso de compra na porta e o painel abrindo com E;
+  - com R$ 300 na mão e R$ 200 no banco não compra e não cobra nada;
+  - com R$ 1.000 na mão e R$ 800 no banco compra a quitinete: R$ 1.000 da
+    mão e R$ 500 do banco; a placa sai, os outros dois continuam à venda e
+    o ícone vira esconderijo; o aviso de compra some;
+  - o jogador entra andando (8,4 m para dentro) e o jogo sabe que ele está
+    no esconderijo;
+  - com 2 estrelas não dorme; sem polícia dorme das 14h às 22h, a vida
+    volta a 100 e o imóvel fica gravado;
+  - armário: guarda 100 balas e o colete (60), pega e veste de volta;
+  - escondido em casa, o alerta de 1 estrela some sozinho;
+  - depois de recarregar a página, a quitinete continua sua, destrancada,
+    com as 100 balas no armário, e as outras duas trancadas;
+  - sem erros no console.
+- Também rodaram aqui, sem falhas: `interiors.mjs` 21/21, `balcoes.mjs`
+  20/20 e `chase.mjs` 16/16 (lojas, balcões e polícia, que mudaram junto).
+- No teste de ponta a ponta o alerta sumiu 6 s por segundo, e não 4: o
+  navegador sem placa de vídeo roda a uns 1/7 da velocidade, e o relógio
+  do teste conta os passos da física, que ficam para trás do relógio dos
+  quadros (este limitado a 0,1 s por quadro). Na velocidade normal os dois
+  andam juntos; o teste de unidade confere os 4 vezes certinhos.
+- Desempenho (medido aqui no perfil Alto): os móveis de cada imóvel viram 3
+  malhas, com 1 128 (quitinete), 1 288 (apartamento) e 1 248 (loft)
+  triângulos, na faixa das lojas (de 296 a 1 732 triângulos, em 2 a 4
+  malhas). Como nas lojas, só são montados com o jogador a menos de 60 m
+  (42 no Médio, 32 no Baixo). Lá dentro, a tela tem de 1,16 a 1,49 milhão
+  de triângulos (a cidade em volta continua sendo desenhada), então os
+  móveis são menos de 0,1%. Cada placa VENDE-SE é um quadrado (2 triângulos,
+  textura de 256×160) e cada tranca é uma caixa de colisão parada; as duas
+  somem depois da compra. O FPS daqui (sem placa de vídeo) não serve de
+  medida.
+- Fotos tiradas aqui no perfil Alto (1280×720).
+
+**Problemas achados (e corrigidos):**
+- Nas primeiras fotos o texto "VENDE-SE" saía cortado na placa (a fonte
+  daqui é mais larga). Agora o texto encolhe até caber.
+- Dentro de casa apareciam a geladeira de bebidas com vidro e a vitrine de
+  armas das lojas. Os imóveis ganharam geladeira de casa e armário de aço.
+- O ícone do mapa não trocava de "à venda" para "esconderijo" depois da
+  compra (os ícones eram montados uma vez só). Agora são refeitos quando o
+  jogador compra uma casa.
+- As mensagens diziam "Quitinete … é seu" e "dormiu no Quitinete". Ficaram
+  "Comprou: Quitinete da Ladeira" e "Você dormiu 8 horas".
+- Na primeira versão da planta a geladeira passava da parede, o tapete
+  (que não é sólido) impedia o sofá e o guarda-roupa invadia o espaço da
+  cama. A planta foi refeita medindo cada móvel a partir das paredes.
+
+**Limites:**
+- Os imóveis usam a frente de loja do prédio (vitrine com cortinas e o nome
+  no letreiro); não há casas soltas nem apartamentos em andares altos.
+- Só três imóveis e não dá para vender nem alugar (lista futura, categoria 2).
+- O armário guarda munição e colete, não armas (o jogo ainda só tem a
+  pistola).
+- A polícia não entra na casa atrás do jogador; ela só perde o rastro mais
+  rápido se não estiver vendo.
+- Nas fotos à noite, o boneco embaixo da luz pendente aparece brilhando
+  demais (roupa clara estourando no perfil Alto). Foi visto nas fotos dos
+  imóveis; a causa ainda não foi investigada.
+
 ### Próximas entregas: pedidos de 04/12/2026
 
 Pedidos do proprietário em 04/12: guia de missão e mapa interativo (feitos na
