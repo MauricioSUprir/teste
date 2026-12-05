@@ -198,7 +198,8 @@ await gco(() => window.__gco.teleport(-10, 34, Math.PI / 2));
 await simWait(2);
 const t4 = await gco(() => window.__gco.street().log.at(-1)?.t ?? 0);
 await gco(() => window.__gco.streetAuto(true, 1));
-const auto = await ok(until((a) => (window.__gco.street()?.log ?? []).some((l) => l.event === "comecou" && l.t > a), t4, 180_000));
+// (sem gente perto o bastante, tenta de novo a cada 6 s; no CI o jogo anda devagar: até 8 min)
+const auto = await ok(until((a) => (window.__gco.street()?.log ?? []).some((l) => l.event === "comecou" && l.t > a), t4, 480_000));
 st = await street();
 check("com o sorteio ligado, um crime de rua começa sozinho e o próximo fica para depois", auto && st.timer > 30, `${st.robbery ? "assalto" : st.fight ? "briga" : "-"}, próximo em ${f1(st.timer)} s`);
 await gco(() => window.__gco.streetAuto(false));

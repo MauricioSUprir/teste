@@ -586,3 +586,75 @@ export class JetSound {
     this.wind.gain.setTargetAtTime(on ? clamp(speed / 120, 0, 1) ** 2 * 0.18 * k : 0, t, 0.4);
   }
 }
+
+/**
+ * Rotor do helicóptero (v0.26.0): o "tchop-tchop" das pás batendo no ar
+ * (ruído grave pulsando na passagem de cada pá, uns 17 por segundo), o
+ * chiado da turbina por cima e o ronco do rotor de cauda. Longe, só o
+ * pulsar grave chega; o tom do chiado muda com o efeito Doppler.
+ */
+export class RotorSound {
+  private readonly thump: GainNode;
+  private readonly depth: GainNode;
+  private readonly body: BiquadFilterNode;
+  private readonly whine: OscillatorNode;
+  private readonly whineGain: GainNode;
+  private readonly tail: GainNode;
+  private readonly out: GainNode;
+  private readonly pan: StereoPannerNode;
+  private readonly src = new MovingSource();
+  private readonly blade: OscillatorNode;
+
+  constructor(
+    private readonly ctx: BaseAudioContext,
+    dest: AudioNode,
+  ) {
+    const { white, brown } = noiseBuffers(ctx);
+    this.out = gainNode(ctx, 0);
+    this.pan = ctx.createStereoPanner();
+    this.out.connect(this.pan).connect(dest);
+    // pás: ruído marrom num passa-baixa, com o volume pulsando (dente de serra:
+    // batida seca e caída lenta, como a pá passando)
+    this.body = filter(ctx, "lowpass", 420, 0.9);
+    this.thump = gainNode(ctx, 0.5);
+    this.depth = gainNode(ctx, 0.5);
+    this.blade = ctx.createOscillator();
+    this.blade.type = "sawtooth";
+    this.blade.frequency.value = 17;
+    this.blade.connect(this.depth).connect(this.thump.gain);
+    loop(ctx, brown, 1).connect(this.body).connect(this.thump).connect(this.out);
+    this.blade.start();
+    // turbina: chiado agudo e fino
+    this.whine = ctx.createOscillator();
+    this.whine.type = "triangle";
+    this.whine.frequency.value = 1450;
+    this.whineGain = gainNode(ctx, 0);
+    this.whine.connect(filter(ctx, "bandpass", 2600, 2)).connect(this.whineGain).connect(this.out);
+    this.whine.start();
+    // rotor de cauda: zumbido de ruído mais agudo
+    this.tail = gainNode(ctx, 0);
+    loop(ctx, white, 0.8).connect(filter(ctx, "bandpass", 900, 1.4)).connect(this.tail).connect(this.out);
+  }
+
+  /** `at` é a posição do helicóptero (null desliga); `rotor` 0 a 1. */
+  update(dt: number, l: Listener, at: { x: number; y: number; z: number } | null, rotor: number): void {
+    const t = this.ctx.currentTime;
+    if (!at || rotor <= 0.01) {
+      this.out.gain.setTargetAtTime(0, t, 0.4);
+      this.src.reset();
+      return;
+    }
+    const d = Math.hypot(at.x - l.x, at.z - l.z, at.y);
+    const radial = this.src.track(d, dt);
+    const r = clamp(rotor, 0, 1);
+    this.blade.frequency.setTargetAtTime(6 + 11 * r, t, 0.3);
+    this.whine.detune.setTargetAtTime(dopplerCents(radial), t, 0.1);
+    // longe, o agudo some antes do grave
+    const near = clamp(1 - d / 260, 0, 1);
+    this.whineGain.gain.setTargetAtTime(0.05 * r * near * near, t, 0.2);
+    this.tail.gain.setTargetAtTime(0.1 * r * near, t, 0.2);
+    this.body.frequency.setTargetAtTime(Math.min(520, distanceCutoff(d) * 0.4 + 180), t, 0.2);
+    this.pan.pan.setTargetAtTime(panFor(l, at.x, at.z), t, 0.1);
+    this.out.gain.setTargetAtTime(0.9 * r * distanceGain(d, 45), t, 0.2);
+  }
+}

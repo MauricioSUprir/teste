@@ -39,6 +39,8 @@ import { PeopleSystem, type MovingCar } from "../npc/People";
 import { TrafficSystem, type Obstacle } from "../traffic/Traffic";
 import { Wanted } from "../police/Wanted";
 import { PoliceSystem } from "../police/Police";
+import { PoliceHeli } from "../police/PoliceHeli";
+import type { SpotLight } from "@babylonjs/core/Lights/spotLight";
 import { PlayerCombat } from "../player/PlayerCombat";
 import { PlayerAvatar, playerLook } from "../player/PlayerAvatar";
 import type { PlacesWorld } from "../world/places/buildPlaces";
@@ -102,6 +104,14 @@ export interface CityHost {
   seaEscape(seen: boolean): number;
   /** Crimes na rua sorteados sozinhos (v0.25.0; nos testes, só quando o teste liga). */
   streetEvents: boolean;
+  /** Helicóptero da polícia sorteado sozinho com 3 estrelas (v0.26.0; nos testes, só quando o teste liga). */
+  policeHeli: boolean;
+  /** 0 = dia, 1 = noite (para o holofote). */
+  night(): number;
+  /** Altura do chão (sem prédios). */
+  ground(x: number, z: number): number;
+  /** Luz que anda (o holofote do helicóptero), ou null sem a iluminação agrupada. */
+  movingLight(name: string): SpotLight | null;
 }
 
 /** Explosão de carro: até onde fere quem está a pé (m). */
@@ -163,6 +173,8 @@ export class CityLife {
   private lib: CharacterLibrary | null = null;
   traffic: TrafficSystem | null = null;
   police: PoliceSystem | null = null;
+  /** Polícia aérea (v0.26.0). */
+  heli: PoliceHeli | null = null;
   avatar: PlayerAvatar | null = null;
   private readonly pickups: Pickup[] = [];
   private pickupMat: StandardMaterial | null = null;
@@ -365,6 +377,33 @@ export class CityLife {
     });
     this.police.hideAtHome = () => this.commerce.inOwnHome();
     this.police.escapeBoost = () => h.seaEscape(false);
+    this.heli = new PoliceHeli(
+      {
+        scene: h.scene,
+        physics: h.physics,
+        combat: this.combat,
+        audio: h.audio,
+        playerPos: () => this.playerPos(),
+        camera: () => {
+          const cam = h.rig.camera;
+          return { pos: cam.position, dir: cam.getDirection(Vector3.Forward()), yaw: h.rig.yaw };
+        },
+        ground: (x, z) => h.ground(x, z),
+        night: () => h.night(),
+        wanted: () => this.wanted.level,
+        inside: () => !!h.places.current,
+        toast: (message) => h.bus.emit("ui:toast", { message }),
+        addShadow: (m) => h.addShadow(m),
+        spotlight: () => h.movingLight("heli-holofote"),
+        crashed: (at) => this.planeCrash(at, false),
+        downed: () => this.crime("matar_policial", true),
+        rnd: () => Math.random(),
+      },
+      h.policeHeli,
+    );
+    const heli = this.heli;
+    this.police.airSees = () => heli.sees;
+    this.carFx.extra = () => heli.fxSources();
     this.parkStationCars();
     this.parkAmbulances();
     // tomar o carro de um motorista do trânsito
@@ -465,6 +504,11 @@ export class CityLife {
     const toast = (message: string) => h.bus.emit("ui:toast", { message });
     // bala no carro: amassa e, com muitos tiros, pega fogo
     this.combat.onBodyHit = (body, _point, byPlayer) => {
+      // bala no helicóptero da polícia (v0.26.0)
+      if (this.heli?.owns(body)) {
+        this.heli.hit(byPlayer);
+        return;
+      }
       const v = h.vehicles.byBody(body);
       if (!v) return;
       if (byPlayer) v.byPlayer = true;
@@ -971,6 +1015,8 @@ export class CityLife {
     this.street?.update(dt);
     this.traffic?.update(dt);
     this.jackRefresh();
+    // o helicóptero antes da polícia: o que ele vê já conta neste quadro
+    this.heli?.update(dt);
     this.police?.update(dt);
     this.updateAmbulances(dt);
     this.trafficAudio(dt);
@@ -1027,6 +1073,8 @@ export class CityLife {
     places: Array<{ x: number; z: number; kind: string }>;
     /** Crime na rua acontecendo: o ladrão fugindo, a briga (v0.25.0). */
     street: Array<{ x: number; z: number }>;
+    /** Helicóptero da polícia no ar (v0.26.0). */
+    heli: { x: number; z: number; yaw: number } | null;
   } {
     // comprou um imóvel ou um ponto de facção mudou de dono: refaz os ícones
     const version = this.commerce.homes.size * 1000 + this.factions.version;
@@ -1051,6 +1099,7 @@ export class CityLife {
       police: [...(this.police?.cars.map((c) => ({ x: c.v.position.x, z: c.v.position.z })) ?? []), ...(this.people?.people.filter((p) => p.role === "policial" && p.alive).map((p) => ({ x: p.feet.x, z: p.feet.z })) ?? [])],
       cars: this.traffic?.all.map((v) => ({ x: v.position.x, z: v.position.z })) ?? [],
       street: this.street?.markers() ?? [],
+      heli: this.heli?.marker() ?? null,
     };
   }
 }

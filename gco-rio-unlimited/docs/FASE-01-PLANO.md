@@ -3489,6 +3489,154 @@ e ele escolhe se entra ou não.
 - O policial que aparece é só de patrulha a pé; ver o jogador cometer
   crime ali dá estrela normalmente.
 
+### Polícia aérea (v0.26.0, 05/12/2026)
+
+O pedido "adiciona na lista mais pra frente a polícia aérea", que entrou na
+fila depois dos pedidos da decisão 31: um helicóptero da polícia que entra
+nas estrelas altas, com holofote à noite.
+
+**O que mudou para o jogador:**
+- **Com 3 estrelas, vem o helicóptero.** Aparece longe (420 m), atrás da
+  câmera e alto, com o aviso "Helicóptero da polícia no ar" e um ícone no
+  minimapa e no mapa grande (círculo piscando, com as pás girando). Chega
+  voando a até uns 160 km/h, freando no fim, e passa a dar voltas em cima do
+  jogador.
+- **Voa acima de tudo.** Mede os prédios e o morro embaixo, à frente e em
+  volta (12 m para cada lado) e passa pelo menos 18 m acima deles, nunca a
+  menos de 36 m do chão. Quando sobe por cima dos prédios, fecha a volta
+  (de 46 m até 18 m de raio) para ficar a uns 58 m do jogador em linha reta,
+  dentro do alcance da pistola. Inclina o nariz acelerando e deita nas curvas.
+- **De dia, a tripulação vê o jogador** a até 175 m sem nada no meio, e aí
+  a polícia não perde o rastro (o alerta não baixa). Dentro de loja, casa ou
+  banco, de cima ninguém vê.
+- **À noite, procura com o holofote:** um facho de luz do farol até o chão
+  e um círculo claro onde bate (no telhado, no carro ou no chão); nos
+  perfis com as luzes da cidade de verdade, também uma luz que ilumina em
+  volta. A tripulação só vê o jogador dentro do círculo, e o círculo anda a
+  no máximo 15 m/s: quem corre (ou acelera o carro) sai do facho e some da
+  vista até o círculo chegar de novo.
+- **Com 4 estrelas, o atirador da porta abre fogo** ("O helicóptero abriu
+  fogo!"), da porta do lado do jogador, a cada 1,3 a 2,4 s. Parado embaixo
+  dele, mais ou menos um tiro em três acerta (9 de dano); longe ou correndo
+  de carro, quase nunca.
+- **Dá para derrubá-lo a tiros:** umas 15 balas (prédio no meio segura a
+  bala). Com a vida baixa, solta fumaça; com a vida zerada, pega fogo, gira
+  e cai, e explode no chão (quem estiver perto se fere). Aparece "Você
+  derrubou o helicóptero da polícia!" e conta como matar um policial (o
+  alerta sobe). O destroço fica pegando fogo e depois soltando fumaça; fica
+  pelo menos 40 s e some com o jogador a mais de 120 m. 45 s depois, se o
+  alerta ainda estiver em 3 ou mais, vem outro.
+- **Com o alerta abaixo de 3, vai embora** ("O helicóptero foi embora"),
+  subindo e se afastando do lado em que já está, e some a 650 m.
+- **Som:** o rotor batendo (mais forte perto, com o lado certo no fone), o
+  chiado da turbina e o rotor de cauda.
+
+**Como foi feito:**
+- `police/heliRules.ts` (novo): as regras puras (sem motor gráfico): quando
+  entra e quando o atirador atira, onde aparece, a altura (acima do chão e
+  com folga sobre os prédios), o voo (aceleração limitada, freia chegando,
+  sobe e desce a até 8 m/s, nariz e inclinação), a volta em torno do jogador
+  e o raio dela pela altura, para onde vai embora, o círculo do holofote, quando a
+  tripulação vê, o intervalo e a mira do atirador, o dano das balas, a
+  fumaça, a queda girando e os avisos.
+- `police/heliModel.ts` (novo): o helicóptero em 3D, feito no jogo (sem
+  arquivo de modelo): cabine com vidros, cauda, deriva, esquis, motor, rotor
+  de 4 pás (e o disco borrado girando rápido), rotor de cauda, pintura branca
+  e azul com faixa ciano, "POLÍCIA" na cauda, luzes de navegação, a luz
+  vermelha piscando, o giroflex azul e vermelho embaixo e o farol do holofote.
+- `police/PoliceHeli.ts` (novo): põe tudo para andar: aparece, voa, mede os
+  prédios com raios para baixo, confere a vista (raios nos dois sentidos),
+  o facho e o círculo, o atirador (pelo mesmo tiro dos outros), o corpo de
+  colisão (cabine e cauda, que as balas acertam), a fumaça e o fogo, o som
+  e o ícone.
+- `police/Police.ts`: o que o helicóptero vê conta como a polícia vendo.
+- `vehicles/carFx.ts`: a fumaça e o fogo dos carros também saem de outras
+  coisas (o motor do helicóptero e o destroço).
+- `audio/vehicleAudio.ts` e `audio/AmbientAudio.ts`: o som do rotor.
+- `world/orla/cityLights.ts`: uma luz que anda (o holofote), no mesmo
+  agrupamento das luzes da cidade, sem mudar os materiais.
+- `city/CityLife.ts`, `ui/Ui.ts`, `ui/MapScreen.ts`: liga tudo, a bala no
+  helicóptero, a explosão da queda e o ícone nos mapas.
+- `core/Game.ts`: a API de testes (`heli`, `heliSpawn`, `heliClear`,
+  `heliAuto`, `heliShoot`, `heliMarker`, `policeSeen`, `despawnPolice`).
+  Nos testes, o helicóptero só vem quando o teste liga (ou com `?heli=1`).
+
+**Como foi verificado:**
+- Tipos e unidade: `tsc` sem erros; unidade 527/527 (57 arquivos). `heli.test.ts` (novo, 19
+  testes): só a partir de 3 estrelas (atirador a partir de 4); aparece
+  longe, atrás da câmera e alto; começa virado para o jogador; a altura
+  acima do chão e dos prédios; chega freando sem passar da velocidade e
+  para; acelera aos poucos; sobe e desce a no máximo 8 m/s; nariz e
+  inclinação nas curvas, nivelado parado; virado para o jogador rodando
+  devagar; dá voltas a uns 46 m sem se afastar; bem alto, fecha a volta e
+  fica a menos de 62 m do jogador; vai embora do lado em que está; o círculo
+  do holofote alcança quem está parado e perde quem corre a 30 m/s; quando
+  vê (de dia, de noite só no facho, indo embora ou caindo não); quando o
+  atirador atira, o intervalo e a mira (uns 30% parado embaixo, quase nada
+  longe ou correndo de carro); cai com 15 balas; a fumaça; a queda girando
+  até o chão; os avisos em português.
+- Ponta a ponta, `heli.mjs` (novo, entra no CI): 25/25. Nos testes o
+  helicóptero não vem sozinho, e com 2 estrelas não vem; com 3, entra a
+  420 m e 89 m de altura, com aviso e ícone no minimapa; chega e passa a rodar;
+  rodando, fica a até 46 m do jogador, de 36 a 41 m acima da areia, com o rotor girando;
+  de dia vê o jogador e a polícia não perde o rastro (sem facho); com 4
+  estrelas o atirador dá 15 tiros e acerta parte deles (6 no jogador), com
+  aviso; à noite o facho acha o jogador; o jogador corre 35 m e sai da
+  vista, e o facho vai atrás e acha de novo; 15 balas do jogador acertam
+  (vida 100 a 0) e ele cai, com aviso, e o alerta sobe para 4; vira
+  destroço no chão, sem ícone; sem alerta, vai embora, com aviso, e some
+  longe; sem erros no console. O teste tira as viaturas e os policiais a
+  pé de tempos em tempos (o jogador parado na areia seria preso antes) e
+  só atira com a linha livre.
+- Regressão no mesmo build: `chase` 16/16, `smoke` 10/10, `city` 23/23,
+  `rua` 26/26 e `aviao` 17/17.
+- Fotos no perfil Alto em `docs/imagens/v0260-*`.
+- Desempenho (build de testes, aqui): o carregamento e a cidade não mudam,
+  porque o helicóptero só é montado quando entra. Baixo: 30,8 s e 1.878
+  malhas (v0.25.0: 34,1 s e 1.878); Alto: 98,7 s e 2.514 malhas (v0.25.0:
+  111,1 s e 2.514); no início e na avenida, os mesmos números. Na areia, à
+  noite, com o helicóptero rodando e o holofote aceso, contra a mesma cena
+  logo depois sem ele: no Baixo, 22 malhas ativas, 0,01 M de triângulos e 13
+  desenhos a mais (1.355 contra 1.342); no Alto, 11 malhas, 0,01 M de
+  triângulos e 16 desenhos a mais (3.731 contra 3.715).
+
+**Problemas achados (e corrigidos):**
+- **O helicóptero subia sem parar** (196 m acima do chão). O raio que mede
+  a altura dos prédios embaixo dele batia no próprio helicóptero: as peças
+  do corpo de colisão não tinham o filtro de "veículo" (só o conjunto
+  tinha), e o raio as contava como cenário. Cada medida achava o
+  helicóptero mais alto, e ele subia mais 18 m. Agora cada peça leva o
+  filtro, e o raio que bate nele procura de novo por baixo.
+- **O atirador quase nunca acertava:** a mira espalhava 3,5 m a 58 m (uns
+  1% de acerto). Agora espalha uns 1,2 m (um em três, parado embaixo).
+- **As balas do jogador não acertavam o helicóptero** (0 em 25 tiros).
+  Eram três coisas: (1) passando por cima dos prédios ele ficava a mais de
+  75 m do jogador, fora do alcance da pistola, e agora fecha a volta
+  quando está alto; (2) o corpo de colisão andava um quadro atrás do
+  modelo (1 a 2 m, voando), e agora vai junto no mesmo quadro; (3) às vezes
+  um prédio da avenida ficava no meio, o que está certo (o teste só atira
+  com a linha livre).
+- **Rodando, passava a uns 3 m acima de um prédio ao lado:** media só
+  embaixo dele e à frente. Agora mede também em volta, a 12 m (o rotor tem
+  5,3 m).
+- **O teste `rua.mjs` falhou no CI da v0.25.0** (25/26): com o sorteio
+  ligado, nenhum crime começou em 180 s, porque no CI o jogo anda devagar e
+  não havia gente perto o bastante nas tentativas (a cada 6 s). O tempo do
+  teste subiu para 8 min. Não era defeito do jogo (no teste local, 26/26).
+
+**Limites:**
+- Só um helicóptero de cada vez, e ele não pousa nem desce policiais de
+  rapel.
+- O helicóptero não bate em nada: voa sempre acima dos prédios, e a queda
+  atravessa o que houver no caminho até o chão ou o teto embaixo dele.
+- O destroço só some com o jogador a mais de 120 m; enquanto o jogador
+  estiver perto do destroço, não vem outro helicóptero.
+- No perfil Baixo (e em aparelho sem as luzes da cidade de verdade), o
+  holofote é só o facho e o círculo claro, sem iluminar em volta.
+- Ainda não há polícia de barco, nem helicóptero pilotável pelo jogador.
+- A volta de outro helicóptero depois de 45 s não foi vista no teste de
+  ponta a ponta (o teste não espera o destroço sumir); está no código.
+
 ### Próximas entregas: pedidos de 04/12/2026
 
 Pedidos do proprietário em 04/12: guia de missão e mapa interativo (feitos na

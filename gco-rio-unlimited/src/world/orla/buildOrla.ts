@@ -18,6 +18,7 @@ import { type BuiltFavela, buildFavela } from "../favela/buildFavela";
 import { type BuiltPoints, buildFactionPoints } from "../favela/buildPoints";
 import { createFactionPoints } from "../favela/points";
 import { OrlaKit } from "./kit";
+import type { CityLights } from "./cityLights";
 import { buildMarina } from "../../sea/buildMarina";
 import { buildGround } from "./ground";
 import { buildWater } from "./water";
@@ -44,7 +45,7 @@ export interface BuiltOrla {
   setDaylight(day: number): void;
   stats: { meshes: number; buildings: number; colliders: number };
   /** Luzes da cidade: quantas existem, se são de verdade e quantas estão acesas agora. */
-  lights: { readonly count: number; readonly real: boolean; readonly active: number; readonly activeIndoor: number };
+  lights: { readonly count: number; readonly real: boolean; readonly active: number; readonly activeIndoor: number; readonly nightLevel: number; addMoving: CityLights["addMoving"] };
   /** Comunidades nas laterais (relevo, caminhos e casas). */
   favela: FavelaLayout;
   favelaStats: BuiltFavela;

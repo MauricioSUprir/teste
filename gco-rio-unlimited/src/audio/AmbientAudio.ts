@@ -1,5 +1,5 @@
 import { clamp } from "../core/math";
-import { type Listener, PlayerCarSound, SirenVoice, TrafficSound, type TrafficSource, hornBlast, panFor, JetSound } from "./vehicleAudio";
+import { type Listener, PlayerCarSound, SirenVoice, TrafficSound, type TrafficSource, hornBlast, panFor, JetSound, RotorSound } from "./vehicleAudio";
 
 /**
  * Som ambiente sintetizado (sem arquivos): mar com ondas quebrando e um
@@ -474,6 +474,27 @@ export class AmbientAudio {
     }
     if (wet > 0.2 && surface === "duro") this.burst(0.07 * k * wet, 0.12, 2400, "bandpass", 0.9 + Math.random() * 0.3);
   }
+
+  private rotor: RotorSound | null = null;
+  private lastRotor = -1;
+
+  /** Rotor do helicóptero da polícia (v0.26.0): `at` null desliga; `rotor` 0 a 1. */
+  updateRotor(at: { x: number; y: number; z: number } | null, rotor: number): void {
+    const ctx = this.ctx;
+    if (!ctx || !this.master) return;
+    if (!this.rotor) {
+      if (!at) return;
+      this.rotor = new RotorSound(ctx, this.master);
+    }
+    const now = ctx.currentTime;
+    const dt = this.lastRotor < 0 ? 0 : Math.min(0.2, now - this.lastRotor);
+    this.lastRotor = now;
+    // a altura conta para a distância (o helicóptero está lá em cima)
+    this.rotor.update(dt, this.listener, at ? { x: at.x, y: at.y - this.listenerY, z: at.z } : null, rotor);
+  }
+
+  /** Altura de quem ouve (a câmera), para a distância até o helicóptero. */
+  listenerY = 0;
 
   /** Sirene da viatura mais próxima com a sirene ligada (`at` null: nenhuma). */
   setSiren(at: { x: number; z: number } | null): void {

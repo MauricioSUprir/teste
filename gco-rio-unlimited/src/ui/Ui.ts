@@ -718,6 +718,28 @@ export class Ui {
       g.arc(tx(p.x), tz(p.z), 4, 0, Math.PI * 2);
       g.fill();
     }
+    // helicóptero da polícia (v0.26.0): círculo piscando com as pás girando
+    if (data.heli) {
+      const hx = tx(data.heli.x);
+      const hz = tz(data.heli.z);
+      g.strokeStyle = "rgba(16,21,18,0.9)";
+      g.lineWidth = 3.5;
+      g.beginPath();
+      g.arc(hx, hz, 6.5, 0, Math.PI * 2);
+      g.stroke();
+      g.strokeStyle = blink ? "#e5533d" : "#2f6bff";
+      g.lineWidth = 2;
+      g.stroke();
+      const a = (performance.now() / 90) % Math.PI;
+      g.strokeStyle = "#f4f1e8";
+      g.lineWidth = 1.6;
+      g.beginPath();
+      for (const k of [a, a + Math.PI / 2]) {
+        g.moveTo(hx - Math.cos(k) * 5, hz - Math.sin(k) * 5);
+        g.lineTo(hx + Math.cos(k) * 5, hz + Math.sin(k) * 5);
+      }
+      g.stroke();
+    }
     g.restore();
     g.font = `700 10px ${FONT_TEXT}`;
     g.textAlign = "center";

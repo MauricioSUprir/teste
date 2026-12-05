@@ -47,6 +47,29 @@ Android e iOS com o mesmo código.
 
 ## Estado atual
 
+**v0.26.0 (05/12/2026), polícia aérea:** o helicóptero da polícia, que
+entra nas estrelas altas.
+- **Com 3 estrelas, vem o helicóptero:** chega de longe (aviso e ícone no
+  minimapa) e dá voltas em cima de você, sempre acima dos prédios. Vendo
+  você de cima, a polícia não perde o rastro: o alerta não baixa.
+- **À noite, o holofote:** um facho de luz procura você. Só quem está no
+  círculo claro é visto; correndo ou acelerando o carro, você sai do facho
+  até ele te achar de novo. Dentro de loja ou casa, de cima ninguém vê.
+- **Com 4 estrelas, o atirador da porta abre fogo.** Parado embaixo dele,
+  mais ou menos um tiro em três acerta; correndo de carro, quase nunca.
+- **Dá para derrubá-lo:** umas 15 balas (prédio no meio segura a bala).
+  Ele solta fumaça, pega fogo, gira, cai e explode. É crime contra a
+  polícia: o alerta sobe, e depois de um tempo vem outro.
+- **Alerta abaixo de 3:** ele vai embora.
+- **Limites:** um helicóptero de cada vez; ele não pousa nem desce
+  policiais; no perfil Baixo o holofote não ilumina em volta (só o facho e
+  o círculo); ainda não há polícia de barco nem helicóptero para pilotar.
+
+![O helicóptero da polícia dando voltas em cima do jogador, acima dos prédios da orla](docs/imagens/v0260-1-rodando.jpg)
+![De perto: o helicóptero branco e azul da polícia, com o rotor girando](docs/imagens/v0260-2-de-perto.jpg)
+![À noite, o facho do holofote acha o jogador na areia](docs/imagens/v0260-3-holofote.jpg)
+![Derrubado a tiros: o destroço pegando fogo na areia](docs/imagens/v0260-4-abatido.jpg)
+
 **v0.25.0 (05/12/2026), crimes na rua:** primeira parte do "mapa mais vivo",
 sem sair do crime. De tempos em tempos, perto de você, acontece alguma coisa
 na calçada (à noite, mais vezes).

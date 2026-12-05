@@ -3,6 +3,7 @@ import type { Particle } from "@babylonjs/core/Particles/particle";
 import { DynamicTexture } from "@babylonjs/core/Materials/Textures/dynamicTexture";
 import { Color4 } from "@babylonjs/core/Maths/math.color";
 import { type Matrix, Vector3 } from "@babylonjs/core/Maths/math.vector";
+import type { TransformNode } from "@babylonjs/core/Meshes/transformNode";
 import type { Scene } from "@babylonjs/core/scene";
 import type { Vehicle } from "./Vehicle";
 
@@ -14,9 +15,19 @@ const FX_RANGE = 140;
 const WRECK_SMOKE = 45;
 
 interface Source {
-  v: Vehicle;
+  /** Peça que leva o ponto (a raiz do carro, do helicóptero). */
+  node: TransformNode;
   /** Ponto do capô (espaço do carro) de onde sai a fumaça. */
   local: Vector3;
+}
+
+/** Outra coisa estragada que solta fumaça ou fogo (o helicóptero da polícia, v0.26.0). */
+export interface FxSource {
+  node: TransformNode;
+  local: Vector3;
+  kind: "fumaca" | "fogo" | "queimado";
+  /** Quanto sai (0 a 1). */
+  amount: number;
 }
 
 /**
@@ -42,6 +53,8 @@ export class CarFx {
   private readonly all: ParticleSystem[];
   /** Explosões desde o começo (testes). */
   private blasts = 0;
+  /** Outras fontes de fumaça e fogo além dos carros (o helicóptero da polícia). */
+  extra: () => readonly FxSource[] = () => [];
 
   constructor(
     private readonly scene: Scene,
@@ -161,7 +174,7 @@ export class CarFx {
         return;
       }
       this.tmp.set(s.local.x + (Math.random() - 0.5) * spread * 2, s.local.y, s.local.z + (Math.random() - 0.5) * spread * 2);
-      Vector3.TransformCoordinatesToRef(this.tmp, s.v.root.getWorldMatrix(), out);
+      Vector3.TransformCoordinatesToRef(this.tmp, s.node.getWorldMatrix(), out);
     };
     ps.startDirectionFunction = (_m: Matrix, out: Vector3) => {
       out.set((Math.random() - 0.5) * 0.5, 1, (Math.random() - 0.5) * 0.5);
@@ -205,7 +218,7 @@ export class CarFx {
     let black = 0;
     let fire = 0;
     for (const { v } of near.slice(0, MAX_SOURCES)) {
-      const s = { v, local: hood(v) };
+      const s = { node: v.root, local: hood(v) };
       if (v.state === "fumaca") {
         this.graySrc.push(s);
         // mais fumaça perto de pegar fogo
@@ -220,6 +233,21 @@ export class CarFx {
         const left = 1 - (this.time - (this.wreckedAt.get(v) ?? this.time)) / WRECK_SMOKE;
         this.blackSrc.push(s);
         black += 6 + 20 * Math.max(0, left);
+      }
+    }
+    for (const e of this.extra()) {
+      const s = { node: e.node, local: e.local };
+      if (e.kind === "fumaca") {
+        this.graySrc.push(s);
+        gray += 40 * e.amount;
+      } else if (e.kind === "fogo") {
+        this.fireSrc.push(s);
+        this.blackSrc.push(s);
+        fire += 60 * e.amount;
+        black += 40 * e.amount;
+      } else {
+        this.blackSrc.push(s);
+        black += 26 * e.amount;
       }
     }
     this.gray.emitRate = gray * this.scale;

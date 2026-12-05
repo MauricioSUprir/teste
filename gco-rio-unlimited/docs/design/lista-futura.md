@@ -21,7 +21,9 @@ pelada com gente jogando) e barcos e lanchas (v0.24.0, a Marina do Cais com
 seis barcos, a Colônia de Pescadores, dois barcos da IA ao largo e a fuga
 pelo mar). O mapa mais vivo começou na v0.25.0 com os crimes na rua
 (assalto com o ladrão fugindo, às vezes com um policial atrás, e briga entre
-pedestres); faltam as próximas partes dele e, depois, a polícia aérea.
+pedestres). A polícia aérea entrou na v0.26.0 (o helicóptero da polícia
+nas estrelas altas, com holofote à noite e atirador na porta, que dá para
+derrubar). Faltam as próximas partes do mapa mais vivo.
 
 ## 1. Cidade viva e calendário
 

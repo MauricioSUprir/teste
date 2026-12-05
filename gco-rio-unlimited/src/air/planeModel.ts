@@ -39,7 +39,7 @@ const DARK: RGBA = [0.08, 0.085, 0.09, 1];
 const METAL: RGBA = [0.55, 0.56, 0.58, 1];
 const TIRE: RGBA = [0.04, 0.04, 0.045, 1];
 
-interface Station {
+export interface Station {
   z: number;
   /** Meia altura da seção (m). */
   r: number;
@@ -73,7 +73,7 @@ const unit = (v: V3): V3 => {
  * π/2 em cima). `only(a, z)`, se dado, escolhe as faixas que entram (vidros
  * por cima do corpo). `grow` afasta a casca do eixo (vidro rente à pintura).
  */
-function loft(g: Geo, st: readonly Station[], sides: number, color: (a: number, z: number) => RGBA, only?: (a: number, z: number) => boolean, grow = 0): void {
+export function loft(g: Geo, st: readonly Station[], sides: number, color: (a: number, z: number) => RGBA, only?: (a: number, z: number) => boolean, grow = 0): void {
   const ring = (s: Station, a: number): { p: V3; n: V3 } => {
     const sx = s.sx ?? 1;
     const ca = Math.cos(a);
@@ -106,7 +106,7 @@ function loft(g: Geo, st: readonly Station[], sides: number, color: (a: number, 
 }
 
 /** Tampa plana de uma ponta do corpo (boca do motor, saída do escape). */
-function cap(g: Geo, s: Station, sides: number, facing: 1 | -1, c: RGBA): void {
+export function cap(g: Geo, s: Station, sides: number, facing: 1 | -1, c: RGBA): void {
   const sx = s.sx ?? 1;
   const ctr: V3 = [s.cx ?? 0, s.cy, s.z];
   for (let k = 0; k < sides; k++) {
@@ -118,7 +118,7 @@ function cap(g: Geo, s: Station, sides: number, facing: 1 | -1, c: RGBA): void {
   }
 }
 
-interface Section {
+export interface Section {
   /** Ponto do bordo de ataque. */
   x: number;
   y: number;
@@ -133,7 +133,7 @@ interface Section {
  * ataque, bordo de fuga e a ponta. Para as superfícies verticais (deriva),
  * `vertical` troca X por Y.
  */
-function panel(g: Geo, a: Section, b: Section, c: RGBA, vertical = false): void {
+export function panel(g: Geo, a: Section, b: Section, c: RGBA, vertical = false): void {
   // pontos na ordem: ataque em cima, fuga em cima, fuga embaixo, ataque embaixo
   const pts = (s: Section): V3[] => {
     const h = s.t / 2;
@@ -204,7 +204,7 @@ function wheel(g: Geo, x: number, y: number, z: number, r: number, w: number): v
 }
 
 /** Materiais dos aviões (um conjunto por cena). */
-function materials(scene: Scene) {
+export function materials(scene: Scene) {
   const get = (name: string, make: () => PBRMaterial) => (scene.getMaterialByName(name) as PBRMaterial | null) ?? make();
   const paint = get("aviao-pintura", () => {
     const m = new PBRMaterial("aviao-pintura", scene);
@@ -251,7 +251,7 @@ function materials(scene: Scene) {
 }
 
 /** Pontinho de luz (caixa pequena). */
-function lampAt(scene: Scene, name: string, p: V3, size: number, mat: PBRMaterial, parent: TransformNode): Mesh {
+export function lampAt(scene: Scene, name: string, p: V3, size: number, mat: PBRMaterial, parent: TransformNode): Mesh {
   const g = new Geo();
   g.box(p[0], p[1] - size / 2, p[2], size, size, size, 0, [1, 1, 1, 1], { bottom: true });
   const m = g.toMesh(name, scene, false)!;
@@ -494,7 +494,7 @@ function hullAt(st: readonly Station[], a: number, z: number, grow = 0): { p: V3
 }
 
 /** Retalho na casca, de (a0, z0) a (a1, z1): janela, porta, contorno. */
-function hullPatch(g: Geo, st: readonly Station[], a0: number, a1: number, z0: number, z1: number, grow: number, c: RGBA): void {
+export function hullPatch(g: Geo, st: readonly Station[], a0: number, a1: number, z0: number, z1: number, grow: number, c: RGBA): void {
   const q = [hullAt(st, a0, z0, grow), hullAt(st, a0, z1, grow), hullAt(st, a1, z1, grow), hullAt(st, a1, z0, grow)];
   quadN(
     g,

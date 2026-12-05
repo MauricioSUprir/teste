@@ -85,6 +85,8 @@ export class PoliceSystem {
   hideAtHome: () => boolean = () => false;
   /** Fuga pelo mar (v0.24.0): quantas vezes mais rápido o alerta some (1 = normal). */
   escapeBoost: () => number = () => 1;
+  /** O helicóptero da polícia está vendo o jogador (v0.26.0). */
+  airSees: () => boolean = () => false;
   private spawnTimer = 0;
   private blockTimer = 8;
   private flash = 0;
@@ -547,6 +549,8 @@ export class PoliceSystem {
         break;
       }
     }
+    // o helicóptero vendo de cima também conta (v0.26.0)
+    if (!this.seen && this.airSees()) this.seen = true;
     // escondido num imóvel seu (v0.20.0), longe da vista: a polícia perde o rastro mais rápido
     this.wanted.update(dt * hideBoost(this.hideAtHome(), this.seen) * (this.seen ? 1 : this.escapeBoost()), this.seen);
     this.ctx.siren(level > 0 && sirenDist < 200 ? sirenAt : null);

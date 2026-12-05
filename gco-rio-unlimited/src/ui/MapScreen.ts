@@ -468,6 +468,28 @@ export class MapScreen {
       g.arc(sx(p.x), sz(p.z), 4, 0, Math.PI * 2);
       g.fill();
     }
+    // helicóptero da polícia (v0.26.0)
+    if (data.heli) {
+      const hx = sx(data.heli.x);
+      const hz = sz(data.heli.z);
+      g.strokeStyle = "rgba(16,21,18,0.95)";
+      g.lineWidth = 4;
+      g.beginPath();
+      g.arc(hx, hz, 8, 0, Math.PI * 2);
+      g.stroke();
+      g.strokeStyle = blink ? "#e5533d" : "#2f6bff";
+      g.lineWidth = 2.4;
+      g.stroke();
+      const a = (t / 90) % Math.PI;
+      g.strokeStyle = "#f4f1e8";
+      g.lineWidth = 1.8;
+      g.beginPath();
+      for (const k of [a, a + Math.PI / 2]) {
+        g.moveTo(hx - Math.cos(k) * 6, hz - Math.sin(k) * 6);
+        g.lineTo(hx + Math.cos(k) * 6, hz + Math.sin(k) * 6);
+      }
+      g.stroke();
+    }
     // história: contatos (losango) e alvo
     const story = game.story?.minimap() ?? null;
     for (const p of story?.contacts ?? []) diamond(g, sx(p.x), sz(p.z), 9);

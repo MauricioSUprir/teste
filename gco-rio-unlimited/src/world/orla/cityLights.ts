@@ -126,6 +126,31 @@ export class CityLights {
     return true;
   }
 
+  /**
+   * Luz que anda (o holofote do helicóptero da polícia, v0.26.0), no mesmo
+   * agrupamento das luzes da cidade: não muda a conta de luzes dos materiais
+   * (nada recompila). Quem pediu liga, apaga e move. Null sem a iluminação
+   * agrupada (perfil Baixo ou aparelho sem suporte).
+   */
+  addMoving(name: string, angle: number, range: number, color: Color3): SpotLight | null {
+    if (!this.container) return null;
+    const l = new SpotLight(name, Vector3.Zero(), new Vector3(0, -1, 0), angle, 2, this.scene, true);
+    l.innerAngle = angle * 0.6;
+    l.range = Math.min(range, this.container.maxRange);
+    l.diffuse = color.clone();
+    l.specular = color.clone();
+    l.intensity = 0;
+    l.shadowEnabled = false;
+    l.setEnabled(false);
+    this.container.addLight(l);
+    return l;
+  }
+
+  /** Quanto é noite agora (0 = dia, 1 = noite). */
+  get nightLevel(): number {
+    return this.night;
+  }
+
   /** 0 = dia, 1 = noite. */
   setNight(night: number): void {
     this.night = night;

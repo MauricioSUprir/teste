@@ -436,6 +436,12 @@ export class Game {
       },
       // nos testes de ponta a ponta os crimes na rua só acontecem quando o teste pede (?rua=1 liga o sorteio)
       streetEvents: !this.testMode || this.opts.params.get("rua") === "1",
+      // helicóptero da polícia: nos testes só com ?heli=1 (ou quando o teste liga)
+      policeHeli: !this.testMode || this.opts.params.get("heli") === "1",
+      night: () => this.orla.lights.nightLevel,
+      ground: (x, z) => this.groundAt(x, z),
+      // holofote do helicóptero: 0,64 rad de abertura, até 40 m (o máximo do agrupamento), luz branca quente
+      movingLight: (name) => this.orla.lights.addMoving(name, 0.64, 40, new Color3(1, 0.96, 0.86)),
     });
     // carros que a cidade pôs agora (os guardados na garagem) também dão para entrar
     for (const v of this.vehicles.vehicles) this.registerVehicle(v);
@@ -2209,6 +2215,38 @@ export class Game {
       factionsAdvance: (seconds: number) => this.city.factions.advance(seconds),
       clerk: (id: string) => this.city.commerce.clerkOf(id),
       setMoney: (n: number) => (this.city.playerCombat.money = n),
+      // polícia aérea (v0.26.0)
+      heli: () => this.city.heli?.debug() ?? null,
+      heliMarker: () => this.city.minimap().heli,
+      heliSpawn: () => this.city.heli?.spawn() ?? false,
+      heliClear: () => this.city.heli?.remove(),
+      heliAuto: (on: boolean) => {
+        if (this.city.heli) this.city.heli.auto = on;
+      },
+      /** Visto pela polícia agora (carros, a pé ou o helicóptero). */
+      policeSeen: () => this.city.police?.seen ?? false,
+      /** Testes: tira os policiais a pé (o teste do helicóptero não quer o jogador preso). */
+      despawnPolice: () => {
+        const ppl = this.city.people;
+        if (!ppl) return 0;
+        const cops = ppl.people.filter((p) => p.role === "policial");
+        for (const p of cops) ppl.despawn(p);
+        return cops.length;
+      },
+      /**
+       * Testes: `n` tiros do jogador no meio do helicóptero (pelo mesmo caminho
+       * do tiro do jogo). Devolve quantos acertaram o helicóptero.
+       */
+      heliShoot: (n = 1) => {
+        const heli = this.city.heli;
+        const d = heli?.debug();
+        if (!heli || !d) return null;
+        const before = heli.hits;
+        const from = this.player.feet.add(new Vector3(0, 1.45, 0));
+        const to = new Vector3(d.x, d.y + 1.7, d.z);
+        for (let i = 0; i < n; i++) this.city.combat.fire(from, to.subtract(from).normalize(), WEAPONS.pistola, { byPlayer: true, shooterId: "jogador", spread: 0, rnd: () => 0.5 });
+        return { hits: heli.hits - before, health: heli.state?.health ?? null, phase: heli.state?.phase ?? null };
+      },
       // crimes na rua (v0.25.0)
       street: () => this.city.street?.debug() ?? null,
       streetStart: (kind: "assalto" | "briga", cop?: boolean) => this.city.street?.start(kind, cop) ?? false,
