@@ -3332,6 +3332,163 @@ mar aberto, longe da vista dela, o alerta some mais rápido.
 - Não há missões de barco ainda, nem a polícia de barco (a polícia aérea é
   a entrega depois do mapa mais vivo).
 
+### Crimes na rua (v0.25.0, 05/12/2026)
+
+Primeira parte do "mapa mais vivo" (pedidos da decisão 31), sem tirar o foco
+do crime: a cidade passa a ter crime acontecendo sozinha, perto do jogador,
+e ele escolhe se entra ou não.
+
+**O que mudou para o jogador:**
+- **Assalto na calçada.** De tempos em tempos (de dia, a cada 70 a 130 s;
+  à noite, a cada 40 a 80 s), um trombadinha corre até um pedestre que
+  está a 16 a 55 m do jogador, puxa a bolsa (a vítima leva um tranco e
+  foge) e sai correndo. O ladrão é alguém que passava perto da vítima ou,
+  sem ninguém ali, chega de outra calçada a 10 a 22 m dela. Aparece o aviso "Pega ladrão!" e um ponto
+  laranja no minimapa segue o ladrão.
+- **Às vezes vem um policial** (60% de dia, 35% à noite): ele aparece de
+  patrulha a uns 20 a 30 m, vê o roubo e corre atrás. Se encosta no
+  ladrão, ele fica rendido, agachado, e depois os dois vão embora andando
+  ("A polícia pegou o ladrão").
+- **O jogador escolhe.** Um soco (ou chute, tiro, carro) no ladrão em fuga
+  faz ele largar a bolsa: R$ 40 a 180 ficam no chão para pegar, e o ladrão
+  foge. Bater no ladrão que acabou de roubar não é crime; matá-lo ou
+  atirar nele, é (como em qualquer pessoa). Bater na vítima, ou no ladrão
+  antes de ele roubar, também é. Deixando para lá, o ladrão escapa.
+- **Briga na calçada.** Dois pedestres (o segundo também pode chegar
+  andando de outra calçada, a 6 a 12 m) se encaram e saem no soco ("Briga
+  na calçada"); acaba quando um desiste e foge, machucado. Entrar na briga
+  é agressão como qualquer outra.
+- Só acontece com o jogador calmo: sem estrelas, na rua (não em loja ou
+  casa), a pé ou devagar no carro, fora de cena da história, e um de cada
+  vez. A briga acaba com o jogador a mais de 120 m, e o ladrão sem
+  policial atrás escapa a 110 m dele.
+
+**Como foi feito:**
+- `city/streetRules.ts` (novo): as regras puras (sem motor gráfico):
+  quando pode começar, o intervalo de dia e de noite, assalto ou briga, a
+  escolha da vítima e do outro pela distância (ou só da vítima, quando
+  ninguém está perto dela), o que o ladrão leva, a
+  chance do policial, as fases do assalto (chegando, roubando, fugindo e
+  o fim: preso, largou, escapou, morto, desistiu) e da briga (encarando,
+  brigando, acabou), quando bater é crime e os avisos.
+- `city/StreetEvents.ts` (novo): põe as regras para andar com as pessoas
+  da cidade: sorteia, escolhe entre os pedestres andando na calçada, faz o
+  policial (e o outro, quando ninguém está perto da vítima) aparecer num
+  ponto da calçada do lado mais longe do jogador, mexe
+  em cada um (correr até a vítima, puxar, fugir, perseguir, render, brigar,
+  ir embora), larga o dinheiro no chão e tira todo mundo de cena no fim.
+- `npc/People.ts`: o pedestre ganha o papel na rua (ladrão, vítima,
+  brigão), brigar com outro pedestre (antes só brigava com o jogador),
+  fugir de alguém por um tempo, levar tranco e ficar rendido. O ladrão não
+  revida soco do jogador. O policial a pé corre atrás do ladrão.
+- `city/CityLife.ts`: liga os acontecimentos; bater no ladrão em fuga não
+  conta como crime; o ponto laranja vai para o minimapa (`ui/Ui.ts`).
+- `core/Game.ts`: a API de testes (`street`, `streetStart`, `streetClear`,
+  `streetAuto`, `punchAt`). Nos testes o sorteio fica desligado (para não
+  mudar os outros testes), a não ser com `?rua=1`.
+
+**Como foi verificado:**
+- Tipos e unidade: `tsc` sem erros; 56 arquivos e 508 testes de unidade
+  passaram. `street.test.ts` (novo, 15
+  testes): só começa com o jogador calmo, na rua e devagar; à noite
+  acontece mais e com mais assalto, e os intervalos ficam nos limites; de
+  dia o policial vem mais; a vítima fica à vista do jogador (nem em cima,
+  nem longe) e o outro perto dela; sem ninguém perto da vítima, escolhe só
+  ela; o ladrão chega, puxa a bolsa e foge; acertado na fuga, larga a bolsa
+  e bater nele não é crime; bater em quem ainda não roubou, na vítima ou em
+  quem briga é crime; o policial encosta e prende, e o ladrão escapa longe
+  do jogador, deixando o policial para trás ou depois de muito tempo;
+  ladrão morto deixa o que roubou; antes de roubar, desiste; a briga
+  começa, acaba quando um desiste, quem cai perde, e acaba sem vencedor se
+  alguém sai, o jogador vai embora ou o tempo passa; avisos em português.
+- Ponta a ponta, `rua.mjs` (novo, entra no CI): 26/26. Nos testes o sorteio
+  fica desligado; assalto com policial: o ladrão chega correndo, puxa a
+  bolsa e foge (Sprint, 7,5 m/s), a vítima leva o tranco, o aviso "Pega
+  ladrão!", o policial corre atrás, o ponto no minimapa, o policial
+  alcança e o ladrão fica agachado com ele a 1,3 m, o aviso da prisão, e o
+  jogador sem alerta nem dinheiro; assalto sem policial: um soco no ladrão
+  e ele larga a bolsa (aviso com o valor), bater nele não dá alerta, pegando
+  a bolsa o dinheiro entra (R$ 500 para 642), e bater na vítima dá alerta;
+  briga: começa, encaram e saem no soco (com aviso), os dois brigando de
+  frente a 1,0 m, o ponto no minimapa, acaba com o perdedor (vida 23 contra 58)
+  fugindo, sem alerta para o jogador; com o sorteio ligado, um crime começa
+  sozinho e o próximo fica para depois (79 s); sem erros no console.
+  Fotos em `docs/imagens/v0250-*`.
+- Regressão: `moto.mjs` 21/21, com o teste corrigido (a moto parou na
+  2ª tentativa); `smoke.mjs` 10/10, `city.mjs` 23/23 e `chase.mjs` 16/16
+  (num build anterior aos últimos ajustes, que só mexem nos crimes de rua,
+  desligados nesses testes; o CI roda todos de novo no build final).
+- A briga também foi vista no perfil Alto (diagnóstico à parte e a foto
+  da briga): os dois se encaram e saem no soco.
+- Desempenho (medido aqui, v0.24.0 contra v0.25.0, a mesma máquina sem
+  placa de vídeo):
+
+  | | Baixo v0.24 | Baixo v0.25 | Alto v0.24 | Alto v0.25 |
+  |---|---|---|---|---|
+  | Carregar até jogar | 32,2 s | 34,1 s | 115,8 s | 111,1 s |
+  | Triângulos na cena (tudo) | 1,599 M | 1,599 M | 2,400 M | 2,400 M |
+  | No começo (calçadão): na tela / chamadas | 0,80 M / 1 079 | 0,80 M / 1 079 | 1,33 M / 2 566 | 1,33 M / 2 566 |
+  | Na avenida, com gente andando | 1,06 M / 1 157 | 1,03 M / 1 149 | 1,45 M / 2 493 | 1,45 M / 2 493 |
+  | Durante um assalto com policial | | 1,06 M / 1 237 | | 1,52 M / 2 805 |
+
+  A entrega não traz modelo novo: usa os bonecos que já existiam (a cena
+  tem as mesmas 1 878 malhas no Baixo e 2 514 no Alto). Fora de um crime,
+  o desenho ficou igual. Durante o assalto havia 18 pessoas carregadas,
+  contra 12 (Baixo) e 9 (Alto) na avenida pouco antes: entram o policial
+  e quem chega de outra calçada, e também gente que nasceu nesse meio-tempo
+  (a medida não separa). Cada boneco a mais custa algumas chamadas de
+  desenho: foram 88 a mais no Baixo e 312 no Alto, onde os bonecos têm
+  sombra. O tempo de carregar variou 1,9 s para mais no Baixo e 4,7 s para
+  menos no Alto. Como não há nada novo para carregar, a diferença é a
+  variação normal desta máquina. O FPS daqui (sem placa de vídeo) não serve
+  de medida.
+
+**Problemas achados (e corrigidos):**
+- **No perfil Baixo, o assalto quase nunca começava.** Na rua são só 8
+  pedestres, e eles nascem a 30 a 95 m do jogador: quase nunca havia dois
+  perto um do outro (5 a 20 m) e perto o bastante do jogador. O `rua.mjs`
+  tentou por 4 minutos sem conseguir. Agora basta a vítima: sem ninguém
+  perto dela, o ladrão (ou o outro brigão) chega de outra calçada.
+- **O policial não alcançava o ladrão.** A perseguição a pé reduzia a 3 m/s
+  a 6 m do alvo, mais devagar que quem fugia (5 m/s), e nunca encostava.
+  Agora, com o alvo correndo, o policial segue a 6,2 m/s até encostar.
+- **Às vezes o policial não aparecia.** O ponto de partida era procurado
+  só nas esquinas, e perto da vítima nem sempre havia uma. Agora é
+  procurado ao longo das calçadas.
+- **O ladrão "escapava" com o policial colado nele.** Escapar contava só a
+  distância até o jogador (110 m). Com o policial atrás, agora escapa só a
+  170 m do jogador ou deixando o policial 35 m para trás, e os dois não
+  somem por estarem longe antes de 180 m.
+
+- **O policial prendia o ladrão sem perseguição.** O policial e o ladrão
+  que chegava de outra calçada vinham do mesmo lado (os dois do lado mais
+  longe do jogador), e o ladrão fugia da vítima bem na direção dele. Agora o
+  policial aparece do outro lado e o ladrão foge do policial.
+- **A bolsa caía no pé do jogador:** o dinheiro entrava na hora e o aviso
+  "largou a bolsa" era trocado pelo "+ R$" antes de aparecer. Agora a bolsa
+  voa uns 2,5 m para longe de quem bateu, e o jogador vai buscá-la.
+- **O perdedor da briga às vezes ficava parado:** a briga acabava no meio
+  do tranco do último soco, e ele só fugia depois (ou nem fugia). Agora sai
+  correndo do outro na hora.
+- **No perfil Alto, a briga demorava muito para começar.** O segundo
+  brigão andava até 1,5 m do outro e parava a até 0,3 m do alvo (1,8 m),
+  mas a briga esperava os dois a 1,7 m: ficava 20 s parado antes de
+  encarar. No Alto o jogo corre mais devagar nos testes, e a foto da briga
+  esperou 15 minutos sem ver o primeiro soco. Agora encaram a até 2 m.
+- **O teste da moto falhava às vezes no CI** (na v0.24.0, "toma a moto do
+  piloto"). O teste punha o jogador 20 m à frente da moto em linha reta;
+  numa rua curva ele ficava fora da faixa e a moto passava sem parar. Agora
+  o teste o põe no caminho dela (`trafficAhead`, novo na API de testes),
+  com rua bastante pela frente. Não era defeito do jogo.
+
+**Limites:**
+- O jogador nunca é a vítima, e ninguém se junta para ver a briga.
+- Não vem ambulância para quem cai, e o policial não leva o ladrão para a
+  delegacia: os dois vão embora andando e somem longe do jogador.
+- O ladrão foge pelas calçadas, sem entrar em carro nem em beco.
+- O policial que aparece é só de patrulha a pé; ver o jogador cometer
+  crime ali dá estrela normalmente.
+
 ### Próximas entregas: pedidos de 04/12/2026
 
 Pedidos do proprietário em 04/12: guia de missão e mapa interativo (feitos na

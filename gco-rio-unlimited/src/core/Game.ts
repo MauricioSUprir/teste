@@ -64,6 +64,7 @@ import { Story } from "../story/Story";
 import { ORLA_HALF_LENGTH, sandHeightAt } from "../world/orla/layout";
 import { pointAtLength } from "../world/regiao/spline";
 import { addRegionRoads, addRegionWalkways } from "../world/regiao/rotas";
+import { sample as sampleTrafficPath } from "../traffic/Traffic";
 import { RoutePlanner } from "../world/route";
 import { Guide, type GuideDest, type GuideView, WAYPOINT_REACHED } from "../world/guide";
 import { type PlaceSpec, doorWorld, serviceWorld, toWorld, worldYaw } from "../world/places/places";
@@ -433,6 +434,8 @@ export class Game {
         const b = this.boats.driven;
         return seaEscapeBoost(!!b, b ? waterDepthAt(b.state.x, b.state.z) : 0, seen);
       },
+      // nos testes de ponta a ponta os crimes na rua só acontecem quando o teste pede (?rua=1 liga o sorteio)
+      streetEvents: !this.testMode || this.opts.params.get("rua") === "1",
     });
     // carros que a cidade pôs agora (os guardados na garagem) também dão para entrar
     for (const v of this.vehicles.vehicles) this.registerVehicle(v);
@@ -2077,6 +2080,17 @@ export class Game {
           lean: c.v.lean,
           yaw: c.v.yaw,
         })),
+      /**
+       * Ponto da faixa por onde este carro do trânsito vai passar, `dist` metros
+       * à frente no caminho atual (até o fim dele): em rua curva, a linha reta
+       * à frente sai da faixa.
+       */
+      trafficAhead: (id: string, dist: number) => {
+        const c = this.city.traffic?.cars.find((t) => t.v.id === id);
+        if (!c) return null;
+        const p = sampleTrafficPath(c.path, Math.min(c.s + dist, c.path.len - 0.5));
+        return { x: p.x, z: p.z, yaw: p.yaw, along: Math.min(dist, c.path.len - 0.5 - c.s) };
+      },
       /** Pedestres andando (não atendentes): posição e altura do chão embaixo. */
       pedestrians: () =>
         (this.city.people?.people ?? [])
@@ -2195,6 +2209,35 @@ export class Game {
       factionsAdvance: (seconds: number) => this.city.factions.advance(seconds),
       clerk: (id: string) => this.city.commerce.clerkOf(id),
       setMoney: (n: number) => (this.city.playerCombat.money = n),
+      // crimes na rua (v0.25.0)
+      street: () => this.city.street?.debug() ?? null,
+      streetStart: (kind: "assalto" | "briga", cop?: boolean) => this.city.street?.start(kind, cop) ?? false,
+      streetClear: () => this.city.street?.clear(),
+      streetAuto: (on: boolean, timer?: number) => {
+        if (!this.city.street) return;
+        this.city.street.auto = on;
+        if (timer !== undefined) this.city.street.timer = timer;
+      },
+      /**
+       * Testes: o jogador encosta na pessoa e dá um soco nela pelo mesmo caminho
+       * do botão de ataque (conta como crime ou não, como no jogo).
+       */
+      punchAt: (id: string) => {
+        const p = this.city.people?.people.find((q) => q.id === id);
+        if (!p) return null;
+        const pl = this.player.feet;
+        const dx = p.feet.x - pl.x;
+        const dz = p.feet.z - pl.z;
+        const d = Math.hypot(dx, dz) || 1;
+        const at = new Vector3(p.feet.x - (dx / d) * 0.8, p.feet.y + 0.05, p.feet.z - (dz / d) * 0.8);
+        const yaw = Math.atan2(dx, dz);
+        this.player.teleport(at, yaw);
+        const pc = this.city.playerCombat;
+        pc.feet.copyFrom(at);
+        pc.cooldown = 0;
+        const hit = pc.punch(this.city.combat, yaw);
+        return { hit: hit?.id ?? null, alive: p.alive, health: p.health, state: p.state };
+      },
       setHealth: (n: number) => (this.city.playerCombat.health = n),
       /** Munição de reserva e colete do jogador (testes do armário do esconderijo). */
       gear: () => ({ reserve: this.city.playerCombat.reserve, armor: this.city.playerCombat.armor }),

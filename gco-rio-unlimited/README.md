@@ -47,6 +47,27 @@ Android e iOS com o mesmo código.
 
 ## Estado atual
 
+**v0.25.0 (05/12/2026), crimes na rua:** primeira parte do "mapa mais vivo",
+sem sair do crime. De tempos em tempos, perto de você, acontece alguma coisa
+na calçada (à noite, mais vezes).
+- **Assalto:** um trombadinha corre até um pedestre, puxa a bolsa e foge
+  pelas calçadas. Aparece o aviso "Pega ladrão!" e um ponto laranja no
+  minimapa. Às vezes um **policial** vem correndo atrás: se alcança, o ladrão
+  fica agachado, rendido, e depois vai embora com ele.
+- **Você escolhe:** derrube o ladrão (um soco basta) e ele larga a bolsa no
+  chão; o dinheiro (R$ 40 a 180) fica para você. Bater no ladrão em fuga
+  **não é crime**; atirar nele ou matá-lo, é, como bater na vítima.
+- **Briga:** dois pedestres se estranham, se encaram e saem no soco. Quem
+  apanha mais desiste e foge. Entrar na briga é agressão, como sempre.
+- **Limites:** é a primeira parte do mapa mais vivo. Ainda não há
+  ambulância vindo socorrer quem caiu, gente parada assistindo à briga, nem
+  crimes de rua em que o jogador seja a vítima.
+
+![Pega ladrão: o trombadinha foge com a bolsa, com o aviso e o ponto no minimapa](docs/imagens/v0250-1-pega-ladrao.jpg)
+![O policial correndo atrás do ladrão](docs/imagens/v0250-2-policial-atras.jpg)
+![Ladrão preso, agachado, com o policial do lado](docs/imagens/v0250-3-preso.jpg)
+![Briga na calçada: os dois saem no soco](docs/imagens/v0250-4-briga.jpg)
+
 **v0.24.0 (05/12/2026), barcos e lanchas:** quinta parte dos pedidos novos.
 - **Três barcos pilotáveis:** a **Lancha Arraia 26** (rápida: até uns 75
   km/h, levanta o bico e planeia), o **Barco Garoupa** (de pesca, lento e

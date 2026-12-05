@@ -177,19 +177,24 @@ check("moto do trânsito com piloto, na rua", !!tm && tm.moto && tm.rider && Mat
 // 9. toma a moto: fica na frente dela até ela parar, encosta e aperta E
 let jack = "sem moto";
 if (tm) {
-  // a pé uns 20 m na frente dela (a IA freia para não atropelar). A moto nasce
-  // num lugar sorteado: perto de um cruzamento ela vira a esquina e não passa
-  // por quem está em linha reta na frente. Então espera ela sair da curva e,
-  // se não parar, põe o jogador na frente de novo (até 4 vezes).
+  // a pé uns 20 m na frente dela, na faixa por onde ela vai passar (a IA
+  // freia para não atropelar). A moto nasce num lugar sorteado: perto de um
+  // cruzamento ela vira a esquina, e numa rua curva a linha reta à frente
+  // sai da faixa. Então espera ela sair da curva, põe o jogador no caminho
+  // dela e, se não parar, tenta de novo (até 4 vezes).
   let stopped = false;
   let tries = 0;
   while (!stopped && tries < 4) {
     tries++;
-    await ok(until((i) => { const t = window.__gco.trafficCars().find((t) => t.id === i); return !!t && !t.turning; }, tid, 30_000));
-    await gco((i) => {
-      const v = window.__gco.vehicle(i);
-      window.__gco.teleport(v.x + Math.sin(v.yaw) * 20, v.z + Math.cos(v.yaw) * 20, v.yaw + Math.PI);
-    }, tid);
+    // fora da curva e com rua bastante pela frente (perto do fim, ela já vai virar)
+    await ok(until((i) => {
+      const t = window.__gco.trafficCars().find((t) => t.id === i);
+      const a = window.__gco.trafficAhead(i, 20);
+      return !!t && !t.turning && !!a && a.along >= 12;
+    }, tid, 30_000));
+    const ahead = await gco((i) => window.__gco.trafficAhead(i, 20), tid);
+    console.log(`  tentativa ${tries}: jogador ${ahead ? f2(ahead.along) : "?"} m à frente da moto, na faixa`);
+    if (ahead) await gco((a) => window.__gco.teleport(a.x, a.z, a.yaw + Math.PI), ahead);
     stopped = await ok(until((i) => { const t = window.__gco.trafficCars().find((t) => t.id === i); return !!t && t.speed < 0.5; }, tid, 50_000));
   }
   console.log(`  moto parou na frente do jogador: ${stopped} (tentativa ${tries})`);

@@ -51,6 +51,7 @@ import type { FavelaLayout } from "../world/favela/layout";
 import type { BuiltPoints } from "../world/favela/buildPoints";
 import { MAX_HEALTH } from "./commerceRules";
 import { wakeHour } from "./homeRules";
+import { StreetEvents } from "./StreetEvents";
 import type { HapticEvent } from "../platform/haptics";
 
 export interface CityHost {
@@ -99,6 +100,8 @@ export interface CityHost {
   exitPiloted(force?: boolean): void;
   /** Fuga pelo mar (v0.24.0): fator do alerta sumir, sem a polícia ver (1 = normal). */
   seaEscape(seen: boolean): number;
+  /** Crimes na rua sorteados sozinhos (v0.25.0; nos testes, só quando o teste liga). */
+  streetEvents: boolean;
 }
 
 /** Explosão de carro: até onde fere quem está a pé (m). */
@@ -155,6 +158,8 @@ export class CityLife {
   /** Fumaça, fogo e explosão dos carros (v0.11.1). */
   readonly carFx: CarFx;
   people: PeopleSystem | null = null;
+  /** Crimes na rua: assalto e briga perto do jogador (v0.25.0). */
+  street: StreetEvents | null = null;
   private lib: CharacterLibrary | null = null;
   traffic: TrafficSystem | null = null;
   police: PoliceSystem | null = null;
@@ -320,6 +325,21 @@ export class CityLife {
       },
       h.profileLevel,
     );
+    this.street = new StreetEvents(
+      this.people,
+      {
+        hour: () => h.hour(),
+        playerPos: () => this.playerPos(),
+        playerSpeed: () => (h.vehicles.driven ? Math.abs(h.vehicles.driven.speed) : 0),
+        wanted: () => this.wanted.level,
+        inside: () => !!h.places.current,
+        busy: () => !!this.downReason || !h.isPlaying() || h.piloting() || !this.playerCombat.alive,
+        toast: (message) => h.bus.emit("ui:toast", { message }),
+        dropMoney: (at, amount) => this.dropMoney(at, amount),
+      },
+      h.bus,
+      h.streetEvents,
+    );
     this.commerce.attachPeople(this.people);
     this.factions.attachPeople(this.people);
     this.terminalCrowd.attachPeople(this.people);
@@ -424,9 +444,12 @@ export class CityLife {
   private wireCrimes(): void {
     const b = this.host.bus;
     b.on("combat:shot", ({ x, y, z, byPlayer }) => byPlayer && this.crime("tiro", this.witnessed(new Vector3(x, y, z), 40)));
-    b.on("combat:melee", ({ x, y, z, byPlayer }) => byPlayer && this.crime("agressao", this.witnessed(new Vector3(x, y, z), 18)));
-    b.on("combat:hurt", ({ kind, byPlayer, dead, weapon, x, y, z }) => {
+    // soco no ladrão que acabou de roubar não é agressão ("pega ladrão", v0.25.0)
+    b.on("combat:melee", ({ x, y, z, byPlayer }) => byPlayer && !this.street?.meleeOnThief(x, z) && this.crime("agressao", this.witnessed(new Vector3(x, y, z), 18)));
+    b.on("combat:hurt", ({ id, kind, byPlayer, dead, weapon, x, y, z }) => {
       if (!byPlayer || kind === "jogador") return;
+      // ferir o ladrão na fuga não é crime; matar, é
+      if (!dead && this.street && !this.street.hitIsCrime(id)) return;
       const w = this.witnessed(new Vector3(x, y, z), 45);
       if (kind === "policial") this.crime(dead ? "matar_policial" : "ferir_policial", true);
       else if (dead) this.crime(weapon === "carro" ? "atropelar" : "matar", w);
@@ -945,6 +968,7 @@ export class CityLife {
     if (this.arrest >= 1 && !this.downReason) this.goDown("preso");
     this.arrest = Math.max(0, this.arrest - dt * 0.25);
     this.people?.update(dt);
+    this.street?.update(dt);
     this.traffic?.update(dt);
     this.jackRefresh();
     this.police?.update(dt);
@@ -997,7 +1021,13 @@ export class CityLife {
   }
 
   /** Dados do minimapa. */
-  minimap(): { police: Array<{ x: number; z: number }>; cars: Array<{ x: number; z: number }>; places: Array<{ x: number; z: number; kind: string }> } {
+  minimap(): {
+    police: Array<{ x: number; z: number }>;
+    cars: Array<{ x: number; z: number }>;
+    places: Array<{ x: number; z: number; kind: string }>;
+    /** Crime na rua acontecendo: o ladrão fugindo, a briga (v0.25.0). */
+    street: Array<{ x: number; z: number }>;
+  } {
     // comprou um imóvel ou um ponto de facção mudou de dono: refaz os ícones
     const version = this.commerce.homes.size * 1000 + this.factions.version;
     if (this.markersOwned !== version) {
@@ -1020,6 +1050,7 @@ export class CityLife {
       ]),
       police: [...(this.police?.cars.map((c) => ({ x: c.v.position.x, z: c.v.position.z })) ?? []), ...(this.people?.people.filter((p) => p.role === "policial" && p.alive).map((p) => ({ x: p.feet.x, z: p.feet.z })) ?? [])],
       cars: this.traffic?.all.map((v) => ({ x: v.position.x, z: v.position.z })) ?? [],
+      street: this.street?.markers() ?? [],
     };
   }
 }

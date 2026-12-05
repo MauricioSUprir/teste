@@ -701,6 +701,16 @@ export class Ui {
       g.arc(tx(p.x), tz(p.z), 4.5, 0, Math.PI * 2);
       g.fill();
     }
+    // crime na rua (v0.25.0): o ladrão fugindo e a briga, em laranja
+    g.fillStyle = "#ff9f1a";
+    g.strokeStyle = "rgba(16,21,18,0.9)";
+    g.lineWidth = 1.5;
+    for (const p of data.street) {
+      g.beginPath();
+      g.arc(tx(p.x), tz(p.z), 5, 0, Math.PI * 2);
+      g.fill();
+      g.stroke();
+    }
     const blink = Math.floor(performance.now() / 250) % 2 === 0;
     g.fillStyle = blink ? "#e5533d" : "#2f6bff";
     for (const p of data.police) {

@@ -19,7 +19,9 @@ nova das Jararacas e mais seis pontos) e praia maior (v0.23.0, areia 30 m mais
 larga e 200 m mais comprida, quatro quiosques nas pontas, quadras de vôlei e de
 pelada com gente jogando) e barcos e lanchas (v0.24.0, a Marina do Cais com
 seis barcos, a Colônia de Pescadores, dois barcos da IA ao largo e a fuga
-pelo mar). Falta o mapa mais vivo; depois, a polícia aérea.
+pelo mar). O mapa mais vivo começou na v0.25.0 com os crimes na rua
+(assalto com o ladrão fugindo, às vezes com um policial atrás, e briga entre
+pedestres); faltam as próximas partes dele e, depois, a polícia aérea.
 
 ## 1. Cidade viva e calendário
 

@@ -217,6 +217,15 @@ export class Person implements Target {
   private sportAct = 0;
   /** Chute em andamento (s desde o começo), ou −1. */
   private kickT = -1;
+  /**
+   * Crime na rua (v0.25.0): ladrão, vítima ou brigão. O ladrão não revida
+   * quem bate nele (larga a bolsa e foge).
+   */
+  street: "ladrao" | "vitima" | "brigao" | null = null;
+  /** Briga com outra pessoa (não com o jogador): o outro brigão. */
+  foe: Person | null = null;
+  /** Policial correndo atrás de um ladrão (com o alerta do jogador zerado). */
+  pursue: Person | null = null;
 
   constructor(
     readonly id: string,
@@ -356,6 +365,62 @@ export class Person implements Target {
     this.state = "brigar";
   }
 
+  /** Para de ir até o ponto marcado (volta ao que fazia). */
+  clearGoal(): void {
+    this.goal = null;
+  }
+
+  /** Sai no soco com outra pessoa (briga na calçada, v0.25.0). */
+  fightWith(foe: Person): void {
+    if (!this.alive) return;
+    this.goal = null;
+    this.leavePose();
+    this.foe = foe;
+    this.fightLeft = Math.max(this.fightLeft, 60);
+    this.punchWait = Math.max(this.punchWait, 0.3 + Math.random() * 0.6);
+    this.state = "brigar";
+  }
+
+  /** Foge de `from` pelas calçadas por `seconds` (ladrão com a bolsa). */
+  runFrom(from: Vector3, seconds: number): void {
+    if (!this.alive) return;
+    this.fightLeft = 0;
+    this.foe = null;
+    this.goal = null;
+    // recomeça pela calçada mais perto (a corrida até a vítima tirou ele da rota)
+    this.from = -1;
+    this.to = -1;
+    this.state = "parado";
+    this.scare(from);
+    this.timer = seconds;
+  }
+
+  /** Levou um tranco (bolsa puxada): cambaleia e depois foge de `from`. */
+  shove(from: Vector3): void {
+    if (!this.alive || this.inside) return;
+    this.goal = null;
+    this.leavePose();
+    this.fightLeft = 0;
+    this.state = "atingido";
+    this.timer = 0.6;
+    this.anim.playUpper(null);
+    this.anim.play("Hit_Chest", false, 1.2);
+    this.fleeFrom = from.clone();
+  }
+
+  /** Rendido pela polícia: fica agachado no lugar por `seconds`. */
+  surrender(seconds: number): void {
+    if (!this.alive) return;
+    this.goal = null;
+    this.fightLeft = 0;
+    this.foe = null;
+    this.fleeFrom = null;
+    this.state = "parado";
+    this.timer = seconds;
+    this.anim.playUpper(null);
+    this.anim.play("Crouch_Idle_Loop");
+  }
+
   /** Larga a briga (missão acabou): vai embora correndo. */
   calmDown(from: Vector3): void {
     this.hostile = false;
@@ -484,7 +549,16 @@ export class Person implements Target {
     if (this.role !== "policial" && this.role !== "faccao") {
       // socado pelo jogador desarmado: quem tem sangue quente revida
       const fight =
-        !this.inside && info.byPlayer && info.weapon === "punhos" && !!people && !people.ctx.playerArmed() && this.health > this.fleeHealth && (this.hostile || this.state === "brigar" || this.temper < 0.62);
+        !this.inside &&
+        this.street !== "ladrao" &&
+        info.byPlayer &&
+        info.weapon === "punhos" &&
+        !!people &&
+        !people.ctx.playerArmed() &&
+        this.health > this.fleeHealth &&
+        (this.hostile || this.state === "brigar" || this.temper < 0.62);
+      // apanhou do jogador no meio de uma briga de rua: larga o outro (briga com o jogador ou foge)
+      if (info.byPlayer) this.foe = null;
       if (fight) {
         this.fightLeft = Math.max(this.fightLeft, 22);
         this.punchWait = Math.max(this.punchWait, 0.45);
@@ -510,6 +584,8 @@ export class Person implements Target {
     // brigando não foge do barulho da própria briga (só de tiro: ver alarm)
     if (this.state === "brigar" && !PeopleSystem.current?.gunfire) return;
     this.fightLeft = 0;
+    // larga a briga de rua (o outro vê e para)
+    this.foe = null;
     // quem foge da briga não volta: a turma da história desiste de vez
     this.hostile = false;
     this.goal = null;
@@ -701,7 +777,10 @@ export class Person implements Target {
     if (left > 0.3) {
       this.state = "andar";
       this.stepToward(g.x, g.z, g.speed, dt);
-      this.anim.play("Walk_Loop", true, g.speed / 1.25);
+      // devagar anda; o ladrão chegando corre
+      if (g.speed > 3.4) this.anim.play("Sprint_Loop", true, g.speed / 5);
+      else if (g.speed > 2.2) this.anim.play("Jog_Fwd_Loop", true, g.speed / 3);
+      else this.anim.play("Walk_Loop", true, g.speed / 1.25);
     } else {
       this.state = "parado";
       this.yaw = dampAngle(this.yaw, g.yaw, 5, dt);
@@ -718,6 +797,8 @@ export class Person implements Target {
    */
   private updateFight(dt: number, sys: PeopleSystem): boolean {
     const ctx = sys.ctx;
+    const foe = this.foe;
+    if (foe) return this.updateStreetFight(dt, sys, foe);
     const p = ctx.playerFeet();
     const dx = p.x - this.feet.x;
     const dz = p.z - this.feet.z;
@@ -742,12 +823,21 @@ export class Person implements Target {
       return false;
     }
     this.state = "brigar";
+    // a turma é de três: cada um bate com menos pressa, senão o jogador não tem chance
+    this.brawl(dt, sys, p.x, p.z, dist, this.hostile ? [1.4, 1.0] : [0.75, 0.7]);
+    return true;
+  }
+
+  /** Vai para cima de (tx, tz) e soca de perto; `pace` = espera mínima e sorteada entre socos (s). */
+  private brawl(dt: number, sys: PeopleSystem, tx: number, tz: number, dist: number, pace: readonly [number, number]): void {
+    const dx = tx - this.feet.x;
+    const dz = tz - this.feet.z;
     const face = Math.atan2(dx, dz);
     const reach = 0.95;
     if (dist > reach + 0.15) {
       // vai para cima (correndo se estiver longe)
       const run = dist > 4;
-      this.stepToward(p.x - (dx / dist) * reach, p.z - (dz / dist) * reach, run ? 4.4 : 2.2, dt);
+      this.stepToward(tx - (dx / dist) * reach, tz - (dz / dist) * reach, run ? 4.4 : 2.2, dt);
       this.anim.play(run ? "Sprint_Loop" : "Jog_Fwd_Loop", true, run ? 0.95 : 0.8);
     } else {
       this.yaw = dampAngle(this.yaw, face, 12, dt);
@@ -757,15 +847,47 @@ export class Person implements Target {
     this.punchWait -= dt;
     if (this.punchHit >= 0) {
       this.punchHit -= dt;
-      if (this.punchHit < 0) ctx.combat.punch(this.feet, this.yaw, NPC_PUNCH, { byPlayer: false, shooterId: this.id });
+      if (this.punchHit < 0) sys.ctx.combat.punch(this.feet, this.yaw, NPC_PUNCH, { byPlayer: false, shooterId: this.id });
     } else if (this.punchWait <= 0 && dist < reach + 0.45) {
       this.punchSide = 1 - this.punchSide;
       this.anim.playUpper(this.punchSide ? "Punch_Cross" : "Punch_Jab", false, 1.25, () => this.anim.playUpper(null), true);
       this.punchHit = 0.22;
-      // a turma é de três: cada um bate com menos pressa, senão o jogador não tem chance
-      this.punchWait = this.hostile ? 1.4 + Math.random() * 1.0 : 0.75 + Math.random() * 0.7;
+      this.punchWait = pace[0] + Math.random() * pace[1];
     }
     this.applyTransform(dt);
+  }
+
+  /**
+   * Briga na calçada com outra pessoa (v0.25.0). Acaba quando um dos dois
+   * cai, desiste (vida baixa: foge do outro), sai da briga ou o tempo passa.
+   * Devolve false quando a briga acaba.
+   */
+  private updateStreetFight(dt: number, sys: PeopleSystem, foe: Person): boolean {
+    this.fightLeft -= dt;
+    const dist = Math.hypot(foe.feet.x - this.feet.x, foe.feet.z - this.feet.z);
+    const stop = (): false => {
+      this.foe = null;
+      this.fightLeft = 0;
+      this.anim.playUpper(null);
+      return false;
+    };
+    if (this.health < this.fleeHealth) {
+      // apanhou demais: foge do outro
+      stop();
+      this.state = "parado";
+      this.scare(foe.feet);
+      return false;
+    }
+    // o outro caiu, fugiu, foi brigar com o jogador ou ficou longe: acabou
+    if (!foe.alive || foe.foe !== this || this.fightLeft <= 0 || dist > 24) {
+      stop();
+      this.state = "parado";
+      this.timer = 2 + Math.random() * 2;
+      this.anim.play("Idle_Loop");
+      return false;
+    }
+    this.state = "brigar";
+    this.brawl(dt, sys, foe.feet.x, foe.feet.z, dist, [0.9, 0.9]);
     return true;
   }
 
@@ -1023,6 +1145,35 @@ export class Person implements Target {
     const dist = Math.hypot(dx, dz);
     const level = sys.ctx.wantedLevel();
     const hostile = level >= 2 || (level >= 1 && sys.ctx.playerArmed());
+    // com alerta, o jogador tem a vez; sem alerta, vai atrás do ladrão (v0.25.0)
+    if (level > 0) this.pursue = null;
+    const thief = this.pursue;
+    if (thief && level === 0) {
+      if (!thief.alive) {
+        this.pursue = null;
+      } else {
+        const tx = thief.feet.x - this.feet.x;
+        const tz = thief.feet.z - this.feet.z;
+        const td = Math.hypot(tx, tz);
+        // correndo atrás (o ladrão foge a 5 m/s): só reduz encostando nele, senão nunca alcança;
+        // rendido (parado), chega andando
+        const running = thief.state === "fugir";
+        if (td > 1.0) {
+          // mais rápido que o ladrão e em linha reta (ele vai pelas calçadas): pega se não ficar muito para trás
+          const speed = running ? 6.2 : td > 6 ? 4.6 : 2.0;
+          this.stepToward(thief.feet.x, thief.feet.z, speed, dt);
+          this.anim.play(speed > 4 ? "Sprint_Loop" : "Jog_Fwd_Loop", true, speed > 4 ? speed / 5.4 : 0.8);
+        } else {
+          this.yaw = dampAngle(this.yaw, Math.atan2(tx, tz), 8, dt);
+          this.anim.play("Idle_Loop");
+        }
+        this.anim.playUpper(null);
+        this.chasing = false;
+        this.applyTransform(dt);
+        this.holdGun(false, 0, 0);
+        return;
+      }
+    }
     if (level === 0) {
       // patrulha calma: fica perto da viatura
       this.anim.playUpper(null);
@@ -1463,7 +1614,8 @@ export class PeopleSystem {
     for (let i = this.people.length - 1; i >= 0; i--) {
       const person = this.people[i]!;
       const d = Vector3.Distance(person.feet, p);
-      const far = person.role === "policial" ? d > 180 : d > 125;
+      // polícia e quem está num crime de rua (ladrão correndo, v0.25.0) vão mais longe antes de sumir
+      const far = person.role === "policial" || person.street ? d > 180 : d > 125;
       if (far || person.deadFor > 40) {
         this.ctx.combat.remove(person.id);
         if (person.chair >= 0) this.chairTaken.delete(person.chair);
