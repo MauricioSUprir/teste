@@ -1,0 +1,2099 @@
+import type { TransformNode } from "@babylonjs/core/Meshes/transformNode";
+import type { Mesh } from "@babylonjs/core/Meshes/mesh";
+import { SceneInstrumentation } from "@babylonjs/core/Instrumentation/sceneInstrumentation";
+import { Scene } from "@babylonjs/core/scene";
+import { Vector3 } from "@babylonjs/core/Maths/math.vector";
+import { SpotLight } from "@babylonjs/core/Lights/spotLight";
+import { Color3 } from "@babylonjs/core/Maths/math.color";
+import type { AbstractEngine } from "@babylonjs/core/Engines/abstractEngine";
+import type { PhysicsEngine } from "@babylonjs/core/Physics/v2/physicsEngine";
+import { EventBus } from "./EventBus";
+import type { CameraMode, GameEvents, GameState } from "./events";
+import { DEFAULT_SETTINGS, type Settings, sanitizeSettings } from "./settings";
+import { storage } from "../platform/storage";
+import { downgradeAfterCrash, lastSessionCrashed, sessionClosed, sessionForget, sessionOpen } from "../platform/crashGuard";
+import { type DeviceInfo, detectDevice } from "../platform/capabilities";
+import { Input } from "../platform/input/Input";
+import { Haptics } from "../platform/haptics";
+import { createEngine } from "../render/createEngine";
+import { PROFILES, type QualityProfile, minRenderScaleFor, pickDefaultQuality, pixelRatioCap, profileFor } from "../render/quality";
+import { Environment } from "../render/Environment";
+import { PostFx } from "../render/PostFx";
+import { Climate } from "../render/Climate";
+import { WEATHER_UNIFORMS } from "../render/weatherMaterials";
+import { WEATHER_KINDS, type WeatherKind, advanceHour } from "../world/sky-time";
+import { smoothstep } from "./math";
+import { DynamicResolution } from "../render/DynamicResolution";
+import { TextureLibrary } from "../render/TextureLibrary";
+import { FIXED_STEP, MASK, StaticCollision, initPhysics } from "../physics/Physics";
+import { createOrlaLayout, type OrlaLayout } from "../world/orla/layout";
+import { buildOrla, type BuiltOrla } from "../world/orla/buildOrla";
+import { PlayerController } from "../character/PlayerController";
+import { Avatar } from "../character/Avatar";
+import { CameraRig } from "../character/CameraRig";
+import { InteractionSystem } from "../interaction/Interaction";
+import { buy } from "../city/commerceRules";
+import { AmbientAudio } from "../audio/AmbientAudio";
+import { FrameStats } from "../debug/FrameStats";
+import { Benchmark } from "../debug/Benchmark";
+import { buildReport } from "../debug/report";
+import { errorLines, logError, watchEngineErrors } from "../platform/errors";
+import { RenderWatchdog, describeSetup, frameLooksBlank, type RenderSetup } from "../render/RenderWatchdog";
+import { LoadTimer } from "./LoadTimer";
+import { VehicleSystem } from "../vehicles/VehicleSystem";
+import { enginePower } from "../vehicles/condition";
+import { Vehicle } from "../vehicles/Vehicle";
+import { addFavelaWalkways, buildRoadGraph, parkingSpots, type RoadGraph } from "../world/roads";
+import { WEAPONS } from "../combat/ballistics";
+import { canopyRect } from "../world/orla/postoArea";
+import type { BeachActivity } from "../npc/beach";
+import { SEA_LIMIT_Z, seaSurfaceAt, waterDepthAt } from "../world/orla/sea";
+import { MAP_LIMITS, lagoaDepthAt, lagoaSurfaceAt } from "../world/regiao/plano";
+import { type Aircraft, AircraftSystem } from "../air/AircraftSystem";
+import { AirTraffic, type TrafficPhase, playerNearRunway } from "../air/AirTraffic";
+import { ALBATROZ, BEMTEVI, FRAGATA, GARCA, type FlightInput, type FlightWorld, parkedState } from "../air/flight";
+import { AEROPORTO, airsideRects } from "../world/regiao/aeroporto";
+import { CityLife, START_MONEY } from "../city/CityLife";
+import { MISSIONS } from "../story/chapter1";
+import { Story } from "../story/Story";
+import { ORLA_HALF_LENGTH, sandHeightAt } from "../world/orla/layout";
+import { pointAtLength } from "../world/regiao/spline";
+import { addRegionRoads, addRegionWalkways } from "../world/regiao/rotas";
+import { RoutePlanner } from "../world/route";
+import { Guide, type GuideDest, type GuideView, WAYPOINT_REACHED } from "../world/guide";
+import { type PlaceSpec, doorWorld, serviceWorld, toWorld, worldYaw } from "../world/places/places";
+import type { PlayerAvatar } from "../player/PlayerAvatar";
+import { poseRider } from "../player/riderPose";
+import type { Character, CharacterLibrary } from "../characters/CharacterLibrary";
+import { PRAIA } from "../world/orla/praia";
+
+export interface GameOptions {
+  canvas: HTMLCanvasElement;
+  params: URLSearchParams;
+  onProgress: (fraction: number, text: string) => void;
+}
+
+const EYE_STAND = 1.64;
+const EYE_CROUCH = 1.08;
+/** Nadando: olhos pouco acima da água. */
+const EYE_SWIM = 1.62;
+
+/**
+ * Raiz de composição: cria e conecta os módulos. A lógica de cada sistema
+ * fica no próprio módulo; aqui só existe a "fiação" e o laço principal.
+ */
+/**
+ * Onde fica a origem do corpo (os pés) em relação ao quadril, sentado na moto
+ * com a animação de dirigir: medido no jogo (o quadril cai em cima do banco).
+ */
+const RIDE_OFFSET = new Vector3(0, -1.0, 0.1);
+
+export class Game {
+  readonly bus = new EventBus<GameEvents>();
+  state: GameState = "loading";
+  settings: Settings;
+  readonly device: DeviceInfo;
+  /** Vibração no celular e no controle (v0.12.1). */
+  private haptics!: Haptics;
+  readonly testMode: boolean;
+  /** Aviso da tela de início: a página tinha caído e a qualidade baixou (ou modo seguro). */
+  readonly crashNotice: string | null = null;
+  /** Marca a sessão como aberta/fechada (ver crashGuard). Desligado nos testes, a não ser com ?guarda=1. */
+  private readonly crashGuard: boolean;
+
+  engine!: AbstractEngine;
+  rendererKind = "";
+  scene!: Scene;
+  physics!: PhysicsEngine;
+  profile!: QualityProfile;
+  env!: Environment;
+  post!: PostFx;
+  rig!: CameraRig;
+  player!: PlayerController;
+  avatar!: Avatar | PlayerAvatar;
+  graph!: RoadGraph;
+  city!: CityLife;
+  story!: Story;
+  input!: Input;
+  layout!: OrlaLayout;
+  orla!: BuiltOrla;
+  textures!: TextureLibrary;
+  vehicles!: VehicleSystem;
+  /** Aviões pilotáveis do aeroporto (v0.15.0). */
+  aircraft!: AircraftSystem;
+  /** Aviões da IA do aeroporto grande. */
+  traffic!: AirTraffic;
+  /** Testes: comando do avião no lugar do teclado. */
+  private flightOverride: FlightInput | null = null;
+  /** Personagens (carregados em segundo plano depois da tela de título). */
+  characters: CharacterLibrary | null = null;
+  private charactersPromise: Promise<CharacterLibrary | null> = Promise.resolve(null);
+  /** Pessoas montadas pela vitrine dos testes. */
+  private readonly vitrine: Character[] = [];
+  private vehicleHudAt = 0;
+  readonly interaction = new InteractionSystem();
+  readonly audio = new AmbientAudio();
+  readonly frameStats = new FrameStats(600);
+  private dynRes!: DynamicResolution;
+  private renderScale = 1;
+  /** Altura do corpo do jogador, suavizada nos degraus. */
+  private avatarY = 0;
+  /** Painel de balcão aberto: o aviso mostra como fechar/confirmar. */
+  private panelPrompt: string | null = null;
+  private lastPrompt: string | null = null;
+  private benchmark: Benchmark | null = null;
+  private benchmarkDone: ((report: string) => void) | null = null;
+  private pausedAt = 0;
+  /** Guia: rota até o destino (ponto marcado no mapa, alvo da missão ou próximo contato). */
+  guide!: Guide;
+  /** O que o guia mostra agora (null: sem destino). */
+  guideView: GuideView | null = null;
+  /** Ponto marcado pelo jogador no mapa grande. */
+  waypoint: { x: number; z: number } | null = null;
+  /** Mapa grande aberto (o jogo fica em pausa por baixo). */
+  mapOpen = false;
+  readonly loadTimer = new LoadTimer();
+  /** Texturas e efeitos gráficos prontos (o botão Jogar libera). */
+  ready = false;
+  /**
+   * Vigia da imagem: percebe quando a cena 3D não aparece (ex.: um efeito que
+   * a placa de vídeo do aparelho não desenha) e tenta um plano B sozinho.
+   */
+  readonly watchdog = new RenderWatchdog({
+    apply: (s, n) => this.applyRenderFallback(s, n),
+    recovered: (s) => this.renderRecovered(s),
+    gaveUp: (tried) => this.renderGaveUp(tried),
+  });
+  /** O que o vigia da imagem fez nesta sessão (vai para o relatório). */
+  private renderNotes: string[] = [];
+  /** Só nos testes: erro proposital na atualização do jogo. */
+  private testFailUpdate = false;
+  private watchClock = 0;
+  private readyPromise: Promise<void> = Promise.resolve();
+  /** Clima (chuva, nuvens, vento, relâmpagos). */
+  climate!: Climate;
+  /** Hora do relógio do jogo (a luz é atualizada a cada meio segundo). */
+  private clockHour = 9;
+  private clockApplyAt = 0;
+  private probeAt = 0;
+  /** Nos testes o relógio fica parado (a não ser com ?relogio=1). */
+  private clockFrozen = false;
+  /** Farol do carro dirigido (luz de verdade, ilumina a rua à noite). */
+  private headlight: SpotLight | null = null;
+  private stepDist = 0;
+  /** Câmera fixa usada só pelos testes para fotografar o cenário. */
+  private photo: { pos: Vector3; target: Vector3; live: boolean } | null = null;
+
+  private constructor(private readonly opts: GameOptions) {
+    this.testMode = opts.params.get("test") === "1";
+    this.settings = sanitizeSettings(storage.load("settings"));
+    this.device = detectDevice();
+    this.crashGuard = !this.testMode || opts.params.get("guarda") === "1";
+    if (opts.params.get("seguro") === "1") {
+      // modo seguro (?seguro=1): configurações gráficas de fábrica, no Baixo
+      this.settings = { ...this.settings, quality: "low", postFx: DEFAULT_SETTINGS.postFx, renderScale: 1, dynamicResolution: true, renderer: "auto" };
+      storage.save("settings", this.settings);
+      sessionForget();
+      this.crashNotice = "Modo seguro: a qualidade gráfica voltou para Baixo. Dá para trocar em Configurações.";
+    } else if (this.crashGuard) {
+      const crash = lastSessionCrashed();
+      if (crash) {
+        const d = downgradeAfterCrash(crash.level, crash.postFx, pickDefaultQuality(this.device));
+        if (d) {
+          const fx = d.postFx !== this.settings.postFx;
+          this.settings = { ...this.settings, quality: d.quality, postFx: d.postFx };
+          storage.save("settings", this.settings);
+          this.crashNotice =
+            `O jogo fechou sozinho da última vez, provavelmente por falta de memória no ${PROFILES[crash.level].label}. ` +
+            `A qualidade voltou para ${PROFILES[d.level].label}${d.quality === "auto" ? " (automática)" : ""}${fx ? " e os efeitos de imagem ficaram mais leves" : ""}.`;
+        }
+        sessionForget();
+      }
+    }
+    const q = opts.params.get("quality");
+    if (q && q in PROFILES) this.settings.quality = q as Settings["quality"];
+    const r = opts.params.get("renderer");
+    if (r === "webgl2" || r === "webgpu") this.settings.renderer = r;
+    if (opts.params.get("dynres") === "0") this.settings.dynamicResolution = false;
+  }
+
+  static async create(opts: GameOptions): Promise<Game> {
+    const g = new Game(opts);
+    await g.init();
+    return g;
+  }
+
+  private async init(): Promise<void> {
+    const { canvas, onProgress } = this.opts;
+    onProgress(0.05, "Preparando o motor gráfico");
+    this.loadTimer.mark("início");
+    const { engine, kind } = await createEngine(canvas, this.settings.renderer, this.testMode && this.opts.params.get("pdb") !== "0");
+    this.engine = engine;
+    this.rendererKind = kind;
+    watchEngineErrors(engine);
+    this.loadTimer.mark("motor");
+    this.profile = this.resolveProfile();
+    this.markSession();
+    if (this.crashGuard) {
+      // a página saiu da tela do jeito normal: não conta como queda
+      window.addEventListener("pagehide", () => sessionClosed());
+      document.addEventListener("visibilitychange", () => (document.hidden ? sessionClosed() : this.markSession()));
+    }
+
+    const scene = new Scene(engine);
+    scene.skipPointerMovePicking = true;
+    scene.autoClear = true;
+    this.scene = scene;
+
+    // a física termina de baixar/iniciar em paralelo com a montagem da cidade
+    const physicsReady = initPhysics(scene);
+
+    this.layout = createOrlaLayout(2026);
+    const sp = this.layout.spawn;
+    this.rig = new CameraRig(scene, this.settings.cameraMode, sp.yaw);
+    this.env = new Environment(scene, this.rig.camera, this.profile);
+    this.env.setHour(Number(this.opts.params.get("hora") ?? 9));
+    this.clockHour = this.env.hour;
+    this.clockFrozen = this.testMode && this.opts.params.get("relogio") !== "1";
+    // clima: começa com céu limpo (no modo automático muda depois de alguns
+    // minutos); nos testes fica fixo, a não ser que a URL peça (?clima=chuva)
+    const pedido = this.opts.params.get("clima");
+    const wanted: WeatherKind | "auto" =
+      pedido === "auto" || WEATHER_KINDS.includes(pedido as WeatherKind) ? (pedido as WeatherKind | "auto") : this.testMode ? "limpo" : this.settings.weather;
+    this.climate = new Climate(scene, this.env, this.profile, { auto: wanted === "auto", start: wanted === "auto" ? "limpo" : wanted, seed: Date.now() });
+    this.loadTimer.mark("céu e luz");
+
+    onProgress(0.4, "Construindo a orla");
+    await nextFrame();
+    const collision = new StaticCollision(scene);
+    // texturas fotográficas: 1024 px no PC (Alto+) e 512 px nos demais perfis
+    this.textures = new TextureLibrary(scene, !["low", "medium"].includes(this.profile.level));
+    this.loadTimer.mark("espera");
+    this.orla = buildOrla(scene, this.layout, collision, this.profile, this.textures, this.loadTimer);
+    for (const m of this.orla.shadowCasters) this.env.addShadowCaster(m);
+    if (this.env.sky.atmosphere) await this.env.sky.atmosphere.preloadMaterialPluginShaderIncludesAsync();
+    this.loadTimer.mark("atmosfera");
+
+    onProgress(0.62, "Ligando a física");
+    this.physics = await physicsReady;
+    this.rig.physics = this.physics;
+    this.loadTimer.mark("física");
+    collision.build();
+    this.loadTimer.mark("colisão");
+
+    onProgress(0.7, "Criando o protagonista");
+    await nextFrame();
+    this.player = new PlayerController(scene, new Vector3(sp.x, 0.15, sp.z), sp.yaw);
+    // mar e a Lagoa das Garças (v0.13.0): nada nos dois
+    const ground = this.orla.region.height;
+    this.player.water = {
+      depth: (x, z) => Math.max(waterDepthAt(x, z), lagoaDepthAt(x, z, ground)),
+      surface: (x, z) => Math.max(seaSurfaceAt(x, z), lagoaSurfaceAt(x, z)),
+    };
+    this.avatar = new Avatar(scene);
+    this.avatar.yaw = sp.yaw;
+    for (const m of this.avatar.meshes) this.env.addShadowCaster(m);
+
+    // carros estacionados pela cidade (dirigíveis)
+    this.vehicles = new VehicleSystem(scene, this.physics, this.profile, parkingSpots(this.layout), this.layout.seed);
+    for (const m of this.vehicles.shadowCasters) this.env.addShadowCaster(m);
+    for (const v of this.vehicles.vehicles) this.registerVehicle(v);
+    // aviões pilotáveis: o jatinho e o avião de linha no pátio, o monomotor e o
+    // bimotor na frente dos hangares
+    {
+      const A = AEROPORTO;
+      const h = A.hangars[0]!;
+      this.aircraft = new AircraftSystem(
+        scene,
+        this.physics,
+        this.flightWorld(),
+        [
+          { spec: ALBATROZ, x: A.playerStand.x, z: A.playerStand.z, yaw: A.playerStand.yaw },
+          { spec: BEMTEVI, x: (h.x0 + h.x1) / 2, z: h.z0 - 16, yaw: Math.PI },
+          { spec: GARCA, x: A.twinStand.x, z: A.twinStand.z, yaw: A.twinStand.yaw },
+          { spec: FRAGATA, x: A.linerStand.x, z: A.linerStand.z, yaw: A.linerStand.yaw },
+        ],
+        A.floor,
+        // as paredes invisíveis do limite (até 400 m de altura) são para quem anda e dirige
+        (p) => p.x <= MAP_LIMITS.x0 + 2 || p.x >= MAP_LIMITS.x1 - 2 || p.z >= MAP_LIMITS.z1 - 2 || p.z <= SEA_LIMIT_Z + 2,
+      );
+      for (const m of this.aircraft.shadowCasters) this.env.addShadowCaster(m);
+      for (const a of this.aircraft.planes) this.registerAircraft(a);
+      this.aircraft.onCrash = (a, reason) => this.planeCrashed(a, reason);
+      // aviões da IA: saem dos portões, decolam, dão a volta pelo mar e pousam
+      this.traffic = new AirTraffic(scene);
+      for (const m of this.traffic.shadowCasters) this.env.addShadowCaster(m);
+    }
+    this.graph = buildRoadGraph(this.layout);
+    addFavelaWalkways(this.graph, this.orla.favela);
+    // estradas, via expressa e ruas dos bairros: trânsito, polícia, pedestres e minimapa
+    addRegionRoads(this.graph, this.orla.region.net);
+    addRegionWalkways(this.graph, this.orla.region.net);
+    this.guide = new Guide(new RoutePlanner(this.graph));
+    if (this.profile.level !== "low") {
+      // criado já aceso (intensidade zero de dia): ligar e desligar a luz
+      // recompilaria os materiais da cena inteira
+      const h = new SpotLight("farol", Vector3.Zero(), new Vector3(0, -0.1, 1), 1.05, 3, scene);
+      h.diffuse = new Color3(1, 0.93, 0.8);
+      h.specular = h.diffuse;
+      h.intensity = 0;
+      h.range = 70;
+      this.headlight = h;
+    }
+
+    for (const k of this.orla.kiosks) {
+      this.interaction.register({
+        id: k.id,
+        position: k.position,
+        radius: 2.6,
+        getPrompt: () => `Tomar uma água de coco no ${k.name} (R$ 7)`,
+        interact: () => {
+          // mesma regra das lojas: paga e recupera um pouco de vida
+          const pc = this.city.playerCombat;
+          const w = { money: pc.money, health: pc.health, armor: pc.armor, reserve: pc.reserve, outfit: this.city.commerce.outfit };
+          const r = buy(w, { id: "coco", name: "Água de coco geladinha", price: 7, health: 10 });
+          if (!r.ok) return `${k.name}: ${r.message} (água de coco, R$ 7)`;
+          pc.money = w.money;
+          pc.health = w.health;
+          return `${k.name}: ${r.message}`;
+        },
+      });
+    }
+
+    this.input = new Input(canvas);
+    this.haptics = new Haptics(() => this.input.lastDevice, this.device.isTouch);
+    this.haptics.enabled = this.settings.vibration;
+    this.input.allowUnlockedMouse = this.testMode;
+    this.city = new CityLife({
+      scene,
+      physics: this.physics,
+      layout: this.layout,
+      graph: this.graph,
+      vehicles: this.vehicles,
+      removeVehicle: (v) => {
+        this.vehicles.remove(v);
+        this.interaction.unregister(`carro-${v.id}`);
+      },
+      input: this.input,
+      rig: this.rig,
+      player: this.player,
+      audio: this.audio,
+      bus: this.bus,
+      interaction: this.interaction,
+      profileLevel: this.profile.level,
+      isTouch: this.device.isTouch,
+      addShadow: (m) => this.env.addShadowCaster(m),
+      // numa cena de conversa o jogador não briga nem atira
+      isPlaying: () => this.state === "playing" && !this.story?.inScene,
+      enterVehicle: (v) => this.enterVehicle(v),
+      // `thrown`: caiu da moto (antes ficava pelo caminho e o piloto saía de lado, como se descesse)
+      exitVehicle: (force, thrown) => this.exitVehicle(force, thrown),
+      setAvatar: (a) => this.swapAvatar(a),
+      places: this.orla.places,
+      civic: this.orla.civic,
+      favela: this.orla.favela,
+      factionPoints: this.orla.factionPoints,
+      counters: this.orla.counters,
+      postos: this.orla.variety.postos,
+      registerVehicle: (v) => this.registerVehicle(v),
+      hour: () => this.clockHour,
+      setHour: (h) => this.setHour(h),
+      haptic: (e) => this.haptics.play(e),
+      flying: () => !!this.aircraft.driven,
+      exitAircraft: (force) => this.exitAircraft(force),
+    });
+    // carros que a cidade pôs agora (os guardados na garagem) também dão para entrar
+    for (const v of this.vehicles.vehicles) this.registerVehicle(v);
+    this.story = new Story({
+      scene,
+      bus: this.bus,
+      interaction: this.interaction,
+      places: this.orla.places.places,
+      kiosks: this.layout.kiosks,
+      parking: parkingSpots(this.layout),
+      vehicles: this.vehicles,
+      registerVehicle: (v) => this.registerVehicle(v),
+      removeVehicle: (v) => {
+        this.vehicles.remove(v);
+        this.interaction.unregister(`carro-${v.id}`);
+      },
+      people: () => this.city.people,
+      wallet: this.city.playerCombat,
+      wanted: () => this.city.wanted.level,
+      raiseWanted: (n) => this.city.wanted.raise(n),
+      lots: this.orla.districtLots,
+      down: () => this.city.downState,
+      playerFeet: () => this.player.feet,
+      playerYaw: () => this.rig.yaw,
+      groundAt: (x, z) => this.groundAt(x, z),
+      lineClear: (a, b) => this.lineClear(a, b),
+    });
+    this.input.sensitivity = this.settings.mouseSensitivity;
+    this.input.invertY = this.settings.invertY;
+
+    this.post = new PostFx(scene, this.rig.camera);
+    this.applyPost();
+    this.climate.onWet = (wet) => this.post.setWet(wet);
+    this.syncDaylight();
+    this.dynRes = new DynamicResolution(this.profile.targetFps, minRenderScaleFor(this.profile, this.device.isMobile), 1);
+    this.applyRenderScale();
+
+    this.loadTimer.mark("personagem e efeitos");
+    onProgress(0.9, "Abrindo a orla");
+    this.loadTimer.mark("tela de título");
+    // As texturas terminam de chegar e os efeitos gráficos são compilados com
+    // a tela de título já aberta: o jogador vê a orla se formando ao fundo.
+    this.readyPromise = scene.whenReadyAsync().then(() => {
+      this.ready = true;
+      this.watchdog.start(this.renderSetup);
+      this.loadTimer.mark("texturas e shaders");
+      this.bus.emit("game:ready", {});
+      // pessoas chegam depois: não atrasam a entrada no jogo
+      this.charactersPromise = import("../characters/CharacterLibrary")
+        .then(({ CharacterLibrary }) => CharacterLibrary.load(scene))
+        .then((lib) => {
+          this.characters = lib;
+          if (this.opts.params.get("cidade") !== "0") this.city.start(lib);
+          this.loadTimer.mark("pessoas");
+          this.bus.emit("characters:ready", {});
+          return lib;
+        })
+        .catch((e: unknown) => {
+          console.warn("Personagens não carregaram:", e);
+          return null;
+        });
+    });
+
+    // Um erro numa parte do jogo não para o desenho da cena: fica registrado
+    // (relatório e aviso na tela) e o resto continua. Antes, um erro aqui
+    // parava o quadro inteiro sem aviso.
+    scene.onBeforeStepObservable.add(() => {
+      try {
+        this.fixedUpdate(FIXED_STEP);
+      } catch (e) {
+        logError("física do jogo", e, true);
+      }
+    });
+    scene.onBeforeRenderObservable.add(() => {
+      try {
+        this.lateUpdate(Math.min(engine.getDeltaTime() / 1000, 0.1));
+      } catch (e) {
+        logError("atualização do jogo", e, true);
+      }
+    });
+    scene.onAfterRenderObservable.add(() => this.watchFrame());
+    // piloto de moto: encaixa o corpo na moto depois que a animação do quadro foi aplicada
+    scene.onAfterAnimationsObservable.add(() => {
+      try {
+        this.poseMotoRider();
+      } catch (e) {
+        logError("pose do piloto", e, true);
+      }
+    });
+    engine.runRenderLoop(() => {
+      this.fitCanvas();
+      // até os gráficos ficarem prontos não desenhamos a cena: desenhar ao
+      // mesmo tempo que compila os efeitos atrasa as duas coisas
+      if (!this.ready) return;
+      try {
+        this.input.poll(Math.min(engine.getDeltaTime() / 1000, 0.1));
+        this.handleGlobalInput();
+        scene.render();
+      } catch (e) {
+        logError("desenho do quadro", e, true);
+      }
+    });
+    window.addEventListener("resize", () => this.fitCanvas(true));
+    window.addEventListener("orientationchange", () => this.fitCanvas(true));
+    window.visualViewport?.addEventListener("resize", () => this.fitCanvas(true));
+    document.addEventListener("pointerlockchange", () => {
+      if (document.pointerLockElement !== canvas && this.state === "playing" && !this.device.isTouch) this.pause();
+    });
+    document.addEventListener("visibilitychange", () => {
+      if (document.hidden && this.state === "playing") this.pause();
+    });
+    this.setState("title");
+    onProgress(1, "Pronto");
+  }
+
+  // ------------------------------------------------------------------ laço
+
+  private fixedUpdate(dt: number): void {
+    if (this.state !== "playing") return;
+    this.simSeconds += dt;
+    const i = this.input;
+    const car = this.vehicles.driven;
+    const scene = this.story.inScene;
+    if (car) {
+      const d = i.getDrive();
+      if (scene) this.vehicles.setDriveInput({ throttle: 0, steer: 0, handbrake: true });
+      else this.vehicles.setDriveInput({ throttle: d.throttle, steer: d.steer, handbrake: i.isHeld("jump") });
+      this.vehicles.fixedStep(dt, this.player.feet);
+      return;
+    }
+    const plane = this.aircraft.driven;
+    if (plane) {
+      const f = i.getFlight(plane.state.onGround);
+      const cmd: FlightInput = this.flightOverride ?? (scene ? { throttle: 0, pitch: 0, roll: 0, yaw: 0, brake: true } : { ...f, brake: i.isHeld("jump") });
+      this.aircraft.fixedStep(dt, cmd);
+      // o jogador vai junto (cidade, mapa e carregamento por pedaços seguem o avião)
+      if (this.aircraft.driven) this.player.teleport(plane.position);
+      this.vehicles.fixedStep(dt, this.player.feet);
+      return;
+    }
+    this.vehicles.fixedStep(dt, this.player.feet);
+    // a pé (o carro pode ter sumido sem passar pela saída: garagem, prisão)
+    this.player.setDriving(false);
+    const aiming = this.city.aiming;
+    // cena de conversa: o jogador fica parado (as teclas não andam nem pulam)
+    const mv = scene ? { x: 0, y: 0 } : i.getMove();
+    const jumped = i.consumePressed("jump");
+    // na abertura, Espaço (A no controle) pula o sobrevoo inteiro
+    if (jumped && this.story.inPrologue) this.story.skipPrologue();
+    const jump = jumped && !scene;
+    const crouch = i.consumePressed("crouch") && !scene;
+    this.player.fixedStep(dt, {
+      move: aiming ? { x: mv.x * 0.45, y: mv.y * 0.45 } : mv,
+      sprint: i.isHeld("sprint") && !aiming && !scene,
+      jump,
+      crouchToggle: crouch,
+      walkToggle: i.consumePressed("walk"),
+      yaw: this.rig.yaw,
+    });
+  }
+
+  private lateUpdate(dt: number): void {
+    const frameMs = this.engine.getDeltaTime();
+    this.frameStats.push(frameMs);
+    this.orla.update(dt);
+    // lojas: portas, móveis por perto e o olho que se adapta ao entrar
+    const carNow = this.vehicles?.driven ?? null;
+    const here = this.photo ? this.photo.pos : carNow ? carNow.position : this.player.feet;
+    this.orla.places.update(dt, here, carNow ? carNow.position : null);
+    this.post.setIndoor(this.orla.places.indoor);
+    this.aircraft?.update(dt, here);
+    if (this.traffic) {
+      const who = this.aircraft.driven?.position ?? this.vehicles.driven?.position ?? this.player.feet;
+      this.traffic.update(dt, playerNearRunway(who.x, who.y, who.z));
+      // ronco do avião da IA mais perto (a 1,5 km já não se ouve)
+      const cam = this.rig.camera.position;
+      const n = this.state === "playing" && !this.photo ? this.traffic.nearest(cam.x, cam.y, cam.z) : null;
+      this.audio.updateAirTraffic(n ? Math.max(0, 1 - n.d / 1500) ** 1.5 : 0, n?.power ?? 0);
+    }
+    this.env.update(dt);
+    const strike = this.climate.update(dt, this.rig.camera, this.state === "playing" || this.state === "title");
+    if (strike) this.audio.thunder(strike.distance);
+    if (this.state === "playing") this.tickClock(dt);
+
+    if (this.state === "benchmark" && this.benchmark) {
+      this.benchmark.update(dt, frameMs, this.rig.camera);
+      if (this.benchmark.done) this.finishBenchmark();
+      return;
+    }
+
+    if (this.photo) {
+      if (this.photo.live) {
+        this.vehicles.update(dt);
+        if (this.state === "playing") this.city.update(dt);
+      }
+      const cam = this.rig.camera;
+      cam.position.copyFrom(this.photo.pos);
+      const dir = this.photo.target.subtract(this.photo.pos).normalize();
+      cam.rotation.set(-Math.asin(dir.y), Math.atan2(dir.x, dir.z), 0);
+      return;
+    }
+
+    const playing = this.state === "playing";
+    if (this.testFailUpdate) throw new Error("falha de teste na atualização");
+    const look = playing ? this.input.takeLook() : { x: 0, y: 0 };
+    this.vehicles.update(dt);
+    if (playing) {
+      this.city.update(dt);
+      this.story.update(dt);
+      this.updateGuide(dt);
+    }
+    if (this.vehicles.driven) {
+      this.driveUpdate(dt, look, playing);
+      if (this.settings.dynamicResolution && this.dynRes.update(frameMs, dt)) this.applyRenderScale();
+      return;
+    }
+    if (this.aircraft.driven) {
+      this.flyUpdate(dt, look, playing);
+      if (this.settings.dynamicResolution && this.dynRes.update(frameMs, dt)) this.applyRenderScale();
+      return;
+    }
+    const feet = this.player.feet;
+    this.rig.update(dt, look, {
+      feet,
+      eyeHeight: this.player.crouched ? EYE_CROUCH : this.player.swimming ? EYE_SWIM : EYE_STAND,
+      sprinting: this.player.sprinting,
+    });
+    this.sceneCamera(dt);
+    // a câmera não mergulha: fica sempre um pouco acima da superfície do mar
+    const camPos = this.rig.camera.position;
+    const sea = Math.max(seaSurfaceAt(camPos.x, camPos.z), lagoaSurfaceAt(camPos.x, camPos.z));
+    if (camPos.y < sea + 0.3) camPos.y = sea + 0.3;
+    const fp = this.rig.firstPersonAmount;
+    this.avatar.setVisible(fp < 0.6 || this.story.inScene);
+    // degrau pequeno (meio-fio): o corpo sobe suave em vez de saltar num quadro
+    const dy = feet.y - this.avatarY;
+    this.avatarY = this.player.grounded && Math.abs(dy) < 0.45 ? this.avatarY + dy * Math.min(1, dt * 16) : feet.y;
+    this.avatar.root.position.set(feet.x, this.avatarY, feet.z);
+    const moving = this.player.horizontalSpeed > 0.3;
+    this.avatar.update(
+      dt,
+      { speed: this.player.horizontalSpeed, grounded: this.player.grounded, crouched: this.player.crouched, verticalSpeed: this.player.verticalSpeed, swimming: this.player.swimming },
+      this.story.faceYaw() ?? (fp > 0.5 || this.city.aiming ? this.rig.yaw : !moving ? this.avatar.yaw : this.player.heading),
+    );
+
+    if (playing) {
+      const fwd = { x: Math.sin(this.rig.yaw), z: Math.cos(this.rig.yaw) };
+      const shop = this.city.commerce;
+      const menu = this.input.takeMenu();
+      if (this.story.talking) {
+        // conversa: E/Usar passa a fala ou confirma a escolha; números e setas escolhem
+        this.story.menuInput(menu);
+        if (this.lastPrompt !== null) {
+          this.lastPrompt = null;
+          this.bus.emit("interaction:focus", { prompt: null });
+        }
+        if (this.input.consumePressed("interact")) this.story.skipLine();
+      } else if (shop.panelOpen) {
+        // balcão aberto: números/direcional escolhem; E (ou Usar) fecha; no controle, X confirma
+        const pad = this.input.lastDevice === "gamepad";
+        const want = pad ? "Confirmar" : "Fechar";
+        if (this.panelPrompt !== want) {
+          this.panelPrompt = want;
+          this.bus.emit("interaction:focus", { prompt: want });
+        }
+        shop.panelInput(menu, this.input.consumePressed("interact"), pad);
+      } else {
+        const wasPanel = this.panelPrompt !== null;
+        this.panelPrompt = null;
+        // o texto do aviso pode mudar sem mudar o alvo (ex.: carro chegou ao elevador da oficina)
+        this.interaction.update(feet, fwd);
+        const text = this.interaction.focused?.getPrompt() ?? null;
+        if (text !== this.lastPrompt || wasPanel) {
+          this.lastPrompt = text;
+          this.bus.emit("interaction:focus", { prompt: text });
+        }
+        // numa conversa da história, E/Usar passa a fala
+        if (this.input.consumePressed("interact") && !this.story.skipLine()) {
+          const r = this.interaction.interact();
+          if (r) {
+            this.bus.emit("interaction:performed", r);
+            if (r.message) this.bus.emit("ui:toast", { message: r.message });
+          }
+        }
+      }
+      if (this.input.consumePressed("camera")) this.setCameraMode(this.rig.toggle());
+    }
+
+    this.audio.setListener(camPos.x, camPos.z, this.rig.yaw);
+    const distWater = Math.max(0, feet.z - this.layout.strips.waterEdge);
+    const nearRoad = feet.z > 5 && feet.z < 40 ? 1 : 0.3;
+    this.audio.update(dt, distWater, nearRoad);
+    if (playing) {
+      this.natureAudio(feet.z);
+      // passos: um a cada passada (mais longa correndo)
+      const sp = this.player.horizontalSpeed;
+      const inWater = this.player.swimming || this.player.waterDepth > 0.12;
+      // espuma em volta do corpo: nadando sempre um pouco, mais forte com braçadas; andando n'água, ao mover as pernas
+      const sw = WEATHER_UNIFORMS.swimmer;
+      const foam = this.player.swimming
+        ? 0.3 + 0.6 * Math.min(1, sp / 2.7)
+        : this.player.waterDepth > 0.2
+          ? 0.55 * Math.min(1, sp / 3) * Math.min(1, this.player.waterDepth / 0.6)
+          : 0;
+      sw[0] = feet.x;
+      sw[1] = feet.z;
+      sw[2] += (foam - sw[2]) * Math.min(1, dt * 4);
+      if ((this.player.grounded || this.player.swimming) && sp > 0.4) {
+        this.stepDist += sp * dt;
+        const stride = this.player.swimming ? 1.1 : sp > 4.5 ? 1.3 : sp > 2.4 ? 0.98 : 0.74;
+        if (this.stepDist >= stride) {
+          this.stepDist = 0;
+          this.audio.footstep(inWater ? "agua" : feet.z < -0.3 ? "areia" : "duro", sp, this.climate.params.wet);
+        }
+      }
+    }
+
+    if (this.settings.dynamicResolution && this.dynRes.update(frameMs, dt)) this.applyRenderScale();
+  }
+
+  /**
+   * Cena de conversa (ou abertura da história): a câmera da história vale por
+   * cima da câmera do jogo, com transição suave na entrada e na saída.
+   */
+  private sceneCamera(dt: number): void {
+    const cam = this.rig.camera;
+    const dir = cam.getDirection(Vector3.Forward());
+    const game = { pos: { x: cam.position.x, y: cam.position.y, z: cam.position.z }, target: { x: cam.position.x + dir.x * 4, y: cam.position.y + dir.y * 4, z: cam.position.z + dir.z * 4 }, fov: this.rig.isPortrait ? cam.fov / 1.7 : cam.fov };
+    const shot = this.story.camera(dt, game);
+    if (!shot) return;
+    cam.position.set(shot.pos.x, shot.pos.y, shot.pos.z);
+    // conversa: se uma parede fica entre a câmera e os dois, a câmera chega para
+    // a frente dela (a abertura sobrevoa a cidade e não passa por isso)
+    if (!this.story.inPrologue) {
+      const to = new Vector3(shot.target.x, shot.target.y, shot.target.z);
+      const hit = this.physics.raycast(to, cam.position, { collideWith: MASK.world });
+      if (hit.hasHit) {
+        const back = cam.position.subtract(to);
+        const d = Math.max(0.6, Vector3.Distance(to, hit.hitPointWorld) - 0.3);
+        cam.position.copyFrom(to.add(back.normalize().scale(d)));
+      }
+    }
+    const dx = shot.target.x - shot.pos.x;
+    const dy = shot.target.y - shot.pos.y;
+    const dz = shot.target.z - shot.pos.z;
+    const len = Math.hypot(dx, dy, dz) || 1;
+    cam.rotation.set(-Math.asin(dy / len), Math.atan2(dx, dz), 0);
+    // celular em pé: o campo de visão é medido na horizontal (abre mais para caber os dois)
+    cam.fov = this.rig.isPortrait ? Math.min(1.35, shot.fov * 1.7) : shot.fov;
+    cam.minZ = 0.1;
+  }
+
+  /** Nada do cenário (paredes, prédios, chão) entre os dois pontos, nos dois sentidos. */
+  private lineClear(a: { x: number; y: number; z: number }, b: { x: number; y: number; z: number }): boolean {
+    const from = new Vector3(a.x, a.y, a.z);
+    const to = new Vector3(b.x, b.y, b.z);
+    const mask = { collideWith: MASK.world };
+    return !this.physics.raycast(from, to, mask).hasHit && !this.physics.raycast(to, from, mask).hasHit;
+  }
+
+  /** Troca o boneco de cápsulas pelo corpo com esqueleto (quando os personagens carregam). */
+  private swapAvatar(a: PlayerAvatar): void {
+    const old = this.avatar;
+    a.yaw = old.yaw;
+    a.root.position.copyFrom(old.root.position);
+    for (const m of old.meshes) m.dispose();
+    old.root.dispose();
+    this.avatar = a;
+    a.setVisible(!this.vehicles.driven || this.vehicles.driven.isMoto);
+    if (this.vehicles.driven?.isMoto) this.seatRider(this.vehicles.driven);
+  }
+
+  /** Senta o jogador na moto: o corpo vira filho do banco (deita junto nas curvas). */
+  private seatRider(v: Vehicle): void {
+    if (!v.moto) return;
+    const r = this.avatar.root;
+    r.parent = v.moto.seat;
+    r.position.copyFrom(RIDE_OFFSET);
+    r.rotation.set(0, 0, 0);
+    this.avatar.setVisible(true);
+  }
+
+  /** Quanto o quadril do piloto estava fora do banco no último ajuste (m; testes). */
+  private riderMiss = -1;
+
+  /** Mãos nas manoplas, pés nas pedaleiras, tronco inclinado, quadril no banco. */
+  private poseMotoRider(): void {
+    const v = this.vehicles.driven;
+    const a = this.avatar;
+    if (!v?.moto || !("char" in a) || a.root.parent !== v.moto.seat) return;
+    this.riderMiss = poseRider(a.root, a.char.nodes, v.moto.riderTargets());
+  }
+
+  /** Desce da moto: o corpo volta para o mundo. */
+  private unseatRider(): void {
+    const r = this.avatar.root;
+    if (!r.parent) return;
+    r.parent = null;
+    r.rotation.set(0, this.avatar.yaw, 0);
+  }
+
+  /** Quadro dirigindo: câmera de perseguição, painel e sair do carro. */
+  private driveUpdate(dt: number, look: { x: number; y: number }, playing: boolean): void {
+    const car = this.vehicles.driven!;
+    const s = car.spec;
+    // na moto a câmera mira um pouco mais alto (a cabeça do piloto)
+    this.rig.updateVehicle(dt, look, { position: car.position, yaw: car.yaw, speed: car.speed, length: s.length + (car.isMoto ? 1.2 : 0), height: s.height + (car.isMoto ? 0.6 : 0) });
+    this.sceneCamera(dt);
+    if (car.isMoto) this.avatar.ride(dt);
+    else this.avatar.setVisible(false);
+    if (playing && this.story.talking) this.story.menuInput(this.input.takeMenu());
+    // painel ~15 vezes por segundo
+    this.vehicleHudAt -= dt;
+    if (this.vehicleHudAt <= 0) {
+      this.vehicleHudAt = 1 / 15;
+      this.bus.emit("vehicle:state", { driving: true, name: s.name, kmh: car.kmh, gear: car.gear, rpm: car.rpm, fuel: car.cond.fuel / car.cond.tank, health: car.cond.health });
+    }
+    if (playing && this.input.consumePressed("interact") && !this.story.skipLine()) this.exitVehicle();
+    if (playing && this.input.consumePressed("camera")) this.bus.emit("ui:toast", { message: "Dirigindo, a câmera fica atrás do carro" });
+    const cam = this.rig.camera.position;
+    this.audio.setListener(cam.x, cam.z, this.rig.yaw);
+    this.audio.update(dt, Math.max(0, car.position.z - this.layout.strips.waterEdge), 1);
+    // motor morto (sem gasolina, pegando fogo, destruído): sem ronco
+    this.audio.updateEngine(playing && enginePower(car.cond) > 0 && !car.fallen, car.soundRpm, car.input.throttle, car.speed, car.skid);
+    if (playing) this.natureAudio(car.position.z);
+    // farol: na frente do carro, apontando um pouco para baixo
+    const h = this.headlight;
+    if (h) {
+      const fwd = new Vector3(0, 0, 1).applyRotationQuaternionInPlace(car.root.rotationQuaternion!);
+      h.position.copyFrom(car.position).addInPlace(fwd.scale(s.length / 2 + 0.2));
+      h.position.y += 0.75;
+      h.direction.set(fwd.x, fwd.y - 0.14, fwd.z).normalize();
+      h.intensity = this.vehicles.headlightsOn ? 260 : 0;
+    }
+  }
+
+  /** Chuva, vento, grilos e pássaros. */
+  private natureAudio(z: number): void {
+    const p = this.climate.params;
+    const night = 1 - this.env.sunState.dayFactor;
+    this.audio.updateWeather(p.rain, p.wind, night, z < 14 ? 1 : 0.55);
+  }
+
+  /** Relógio do jogo: avança a hora e atualiza luz e reflexos de tempos em tempos. */
+  private tickClock(dt: number): void {
+    const mins = this.clockFrozen ? 0 : this.settings.dayMinutes;
+    if (mins > 0) this.clockHour = advanceHour(this.clockHour, dt, mins);
+    this.clockApplyAt -= dt;
+    if (this.clockApplyAt <= 0) {
+      this.clockApplyAt = 0.5;
+      if (mins > 0) this.env.setHour(this.clockHour, false);
+      this.syncDaylight();
+      this.bus.emit("time:changed", { hour: this.clockHour, weather: this.climate.weather.kind });
+    }
+    // reflexo do céu: renderizado de novo a cada ~4 s se a luz mudou
+    this.probeAt -= dt;
+    if (this.probeAt <= 0 && this.env.needsProbeRefresh) {
+      this.probeAt = 4;
+      this.env.refreshProbe();
+    }
+  }
+
+  /** Altura aproximada do chão (as pessoas acertam a altura com a física depois). */
+  private groundAt(x: number, z: number): number {
+    const fav = this.orla.favela;
+    if (fav.inside(x, z)) return fav.surface(x, z);
+    const L = ORLA_HALF_LENGTH;
+    if (Math.abs(x) <= L && z < this.layout.cityEnd) return z < 0 ? sandHeightAt(z) : 0.15;
+    if (Math.abs(x) <= PRAIA.half && z < 0) return sandHeightAt(z);
+    // posto de estrada (v0.13.0): o pátio fica num platô acima do relevo
+    for (const p of this.orla.variety.postos) {
+      if (p.level && x >= p.rect.x0 && x <= p.rect.x1 && z >= p.rect.z0 && z <= p.rect.z1) return p.level.y;
+    }
+    // região: em cima da estrada (ou da calçada), senão o relevo
+    const reg = this.orla.region;
+    const q = reg.net.roadAt(x, z, 20);
+    if (q) {
+      const road = reg.net.roads[q.r]!;
+      if (q.d <= road.hw + 0.9) return q.y;
+      if (q.d <= road.hw + road.sidewalk) return q.y + 0.15;
+    }
+    return reg.height(x, z);
+  }
+
+  /** Quadro pilotando: câmera atrás do avião, painel, som e sair. */
+  private flyUpdate(dt: number, look: { x: number; y: number }, playing: boolean): void {
+    const a = this.aircraft.driven!;
+    const s = a.state;
+    const spec = a.spec;
+    this.rig.updateVehicle(dt, look, { position: a.position, yaw: s.yaw, speed: s.speed, length: spec.length * 0.9, height: spec.height * 0.75 });
+    this.sceneCamera(dt);
+    this.avatar.setVisible(false);
+    if (playing && this.story.talking) this.story.menuInput(this.input.takeMenu());
+    this.vehicleHudAt -= dt;
+    if (this.vehicleHudAt <= 0) {
+      this.vehicleHudAt = 1 / 15;
+      const alt = Math.max(0, Math.round(a.altitude(this.aircraft.world)));
+      this.bus.emit("vehicle:state", {
+        driving: true,
+        name: `${spec.name} · ${alt} m`,
+        kmh: s.speed * 3.6,
+        gear: 1,
+        gearText: s.onGround ? "SOLO" : s.gear > 0.5 ? "TREM" : "VOO",
+        rpm: 800 + s.engine * 5700,
+        fuel: 1,
+        health: a.crashed ? 0 : 100,
+      });
+    }
+    if (playing && this.input.consumePressed("interact") && !this.story.skipLine()) this.exitAircraft();
+    if (playing && this.input.consumePressed("camera")) this.bus.emit("ui:toast", { message: "Pilotando, a câmera fica atrás do avião" });
+    const cam = this.rig.camera.position;
+    this.audio.setListener(cam.x, cam.z, this.rig.yaw);
+    this.audio.update(dt, Math.max(0, a.position.z - this.layout.strips.waterEdge), 1);
+    const on = playing && !a.crashed;
+    if (spec.kind === "jato" || spec.kind === "linha") this.audio.updateJet(on, s.engine, s.speed);
+    else if (spec.kind === "turboelice") {
+      // turboélice: o assobio da turbina por baixo e o ronco das hélices
+      this.audio.updateJet(on, s.engine * 0.55, s.speed);
+      this.audio.updateEngine(on, 1300 + s.engine * 1500, s.throttle, s.speed, 0);
+    } else this.audio.updateEngine(on, 900 + s.engine * 2600, s.throttle, s.speed, 0);
+    if (playing) this.natureAudio(a.position.z);
+  }
+
+  /** Chão, água e área de voo para o modelo de voo. */
+  private flightWorld(): FlightWorld {
+    const relief = this.orla.region.height;
+    // pista, pistas de táxi e pátio: o piso fica 4 cm acima do chão aplainado
+    const paved = airsideRects();
+    const floor = AEROPORTO.floor;
+    return {
+      ground: (x, z) => {
+        const g = this.groundAt(x, z);
+        for (const r of paved) if (x >= r.x0 && x <= r.x1 && z >= r.z0 && z <= r.z1) return Math.max(g, floor);
+        if (waterDepthAt(x, z) > 0) return Math.max(g, seaSurfaceAt(x, z));
+        if (lagoaDepthAt(x, z, relief) > 0) return Math.max(g, lagoaSurfaceAt(x, z));
+        return g;
+      },
+      water: (x, z) => waterDepthAt(x, z) > 0.3 || lagoaDepthAt(x, z, relief) > 0.3,
+      bounds: { x0: MAP_LIMITS.x0 - 250, x1: MAP_LIMITS.x1 + 250, z0: -1500, z1: MAP_LIMITS.z1 + 250, ceiling: 900 },
+    };
+  }
+
+  private registerAircraft(a: Aircraft): void {
+    this.interaction.register({
+      id: a.id,
+      position: a.position,
+      radius: a.spec.reach,
+      getPrompt: () => (this.vehicles.driven || this.aircraft.driven || a.crashed ? null : `Pilotar o ${a.spec.name}`),
+      interact: () => {
+        if (a.crashed) return "";
+        this.enterAircraft(a);
+        if (this.input.lastDevice === "touch") return `${a.spec.name}: direcional para cima acelera; com velocidade, para cima sobe o nariz; para os lados inclina. Usar sai (parado no chão)`;
+        if (this.input.lastDevice === "gamepad") return `${a.spec.name}: gatilhos no manete, analógico inclina e sobe o nariz, A freia, X sai (parado no chão)`;
+        return `${a.spec.name}: W/S manete, ↑/↓ nariz (↑ sobe), A/D inclina, ←/→ leme, Espaço freia, E sai (parado no chão)`;
+      },
+    });
+  }
+
+  enterAircraft(a: Aircraft): void {
+    if (this.vehicles.driven || this.aircraft.driven || a.crashed) return;
+    this.aircraft.enter(a);
+    this.player.setDriving(true);
+    this.avatar.setVisible(false);
+    this.interaction.update({ x: 0, y: -999, z: 0 }, { x: 0, z: 1 });
+    this.lastPrompt = null;
+    this.bus.emit("interaction:focus", { prompt: null });
+    this.vehicleHudAt = 0;
+  }
+
+  /** Sai do avião (só parado no chão, a não ser `force`: depois de uma batida). */
+  exitAircraft(force = false): void {
+    const a = this.aircraft.driven;
+    if (!a) return;
+    const s = a.state;
+    if (!force && (!s.onGround || s.speed > 3)) {
+      this.bus.emit("ui:toast", { message: s.onGround ? "Pare o avião para sair" : "Pouse e pare o avião para sair" });
+      return;
+    }
+    this.aircraft.exit();
+    this.player.setDriving(false);
+    // desce pela porta da esquerda (atrás da cabine); depois de uma batida, ao lado dos destroços
+    const [lx, lz] = force ? [-Math.max(9, a.spec.span / 2 + 3), 0] : a.spec.door;
+    const c = Math.cos(s.yaw);
+    const sn = Math.sin(s.yaw);
+    const x = s.x + lx * c + lz * sn;
+    const z = s.z - lx * sn + lz * c;
+    this.player.teleport(new Vector3(x, this.aircraft.world.ground(x, z) + 0.1, z), s.yaw);
+    this.rig.leaveVehicle();
+    this.rig.yaw = s.yaw;
+    this.avatar.yaw = s.yaw;
+    this.avatar.setVisible(true);
+    this.bus.emit("vehicle:state", { driving: false });
+    this.audio.updateJet(false, 0, 0);
+    this.audio.updateEngine(false, 0, 0);
+  }
+
+  /** Avião bateu: explosão; com o jogador dentro, ele sai e não escapa do estrago. */
+  private planeCrashed(a: Aircraft, reason: string): void {
+    const at = a.position.clone();
+    const withPlayer = a === this.aircraft.driven;
+    if (withPlayer) {
+      this.bus.emit("ui:toast", { message: `Avião destruído: ${reason}` });
+      this.exitAircraft(true);
+    }
+    this.city.planeCrash(at, withPlayer);
+    a.hide();
+  }
+
+  private readonly registeredCars = new WeakSet<Vehicle>();
+  /** Relógio da simulação (passos fixos jogando), para os testes esperarem tempo de jogo. */
+  private simSeconds = 0;
+
+  private registerVehicle(v: Vehicle): void {
+    if (this.registeredCars.has(v)) return;
+    this.registeredCars.add(v);
+    this.interaction.register({
+      id: `carro-${v.id}`,
+      position: v.position,
+      radius: 3.2,
+      // carro queimado é só cenário
+      getPrompt: () => (this.vehicles.driven || v.cond.wrecked ? null : v.isMoto ? `Subir na moto ${v.spec.name}` : `Entrar no ${v.spec.name}`),
+      interact: () => {
+        if (v.cond.wrecked) return "";
+        this.enterVehicle(v);
+        return v.isMoto
+          ? `Moto ${v.spec.name}: W/S acelera e freia, A/D vira (ela deita na curva), Espaço trava a roda de trás, E desce`
+          : `${v.spec.name}: W/S acelera e freia, A/D vira, Espaço freio de mão, E sai`;
+      },
+    });
+  }
+
+  enterVehicle(v: Vehicle): void {
+    if (this.vehicles.driven) return;
+    this.vehicles.enter(v);
+    this.player.setDriving(true);
+    if (v.isMoto) this.seatRider(v);
+    this.interaction.update({ x: 0, y: -999, z: 0 }, { x: 0, z: 1 });
+    this.lastPrompt = null;
+    this.bus.emit("interaction:focus", { prompt: null });
+    this.bus.emit("vehicle:state", { driving: true, name: v.spec.name, kmh: 0, gear: 1, rpm: 850, fuel: v.cond.fuel / v.cond.tank, health: v.cond.health });
+  }
+
+  /**
+   * Sai pelo lado do motorista (esquerdo); se estiver bloqueado, pelo outro lado.
+   * `thrown` (m): caiu da moto e foi jogado para a frente essa distância (se não houver parede).
+   */
+  exitVehicle(force = false, thrown = 0): void {
+    const v = this.vehicles.driven;
+    if (!v || (Math.abs(v.speed) > 6 && !force)) {
+      if (v) this.bus.emit("ui:toast", { message: v.isMoto ? "Diminua a velocidade para descer da moto" : "Diminua a velocidade para sair do carro" });
+      return;
+    }
+    this.vehicles.exit();
+    this.player.setDriving(false);
+    if (v.isMoto) this.unseatRider();
+    if (this.headlight) this.headlight.intensity = 0;
+    const q = v.root.rotationQuaternion!;
+    const right = new Vector3(1, 0, 0).applyRotationQuaternionInPlace(q);
+    right.y = 0;
+    right.normalize();
+    const side = v.spec.width / 2 + 0.75;
+    const candidates = [right.scale(-side), right.scale(side), new Vector3(0, 0, 1).applyRotationQuaternionInPlace(q).scale(-(v.spec.length / 2 + 1))];
+    if (thrown > 0) {
+      // jogado da moto: para a frente, na direção em que ia
+      const fwd = new Vector3(0, 0, 1).applyRotationQuaternionInPlace(q);
+      fwd.y = 0;
+      fwd.normalize();
+      candidates.unshift(fwd.scale(thrown), fwd.scale(thrown * 0.5));
+    }
+    let spot = v.position.add(candidates[0]!);
+    for (const c of candidates) {
+      const p = v.position.add(c);
+      const from = v.position.add(new Vector3(0, 0.9, 0));
+      const to = p.add(new Vector3(0, 0.9, 0));
+      // paredes e outros carros (sem isso, jogado da moto, o piloto ia parar dentro do carro da frente)
+      const hit = this.physics.raycast(from, to, { collideWith: MASK.world | MASK.vehicle, ignoreBody: v.body });
+      if (!hit.hasHit) {
+        spot = p;
+        break;
+      }
+    }
+    this.player.teleport(new Vector3(spot.x, Math.max(0.15, v.position.y + 0.1), spot.z), v.yaw);
+    this.rig.leaveVehicle();
+    this.rig.yaw = v.yaw;
+    this.avatar.yaw = v.yaw;
+    this.bus.emit("vehicle:state", { driving: false });
+    this.audio.updateEngine(false, 0, 0);
+  }
+
+  private handleGlobalInput(): void {
+    if (this.input.consumePressed("map")) {
+      if (this.state === "playing") this.openMap();
+      else if (this.mapOpen) this.resume();
+    }
+    if (this.input.consumePressed("pause")) {
+      if (this.state === "playing") this.pause();
+      // o Esc que solta o mouse também pode chegar como tecla: evita "despausar" na hora
+      else if (this.state === "paused" && performance.now() - this.pausedAt > 400) this.resume();
+    }
+  }
+
+  // ------------------------------------------------------------------ estado
+
+  private setState(state: GameState): void {
+    // ao começar a jogar a câmera muda de lugar: confere de novo se a imagem aparece
+    if (state === "playing" && this.state !== "paused" && this.ready) this.watchdog.recheck();
+    this.state = state;
+    this.input.enabled = state === "playing";
+    this.bus.emit("game:state", { state });
+  }
+
+  whenReady(): Promise<void> {
+    return this.readyPromise;
+  }
+
+  play(): void {
+    this.audio.start(this.settings.volume);
+    this.input.clearTransient();
+    this.setState("playing");
+    this.lockPointer();
+    // jogo novo começa pela abertura da história (nos testes, só se a URL pedir: ?prologo=1)
+    const want = this.testMode ? this.opts.params.get("prologo") === "1" : true;
+    if (want && !this.story.progress.prologue) this.story.startPrologue();
+  }
+
+  /** O que está salvo neste aparelho (tela de título e confirmação do novo jogo). */
+  saveSummary(): {
+    any: boolean;
+    missions: number;
+    totalMissions: number;
+    prologue: boolean;
+    choices: number;
+    money: number;
+    startMoney: number;
+    bank: number;
+    cars: number;
+    outfit: boolean;
+  } {
+    const p = this.story.progress;
+    const shop = this.city.commerce;
+    const money = this.city.playerCombat.money;
+    const s = {
+      missions: p.done.size,
+      totalMissions: MISSIONS.length,
+      prologue: p.prologue,
+      choices: [...p.flags].filter((f) => !f.startsWith("feito:")).length,
+      money,
+      startMoney: START_MONEY,
+      bank: shop.bank.balance,
+      cars: shop.storedCars,
+      outfit: shop.outfit !== 0,
+    };
+    const any = s.missions > 0 || s.prologue || s.choices > 0 || money !== START_MONEY || s.bank > 0 || s.cars > 0 || s.outfit;
+    return { any, ...s };
+  }
+
+  /** Novo jogo: apaga história, dinheiro, banco, garagens e roupa; começa pela abertura. */
+  newGame(): void {
+    this.story.resetProgress();
+    this.city.resetProgress();
+    this.play();
+  }
+
+  pause(): void {
+    if (this.state !== "playing") return;
+    this.input.clearTransient();
+    this.audio.suspend();
+    this.pausedAt = performance.now();
+    this.setState("paused");
+    if (document.pointerLockElement) document.exitPointerLock();
+  }
+
+  resume(): void {
+    if (this.state !== "paused") return;
+    if (this.mapOpen) {
+      this.mapOpen = false;
+      this.bus.emit("ui:map", { open: false });
+    }
+    this.input.clearTransient();
+    this.audio.resume();
+    this.setState("playing");
+    this.lockPointer();
+  }
+
+  // ------------------------------------------------------------------ guia e mapa
+
+  /** Abre o mapa grande (o jogo fica parado por baixo). Não abre no meio de uma conversa. */
+  openMap(): void {
+    if (this.state !== "playing" || this.story.inScene) return;
+    this.mapOpen = true;
+    this.pause();
+    this.bus.emit("ui:map", { open: true });
+  }
+
+  /** Marca (ou, com null, tira) o destino do jogador. */
+  setWaypoint(p: { x: number; z: number } | null): void {
+    this.waypoint = p ? { x: p.x, z: p.z } : null;
+    this.guide.clear();
+    this.guideView = this.guide.update(0, this.guideFrom(), this.guideDest());
+  }
+
+  private guideFrom(): { x: number; z: number } {
+    const p = this.vehicles.driven?.position ?? this.player.feet;
+    return { x: p.x, z: p.z };
+  }
+
+  private guideDest(): GuideDest | null {
+    const w = this.waypoint;
+    if (w) return { x: w.x, z: w.z, y: this.groundAt(w.x, w.z), kind: "destino", label: "Destino marcado" };
+    return this.story.guide();
+  }
+
+  private updateGuide(dt: number): void {
+    const me = this.guideFrom();
+    const w = this.waypoint;
+    if (w && Math.hypot(w.x - me.x, w.z - me.z) < WAYPOINT_REACHED) {
+      this.waypoint = null;
+      this.bus.emit("ui:toast", { message: "Você chegou ao destino marcado" });
+    }
+    this.guideView = this.guide.update(dt, me, this.guideDest());
+  }
+
+  private lockPointer(): void {
+    if (this.device.isTouch || this.testMode) return;
+    const c = this.opts.canvas;
+    try {
+      const p = c.requestPointerLock() as unknown as Promise<void> | undefined;
+      p?.catch?.(() => undefined);
+    } catch {
+      /* sem pointer lock: o jogador clica na tela para capturar o mouse */
+    }
+  }
+
+  /** Recaptura o mouse ao clicar na tela durante o jogo. */
+  requestPointer(): void {
+    if (this.state === "playing") this.lockPointer();
+  }
+
+  setCameraMode(mode: CameraMode): void {
+    this.rig.mode = mode;
+    this.updateSettings({ cameraMode: mode });
+    this.bus.emit("camera:mode", { mode });
+  }
+
+  // ------------------------------------------------------------------ configurações
+
+  private resolveProfile(): QualityProfile {
+    const level = this.settings.quality === "auto" ? pickDefaultQuality(this.device) : this.settings.quality;
+    return profileFor(level, this.device.isMobile);
+  }
+
+  /** Marca a sessão como aberta com a qualidade atual (se a página cair, a próxima abre mais leve). */
+  private markSession(): void {
+    if (this.crashGuard && this.profile && !document.hidden) sessionOpen(this.profile.level, this.settings.postFx);
+  }
+
+  updateSettings(patch: Partial<Settings>): void {
+    const prevQuality = this.profile?.level;
+    const prevPostFx = this.settings.postFx;
+    this.settings = sanitizeSettings({ ...this.settings, ...patch });
+    storage.save("settings", this.settings);
+    this.input.sensitivity = this.settings.mouseSensitivity;
+    this.input.invertY = this.settings.invertY;
+    // (as configurações podem mudar na tela de início, antes de o jogo montar a vibração)
+    if (this.haptics) this.haptics.enabled = this.settings.vibration;
+    this.audio.setVolume(this.settings.volume);
+    if (patch.weather) this.climate.set(this.settings.weather);
+    const profile = this.resolveProfile();
+    if (profile.level !== prevQuality) {
+      this.profile = profile;
+      this.env.applyQuality(profile);
+      this.applyPost();
+      this.syncDaylight();
+      this.dynRes = new DynamicResolution(profile.targetFps, minRenderScaleFor(profile, this.device.isMobile), 1);
+    } else if (patch.postFx !== undefined && patch.postFx !== prevPostFx) {
+      this.applyPost();
+      this.syncDaylight();
+    }
+    if (this.ready) this.watchdog.changed(this.renderSetup);
+    this.markSession();
+    if (!this.settings.dynamicResolution) this.dynRes.scale = 1;
+    this.applyRenderScale();
+    this.bus.emit("settings:changed", { settings: this.settings });
+  }
+
+  /**
+   * Celular virando (em pé ↔ deitado): o aviso de "resize" às vezes chega
+   * antes de a tela assumir o tamanho novo (iPhone e Android), e a imagem
+   * ficava achatada até a próxima mudança. Conferir o tamanho do canvas a
+   * cada quadro acerta em qualquer ordem de eventos; ler o tamanho é barato.
+   */
+  private fitCanvas(force = false): void {
+    const c = this.engine.getRenderingCanvas();
+    if (!c) return;
+    const w = c.clientWidth;
+    const h = c.clientHeight;
+    if (!force && w === this.canvasCss.w && h === this.canvasCss.h) return;
+    this.canvasCss = { w, h };
+    this.engine.resize();
+    // mudança que o navegador não avisou: avisa as outras telas (mapa grande)
+    if (!force) window.dispatchEvent(new Event("resize"));
+  }
+  private canvasCss = { w: 0, h: 0 };
+
+  private applyRenderScale(): void {
+    const dpr = Math.min(window.devicePixelRatio || 1, pixelRatioCap(this.profile, this.device.isMobile));
+    this.renderScale = this.settings.renderScale * (this.settings.dynamicResolution ? this.dynRes.scale : 1);
+    this.engine.setHardwareScalingLevel(1 / (dpr * this.renderScale));
+  }
+
+  /** Configuração gráfica atual, como o vigia da imagem enxerga. */
+  get renderSetup(): RenderSetup {
+    return { quality: this.profile.level, postFx: this.settings.postFx };
+  }
+
+  /** Depois de cada quadro desenhado: o vigia confere se a imagem apareceu. */
+  private watchFrame(): void {
+    const now = performance.now();
+    // tempo real (não o do jogo): num aparelho lento "3 s sem imagem" continua sendo 3 s
+    const dt = this.watchClock ? Math.min(1, (now - this.watchClock) / 1000) : 0;
+    this.watchClock = now;
+    if (!this.watchdog.watching || this.engine.isWebGPU) return;
+    // efeitos ainda compilando deixam quadros vazios por um instante: espera terminarem (ou falharem)
+    if (!this.postSettled()) return;
+    const eng = this.engine as unknown as { _gl?: WebGLRenderingContext; _currentFramebuffer?: WebGLFramebuffer | null };
+    const gl = eng._gl;
+    if (!gl) return;
+    this.watchdog.frame(dt, () => frameLooksBlank(gl, eng._currentFramebuffer ?? null));
+  }
+
+  /** Os efeitos de imagem da câmera já compilaram (ou falharam de vez)? */
+  private postSettled(): boolean {
+    const pps = (this.rig.camera as unknown as { _postProcesses: Array<{ getEffect(): { isReady(): boolean; getCompilationError(): string } | null } | null> })._postProcesses;
+    for (const pp of pps) {
+      const fx = pp?.getEffect();
+      if (fx && !fx.isReady() && !fx.getCompilationError()) return false;
+    }
+    return true;
+  }
+
+  private applyRenderFallback(s: RenderSetup, attempt: number): void {
+    const before = describeSetup(this.renderSetup);
+    this.renderNotes.push(`imagem vazia com ${before}; tentativa ${attempt}: ${describeSetup(s)}`);
+    this.bus.emit("ui:toast", { message: "A imagem 3D não apareceu. Tentando gráficos mais simples…" });
+    const patch: Partial<Settings> = { postFx: s.postFx };
+    if (s.quality !== this.profile.level) patch.quality = s.quality;
+    this.updateSettings(patch);
+  }
+
+  private renderRecovered(s: RenderSetup): void {
+    this.renderNotes.push(`a imagem voltou com ${describeSetup(s)}`);
+    this.bus.emit("ui:toast", {
+      message: `A imagem 3D não aparecia neste aparelho. Os gráficos foram ajustados (${describeSetup(s)}); dá para mudar em Configurações.`,
+    });
+  }
+
+  private renderGaveUp(tried: RenderSetup[]): void {
+    this.renderNotes.push(`a imagem não apareceu com nada (tentado: ${tried.map(describeSetup).join(" | ") || "nada"})`);
+    this.bus.emit("render:failed", { report: this.deviceReport() });
+  }
+
+  setHour(h: number): void {
+    this.env.setHour(h);
+    this.clockHour = this.env.hour;
+    this.syncDaylight();
+    this.bus.emit("time:changed", { hour: this.env.hour, weather: this.climate?.weather.kind });
+  }
+
+  /**
+   * Luzes da cidade e raios de sol acompanham a hora do dia. Com tempestade
+   * escurece mais cedo: postes, janelas e faróis acendem antes.
+   */
+  private syncDaylight(): void {
+    const s = this.env.sunState;
+    const cloud = this.climate?.params.cloud ?? 0;
+    const day = s.dayFactor * (1 - 0.55 * smoothstep(0.55, 1, cloud));
+    this.orla?.setDaylight(day);
+    this.city?.effects.blood.setLight(day);
+    this.vehicles?.setHeadlights(day < 0.4);
+    this.post?.setSun(s, cloud);
+  }
+
+  private applyPost(): void {
+    const mode = this.settings.postFx;
+    if (mode === "desligado") {
+      this.post.dispose();
+      return;
+    }
+    const sky = this.env.sky;
+    // no celular a imagem é ampliada pela tela densa: um pouco de nitidez compensa
+    const profile = this.device.isMobile && !this.profile.sharpen ? { ...this.profile, sharpen: true, sharpenAmount: 0.28 } : this.profile;
+    this.post.apply(profile, sky.sunDisc, [sky.clouds, sky.stars, sky.skybox, sky.overcast, sky.cityGlow, sky.moon], mode === "simples");
+    if (this.climate) this.post.setWet(this.climate.params.wet);
+  }
+
+  // ------------------------------------------------------------------ diagnóstico
+
+  deviceReport(perfLabel = "últimos quadros", stats = this.frameStats): string {
+    const s = stats.summary();
+    return buildReport({
+      device: this.device,
+      renderer: this.rendererKind,
+      quality: `${this.profile.label}${this.settings.quality === "auto" ? " (automático)" : ""}`,
+      renderScale: this.renderScale,
+      canvas: { width: this.engine.getRenderWidth(), height: this.engine.getRenderHeight() },
+      perf: { ...s, label: perfLabel },
+      load: this.loadTimer.summary(),
+      notes: [
+        `Efeitos de imagem: ${this.settings.postFx}`,
+        ...this.renderNotes.map((n) => `Vigia da imagem: ${n}`),
+        ...errorLines().map((e) => `Erro: ${e}`),
+      ],
+    });
+  }
+
+  runBenchmark(onDone: (report: string) => void): void {
+    this.benchmark = new Benchmark();
+    this.benchmarkDone = onDone;
+    this.avatar.setVisible(false);
+    this.setState("benchmark");
+  }
+
+  get benchmarkProgress(): number {
+    return this.benchmark?.progress ?? 0;
+  }
+
+  private finishBenchmark(): void {
+    const b = this.benchmark!;
+    const report = this.deviceReport("teste de desempenho de 25 s", b.stats);
+    this.benchmark = null;
+    this.setState("title");
+    this.benchmarkDone?.(report);
+    this.benchmarkDone = null;
+  }
+
+  /** Ganchos para os testes automatizados (somente com ?test=1). */
+  private instrumentation: SceneInstrumentation | null = null;
+
+  debugApi() {
+    return {
+      /** Simula a placa de vídeo que não desenha: "bloom" (só os efeitos completos), "pos" (qualquer efeito) ou "tudo". */
+      breakRender: (kind: "bloom" | "pos" | "tudo") => {
+        this.post.testBreak = kind === "bloom" ? "completo" : "sempre";
+        if (kind === "tudo") {
+          const sc = this.rig.camera.getScene();
+          sc.onBeforeRenderObservable.add(() => {
+            sc.autoClear = false;
+            this.rig.camera.layerMask = 0;
+          });
+        }
+        this.applyPost();
+        this.watchdog.start(this.renderSetup);
+      },
+      watchdog: () => ({
+        samples: this.watchdog.samples,
+        blankSamples: this.watchdog.blankSamples,
+        tried: this.watchdog.tried.map(describeSetup),
+        gaveUp: this.watchdog.gaveUp,
+        watching: this.watchdog.watching,
+        setup: describeSetup(this.renderSetup),
+        notes: [...this.renderNotes],
+      }),
+      errors: () => errorLines(),
+      /** Faz a atualização do jogo dar erro a cada quadro (o desenho tem que continuar). */
+      failUpdate: (on: boolean) => {
+        this.testFailUpdate = on;
+      },
+      /** A imagem do próximo quadro está vazia? (mesma leitura do vigia) */
+      frameBlank: () =>
+        new Promise<boolean>((res) => {
+          this.rig.camera.getScene().onAfterRenderObservable.addOnce(() => {
+            const eng = this.engine as unknown as { _gl: WebGLRenderingContext; _currentFramebuffer?: WebGLFramebuffer | null };
+            res(frameLooksBlank(eng._gl, eng._currentFramebuffer ?? null));
+          });
+        }),
+      state: () => this.state,
+      player: () => {
+        const f = this.player.feet;
+        return { x: f.x, y: f.y, z: f.z, grounded: this.player.grounded, crouched: this.player.crouched, speed: this.player.horizontalSpeed, swimming: this.player.swimming, waterDepth: this.player.waterDepth, sea: this.player.water ? this.player.water.surface(f.x, f.z) : seaSurfaceAt(f.x, f.z) };
+      },
+      camera: () => ({ mode: this.rig.mode, fp: this.rig.firstPersonAmount, yaw: this.rig.yaw }),
+      /** Onde a câmera está de fato neste quadro (com a câmera das cenas por cima). */
+      cameraPose: () => {
+        const c = this.rig.camera.position;
+        return { x: c.x, y: c.y, z: c.z };
+      },
+      focus: () => this.interaction.focused?.id ?? null,
+      teleport: (x: number, z: number, yaw: number) => {
+        // nos morros o chão é alto: começa um pouco acima do piso
+        const fav = this.orla.favela;
+        this.player.teleport(new Vector3(x, fav.inside(x, z) ? fav.surface(x, z) + 0.25 : this.groundAt(x, z) + 0.2, z), yaw);
+        this.rig.yaw = yaw;
+      },
+      /** Comunidades: caminhos, casas, postes e altura do piso num ponto. */
+      favela: (x?: number, z?: number) => {
+        const fav = this.orla.favela;
+        return {
+          ...this.orla.favelaStats,
+          sides: fav.sides.map((s) => ({ name: s.name, houses: s.houses.length, paths: s.paths.map((p) => ({ kind: p.kind, name: p.name, a: p.pts[0], b: p.pts[p.pts.length - 1], h0: p.heights[0], h1: p.heights[p.heights.length - 1] })) })),
+          at: x !== undefined && z !== undefined ? { inside: fav.inside(x, z), surface: fav.surface(x, z), terrain: fav.height(x, z), path: fav.pathAt(x, z) } : null,
+        };
+      },
+      setYaw: (yaw: number) => (this.rig.yaw = yaw),
+      // live: a cidade e os carros continuam andando com a câmera parada (fogo, fumaça)
+      photo: (pos: number[] | null, target?: number[], live = false) => {
+        this.photo = pos && target ? { pos: Vector3.FromArray(pos), target: Vector3.FromArray(target), live } : null;
+      },
+      setHour: (h: number) => this.setHour(h),
+      clock: () => this.clockHour,
+      setWeather: (kind: WeatherKind | "auto", instant = true) => {
+        this.climate.set(kind, instant);
+        this.syncDaylight();
+      },
+      weather: () => ({ kind: this.climate.weather.kind, auto: this.climate.weather.auto, ...this.climate.params, grip: Vehicle.roadGrip, reflections: this.post.reflectionsOn }),
+      strike: () => {
+        const st = this.climate.forceStrike(this.rig.camera);
+        this.audio.thunder(st.distance);
+      },
+      /** Depuração: pinta a máscara de poças (vermelho) e de molhado (verde). */
+      weatherDebug: (on: boolean) => (WEATHER_UNIFORMS.debug = on ? 1 : 0),
+      /** Luzes da cidade (postes e vitrines): total, se são de verdade e quantas estão acesas. */
+      cityLights: () => ({ count: this.orla.lights.count, real: this.orla.lights.real, active: this.orla.lights.active, indoor: this.orla.lights.activeIndoor }),
+      headlight: () => (this.headlight ? { intensity: this.headlight.intensity, x: this.headlight.position.x, z: this.headlight.position.z } : null),
+      scene: () => this.scene,
+      env: () => this.env,
+      /** Quanto a cena desenha agora: malhas (total e visíveis), triângulos e chamadas de desenho do último quadro. */
+      renderStats: () => {
+        this.instrumentation ??= new SceneInstrumentation(this.scene);
+        const act = this.scene.getActiveMeshes();
+        let tris = 0;
+        for (let i = 0; i < act.length; i++) {
+          const m = act.data[i]! as Mesh;
+          tris += (m.getTotalIndices() / 3) * Math.max(1, m.thinInstanceCount ?? 0);
+        }
+        return { meshes: this.scene.meshes.length, active: act.length, tris: Math.round(tris), draws: this.instrumentation.drawCallsCounter.lastSecAverage, drawsNow: this.instrumentation.drawCallsCounter.current };
+      },
+      chunks: () => this.orla.chunks(),
+      activeMeshes: () => this.scene.getActiveMeshes().data.slice(0, this.scene.getActiveMeshes().length).map((m) => m.name),
+      kiosks: () => this.orla.kiosks.map((k) => ({ id: k.id, name: k.name, x: k.position.x, z: k.position.z })),
+      places: () =>
+        this.orla.places.places.map((p) => {
+          const door = doorWorld(p, 1.2);
+          const sv = serviceWorld(p);
+          const [cx, cz] = toWorld(p, (p.room.u0 + p.room.u1) / 2, (p.room.v0 + p.room.v1) / 2);
+          return { id: p.id, kind: p.kind, name: p.name, facing: p.facing, door, service: sv, center: { x: cx, z: cz }, doorOpen: this.orla.places.doorOpen(p.id), carSpot: p.carSpot ? (([x, z]) => ({ x, z }))(toWorld(p, p.carSpot.u, p.carSpot.v)) : null, height: p.room.h };
+        }),
+      placeState: () => ({ current: this.orla.places.current?.id ?? null, indoor: this.orla.places.indoor, furnished: this.orla.places.furnished }),
+      load: () => ({ total: this.loadTimer.totalMs, phases: this.loadTimer.phases }),
+      audio: () => this.audio.debugState,
+      ready: () => this.ready,
+      stats: () => ({ ...this.orla.stats, civic: this.orla.civicStats, renderer: this.rendererKind, quality: this.profile.level, ...this.frameStats.summary() }),
+      cars: () => this.vehicles.vehicles.map((v) => ({ id: v.id, model: v.spec.name, x: v.position.x, y: v.position.y, z: v.position.z, dynamic: v.dynamic })),
+      car: () => {
+        const v = this.vehicles.driven;
+        if (!v) return null;
+        const up = new Vector3(0, 1, 0).applyRotationQuaternionInPlace(v.root.rotationQuaternion!);
+        return { id: v.id, model: v.spec.name, x: v.position.x, y: v.position.y, z: v.position.z, yaw: v.yaw, speed: v.speed, kmh: v.kmh, gear: v.gear, rpm: v.rpm, upY: up.y, contacts: v.wheels.filter((w) => w.contact).length, moto: v.isMoto, lean: v.lean, fallen: v.fallen, health: v.cond.health, steer: v.steerAngle, yawRate: v.dynamic ? Vector3.Dot(v.body.getAngularVelocity(), up) : 0 };
+      },
+      /** Qualquer veículo pelo id: posição, de pé ou caído, inclinação. */
+      vehicle: (id: string) => {
+        const v = this.vehicles.vehicles.find((o) => o.id === id);
+        if (!v) return null;
+        const up = new Vector3(0, 1, 0).applyRotationQuaternionInPlace(v.root.rotationQuaternion!);
+        return { id: v.id, model: v.spec.name, x: v.position.x, y: v.position.y, z: v.position.z, yaw: v.yaw, speed: v.speed, upY: up.y, moto: v.isMoto, lean: v.lean, fallen: v.fallen, dynamic: v.dynamic, driven: v.driven, rider: v.moto?.hasRider ?? false, health: v.cond.health, lastImpact: v.lastImpact, jolts: v.joltLog.slice(-12) };
+      },
+      /** Leva um veículo parado para outro lugar (testes: tira da frente o carro do teste anterior). */
+      moveVehicle: (id: string, x: number, z: number, yaw: number) => {
+        const v = this.vehicles.vehicles.find((o) => o.id === id);
+        if (!v || v.driven) return false;
+        v.teleport(x, z, yaw, this.groundAt(x, z));
+        return true;
+      },
+      /** O corpo do jogador está sentado na moto? (pai do corpo, quadril no mundo, inclinação) */
+      rider: () => {
+        const a = this.avatar;
+        const r = a.root;
+        const char = "char" in a ? a.char : null;
+        const hips = char ? (char.nodes.get("pelvis") ?? char.nodes.get("Hips") ?? null) : null;
+        const seat = this.vehicles.driven?.moto?.seat ?? null;
+        return {
+          seated: !!seat && r.parent === seat,
+          visible: a.meshes.some((m) => m.isEnabled() && m.isVisible),
+          hips: hips ? hips.getAbsolutePosition().asArray() : null,
+          seat: seat ? seat.getAbsolutePosition().asArray() : null,
+          root: r.getAbsolutePosition().asArray(),
+          miss: this.riderMiss,
+          grips: this.vehicles.driven?.moto?.riderTargets().grips.map((g) => g.asArray()) ?? null,
+          pegs: this.vehicles.driven?.moto?.riderTargets().pegs.map((g) => g.asArray()) ?? null,
+          hands: char ? ["hand_l", "hand_r"].map((n) => char.nodes.get(n)?.getAbsolutePosition().asArray() ?? null) : null,
+          feet: char ? ["foot_l", "foot_r"].map((n) => char.nodes.get(n)?.getAbsolutePosition().asArray() ?? null) : null,
+        };
+      },
+      simTime: () => this.simSeconds,
+      /** Variedade dos prédios da cidade: quantos de cada tipo e onde ficam os postos, a igreja e as torres. */
+      variety: () => {
+        const v = this.orla.variety;
+        const mid = (r: { x0: number; x1: number; z0: number; z1: number }) => ({ x: (r.x0 + r.x1) / 2, z: (r.z0 + r.z1) / 2 });
+        return {
+          counts: v.counts,
+          buildings: this.orla.stats.buildings,
+          postos: v.postos.map((p) => ({ name: p.name, ...mid(p.rect), facing: p.facing, corner: p.corner, rect: p.rect })),
+          igreja: v.lots.filter((l) => l.kind === "igreja").map((l) => ({ ...mid(l.rect), facing: l.facing })),
+          torres: v.buildings.filter((b) => b.floors >= 16).map((b) => ({ ...mid(b.rect), floors: b.floors, facing: b.facing })),
+          lots: v.lots.map((l) => ({ kind: l.kind, ...mid(l.rect), facing: l.facing, rect: l.rect })),
+          jardins: v.buildings.filter((b) => b.frontYard).map((b) => ({ ...mid(b.rect), facing: b.facing, yard: b.frontYard, rect: b.rect })),
+        };
+      },
+      /** Região: estrada mais perto de um ponto, altura do relevo e números da malha. */
+      region: (x?: number, z?: number, look = 14) => {
+        const reg = this.orla.region;
+        const at = x !== undefined && z !== undefined ? reg.net.roadAt(x, z, 40) : null;
+        return {
+          ...this.orla.regionStats,
+          bairros: this.orla.bairros,
+          roads: reg.net.roads.length,
+          junctions: reg.net.junctions.length,
+          at: at
+            ? (() => {
+                const road = reg.net.roads[at.r]!;
+                // ponto no eixo e `look` m à frente no sentido da via (os testes guiam o carro por ele)
+                const end = road.s[road.s.length - 1]!;
+                const [px, pz] = pointAtLength(road.pts, at.s);
+                const [ax, az] = pointAtLength(road.pts, Math.min(end, at.s + look));
+                return { road: road.plan.id, name: road.plan.name, d: at.d, y: at.y, s: at.s, hw: road.hw, axis: { x: px, z: pz }, ahead: { x: ax, z: az } };
+              })()
+            : null,
+          ground: x !== undefined && z !== undefined ? this.groundAt(x, z) : null,
+        };
+      },
+      /** Coloca um carro na frente do jogador e entra nele (testes). */
+      /** Coloca uma moto (0 Faísca, 1 Ventania) 4 m à frente do jogador e sobe nela. */
+      spawnMoto: (index = 0, color = 0, enter = true) => {
+        const f = this.player.feet;
+        const yaw = this.rig.yaw;
+        const px = f.x + Math.sin(yaw) * 4;
+        const pz = f.z + Math.cos(yaw) * 4;
+        const v = this.vehicles.spawnMoto(index, color, new Vector3(px, this.groundAt(px, pz) + 0.05, pz), yaw);
+        this.registerVehicle(v);
+        if (enter) this.enterVehicle(v);
+        return v.id;
+      },
+      /** Moto do trânsito (com piloto) numa rua perto do jogador. */
+      trafficMoto: (index = 0, min = 25, max = 70) => this.city.traffic?.spawnMotoNear(min, max, index)?.id ?? null,
+      spawnCar: (spec = 1, color = 4, enter = true) => {
+        const f = this.player.feet;
+        const yaw = this.rig.yaw;
+        const px = f.x + Math.sin(yaw) * 4;
+        const pz = f.z + Math.cos(yaw) * 4;
+        const v = this.vehicles.spawn(spec, color, new Vector3(px, this.groundAt(px, pz) + 0.05, pz), yaw);
+        this.registerVehicle(v);
+        if (enter) this.enterVehicle(v);
+        return v.id;
+      },
+      exitCar: () => this.exitVehicle(),
+      /** Aviões pilotáveis: estado de cada um. */
+      planes: () =>
+        this.aircraft.planes.map((a) => ({
+          id: a.id,
+          model: a.spec.id,
+          x: a.state.x,
+          y: a.state.y,
+          z: a.state.z,
+          yaw: a.state.yaw,
+          pitch: a.state.pitch,
+          roll: a.state.roll,
+          speed: a.state.speed,
+          throttle: a.state.throttle,
+          engine: a.state.engine,
+          gear: a.state.gear,
+          onGround: a.state.onGround,
+          crashed: a.state.crashed,
+          alt: a.altitude(this.aircraft.world),
+          driven: a === this.aircraft.driven,
+        })),
+      /** Entra no avião do modelo (albatroz, bemtevi, garca, fragata), levando o jogador até ele. */
+      enterPlane: (model = "albatroz") => {
+        const a = this.aircraft.planes.find((p) => p.spec.id === model);
+        if (!a || a.crashed) return false;
+        this.player.teleport(a.position.add(new Vector3(-3, 0.1, 0)));
+        this.enterAircraft(a);
+        return this.aircraft.driven === a;
+      },
+      exitPlane: (force = false) => this.exitAircraft(force),
+      /** Aviões da IA: fase, posição e velocidade de cada um. */
+      traffic: () => this.traffic.info(),
+      /** Acelera o ciclo dos aviões da IA (testes). */
+      trafficSpeed: (k: number) => {
+        this.traffic.timeScale = k;
+      },
+      /** Leva o avião da IA `i` para uma fase (testes). */
+      trafficForce: (i: number, phase: TrafficPhase, s = 0) => this.traffic.force(i, phase, s),
+      /** Leva o avião pilotado (parado) para (x, z), virado para `yaw`. */
+      placePlane: (x: number, z: number, yaw: number) => {
+        const a = this.aircraft.driven;
+        if (!a) return false;
+        a.state = parkedState(x, this.aircraft.world.ground(x, z), z, yaw);
+        a.sync();
+        this.player.teleport(a.position);
+        return true;
+      },
+      /** Comando do avião no lugar do teclado (null volta ao teclado). */
+      flightInput: (o: FlightInput | null) => {
+        this.flightOverride = o;
+      },
+      /** Chão e água para o voo em (x, z). */
+      flightGround: (x: number, z: number) => ({ ground: this.aircraft.world.ground(x, z), water: this.aircraft.world.water(x, z) }),
+      /** Leva o carro dirigido (parado) para outro ponto. */
+      moveCar: (x: number, z: number, yaw: number) => this.vehicles.driven?.teleport(x, z, yaw, this.groundAt(x, z)),
+      story: () => this.story.debug(),
+      /** Guia: destino, quanto falta, pontos da rota e quantas vezes foi calculada. */
+      guide: () => {
+        const v = this.guideView;
+        return { dest: v?.dest ?? null, remaining: v?.remaining ?? null, pts: v?.pts.length ?? 0, offEnd: v?.offEnd ?? null, waypoint: this.waypoint, plans: this.guide.plans, mapOpen: this.mapOpen };
+      },
+      setWaypoint: (x: number | null, z?: number) => this.setWaypoint(x === null ? null : { x, z: z ?? 0 }),
+      openMap: () => this.openMap(),
+      guideRoute: () => this.guideView?.pts.map((p) => ({ x: p.x, z: p.z })) ?? [],
+      storySkip: () => this.story.skipTalk(),
+      storyStart: (id: string) => this.story.startById(id),
+      storyDone: (ids: string[]) => this.story.setDone(ids),
+      storyAbort: () => this.story.abort(),
+      charactersReady: () => !!this.characters,
+      cityReady: () => this.city.started,
+      city: () => ({
+        people: this.city.people?.people.filter((p) => p.role !== "policial").length ?? 0,
+        alive: this.city.people?.people.filter((p) => p.alive).length ?? 0,
+        dead: this.city.people?.people.filter((p) => !p.alive).length ?? 0,
+        police: this.city.people?.people.filter((p) => p.role === "policial").length ?? 0,
+        policeCars: this.city.police?.cars.length ?? 0,
+        traffic: this.city.traffic?.cars.length ?? 0,
+        wanted: this.city.wanted.level,
+        health: this.city.playerCombat.health,
+        money: this.city.playerCombat.money,
+        ammo: this.city.playerCombat.ammo,
+        reserve: this.city.playerCombat.reserve,
+        weapon: this.city.playerCombat.weapon.id,
+        aiming: this.city.playerCombat.aiming,
+        trafficMoving: this.city.traffic?.cars.filter((c) => c.speed > 1).length ?? 0,
+        arrest: this.city.arrestProgress,
+      }),
+      /** Viaturas: modo (rota, perseguir, parando, parada, perdida, bloqueio), distância e velocidade. */
+      police: () => this.city.police?.debug() ?? [],
+      /** Testes: força um bloqueio policial à frente do carro do jogador (precisa estar andando). */
+      policeRoadblock: () => this.city.police?.tryRoadblock() ?? false,
+      /** Testes: viatura na rua perto de (x, z), indo na direção `yaw`; e tirar todas. */
+      policeAt: (x: number, z: number, yaw: number) => this.city.police?.spawnChaserAt(x, z, yaw) ?? false,
+      policeClear: () => this.city.police?.clear(),
+      /** Carro do trânsito mais perto do jogador, com a direção em que anda (testes de som). */
+      nearestTraffic: () => {
+        const f = this.player.feet;
+        let best: { x: number; z: number; yaw: number; speed: number; d: number } | null = null;
+        for (const c of this.city.traffic?.cars ?? []) {
+          const d = Math.hypot(c.v.position.x - f.x, c.v.position.z - f.z);
+          if (!best || d < best.d) best = { x: c.v.position.x, z: c.v.position.z, yaw: c.v.yaw, speed: c.speed, d };
+        }
+        return best;
+      },
+      /** Carros do trânsito: posição, altura do chão embaixo, via e velocidade (testes da região). */
+      trafficCars: () =>
+        (this.city.traffic?.cars ?? []).map((c) => ({
+          id: c.v.id,
+          x: c.v.position.x,
+          y: c.v.position.y,
+          z: c.v.position.z,
+          ground: this.groundAt(c.v.position.x, c.v.position.z),
+          speed: c.speed,
+          road: c.edge.road === undefined ? null : this.orla.region.net.roads[c.edge.road]!.plan.id,
+          turning: c.turning,
+          police: !!c.chase,
+          moto: c.v.isMoto,
+          rider: c.v.moto?.hasRider ?? false,
+          lean: c.v.lean,
+          yaw: c.v.yaw,
+        })),
+      /** Pedestres andando (não atendentes): posição e altura do chão embaixo. */
+      pedestrians: () =>
+        (this.city.people?.people ?? [])
+          .filter((p) => p.alive && p.role === "pedestre")
+          .map((p) => ({ x: p.feet.x, y: p.feet.y, z: p.feet.z, ground: this.groundAt(p.feet.x, p.feet.z) })),
+      /** Pessoa viva mais perto do jogador, fora das lojas (testes de combate). */
+      nearestPerson: () => {
+        const f = this.player.feet;
+        let best: { id: string; x: number; z: number; d: number; role: string } | null = null;
+        for (const p of this.city.people?.people ?? []) {
+          if (!p.alive || p.role === "atendente" || p.role === "cliente" || p.role === "contato") continue;
+          const d = Vector3.Distance(p.feet, f);
+          if (!best || d < best.d) best = { id: p.id, x: p.feet.x, z: p.feet.z, d, role: p.role };
+        }
+        return best;
+      },
+      /** Testes: mata ou fere uma pessoa (dano vindo do jogador). */
+      hurtPerson: (id: string, amount = 999) => {
+        const p = this.city.people?.people.find((q) => q.id === id);
+        p?.damage(amount, this.player.feet.clone(), { head: false, byPlayer: true, weapon: "punhos" });
+        return p ? { alive: p.alive, health: p.health } : null;
+      },
+      /** Testes: posição de ossos (cabeça, quadril, mão) de uma pessoa, para medir tremores. */
+      personBones: (id: string) => {
+        const p = this.city.people?.people.find((q) => q.id === id);
+        if (!p) return null;
+        // a cadeia inteira (pai antes do filho): o gesto por cima da animação já vale nesta leitura
+        const force = (n: TransformNode | null): void => {
+          if (!n) return;
+          force(n.parent as TransformNode | null);
+          n.computeWorldMatrix(true);
+        };
+        const at = (n: string) => {
+          const node = p.char.nodes.get(n);
+          if (!node) return null;
+          force(node);
+          const v = node.getAbsolutePosition();
+          return [v.x, v.y, v.z];
+        };
+        return { root: [p.feet.x, p.feet.y, p.feet.z], yaw: p.yaw, state: p.state, base: p.anim.current, upper: p.anim.currentUpper, head: at("Head"), hips: at("pelvis"), hand: at("hand_r"), knee: at("calf_r"), foot: at("foot_r"), kick: p.kickPhase };
+      },
+      people: () => (this.city.people?.people ?? []).map((p) => ({ id: p.id, role: p.role, state: p.state, alive: p.alive, x: p.feet.x, y: p.feet.y, z: p.feet.z, health: p.health, temper: p.temper, activity: p.activity, lying: p.lying, chair: p.chair, base: p.anim.current, style: p.char.look.style ?? null, build: p.char.look.build ?? "forte", meshes: p.char.meshes.length })),
+      /** Testes: põe uma pessoa num ponto (para ver se ninguém atravessa ninguém). */
+      placePerson: (id: string, x: number, z: number) => {
+        const p = this.city.people?.people.find((q) => q.id === id);
+        if (!p) return false;
+        p.feet.x = x;
+        p.feet.z = z;
+        return true;
+      },
+      /** Testes: faz uma pessoa chutar (pelada) para medir a perna. */
+      kickPerson: (id: string) => {
+        const p = this.city.people?.people.find((q) => q.id === id);
+        p?.kick();
+        return !!p;
+      },
+      /** Quadras da areia: partida, placar, bola e jogadores (v0.23.0). */
+      sports: () => this.city.beachSports.status(),
+      sportsCrew: (id: string) => this.city.beachSports.crewOf(id),
+      /** Pessoas que apareceram no terminal do aeroporto. */
+      terminalCrowd: () => this.city.terminalCrowd.count,
+      /** Banhistas por atividade, toalhas na areia e cadeiras ocupadas. */
+      beach: () => this.city.people?.beachStats() ?? null,
+      /** Testes: banhista fazendo uma atividade perto do jogador (deitado, cadeira, nadando...). */
+      spawnBather: (activity: BeachActivity) => this.city.people?.spawnBatherDoing(activity) ?? null,
+      /** Gotas no ar, manchas e poças de sangue agora. */
+      blood: () => this.city.effects.blood.stats,
+      /** Soco do jogador numa pessoa (como se tivesse acertado). */
+      punchPerson: (id: string) => {
+        const p = this.city.people?.people.find((q) => q.id === id);
+        p?.damage(14, this.player.feet.clone(), { head: false, byPlayer: true, weapon: "punhos" });
+        return p ? { alive: p.alive, health: p.health, state: p.state } : null;
+      },
+      playerHealth: () => this.city.playerCombat.health,
+      /** Lojas, banco, garagens e oficina (testes). */
+      commerce: () => this.city.commerce.debug(),
+      /** Carro guardado na garagem `placeId` (id, para `carCond`). */
+      garageCar: (placeId: string) => this.city.commerce.garageCarId(placeId),
+      panelChoose: (i: number) => this.city.commerce.choose(i),
+      /** Imóveis à venda e esconderijos (v0.20.0): onde ficam porta, cama e armário, e de quem são. */
+      homes: () => {
+        const c = this.city.commerce;
+        const w = (p: PlaceSpec, u: number, v: number) => (([x, z]) => ({ x, z }))(toWorld(p, u, v));
+        return {
+          stash: { ...c.stash },
+          inOwnHome: c.inOwnHome(),
+          hiding: this.city.police?.hideAtHome() ?? false,
+          wanted: this.city.wanted.level,
+          unseen: this.city.wanted.unseen,
+          markers: this.city.minimap().places.filter((m) => m.kind === "imovel" || m.kind === "esconderijo"),
+          current: this.orla.places.current?.id ?? null,
+          list: this.orla.places.places
+            .filter((p) => p.home)
+            .map((p) => ({
+              id: p.id,
+              name: p.name,
+              price: p.home!.price,
+              tier: p.home!.tier,
+              owned: c.homes.has(p.id),
+              locked: this.orla.places.isLocked(p.id),
+              door: doorWorld(p, 0.9),
+              doorIn: w(p, p.door.u, 1.2),
+              doorOpen: this.orla.places.doorOpen(p.id),
+              plaque: this.scene.getMeshByName(`placa-venda-${p.id}`)?.isEnabled() ?? false,
+              inwardYaw: worldYaw(p, 0),
+              bed: w(p, p.home!.bed.u, p.home!.bed.v),
+              stash: w(p, p.home!.stash.u, p.home!.stash.v),
+              center: w(p, (p.room.u0 + p.room.u1) / 2, p.room.v1 / 2),
+              row: p.row,
+            })),
+        };
+      },
+      /** Pontos de facção nas comunidades (v0.21.0): dono, fase, membros, caixa e ícones do mapa. */
+      factions: () => ({ ...this.city.factions.debug(), markers: this.city.minimap().places.filter((m) => m.kind.startsWith("faccao-")) }),
+      /** Adianta o relógio das facções (teste da retomada). */
+      factionsAdvance: (seconds: number) => this.city.factions.advance(seconds),
+      clerk: (id: string) => this.city.commerce.clerkOf(id),
+      setMoney: (n: number) => (this.city.playerCombat.money = n),
+      setHealth: (n: number) => (this.city.playerCombat.health = n),
+      /** Munição de reserva e colete do jogador (testes do armário do esconderijo). */
+      gear: () => ({ reserve: this.city.playerCombat.reserve, armor: this.city.playerCombat.armor }),
+      setBank: (n: number) => (this.city.commerce.bank.balance = n),
+      setGear: (reserve: number, armor: number) => {
+        this.city.playerCombat.reserve = reserve;
+        this.city.playerCombat.armor = armor;
+      },
+      outfit: () => ({ index: this.city.commerce.outfit, top: this.city.avatar?.char.look.topColor ?? null }),
+      /** Tiro do jogador numa pessoa, sem precisar mirar (testes do sangue). */
+      shootPerson: (id: string, head = false) => {
+        const p = this.city.people?.people.find((q) => q.id === id);
+        if (!p) return null;
+        const from = this.player.feet.add(new Vector3(0, 1.45, 0));
+        const to = p.feet.add(new Vector3(0, head ? p.height * 0.93 : p.height * 0.7, 0));
+        const r = this.city.combat.fire(from, to.subtract(from).normalize(), { ...WEAPONS.pistola, damage: 20 }, { byPlayer: true, shooterId: "jogador", spread: 0, rnd: () => 0.5 });
+        return { hit: r.target?.id ?? null, alive: p.alive, health: p.health, dist: r.distance, want: Vector3.Distance(from, to), from: from.asArray(), to: to.asArray() };
+      },
+      /** Testes: a linha de tiro do jogador até a pessoa está livre? Se não, a que distância bate em parede ou carro. */
+      lineOfFire: (id: string) => {
+        const p = this.city.people?.people.find((q) => q.id === id);
+        if (!p) return null;
+        const from = this.player.feet.add(new Vector3(0, 1.45, 0));
+        const to = p.feet.add(new Vector3(0, p.height * 0.7, 0));
+        const mask = { collideWith: MASK.world | MASK.vehicle };
+        const hit = this.physics.raycast(from, to, mask);
+        const blockedAt = hit.hasHit ? Vector3.Distance(from, hit.hitPointWorld) : null;
+        // de volta também: um raio que começa dentro de um prédio não acusa a parede
+        const back = this.physics.raycast(to, from, mask).hasHit;
+        return { clear: blockedAt === null && !back, blockedAt, back, dist: Vector3.Distance(from, to) };
+      },
+      setWanted: (n: number) => {
+        this.city.wanted.level = Math.max(0, Math.min(5, n));
+        this.city.wanted.unseen = 0;
+      },
+      clearWanted: () => this.city.wanted.clear(),
+      /** Testes: nada do cenário entre os dois pontos (a câmera da conversa enxerga quem fala?). */
+      lineClear: (a: { x: number; y: number; z: number }, b: { x: number; y: number; z: number }) => this.lineClear(a, b),
+      hurtPlayer: (n: number) => this.city.playerCombat.damage(n),
+      /** Vibrações tocadas (aparelho, força, duração) e a opção ligada ou não. */
+      haptics: () => ({ enabled: this.haptics.enabled, log: [...this.haptics.log], device: this.input.lastDevice }),
+      setVibration: (on: boolean) => this.updateSettings({ vibration: on }),
+      /** Onde o jogador reaparece depois do hospital e da delegacia (calçada livre perto de cada um). */
+      respawnSpots: () => {
+        const f = this.player.feet;
+        return { hospital: this.city.planTrip("hospital", f.x, f.z, 0).exit, preso: this.city.planTrip("preso", f.x, f.z, 0).exit };
+      },
+      /** Para onde vai quem cai ferido ou é preso em (x, z) com `stars` estrelas (v0.11.0). */
+      planTrip: (reason: "hospital" | "preso", x: number, z: number, stars = 0) => this.city.planTrip(reason, x, z, stars),
+      /** Viaturas paradas nas delegacias: onde estão e se alguém pegou. */
+      parkedPolice: () => this.city.parkedPolice,
+      parkedAmbulances: () => this.city.parkedAmbulances,
+      // comércio de balcão (v0.17.0): lojas dos bairros, caixas 24h e ambulantes
+      counters: () => this.orla.counters.map((c) => ({ id: c.id, name: c.name, kind: c.kind, district: c.district, x: c.x, y: c.y, z: c.z, at: c.at, clerk: c.clerk, bank: c.bank, items: c.items.length })),
+      balcoesStats: () => this.orla.bairros.balcoes,
+      /** Testes: prende o jogador agora, com o alerta que ele tiver. */
+      arrestPlayer: () => this.city.forceDown("preso"),
+      /** Última ida ao hospital, à delegacia ou ao presídio. */
+      lastTrip: () => this.city.lastTrip,
+      // ---- carro estragado e gasolina (v0.11.1) ----
+      /** Estado de um carro (o dirigido, ou pelo id). */
+      carCond: (id?: string) => {
+        const v = id ? this.vehicles.vehicles.find((c) => c.id === id) : this.vehicles.driven;
+        if (!v) return null;
+        const c = v.cond;
+        return { id: v.id, state: v.state, health: c.health, fuel: c.fuel, tank: c.tank, burning: c.burning, wrecked: c.wrecked, byPlayer: v.byPlayer, dynamic: v.dynamic, ai: v.ai, speed: v.speed, present: this.vehicles.vehicles.includes(v), x: v.position.x, y: v.position.y, z: v.position.z, lastImpact: v.lastImpact };
+      },
+      /** Muda a lataria (0–100) e a gasolina (0–1 do tanque) de um carro. */
+      setCar: (o: { id?: string; health?: number; fuel?: number }) => {
+        const v = o.id ? this.vehicles.vehicles.find((c) => c.id === o.id) : this.vehicles.driven;
+        if (!v) return false;
+        if (typeof o.health === "number") v.cond.health = o.health;
+        if (typeof o.fuel === "number") v.cond.fuel = o.fuel * v.cond.tank;
+        v.syncState();
+        return true;
+      },
+      /** Põe o carro dirigido andando para a frente a `speed` m/s (batidas nos testes). */
+      pushCar: (speed: number) => {
+        const v = this.vehicles.driven;
+        if (v) v.setForwardSpeed(speed);
+        return !!v;
+      },
+      /** Explode um carro agora. */
+      explodeCar: (id?: string) => {
+        const v = id ? this.vehicles.vehicles.find((c) => c.id === id) : this.vehicles.driven;
+        if (v) this.vehicles.explode(v);
+        return !!v;
+      },
+      /** Tiro de pistola do jogador de um ponto para outro (acerta o que estiver no caminho). */
+      shootAt: (from: [number, number, number], to: [number, number, number]) => {
+        const a = Vector3.FromArray(from);
+        const r = this.city.combat.fire(a, Vector3.FromArray(to).subtract(a).normalize(), WEAPONS.pistola, { byPlayer: true, shooterId: "jogador", spread: 0, rnd: () => 0.5 });
+        return { target: r.target?.id ?? null, dist: r.distance, point: r.point.asArray() };
+      },
+      /** Partículas vivas de fumaça, fogo e explosão. */
+      carFx: () => this.city.carFx.counts(),
+      /** Postos: nome e a cobertura onde abastece. */
+      postos: () => this.orla.variety.postos.map((p) => ({ id: p.id, name: p.name, ...canopyRect(p) })),
+      /** Hospitais, delegacias e o presídio: nome, tipo, centro, frente e saída. */
+      /** Lotes dos bairros novos (galpões, sítios, padaria...), de um tipo ou todos. */
+      /** Tamanho do canvas na página e da imagem desenhada (para ver se ficou achatada). */
+      screen: () => ({ cssW: this.engine.getRenderingCanvas()!.clientWidth, cssH: this.engine.getRenderingCanvas()!.clientHeight, renderW: this.engine.getRenderWidth(), renderH: this.engine.getRenderHeight() }),
+      lots: (kind?: string) => this.orla.districtLots.filter((l) => !kind || l.kind === kind).map((l) => ({ kind: l.kind, district: l.district, x: l.x, z: l.z, yaw: l.yaw, w: l.w, d: l.d, y: l.y, name: l.site?.name ?? null })),
+      civic: () => this.orla.civic.map((c) => ({ id: c.id, kind: c.kind, name: c.name, district: c.district, x: c.x, z: c.z, y: c.y, yaw: c.yaw, w: c.w, d: c.d, yard: c.yard, exit: c.exit })),
+      /** Distância (m) do jogador até a parede de prédio mais perto (0 = dentro de um prédio). */
+      wallGap: () => {
+        const f = this.player.feet;
+        let best = Infinity;
+        for (const b of this.layout.buildings) {
+          const r = b.rect;
+          best = Math.min(best, Math.hypot(Math.max(r.x0 - f.x, 0, f.x - r.x1), Math.max(r.z0 - f.z, 0, f.z - r.z1)));
+        }
+        // prédios públicos dos bairros (plantas giradas)
+        for (const c of this.orla.civic) {
+          const dx = f.x - c.x;
+          const dz = f.z - c.z;
+          const lx = Math.cos(c.yaw) * dx - Math.sin(c.yaw) * dz;
+          const lz = Math.sin(c.yaw) * dx + Math.cos(c.yaw) * dz;
+          best = Math.min(best, Math.hypot(Math.max(Math.abs(lx) - c.w / 2, 0), Math.max(Math.abs(lz) - c.d / 2, 0)));
+        }
+        return best;
+      },
+      /** Altura (mundo) de alguns ossos do jogador, para conferir a pose (ex.: nado na linha d'água). */
+      avatarBones: () => {
+        const a = this.city.avatar;
+        if (!a) return null;
+        const out: Record<string, number[]> = {};
+        for (const n of ["pelvis", "spine_03", "Head", "hand_r", "foot_l"]) {
+          const node = a.char.nodes.get(n);
+          if (!node) continue;
+          node.computeWorldMatrix(true);
+          const p = node.getAbsolutePosition();
+          out[n] = [+p.x.toFixed(2), +p.y.toFixed(2), +p.z.toFixed(2)];
+        }
+        return out;
+      },
+      avatarAnim: () => {
+        const a = this.city.avatar;
+        if (!a) return null;
+        const groups = [...a.char.animatorGroups.values()];
+        return { base: a.anim.current, upper: a.anim.currentUpper, pistol: a.pistol.isVisible, playing: this.scene.animationGroups.filter((g) => g.isPlaying && g.name.startsWith("jogador:")).map((g) => `${g.name}@${g.weight.toFixed(2)}${g.mask && !g.mask.disabled ? "M" : ""}`), total: groups.length };
+      },
+      setArmed: (on: boolean) => {
+        const pc = this.city.playerCombat;
+        if (pc.armed !== on) pc.nextWeapon();
+      },
+      /** Mira (botão direito) e dispara (esquerdo) na direção de um ponto. */
+      aimAt: (x: number, y: number, z: number) => this.rig.aimAt(new Vector3(x, y, z)),
+      personPos: (id: string) => {
+        const p = this.city.people?.people.find((q) => q.id === id);
+        return p ? { x: p.feet.x, y: p.feet.y, z: p.feet.z, alive: p.alive } : null;
+      },
+      /** Monta pessoas na frente da câmera (testes e capturas). */
+      showcase: async (
+        looks: Array<{ ctx: "rua" | "praia" | "policia" | "atendente" | "jogador"; seed: number; clip: string; x: number; z: number; yaw: number; style?: string; body?: "m" | "f"; build?: string }>,
+      ) => {
+        const lib = await this.charactersPromise;
+        if (!lib) return 0;
+        const { randomLook } = await import("../characters/looks");
+        const { styledLook } = await import("../characters/styles");
+        const { createRng } = await import("./math");
+        for (const [i, l] of looks.entries()) {
+          const rng = createRng(l.seed);
+          const look = l.style ? styledLook(rng, l.style as Parameters<typeof styledLook>[1], l.body) : randomLook(rng, l.ctx);
+          if (l.build) look.build = l.build as typeof look.build;
+          const c = lib.create(`vitrine${i}`, look, [l.clip]);
+          this.vitrine.push(c);
+          c.root.position.set(l.x, 0.15, l.z);
+          c.root.rotation.y = l.yaw;
+          for (const m of c.meshes) this.env.addShadowCaster(m);
+          c.animator.play(l.clip, { fade: 0 });
+          this.scene.onBeforeRenderObservable.add(() => c.animator.update(this.engine.getDeltaTime() / 1000));
+        }
+        return looks.length;
+      },
+      /** Pessoas montadas pela vitrine: estilo, biotipo, malhas e medidas do corpo (testes). */
+      vitrine: () =>
+        this.vitrine.map((c) => {
+          const body = c.meshes.reduce((a, b) => (b.getTotalVertices() > a.getTotalVertices() ? b : a));
+          const bb = body.getBoundingInfo().boundingBox;
+          return {
+            id: c.id,
+            style: c.look.style ?? null,
+            body: c.look.body,
+            build: c.look.build ?? "forte",
+            acc: (c.look.acc ?? []).map((a) => a.kind),
+            layers: (c.look.layers ?? []).map((a) => a.kind),
+            meshes: c.meshes.map((m) => m.name.slice(c.id.length + 1)),
+            enabled: c.meshes.every((m) => m.isEnabled() && !!m.material),
+            weight: c.animatorGroups.size ? Math.max(...[...c.animatorGroups.values()].map((g) => g.weight)) : 0,
+            size: { x: bb.maximum.x - bb.minimum.x, y: bb.maximum.y - bb.minimum.y, z: bb.maximum.z - bb.minimum.z },
+          };
+        }),
+      carDebug: () => {
+        const v = this.vehicles.driven;
+        if (v) v.debugEnabled = true;
+        return v ? { steer: v.steerAngle, input: { ...v.input }, wheels: v.debug } : null;
+      },
+      carRaw: () => this.vehicles.driven,
+    };
+  }
+}
+
+const nextFrame = () => new Promise<void>((r) => requestAnimationFrame(() => r()));

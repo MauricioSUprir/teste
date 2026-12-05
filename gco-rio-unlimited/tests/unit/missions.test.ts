@@ -1,0 +1,324 @@
+import { describe, expect, it } from "vitest";
+import { MissionRun, STORY_VERSION, StoryProgress, type MissionDef, type Point, type TargetRef, type WorldView, formatTimer, lineDuration } from "../../src/story/missions";
+import { CHAPTER_1, CONTACTS, MISSIONS, PROLOGUE } from "../../src/story/chapter1";
+import { type Beat, beatTexts, test } from "../../src/story/dialogue";
+import { vehicleSpecById } from "../../src/vehicles/specs";
+
+const SPOTS: Record<string, Point> = {
+  zelia: { x: 21.8, z: -0.8 },
+  cacao: { x: 160, z: 100 },
+  vando: { x: -1131, z: 458 },
+  borracharia: { x: -1128, z: 455 },
+  ivone: { x: 123.6, z: 1.6 },
+  lanches: { x: 16, z: 41 },
+  mercado: { x: 271, z: 180 },
+  carro: { x: 20, z: 120 },
+};
+const where = (t: TargetRef): Point | null => {
+  switch (t.kind) {
+    case "contato":
+      return SPOTS[t.id] ?? null;
+    case "lugar":
+      return t.place === "mercado" ? SPOTS.mercado! : t.place === "lanchonete" ? SPOTS.lanches! : SPOTS.cacao!;
+    case "carro":
+      return SPOTS.carro!;
+    case "quiosque":
+      return t.name === "Quiosque Pôr do Sol" ? SPOTS.ivone! : SPOTS.zelia!;
+    case "lote":
+      return SPOTS.borracharia!;
+    case "ponto":
+      return { x: t.x, z: t.z };
+  }
+};
+/** Condição de passo com estas marcas (como o jogo faz com as marcas da história). */
+const flags = (...f: string[]) => (c: string | readonly string[]) => test(c, { flags: new Set(f), money: () => 0 });
+
+function view(over: Partial<WorldView> = {}): WorldView {
+  return { player: { x: 0, z: 0 }, vehicle: null, speed: 0, wanted: 0, down: null, talking: false, interacted: false, dead: [], robbed: null, left: () => 0, ...over };
+}
+
+/** Termina a conversa do passo atual. */
+function talk(run: MissionRun): ReturnType<MissionRun["update"]> {
+  run.update(0.1, view({ talking: true }));
+  return run.update(0.3, view());
+}
+
+const byId = (id: string) => MISSIONS.find((m) => m.id === id)!;
+const kinds = (run: MissionRun) => run.def.steps.map((s) => s.kind);
+
+describe("missões: dados do capítulo 1", () => {
+  it("todo passo tem o que precisa e os ids batem", () => {
+    const contacts = new Set(CONTACTS.map((c) => c.id));
+    for (const m of MISSIONS) {
+      expect(contacts.has(m.giver), m.id).toBe(true);
+      for (const r of m.requires) expect(MISSIONS.some((x) => x.id === r), `${m.id} requer ${r}`).toBe(true);
+      for (const s of m.steps) {
+        for (const g of s.spawn ?? []) expect(!!m.groups?.[g] || !!m.vehicles?.[g], `${m.id}: ${g}`).toBe(true);
+        if (s.kind === "expulsar") expect(m.groups?.[s.group]?.behavior).toBe("hostil");
+        if (s.kind === "entrar" || s.kind === "levar") expect(m.vehicles?.[s.vehicle]).toBeTruthy();
+        if (s.kind === "conversa") expect(s.beats.length).toBeGreaterThan(0);
+      }
+      // o modelo existe (carro ou moto): sem isso a moto da missão nascia como outro carro
+      for (const [id, v] of Object.entries(m.vehicles ?? {})) expect(vehicleSpecById(v.spec), `${m.id}: ${id} (${v.spec})`).toBeTruthy();
+      expect(m.reward).toBeGreaterThan(0);
+    }
+  });
+
+  it("capítulo 1 \"Dívida\": cinco missões em ordem, com o Vando, o Cação e a Dona Zélia", () => {
+    expect(MISSIONS.map((m) => m.id)).toEqual(["primeiro-dia", "desmanche", "entrega-no-morro", "taxa-de-protecao", "primeiro-assalto"]);
+    expect(MISSIONS.every((m) => m.chapter === CHAPTER_1)).toBe(true);
+    expect(CHAPTER_1).toBe("Capítulo 1: Dívida");
+    expect(CONTACTS.map((c) => c.id)).toEqual(["zelia", "anibal", "cacao", "vando"]);
+    // o Vando fica na borracharia do Distrito Industrial
+    expect(CONTACTS.find((c) => c.id === "vando")!.at).toMatchObject({ kind: "lote", name: "Borracharia do Zeca" });
+    // cada missão pede a anterior
+    MISSIONS.forEach((m, i) => expect(m.requires).toEqual(i ? [MISSIONS[i - 1]!.id] : []));
+  });
+
+  it("condições, conversas e lugares dos passos apontam para coisas que existem", () => {
+    // marcas que as conversas do capítulo gravam
+    const set = new Set<string>();
+    const scan = (beats: readonly Beat[]): void => {
+      for (const b of beats) {
+        if ("set" in b) b.set.forEach((f) => set.add(f));
+        if ("choose" in b) for (const o of b.choose) {
+          o.set?.forEach((f) => set.add(f));
+          scan(o.then ?? []);
+        }
+        if ("if" in b) {
+          scan(b.then);
+          scan(b.else ?? []);
+        }
+      }
+    };
+    for (const m of MISSIONS) for (const s of m.steps) if (s.kind === "conversa") scan(s.beats);
+    const names = new Set(CONTACTS.map((c) => c.name));
+    for (const m of MISSIONS) {
+      const members = new Set(Object.values(m.groups ?? {}).flatMap((g) => g.members.map((x) => x.name)));
+      for (const s of m.steps) {
+        for (const c of s.when === undefined ? [] : typeof s.when === "string" ? [s.when] : s.when) {
+          expect(set.has(c.replace(/^!/, "")), `${m.id}: condição ${c}`).toBe(true);
+        }
+        if (s.kind === "conversa" && s.with) expect(names.has(s.with) || members.has(s.with), `${m.id}: conversa com ${s.with}`).toBe(true);
+        for (const g of s.leave ?? []) expect(m.groups?.[g], `${m.id}: ${g} vai embora`).toBeTruthy();
+        if (s.kind === "assaltar") expect(["mercado", "padaria", "lanchonete", "farmacia", "roupas", "banco", "bar"]).toContain(s.target.place);
+      }
+      for (const g of Object.values(m.groups ?? {})) if (g.replaces) expect(CONTACTS.some((c) => c.id === g.replaces)).toBe(true);
+      for (const id of m.scrap ?? []) expect(m.vehicles?.[id], `${m.id}: ${id}`).toBeTruthy();
+    }
+  });
+
+  it("as falas não chamam o protagonista pelo nome nem marcam o gênero dele", () => {
+    const lines = [
+      ...MISSIONS.flatMap((m) => m.steps.flatMap((s) => [...(s.say ?? []), ...(s.kind === "conversa" ? beatTexts(s.beats) : [])])),
+      ...CONTACTS.flatMap((c) => beatTexts(c.talk)),
+      ...PROLOGUE,
+    ];
+    const text = lines.map((l) => l.text).join("\n").toLowerCase();
+    const words = ["rafa", "duda", "téo", "sozinho", "sozinha", "cansado", "cansada", "obrigado", "obrigada", "meu filho", "minha filha", "rapaz,", "moça", "tranquilo", "tranquila", "descalço", "descalça", "louco", "louca", "pronto", "pronta", "querido", "querida", "ajudante novo", "folgado", "folgada", "esperto,", "esperta,"];
+    for (const w of words) expect(text, w).not.toContain(w);
+  });
+});
+
+describe("missões: andamento", () => {
+  it("Primeiro dia: Zélia, Cação, Toninho, Ivone, Lanches, o carro do Cação e o Vando", () => {
+    const run = new MissionRun(byId("primeiro-dia"), where);
+    expect(kinds(run)).toEqual(["conversa", "ir", "conversa", "conversa", "ir", "conversa", "interagir", "entrar", "ir", "conversa"]);
+    expect(talk(run)).toEqual({ type: "step", index: 1 });
+    expect(run.objective(view()).text).toMatch(/Cação.*Pé na Areia/);
+    // de carro não conta: o passo pede a pé
+    expect(run.update(0.1, view({ player: SPOTS.cacao, vehicle: "outro" }))).toBeNull();
+    expect(run.update(0.1, view({ player: SPOTS.cacao }))).toEqual({ type: "step", index: 2 });
+    expect(talk(run)).toEqual({ type: "step", index: 3 });
+    expect(talk(run)).toEqual({ type: "step", index: 4 });
+    expect(run.objective(view()).text).toMatch(/Ivone/);
+    expect(run.update(0.1, view({ player: SPOTS.ivone }))).toEqual({ type: "step", index: 5 });
+    expect(talk(run)).toEqual({ type: "step", index: 6 });
+    expect(run.update(0.1, view({ interacted: true }))).toEqual({ type: "step", index: 7 });
+    expect(run.objective(view()).target).toEqual({ kind: "carro", id: "sereno" });
+    expect(run.update(0.1, view({ vehicle: "sereno" }))).toEqual({ type: "step", index: 8 });
+    expect(run.objective(view()).text).toMatch(/Vando.*Borracharia do Zeca/);
+    // chegou de carro: ainda falta descer e ir até ele
+    expect(run.update(0.1, view({ player: SPOTS.vando, vehicle: "sereno" }))).toBeNull();
+    expect(run.update(0.1, view({ player: SPOTS.vando }))).toEqual({ type: "step", index: 9 });
+    expect(talk(run)).toEqual({ type: "done" });
+    expect(run.update(0.3, view())).toBeNull();
+  });
+
+  it("Desmanche: roubar dispara o alarme; entrega só sem polícia, dentro da borracharia, e o carro some", () => {
+    const def = byId("desmanche");
+    expect(def.scrap).toEqual(["alvo"]);
+    const run = new MissionRun(def, where);
+    expect(talk(run)).toEqual({ type: "step", index: 1 });
+    expect(run.update(0.1, view({ vehicle: "alvo" }))).toEqual({ type: "step", index: 2 });
+    expect(run.step.alert).toBe(1);
+    // com a polícia atrás: o objetivo manda despistar e o marcador some
+    expect(run.objective(view({ vehicle: "alvo", wanted: 1 }))).toEqual({ text: "Despiste a polícia antes da entrega", target: null });
+    expect(run.update(0.1, view({ vehicle: "alvo", wanted: 1, player: SPOTS.borracharia }))).toBeNull();
+    expect(run.objective(view({ vehicle: "alvo" })).target).toMatchObject({ kind: "lote", name: "Borracharia do Zeca" });
+    expect(run.update(0.1, view({ vehicle: "alvo", player: SPOTS.borracharia }))).toEqual({ type: "step", index: 3 });
+    expect(run.step.kind).toBe("sair");
+    expect(run.update(0.1, view({ vehicle: "alvo" }))).toBeNull();
+    expect(run.update(0.1, view())).toEqual({ type: "step", index: 4 });
+    expect(talk(run)).toEqual({ type: "done" });
+  });
+
+  it("o carro da missão destruído (ou sumido) faz a missão falhar", () => {
+    let gone = false;
+    const run = new MissionRun(byId("desmanche"), (t) => (t.kind === "carro" && gone ? null : where(t)));
+    talk(run);
+    expect(run.update(1, view())).toBeNull();
+    gone = true;
+    expect(run.update(1, view())).toEqual({ type: "fail", reason: "Você perdeu o Sereno azul" });
+  });
+
+  it("Entrega no morro: moto do Zeca, blitz na entrada (alerta 2), despistar e a laje do Bigode", () => {
+    const run = new MissionRun(byId("entrega-no-morro"), where);
+    expect(kinds(run)).toEqual(["conversa", "entrar", "ir", "despistar", "ir", "conversa"]);
+    expect(run.def.vehicles!.faisca!.spec).toBe("faisca");
+    talk(run);
+    expect(run.update(0.1, view({ vehicle: "faisca" }))).toEqual({ type: "step", index: 2 });
+    // qualquer veículo serve para chegar ao morro
+    expect(run.update(0.1, view({ vehicle: "outro", player: { x: -305, z: 200 } }))).toEqual({ type: "step", index: 3 });
+    expect(run.step.alert).toBe(2);
+    expect(run.update(0.1, view({ wanted: 2 }))).toBeNull();
+    expect(run.update(0.1, view({ wanted: 0 }))).toEqual({ type: "step", index: 4 });
+    expect(run.update(0.1, view({ player: { x: -446, z: 222 }, vehicle: "faisca" }))).toBeNull();
+    expect(run.update(0.1, view({ player: { x: -446, z: 222 } }))).toEqual({ type: "step", index: 5 });
+    expect(talk(run)).toEqual({ type: "done" });
+  });
+
+  it("Taxa de proteção: a escolha muda o resto da missão", () => {
+    const steps = (f: string[]) => {
+      const run = new MissionRun(byId("taxa-de-protecao"), where, (c) => c, flags(...f));
+      const out: string[] = [run.step.kind];
+      for (let guard = 0; guard < 20 && !run.finished; guard++) {
+        const s = run.step;
+        const e = run.update(0.4, view({ interacted: true, wanted: 0, player: where(s.kind === "ir" ? s.target : { kind: "ponto", x: 0, z: 0 })! }));
+        if (e?.type === "step") out.push(run.step.kind + (run.step.alert ? `!${run.step.alert}` : ""));
+        if (e?.type === "fail") throw new Error(e.reason);
+      }
+      expect(run.finished).toBe(true);
+      return out;
+    };
+    // quebrar o quiosque: quebra, alguém chama a polícia, despista e volta ao Cação
+    expect(steps(["quebrou-quiosque"])).toEqual(["conversa", "ir", "conversa", "interagir", "despistar!1", "ir", "conversa"]);
+    // avisar a Zélia: vai até ela antes de voltar ao Cação
+    expect(steps(["avisou-zelia"])).toEqual(["conversa", "ir", "conversa", "ir", "conversa", "ir", "conversa"]);
+    // pagar do bolso: volta direto ao Cação
+    expect(steps(["pagou-por-ivone"])).toEqual(["conversa", "ir", "conversa", "ir", "conversa"]);
+  });
+
+  it("Primeiro assalto: só vale o caixa do Mercado Sol Nascente; quem apertou o Toninho foge com alerta 3", () => {
+    for (const apertou of [true, false]) {
+      const run = new MissionRun(byId("primeiro-assalto"), where, (c) => c, flags(...(apertou ? ["apertou-toninho"] : ["aliviou-toninho"])));
+      talk(run);
+      expect(run.update(0.1, view({ player: SPOTS.mercado }))).toEqual({ type: "step", index: 2 });
+      expect(run.step.kind).toBe("assaltar");
+      expect(run.update(0.1, view({ robbed: "Lanches do Calçadão" }))).toBeNull();
+      const e = run.update(0.1, view({ robbed: "Mercado Sol Nascente", wanted: 2 }));
+      expect(e).toEqual({ type: "step", index: apertou ? 3 : 4 });
+      expect(run.step.kind).toBe("entrar");
+      expect(run.step.alert ?? 0).toBe(apertou ? 3 : 0);
+      expect(run.step.leave).toEqual(["cacao"]);
+      run.update(0.1, view({ vehicle: "fuga", wanted: 3 }));
+      expect(run.step.kind).toBe("despistar");
+      run.update(0.1, view({ vehicle: "fuga", wanted: 0 }));
+      expect(run.step).toMatchObject({ kind: "levar", clean: true });
+      run.update(0.1, view({ vehicle: "fuga", player: SPOTS.borracharia }));
+      run.update(0.1, view());
+      expect(talk(run)).toEqual({ type: "done" });
+    }
+  });
+
+  it("falhas: contato protegido morto, preso e desistência", () => {
+    const run = new MissionRun(byId("taxa-de-protecao"), where, (c) => CONTACTS.find((x) => x.id === c)!.name);
+    expect(run.update(0.5, view({ dead: ["zelia"] }))).toEqual({ type: "fail", reason: "Dona Zélia morreu" });
+    const down = new MissionRun(byId("primeiro-assalto"), where);
+    expect(down.update(0.1, view({ down: "preso" }))).toEqual({ type: "fail", reason: "Você foi preso" });
+    const quit = new MissionRun(byId("desmanche"), where);
+    expect(quit.abort()).toEqual({ type: "fail", reason: "Você desistiu da missão" });
+  });
+
+  it("passo com prazo: o relógio conta só nele e a missão falha quando acaba", () => {
+    const def: MissionDef = {
+      id: "x",
+      title: "x",
+      chapter: "c",
+      giver: "zelia",
+      reward: 1,
+      requires: [],
+      protect: [],
+      vehicles: { v: { name: "o carro", spec: "brisa", color: [1, 1, 1], near: { kind: "ponto", x: 0, z: 0 } } },
+      steps: [
+        { kind: "entrar", objective: "e", vehicle: "v" },
+        { kind: "levar", objective: "l", vehicle: "v", target: { kind: "ponto", x: 50, z: 0 }, radius: 5, limit: 30 },
+      ],
+    };
+    const run = new MissionRun(def, where);
+    expect(run.timeLeft).toBeNull();
+    run.update(0.1, view({ vehicle: "v" }));
+    expect(run.timeLeft).toBe(30);
+    expect(run.objective(view({ vehicle: null })).text).toBe("Volte para o carro");
+    expect(run.update(29, view({ vehicle: "v" }))).toBeNull();
+    expect(run.update(1.5, view({ vehicle: "v" }))).toEqual({ type: "fail", reason: "O tempo acabou" });
+  });
+
+  it("um passo 'ir' sem lugar conhecido ainda não termina", () => {
+    const def: MissionDef = { id: "x", title: "x", chapter: "c", giver: "zelia", reward: 1, requires: [], protect: [], steps: [{ kind: "ir", objective: "o", target: { kind: "contato", id: "ninguem" }, radius: 99 }] };
+    expect(new MissionRun(def, where).update(1, view())).toBeNull();
+  });
+});
+
+describe("missões: progresso gravado", () => {
+  it("libera uma missão por vez, recompensa uma vez e ignora lixo gravado", () => {
+    const p = StoryProgress.load({ v: STORY_VERSION, done: ["primeiro-dia", 7, "inexistente"] }, MISSIONS);
+    expect([...p.done]).toEqual(["primeiro-dia"]);
+    expect(p.available(MISSIONS).map((m) => m.id)).toEqual(["desmanche"]);
+    expect(p.complete("desmanche")).toBe(true);
+    expect(p.complete("desmanche")).toBe(false);
+    expect(p.available(MISSIONS).map((m) => m.id)).toEqual(["entrega-no-morro"]);
+    p.complete("entrega-no-morro");
+    // a quarta é do Cação
+    expect(p.available(MISSIONS).map((m) => [m.id, m.giver])).toEqual([["taxa-de-protecao", "cacao"]]);
+    p.complete("taxa-de-protecao");
+    expect(p.chapterDone(MISSIONS, CHAPTER_1)).toBe(false);
+    p.complete("primeiro-assalto");
+    expect(p.chapterDone(MISSIONS, CHAPTER_1)).toBe(true);
+    expect(p.available(MISSIONS)).toEqual([]);
+    expect(StoryProgress.load(null, MISSIONS).available(MISSIONS).map((m) => m.id)).toEqual(["primeiro-dia"]);
+    expect(StoryProgress.load({ v: STORY_VERSION, done: "x" }, MISSIONS).done.size).toBe(0);
+    const ids = MISSIONS.map((m) => m.id);
+    expect(JSON.parse(JSON.stringify(p))).toEqual({ v: STORY_VERSION, done: ids, flags: ids.map((id) => `feito:${id}`), prologue: false });
+  });
+
+  it("marcas e abertura: grava, lê, deixa de lado a história antiga e zera num jogo novo", () => {
+    // gravado antes da v0.14.0 (sem versão, história antiga): recomeça, com a abertura nova
+    for (const old of [{ done: ["primeiro-dia"] }, { done: ["primeiro-dia", "entrega-no-morro"], flags: ["pagou-taxa"], prologue: true }]) {
+      const p = StoryProgress.load(old, MISSIONS);
+      expect(p.done.size + p.flags.size).toBe(0);
+      expect(p.prologue).toBe(false);
+    }
+    const fresh = StoryProgress.load(null, MISSIONS);
+    expect(fresh.prologue).toBe(false);
+    const p = StoryProgress.load({ v: STORY_VERSION, done: [], flags: ["apertou-toninho", 3, "_temporaria", "x".repeat(90)], prologue: true }, MISSIONS);
+    expect([...p.flags]).toEqual(["apertou-toninho"]);
+    expect(p.prologue).toBe(true);
+    const again = StoryProgress.load(JSON.parse(JSON.stringify(p)), MISSIONS);
+    expect([...again.flags]).toEqual(["apertou-toninho"]);
+    expect(again.prologue).toBe(true);
+    p.complete("primeiro-dia");
+    p.reset();
+    expect(p.done.size + p.flags.size).toBe(0);
+    expect(p.prologue).toBe(false);
+  });
+
+  it("tempo de leitura das falas e relógio", () => {
+    expect(lineDuration("Oi")).toBe(2.4);
+    expect(lineDuration("x".repeat(400))).toBe(9);
+    expect(lineDuration("x".repeat(80))).toBeCloseTo(5.74, 2);
+    expect(formatTimer(150)).toBe("2:30");
+    expect(formatTimer(4.2)).toBe("0:05");
+    expect(formatTimer(-3)).toBe("0:00");
+  });
+});
