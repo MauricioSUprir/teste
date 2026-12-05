@@ -435,7 +435,11 @@ try {
   // ============================================================ 10. Esconderijo
   await page.waitForTimeout(500);
   const m4 = await money();
-  await startWith("zelia", "esconderijo");
+  // os tiros no píer chamaram a polícia: com ela atrás, ninguém passa missão
+  const w9 = await wanted();
+  await gco(() => window.__gco.clearWanted());
+  const p10 = await startWith("zelia", "esconderijo");
+  check("despistada a polícia do píer, a Dona Zélia passa a missão \"Esconderijo\"", p10 === "Falar com Dona Zélia (missão: Esconderijo)", `alerta depois do píer ${w9} · ${p10}`);
   await skipTalk();
   await step("esconderijo", 1);
   s = await st();
@@ -455,7 +459,7 @@ try {
   await ok(until(() => document.querySelector(".faixa.capitulo:not(.hidden)"), null, 120_000));
   const cap = await gco(() => document.querySelector(".faixa.capitulo:not(.hidden)")?.textContent ?? "");
   s = await st();
-  check("Esconderijo concluído: R$ 300 e a faixa do fim do capítulo 2", ok10 && (await money()) === m4 + 300 && /Capítulo 2: Cais Velho concluído/.test(cap) && /capítulo 3/.test(cap), `R$ ${m4} → ${await money()} · ${cap}`);
+  check("Esconderijo concluído: R$ 300 e a faixa do fim do capítulo 2", ok10 && (await money()) === m4 + 300 && /Capítulo 2: Cais Velho concluído/i.test(cap) && /capítulo 3/i.test(cap), `R$ ${m4} → ${await money()} · ${cap}`);
   check("capítulo 2 inteiro feito, sem missão sobrando", CH2.every((id) => s.done.includes(id)) && s.available.length === 0, s.done.join(", "));
 
   // ---------- o esconderijo: rede e baú
