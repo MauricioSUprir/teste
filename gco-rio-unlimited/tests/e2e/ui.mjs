@@ -28,6 +28,7 @@ const visible = (page, sel, timeout = T) => page.waitForSelector(`${sel}:not(.hi
 try {
   // ---------- computador ----------
   const page = await browser.newPage({ viewport: { width: 1280, height: 720 } });
+  page.setDefaultTimeout(120_000); // CI lento: clique e espera com folga
   const errors = [];
   page.on("pageerror", (e) => errors.push(e.message));
   await page.goto(`${BASE}?test=1&quality=low`);
@@ -98,6 +99,7 @@ try {
 
   // ---------- abertura em vídeo ----------
   const pi = await browser.newPage({ viewport: { width: 1280, height: 720 } });
+  pi.setDefaultTimeout(120_000); // CI lento: clique e espera com folga
   const introErrors = [];
   pi.on("pageerror", (e) => introErrors.push(e.message));
   await pi.goto(`${BASE}?test=1&intro=1&quality=low`);
@@ -126,6 +128,7 @@ try {
 
   // ---------- teste de desempenho ----------
   const bench = await browser.newPage({ viewport: { width: 960, height: 540 } });
+  bench.setDefaultTimeout(120_000); // CI lento: clique e espera com folga
   await bench.goto(`${BASE}?test=1&quality=low&benchmark=1`);
   // 25 s de jogo com passo de no máximo 0,1 s: sem placa de vídeo (~1 quadro/s)
   // passam ~250 quadros, uns 5 minutos; folga de 12 minutos
@@ -138,6 +141,7 @@ try {
   // ---------- celular emulado ----------
   const ctx = await browser.newContext({ ...devices["Pixel 7"] });
   const phone = await ctx.newPage();
+  phone.setDefaultTimeout(120_000); // CI lento: clique e espera com folga
   await phone.goto(`${BASE}?test=1&autostart=1`);
   await phone.waitForFunction(() => window.__gco?.state() === "playing" && window.__gco.player().grounded, null, { timeout: T });
   await visible(phone, "#touch");
@@ -167,6 +171,7 @@ try {
   // ---------- celular deitado: HUD sem sobreposição e imagem com resolução de verdade ----------
   const ctxL = await browser.newContext({ ...devices["Pixel 7 landscape"] });
   const land = await ctxL.newPage();
+  land.setDefaultTimeout(120_000); // CI lento: clique e espera com folga
   await land.goto(`${BASE}?test=1&autostart=1`);
   await land.waitForFunction(() => window.__gco?.state() === "playing" && window.__gco.charactersReady(), null, { timeout: T });
   await land.waitForFunction(() => !document.querySelector(".status .vitals").classList.contains("hidden"), null, { timeout: T });

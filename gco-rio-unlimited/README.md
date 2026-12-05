@@ -87,6 +87,13 @@ celular.
   batida e o saco não voa. Só três bairros têm cor própria. Detalhes em
   `docs/design/passe-visual.md`.
 
+![Avenida da orla à noite, antes do passe visual (v0.29.0)](docs/imagens/v0290-avenida-noite-antes.jpg)
+![Avenida da orla à noite, depois: halo e facho nos postes e lixeira junto ao poste (v0.29.0)](docs/imagens/v0290-avenida-noite-depois.jpg)
+![Rua comercial de dia, antes (v0.29.0)](docs/imagens/v0290-rua-comercial-antes.jpg)
+![Rua comercial de dia, depois: lixeira junto ao poste (v0.29.0)](docs/imagens/v0290-rua-comercial-depois.jpg)
+![Centro Antigo com chuva à noite: luz quente, facho dos postes e chão molhado (v0.29.0)](docs/imagens/v0290-centro-chuva-noite.jpg)
+![Favela à noite vista de cima, com os pontos de luz dos postes (v0.29.0)](docs/imagens/v0290-favela-noite.jpg)
+
 **v0.28.0 (05/12/2026), online, fase 1 "cidade com amigos":** jogar com
 amigos na mesma cidade, até 8 por sala.
 - **Como jogar junto:** no menu (título ou pausa), **Online**. Escolha um
