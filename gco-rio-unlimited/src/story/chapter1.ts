@@ -50,6 +50,8 @@ const ZELIA: Look = {
   bottomColor: [0.84, 0.82, 0.76],
   shoeColor: [0.95, 0.95, 0.94],
   height: 0.94,
+  build: "medio",
+  acc: [{ kind: "oculos", color: [0.4, 0.24, 0.12] }],
 };
 
 const ANIBAL: Look = {
@@ -65,6 +67,7 @@ const ANIBAL: Look = {
   bottomColor: [0.55, 0.5, 0.4],
   shoeColor: [0.06, 0.06, 0.07],
   height: 0.97,
+  build: "gordo",
 };
 
 /** O Cação usa sempre a regata vermelha: é por ela que o jogador o reconhece. */
@@ -81,6 +84,7 @@ const CACAO: Look = {
   bottomColor: [0.07, 0.07, 0.08],
   shoeColor: [0.95, 0.95, 0.94],
   height: 0.95,
+  acc: [{ kind: "corrente", color: [0.78, 0.78, 0.8] }],
 };
 
 /** O Vando: camisa branca de manga comprida, calça escura, sempre arrumado. */
@@ -97,6 +101,11 @@ const VANDO: Look = {
   bottomColor: [0.07, 0.07, 0.08],
   shoeColor: [0.06, 0.06, 0.07],
   height: 1.0,
+  build: "medio",
+  acc: [
+    { kind: "corrente", color: [0.88, 0.7, 0.26] },
+    { kind: "oculos-sol", color: [0.05, 0.05, 0.06] },
+  ],
 };
 
 const TONINHO: Look = {
@@ -112,6 +121,9 @@ const TONINHO: Look = {
   bottomColor: [0.3, 0.32, 0.34],
   shoeColor: [0.5, 0.5, 0.52],
   height: 0.93,
+  build: "gordo",
+  // "sai do boteco enxugando as mãos no avental"
+  layers: [{ kind: "avental", color: [0.95, 0.95, 0.93] }],
 };
 
 const IVONE: Look = {
@@ -127,6 +139,8 @@ const IVONE: Look = {
   bottomColor: [0.84, 0.82, 0.76],
   shoeColor: [0.95, 0.95, 0.94],
   height: 0.92,
+  build: "medio",
+  layers: [{ kind: "avental", color: [0.95, 0.95, 0.93] }],
 };
 
 const BIGODE: Look = {
@@ -142,6 +156,7 @@ const BIGODE: Look = {
   bottomColor: [0.16, 0.24, 0.42],
   shoeColor: [0.95, 0.95, 0.94],
   height: 1.02,
+  acc: [{ kind: "bone-reto", color: [0.08, 0.09, 0.1] }],
 };
 
 const ZEL = "Dona Zélia";

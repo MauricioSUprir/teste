@@ -441,9 +441,9 @@ export class TrafficSystem {
     // uma em cada quatro é moto (a Faísca, de entrega, é a mais comum)
     if (this.rng.next() < MOTO_TRAFFIC) this.addMoto(q.edge, q.s, this.rng.next() < 0.7 ? 0 : 1, this.rng.int(0, 6));
     else {
-      // de cada oito carros, um é a van (a lotação); os outros, carros de passeio
+      // de cada oito carros, um é a van (a lotação; a primeira já é o 2º carro); os outros, carros de passeio
       const model = this.rng.int(0, CITY_CARS - 1);
-      this.add(q.edge, q.s, ++this.carCount % 8 === 5 ? VAN : model, this.rng.int(0, 7));
+      this.add(q.edge, q.s, ++this.carCount % 8 === 2 ? VAN : model, this.rng.int(0, 7));
     }
   }
 

@@ -172,6 +172,13 @@ await ok(until(() => window.__gco.state() === "playing", null, 30_000));
 
 // ---- 8. van Mutirão (parada e no trânsito) e ambulância Socorro parada em cada hospital (v0.16.0)
 // (1 em cada 7 carros estacionados e 1 em cada 8 do trânsito; no perfil Baixo há poucos carros)
+// o trânsito nasce e some com o tempo: espera (até 2 min) uma van rodando
+await page
+  .waitForFunction(() => {
+    const moving = new Set(window.__gco.trafficCars().map((t) => t.id));
+    return window.__gco.cars().some((c) => c.model === "Mutirão" && moving.has(c.id));
+  }, null, { timeout: 120_000, polling: 500 })
+  .catch(() => null);
 const fleet = await page.evaluate(() => {
   const moving = new Set(window.__gco.trafficCars().map((t) => t.id));
   const cars = window.__gco.cars();

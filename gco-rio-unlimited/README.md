@@ -47,6 +47,36 @@ Android e iOS com o mesmo código.
 
 ## Estado atual
 
+**v0.18.0 (05/12/2026), 15 estilos de gente:** o item 10 da lista.
+- **15 estilos**, cada um com as suas roupas, calçados, acessórios e cores:
+  praia, saída de praia, casual, esporte, social, executivo, operário,
+  entregador, estudante, idoso, idosa, vestido, moda de rua, atendente e
+  policial. Na rua aparece a mistura; na praia, roupa de banho e saída de
+  praia; o policial e o atendente de balcão andam sempre de uniforme.
+- **Quatro tipos de corpo:** magro, médio, forte e gordo (com barriga), nos
+  dois corpos.
+- **Roupas novas:** jaqueta (o paletó do executivo), colete (do policial e do
+  operário), avental, saia, vestido, bota e chinelo.
+- **Acessórios:** três bonés, chapéu de palha, capacete de obra, quepe,
+  óculos de grau e escuros, mochila, mochila térmica de entrega, bolsa,
+  corrente e as faixas refletivas do colete. Com chapéu, o cabelo fica curto
+  por baixo.
+- **Contatos da história** de roupa nova, sem mudar quem são: Dona Zélia de
+  óculos, Seu Toninho e Dona Ivone de avental, Vando de corrente dourada e
+  óculos escuros, Bigode de boné de aba reta.
+- Tudo é feito por código a partir do mesmo modelo de pessoa: o download do
+  jogo não cresceu, e cada pessoa custa quase o mesmo para desenhar.
+- **Limites:** o tipo de corpo muda a largura, não a altura; a saia e o
+  vestido não balançam; os acessórios não caem numa batida; os rostos
+  continuam os mesmos dois; a barra da jaqueta e do colete fica serrilhada.
+
+![Praia, saída de praia, casual, esporte e social](docs/imagens/v0180-1-estilos.jpg)
+![Executivo, operário, entregador, estudante e idoso](docs/imagens/v0180-2-estilos.jpg)
+![Idosa, vestido, moda de rua, atendente e policial](docs/imagens/v0180-3-estilos.jpg)
+![Magro, médio, forte e gordo, de lado](docs/imagens/v0180-4-corpos.jpg)
+![Mochila térmica, mochila, colete com faixa, colete da polícia e bolsa](docs/imagens/v0180-5-costas.jpg)
+![Saia e vestido andando](docs/imagens/v0180-6-andando.jpg)
+
 **v0.17.0 (04/12/2026), comércio nos bairros, caixas 24h e ambulantes:** o
 item 2 da lista.
 - **12 lojas de balcão** nos bairros novos, com nome, letreiro, toldo listrado

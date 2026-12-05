@@ -2244,6 +2244,157 @@ fora os hospitais, delegacias, a oficina e os postos de estrada.
   têm posto de gasolina: a rua comercial deles ficou com as lojas de balcão.
 - Não conferido num celular de verdade.
 
+### 15 estilos de gente (v0.18.0, 05/12/2026)
+
+Item 10 da lista ("uns 15 estilos de bonecos"), o último da ordem escolhida
+em 04/12. Até a v0.17.0, toda pessoa da cidade era o mesmo corpo com
+camiseta ou regata, calça, bermuda ou short, tênis e cabelo, em cores
+sorteadas; a polícia e os banhistas só mudavam as cores.
+
+**O que mudou para o jogador:**
+- **15 estilos**, cada um com as suas roupas, calçados, acessórios e cores:
+  praia, saída de praia, casual, esporte, social, executivo, operário,
+  entregador, estudante, idoso, idosa, vestido, moda de rua, atendente e
+  policial.
+  - Na rua, a mistura: casual é o mais comum, depois moda de rua, social,
+    estudante e vestido; executivo, idosos, operário e entregador aparecem
+    menos.
+  - Na praia, só roupa de banho (80%) e saída de praia (20%).
+  - O policial e o atendente de balcão sempre de uniforme: o policial de
+    quepe, colete preto e bota; o atendente com a camisa da loja, às vezes de
+    avental.
+- **Quatro tipos de corpo:** magro, médio, forte e gordo, para os dois corpos
+  (masculino e feminino). O gordo tem barriga, cintura e braços mais
+  grossos; o magro, braços e pernas mais finos. Cabeça, mãos e pés não mudam.
+  O tipo de corpo também depende do estilo: o esporte puxa para o forte e o
+  magro; os idosos e o executivo, para o médio e o gordo.
+- **Roupas novas:** jaqueta (o paletó do executivo, aberta na frente),
+  colete (do policial e do operário), avental, saia, vestido, bota e
+  chinelo.
+- **Acessórios:**
+  - na cabeça: três bonés (aba para a frente, para trás e reta), chapéu de
+    palha, capacete de obra e quepe;
+  - no rosto: óculos de grau e óculos escuros;
+  - no corpo: mochila, mochila térmica de entrega, bolsa a tiracolo, corrente
+    (prata ou dourada) e as faixas refletivas do colete do operário.
+  Com chapéu, boné ou capacete, o cabelo fica curto por baixo, para não
+  atravessar.
+- **Os contatos da história** ganharam roupa nova, sem mudar quem são:
+  - Dona Zélia, de óculos;
+  - Seu Aníbal, mais gordo;
+  - Cação, de corrente;
+  - Vando, de corrente dourada e óculos escuros;
+  - Seu Toninho e Dona Ivone, de avental (o roteiro diz que ele sai do
+    boteco "enxugando as mãos no avental");
+  - Bigode, de boné de aba reta.
+- O protagonista continua como estava (aparência provisória).
+
+**Como foi feito:**
+- **Tudo é feito por código**, a partir do mesmo modelo de pessoa (CC0,
+  Quaternius). Nenhum modelo, textura ou arquivo novo foi baixado, e o
+  download do jogo não cresceu.
+- **Tipos de corpo** (`src/characters/build.ts`): cada vértice do corpo anda
+  ao longo da sua normal, numa medida que depende do osso que o move (peito,
+  barriga, quadril, braço, coxa, pescoço).
+  - A barriga é uma curva suave na frente da cintura.
+  - Cada tipo de corpo é uma cópia da geometria, feita uma vez e
+    compartilhada por quem tem o mesmo tipo.
+  - As roupas são cortadas do corpo já deformado, então vestem o gordo e o
+    magro do mesmo jeito.
+- **Roupas novas** (`garments.ts`):
+  - A jaqueta, o colete, a bota e o chinelo são cortados do corpo, como as
+    roupas antigas, cada um com a sua regra de onde cobre e com a sua
+    espessura.
+  - A saia, o vestido e o avental não acompanham o corpo: são panos.
+  - A saia e o vestido são um cone de anéis que desce da cintura. Ficam
+    justos dos lados (para a mão não atravessar o pano) e abrem na frente e
+    atrás. Da metade para baixo, o pano segue a coxa de cada lado.
+  - O avental é uma folha na frente do tronco, que cai reta abaixo da
+    cintura.
+- **Acessórios** (`accessories.ts`):
+  - Cada acessório é medido no próprio corpo: o crânio, os olhos, o pescoço,
+    as costas e o quadril.
+  - Cada um fica preso a um osso (cabeça, pescoço, tronco ou quadril), então
+    acompanha a animação sem custo de processador.
+  - Todos os acessórios de uma pessoa viram uma malha só, com a cor em cada
+    vértice: uma chamada de desenho a mais, não uma por acessório.
+- **Estilos** (`styles.ts`): uma função pura sorteia o estilo pelo lugar
+  (rua, praia, policial, atendente) e pelo corpo. O idoso é só do corpo
+  masculino; a idosa e o vestido, só do feminino. Mesma semente, mesma
+  pessoa.
+
+**Como foi verificado:**
+- Tipos e unidade: 412/412. Testes novos (`estilos.test.ts`, 14 testes) leem
+  o arquivo do personagem de verdade:
+  - os 15 estilos e a mistura de cada lugar;
+  - cabeça, mãos e pés iguais em todos os tipos de corpo;
+  - a barriga do gordo (mais de 6 cm no masculino e mais de 4 cm no
+    feminino) e os braços do magro, mais finos;
+  - todas as roupas montadas nos dois corpos e nos quatro tipos;
+  - a saia por fora do quadril e das coxas (menos de 1,2 cm de folga para
+    dentro), e o avental na frente;
+  - os chapéus cobrindo o crânio;
+  - os óculos na frente dos olhos, a mochila nas costas e a bolsa do lado do
+    quadril.
+- Ponta a ponta, `bonecos.mjs` (novo, entrou no CI): 16/16.
+  - Uma vitrine com os 15 estilos e os quatro tipos de corpo: cada pessoa com
+    todas as peças e os uniformes certos.
+  - Os tipos de corpo medidos no jogo: profundidade do corpo de 0,283 m no
+    magro, 0,292 m no médio, 0,291 m no forte e 0,404 m no gordo.
+  - Todos animados (peso da animação 1,00 em todos).
+  - O custo de desenho comparado com o boneco antigo: 7,8 malhas por pessoa,
+    contra 7 do boneco antigo. A conta de chamadas de desenho, com as
+    sombras, deu 22 por pessoa nova contra 31 a 34 por boneco antigo (em três
+    rodadas); ela muda com a posição na tela, mas mostra que não ficou mais
+    caro.
+  - Na cidade: 24 pedestres de 9 estilos e dos quatro tipos de corpo, sem
+    uniforme de polícia ou de atendente; 12 banhistas, todos de roupa de
+    banho ou saída de praia; os policiais de uniforme; o atendente do Bar do
+    Arlindo de uniforme.
+  - Nenhum erro no console.
+- Os testes que mexem com gente também, aqui: `story.mjs` 68/68 (os contatos
+  de roupa nova) e `civico.mjs` 28/28 (com a correção da van, abaixo). Os
+  outros rodam no CI.
+- Fotos tiradas aqui no perfil Alto (1280×720).
+
+**Problemas achados (e corrigidos):**
+- O leitor de arquivo dos testes não convertia as normais compactadas do
+  modelo; a deformação e os acessórios saíam errados no teste (só no teste,
+  não no jogo). Corrigido.
+- Nas primeiras fotos, a mão atravessava a saia: ela abria igual em volta
+  toda. Agora fica justa dos lados e abre na frente e atrás.
+- Nas fotos seguintes, a coxa aparecia através da saia e do vestido, parada
+  e andando: o pano seguia pouco a perna (parada, as pernas abrem; andando,
+  vão para a frente e para trás). Agora, da metade da saia para baixo, o pano
+  vai com a coxa de cada lado; conferido em fotos paradas e andando.
+- A corrente ficava solta, longe do pescoço: a medida do pescoço pegava os
+  ombros. Agora mede só o osso do pescoço.
+- O teste de ponta a ponta tinha uma conta de chamadas de desenho por pessoa
+  sem contar as sombras. Passou a comparar com o boneco antigo, medido na
+  mesma cena.
+- No perfil Baixo há poucos pedestres de cada vez, e o teste esperava 12 num
+  lugar só. Agora junta o que aparece em três lugares da cidade.
+- Os policiais só descem da viatura quando ela para a menos de 22 m do
+  jogador, e o ponto do teste ficava longe da rua: a polícia não descia. O
+  teste agora deixa o jogador a pé na rua, com uma viatura na mesma faixa,
+  como o teste de perseguição.
+- `civico.mjs` falhou no CI da v0.17.0: nenhuma van Mutirão no trânsito (0 de
+  4 carros). Com poucos carros no perfil Baixo, a van, que era o 5º carro de
+  cada 8, às vezes nem nascia. Agora ela é o 2º carro de cada 8 (a proporção
+  continua de 1 em 8), e o teste espera até 2 minutos por uma van rodando.
+
+**Limites:**
+- O tipo de corpo muda a largura, não a altura (a altura já variava antes).
+- A saia e o vestido não balançam com o vento nem com o passo: são panos
+  presos às pernas e ao quadril.
+- Os acessórios não caem: o boné não voa numa batida nem quando a pessoa
+  morre.
+- Os rostos continuam os mesmos dois (masculino e feminino), com cor de
+  pele, cabelo e barba sorteados.
+- A barra da jaqueta e do colete fica serrilhada, como a das roupas antigas:
+  elas são cortadas nos triângulos do corpo.
+- Não conferido num celular de verdade.
+
 ### Próximas entregas: pedidos de 04/12/2026
 
 Pedidos do proprietário em 04/12: guia de missão e mapa interativo (feitos na
@@ -2284,7 +2435,7 @@ ordem "8, 7, 9, 5, 4, 3, 2, 10":
 | feito | 4. Avião pequeno para pilotar: Bem-te-vi 4 (v0.15.0) | feito |
 | feito | 3. Furgão e ambulância: van Mutirão (estacionada e no trânsito) e ambulância Socorro parada em cada hospital, com giroflex e sirene (v0.16.0) | feito |
 | feito | 2. Comércio nos bairros novos: 12 lojas de balcão, lotéricas, 8 caixas 24h e 10 ambulantes (v0.17.0) | feito |
-| 8º | 10. 15 estilos de bonecos | 8 a 12 h |
+| feito | 10. 15 estilos de gente: 4 tipos de corpo, 7 roupas novas e 13 acessórios, com os contatos da história de roupa nova (v0.18.0) | feito |
 | fora da ordem | 6. Aeroporto completo (feito na v0.15.0, pedido "termina o aeroporto primeiro"); 11. Encher o mapa, leste e topo (estádio, marina, shopping, campus, antena, ruas ligando os bairros) | 8 a 10 h; 6 a 8 h |
 
 Total: cerca de 80 h (72 a 98 h), com testes. A ordem põe primeiro o que o

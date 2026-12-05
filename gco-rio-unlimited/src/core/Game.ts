@@ -63,7 +63,7 @@ import { Guide, type GuideDest, type GuideView, WAYPOINT_REACHED } from "../worl
 import { doorWorld, serviceWorld, toWorld } from "../world/places/places";
 import type { PlayerAvatar } from "../player/PlayerAvatar";
 import { poseRider } from "../player/riderPose";
-import type { CharacterLibrary } from "../characters/CharacterLibrary";
+import type { Character, CharacterLibrary } from "../characters/CharacterLibrary";
 
 export interface GameOptions {
   canvas: HTMLCanvasElement;
@@ -126,6 +126,8 @@ export class Game {
   /** Personagens (carregados em segundo plano depois da tela de título). */
   characters: CharacterLibrary | null = null;
   private charactersPromise: Promise<CharacterLibrary | null> = Promise.resolve(null);
+  /** Pessoas montadas pela vitrine dos testes. */
+  private readonly vitrine: Character[] = [];
   private vehicleHudAt = 0;
   readonly interaction = new InteractionSystem();
   readonly audio = new AmbientAudio();
@@ -1789,7 +1791,7 @@ export class Game {
         };
         return { root: [p.feet.x, p.feet.y, p.feet.z], yaw: p.yaw, state: p.state, base: p.anim.current, upper: p.anim.currentUpper, head: at("Head"), hips: at("pelvis"), hand: at("hand_r") };
       },
-      people: () => (this.city.people?.people ?? []).map((p) => ({ id: p.id, role: p.role, state: p.state, alive: p.alive, x: p.feet.x, y: p.feet.y, z: p.feet.z, health: p.health, temper: p.temper, activity: p.activity, lying: p.lying, chair: p.chair, base: p.anim.current })),
+      people: () => (this.city.people?.people ?? []).map((p) => ({ id: p.id, role: p.role, state: p.state, alive: p.alive, x: p.feet.x, y: p.feet.y, z: p.feet.z, health: p.health, temper: p.temper, activity: p.activity, lying: p.lying, chair: p.chair, base: p.anim.current, style: p.char.look.style ?? null, build: p.char.look.build ?? "forte", meshes: p.char.meshes.length })),
       /** Testes: põe uma pessoa num ponto (para ver se ninguém atravessa ninguém). */
       placePerson: (id: string, x: number, z: number) => {
         const p = this.city.people?.people.find((q) => q.id === id);
@@ -1966,13 +1968,20 @@ export class Game {
         return p ? { x: p.feet.x, y: p.feet.y, z: p.feet.z, alive: p.alive } : null;
       },
       /** Monta pessoas na frente da câmera (testes e capturas). */
-      showcase: async (looks: Array<{ ctx: "rua" | "praia" | "policia" | "jogador"; seed: number; clip: string; x: number; z: number; yaw: number }>) => {
+      showcase: async (
+        looks: Array<{ ctx: "rua" | "praia" | "policia" | "atendente" | "jogador"; seed: number; clip: string; x: number; z: number; yaw: number; style?: string; body?: "m" | "f"; build?: string }>,
+      ) => {
         const lib = await this.charactersPromise;
         if (!lib) return 0;
         const { randomLook } = await import("../characters/looks");
+        const { styledLook } = await import("../characters/styles");
         const { createRng } = await import("./math");
         for (const [i, l] of looks.entries()) {
-          const c = lib.create(`vitrine${i}`, randomLook(createRng(l.seed), l.ctx), [l.clip]);
+          const rng = createRng(l.seed);
+          const look = l.style ? styledLook(rng, l.style as Parameters<typeof styledLook>[1], l.body) : randomLook(rng, l.ctx);
+          if (l.build) look.build = l.build as typeof look.build;
+          const c = lib.create(`vitrine${i}`, look, [l.clip]);
+          this.vitrine.push(c);
           c.root.position.set(l.x, 0.15, l.z);
           c.root.rotation.y = l.yaw;
           for (const m of c.meshes) this.env.addShadowCaster(m);
@@ -1981,6 +1990,24 @@ export class Game {
         }
         return looks.length;
       },
+      /** Pessoas montadas pela vitrine: estilo, biotipo, malhas e medidas do corpo (testes). */
+      vitrine: () =>
+        this.vitrine.map((c) => {
+          const body = c.meshes.reduce((a, b) => (b.getTotalVertices() > a.getTotalVertices() ? b : a));
+          const bb = body.getBoundingInfo().boundingBox;
+          return {
+            id: c.id,
+            style: c.look.style ?? null,
+            body: c.look.body,
+            build: c.look.build ?? "forte",
+            acc: (c.look.acc ?? []).map((a) => a.kind),
+            layers: (c.look.layers ?? []).map((a) => a.kind),
+            meshes: c.meshes.map((m) => m.name.slice(c.id.length + 1)),
+            enabled: c.meshes.every((m) => m.isEnabled() && !!m.material),
+            weight: c.animatorGroups.size ? Math.max(...[...c.animatorGroups.values()].map((g) => g.weight)) : 0,
+            size: { x: bb.maximum.x - bb.minimum.x, y: bb.maximum.y - bb.minimum.y, z: bb.maximum.z - bb.minimum.z },
+          };
+        }),
       carDebug: () => {
         const v = this.vehicles.driven;
         if (v) v.debugEnabled = true;

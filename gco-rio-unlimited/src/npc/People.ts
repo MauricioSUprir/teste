@@ -1136,7 +1136,7 @@ export class PeopleSystem {
   /** Cria uma pessoa (cara, roupas e animações) num ponto. */
   spawn(role: PersonRole, at: Vector3, yaw: number, look?: LookContext, fixed?: Look): Person {
     const id = `${role === "policial" ? "pm" : role === "contato" ? "h" : "p"}${this.seq++}`;
-    const ctx: LookContext = look ?? (role === "banhista" ? "praia" : role === "policial" ? "policia" : "rua");
+    const ctx: LookContext = look ?? (role === "banhista" ? "praia" : role === "policial" ? "policia" : role === "atendente" ? "atendente" : "rua");
     const clips =
       role === "policial" ? CLIPS_POLICE : role === "contato" ? [...CLIPS_BEACH, "Interact"] : role === "banhista" || role === "cliente" || role === "atendente" ? CLIPS_BEACH : CLIPS_BASE;
     const char = this.ctx.lib.create(id, fixed ?? randomLook(createRng(9000 + this.seq * 31), ctx), clips);
