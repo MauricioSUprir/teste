@@ -12,6 +12,7 @@ import { createNoise2 } from "./ruido";
 import { LAGOA_BANK, lagoaDist, lagoaE } from "./plano";
 import { SHOULDER_FLAT } from "./rede";
 import type { Region } from "./regiao";
+import { PRAIA } from "../orla/praia";
 
 /**
  * Malha do relevo da região inteira: 10 m entre vértices na área jogável
@@ -31,8 +32,8 @@ const FAR = { x: 3200, xWest: 5600, z: 3400 } as const;
  * `step` m (o chão ali é quase todo plano; a grade fina custaria o dobro).
  */
 const WEST = { x0: -3760, step: 20 } as const;
-/** A areia da praia cobre |x| ≤ 420 e z ≤ 0: ali não tem relevo. */
-const SAND_HALF = 420;
+/** A areia da praia cobre |x| ≤ PRAIA.half e z ≤ 0: ali não tem relevo. */
+const SAND_HALF = PRAIA.half;
 const TILE = 600;
 /** Inclinação (altura por metro) a partir da qual a encosta é pedra. */
 const ROCK_SLOPE = 1.15;

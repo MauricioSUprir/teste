@@ -5,7 +5,7 @@ import type { StaticCollision } from "../../physics/Physics";
 import type { QualityProfile } from "../../render/quality";
 import type { TextureLibrary } from "../../render/TextureLibrary";
 import type { LoadTimer } from "../../core/LoadTimer";
-import { ORLA_HALF_LENGTH, type OrlaLayout } from "./layout";
+import type { OrlaLayout } from "./layout";
 import { type Region, createRegion } from "../regiao/regiao";
 import { MAP_LIMITS } from "../regiao/plano";
 import { SHOULDER_FLAT } from "../regiao/rede";
@@ -31,6 +31,7 @@ import { type BuiltCivico, buildCivico } from "../civico/buildCivico";
 import { buildPostos } from "./posto";
 import { type PlacesWorld, buildPlaces } from "../places/buildPlaces";
 import { type Counter, createCounters } from "../balcoes/balcoes";
+import { PRAIA } from "./praia";
 
 export type { KioskAnchor };
 
@@ -118,7 +119,6 @@ export function buildOrla(scene: Scene, layout: OrlaLayout, collision: StaticCol
   // limites invisíveis da área jogável: só em volta da região inteira. A
   // cidade, as comunidades e o mar se emendam com o relevo e as estradas novas.
   const s = layout.strips;
-  const L = ORLA_HALF_LENGTH;
   const wall = (x0: number, x1: number, z0: number, z1: number) =>
     collision.addBox(new Vector3((x0 + x1) / 2, 180, (z0 + z1) / 2), new Vector3(Math.max(1, x1 - x0), 440, Math.max(1, z1 - z0)));
   const A = MAP_LIMITS;
@@ -128,7 +128,7 @@ export function buildOrla(scene: Scene, layout: OrlaLayout, collision: StaticCol
   // o mar é aberto: dá para nadar até a boia de limite, bem longe da praia
   wall(A.x0, A.x1, SEA_LIMIT_Z - 1, SEA_LIMIT_Z);
   // carro não entra no mar (a pessoa entra): parede só para veículos na beira d'água
-  collision.addVehicleBarrier(new Vector3(0, 2, s.waterEdge - 3), new Vector3(2 * L, 8, 1));
+  collision.addVehicleBarrier(new Vector3(0, 2, s.waterEdge - 3), new Vector3(2 * PRAIA.half, 8, 1));
   // a colisão é criada depois, quando a física terminar de carregar
   t("mescla", () => kit.finalize());
 

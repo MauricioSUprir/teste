@@ -1,5 +1,6 @@
 import type { Rng } from "../core/math";
-import { ORLA_HALF_LENGTH, type UmbrellaSpec } from "../world/orla/layout";
+import type { UmbrellaSpec } from "../world/orla/layout";
+import { PRAIA, SHORE_SHIFT } from "../world/orla/praia";
 
 /**
  * O que cada banhista está fazendo. Cada atividade tem lugar certo na praia:
@@ -20,18 +21,20 @@ export const BEACH_WEIGHTS: ReadonlyArray<readonly [BeachActivity, number]> = [
   ["nadando", 15],
 ];
 
-/** Faixas de z de cada lugar (praia: 0 no calçadão, −52 na linha d'água). */
+const S = SHORE_SHIFT;
+
+/** Faixas de z de cada lugar (praia: 0 no calçadão, −82 na linha d'água desde a v0.23.0). */
 export const BEACH_ZONES = {
-  /** Areia seca, onde ficam toalhas e rodas de conversa. */
-  dry: [-40, -12],
+  /** Areia seca, onde ficam toalhas e rodas de conversa (a faixa seca ficou 30 m maior). */
+  dry: [-40 + S, -12],
   /** Perto da água (ajoelhado mexendo na areia). */
-  wetEdge: [-46.5, -43.5],
+  wetEdge: [-46.5 + S, -43.5 + S],
   /** Areia molhada, por onde se caminha. */
-  walk: [-49.5, -46],
+  walk: [-49.5 + S, -46 + S],
   /** Em pé dentro d'água (pela canela/joelho). */
-  water: [-60.5, -55],
+  water: [-60.5 + S, -55 + S],
   /** Nadando, depois da arrebentação. */
-  swim: [-100, -70],
+  swim: [-100 + S, -70 + S],
 } as const;
 
 export interface BeachSpot {
@@ -99,7 +102,8 @@ export function pickBeachSpot(
   maxD: number,
   activity: BeachActivity = pickActivity(rng),
 ): BeachSpot | null {
-  const L = ORLA_HALF_LENGTH - 5;
+  // de ponta a ponta da areia (longe das pedras das pontas)
+  const L = PRAIA.half - 20;
   const ok = (x: number, z: number) => {
     const d = Math.hypot(x - player.x, z - player.z);
     return Math.abs(x) < L && d >= minD && d <= maxD;

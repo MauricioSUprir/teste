@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
-import { BUILDING_STYLES, buildingHeight, createHillHeight, createOrlaLayout, pointInRect, rectsOverlap, sandHeightAt } from "../../src/world/orla/layout";
+import { BUILDING_STYLES, ORLA_HALF_LENGTH, buildingHeight, createHillHeight, createOrlaLayout, pointInRect, rectsOverlap, sandHeightAt } from "../../src/world/orla/layout";
+import { PRAIA, SHORE_SHIFT } from "../../src/world/orla/praia";
 
 describe("layout da orla", () => {
   const L = createOrlaLayout(2026);
@@ -57,8 +58,14 @@ describe("layout da orla", () => {
   });
 
   it("quiosques ficam na areia, perto do calçadão", () => {
-    expect(L.kiosks.length).toBe(L.blocks.filter((b) => b.row === 0).length);
+    // um por quarteirão da orla + 4 nas pontas da praia maior (v0.23.0)
+    expect(L.kiosks.length).toBe(L.blocks.filter((b) => b.row === 0).length + 4);
+    expect(new Set(L.kiosks.map((k) => k.id)).size).toBe(L.kiosks.length);
+    // os nomes de antes não mudam (a história procura "Quiosque Onda Verde" e "Quiosque Pôr do Sol")
+    expect(L.kiosks.slice(0, 5).map((k) => k.name)).toEqual(["Quiosque Brisa", "Quiosque Coqueiral", "Quiosque Onda Verde", "Quiosque Pôr do Sol", "Quiosque Maré Alta"]);
+    expect(L.kiosks.filter((k) => Math.abs(k.x) > ORLA_HALF_LENGTH).length).toBe(4);
     for (const k of L.kiosks) {
+      expect(Math.abs(k.x)).toBeLessThan(PRAIA.half - 40);
       expect(k.z).toBeLessThan(0);
       expect(k.z).toBeGreaterThan(L.strips.waterEdge + 30);
     }
@@ -66,14 +73,35 @@ describe("layout da orla", () => {
 
   it("guarda-sóis ficam na areia, sem encostar nos quiosques nem uns nos outros", () => {
     expect(L.umbrellas.length).toBeGreaterThan(30);
+    // a praia maior tem guarda-sol na faixa seca nova e nas pontas (v0.23.0)
+    expect(L.umbrellas.filter((u) => u.z < -44).length).toBeGreaterThan(25);
+    expect(L.umbrellas.filter((u) => Math.abs(u.x) > ORLA_HALF_LENGTH).length).toBeGreaterThan(25);
     for (const u of L.umbrellas) {
       expect(u.z).toBeLessThan(-5);
       expect(u.z).toBeGreaterThan(L.strips.waterEdge + 10);
+      expect(Math.abs(u.x)).toBeLessThan(PRAIA.half - 20);
+      for (const c of L.courts) expect(Math.abs(u.x - c.x) < c.hw + 3 && Math.abs(u.z - c.z) < c.hd + 3).toBe(false);
       for (const k of L.kiosks) expect(Math.hypot(u.x - k.x, u.z - k.z)).toBeGreaterThanOrEqual(6);
     }
     for (let i = 0; i < L.umbrellas.length; i++)
       for (let j = i + 1; j < L.umbrellas.length; j++)
         expect(Math.hypot(L.umbrellas[i]!.x - L.umbrellas[j]!.x, L.umbrellas[i]!.z - L.umbrellas[j]!.z)).toBeGreaterThanOrEqual(3.2);
+  });
+
+  it("quadras de vôlei e de pelada ficam na areia seca nova, livres de quiosque e posto", () => {
+    expect(L.courts.filter((c) => c.kind === "volei").length).toBe(2);
+    expect(L.courts.filter((c) => c.kind === "futebol").length).toBe(2);
+    for (const c of L.courts) {
+      expect(c.z + c.hd).toBeLessThan(-30); // na faixa nova (a areia de antes continua igual)
+      expect(sandHeightAt(c.z - c.hd)).toBeGreaterThan(-0.2); // longe da água
+      expect(Math.abs(c.x) + c.hw).toBeLessThan(PRAIA.half - 40);
+      for (const k of L.kiosks) expect(Math.abs(k.x - c.x) < c.hw + 6 && Math.abs(k.z - c.z) < c.hd + 6).toBe(false);
+      for (const p of L.lifeguardPosts) expect(Math.abs(p.x - c.x) < c.hw + 3 && Math.abs(p.z - c.z) < c.hd + 3).toBe(false);
+      for (const d of L.courts) if (d !== c) expect(Math.abs(d.x - c.x)).toBeGreaterThan(c.hw + d.hw + 10);
+    }
+    // postos: na areia seca, perto do mar
+    expect(L.lifeguardPosts.length).toBe(5);
+    for (const p of L.lifeguardPosts) expect(sandHeightAt(p.z)).toBeGreaterThan(-0.2);
   });
 
   it("árvores de calçada não caem na pista nem dentro de prédios", () => {
@@ -98,8 +126,13 @@ describe("layout da orla", () => {
 
   it("relevo: areia desce até o mar e o morro começa plano atrás da cidade", () => {
     expect(sandHeightAt(5)).toBeCloseTo(0.15);
-    expect(sandHeightAt(-10)).toBeGreaterThan(sandHeightAt(-50));
-    expect(sandHeightAt(-60)).toBeLessThan(-0.42); // abaixo do nível da água
+    // areia seca plana até SHORE_SHIFT (−30), depois a curva de antes, 30 m mais longe
+    expect(sandHeightAt(-10)).toBeCloseTo(0);
+    expect(sandHeightAt(SHORE_SHIFT + 1)).toBeCloseTo(0);
+    expect(sandHeightAt(-40)).toBeGreaterThan(sandHeightAt(-80));
+    expect(sandHeightAt(-30 + SHORE_SHIFT)).toBeCloseTo(-0.55 * Math.pow(30 / 58, 2.4), 4);
+    expect(sandHeightAt(PRAIA.edge - 2)).toBeLessThan(-0.42); // abaixo do nível da água
+    expect(sandHeightAt(-60)).toBeGreaterThan(-0.15); // onde antes era mar, agora é areia
     const hill = createHillHeight(L.seed, L.cityEnd);
     expect(Math.abs(hill(0, L.cityEnd + 2))).toBeLessThan(0.5);
     expect(hill(0, L.cityEnd + 300)).toBeGreaterThan(20);

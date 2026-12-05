@@ -47,6 +47,31 @@ Android e iOS com o mesmo código.
 
 ## Estado atual
 
+**v0.23.0 (05/12/2026), praia maior:** quarta parte dos pedidos novos.
+- **Areia 30 m mais larga** (a beira foi de 58 m para 88 m do calçadão) e
+  **mais comprida** (de 840 m para 1 040 m, até as pedras das pontas). O mar,
+  as ondas, a linha d'água e o nado foram junto.
+- **Quatro quiosques novos** nas pontas (Canto da Pedra, Restinga, Maresia e
+  do Farol), funcionando como os antigos. Agora são **284 guarda-sóis**
+  (eram 116) e **cinco postos de guarda-vidas** (eram três).
+- **Quadras na areia:** duas de vôlei e duas de pelada. Quando o jogador
+  chega perto, aparece gente jogando: vôlei de dupla e pelada de 3 contra 3,
+  com bola, saque, toque, passe, chute e gol. Um tiro perto para o jogo, e
+  os jogadores fogem como os outros banhistas.
+- **Correções:** a faixa escura que aparecia no mar raso, vista de longe, e
+  um defeito antigo em que algumas pessoas apareciam sem corpo (só com roupa
+  e cabelo).
+- **Limites:** só há esportes nessas quatro quadras, e o jogador não entra
+  no jogo. No Alto e no Ultra fica uma emenda fraca no mar, a uns 114 m do
+  calçadão. Barcos e lanchas são a próxima entrega.
+
+![A praia maior vista do alto](docs/imagens/v0230-1-praia-do-alto.jpg)
+![Quiosque do Farol, na ponta leste](docs/imagens/v0230-2-quiosque-ponta.jpg)
+![Vôlei de dupla na areia](docs/imagens/v0230-3-volei.jpg)
+![Pelada do Canto](docs/imagens/v0230-4-pelada.jpg)
+![O mar raso sem a faixa escura](docs/imagens/v0230-5-mar.jpg)
+![As quadras no mapa](docs/imagens/v0230-6-mapa.jpg)
+
 **v0.22.0 (05/12/2026), comunidades novas nos morros:** terceira parte dos
 pedidos novos, "mais favelas nos morros", com o foco no crime.
 - **Morro do Guindaste** (oeste, perto do Cais Velho) e **Morro do Sino**

@@ -4,19 +4,20 @@ import { PBRMaterial } from "@babylonjs/core/Materials/PBR/pbrMaterial";
 import { Color3 } from "@babylonjs/core/Maths/math.color";
 import type { Texture } from "@babylonjs/core/Materials/Textures/texture";
 import { smoothstep } from "../../core/math";
-import { ORLA_HALF_LENGTH, sandHeightAt, sandHeightGlsl } from "./layout";
+import { sandHeightAt, sandHeightGlsl } from "./layout";
 import type { OrlaKit } from "./kit";
 import { waterNormalTexture } from "./textures";
 import { addWaves } from "../../render/weatherMaterials";
 
 import { SEA_START_Z, WATER_Y } from "./sea";
+import { PRAIA, SHORE_SHIFT } from "./praia";
 
 /**
  * Até onde vai a faixa de água rasa (translúcida) a partir da praia: até onde
  * a areia acaba embaixo (ali a água já ficou opaca). A faixa também não passa
  * das pontas da areia: atrás dela sempre há chão (o reflexo em tela precisa).
  */
-const SHORE_END_Z = -84;
+const SHORE_END_Z = -84 + SHORE_SHIFT;
 
 /**
  * Mar: degradê de profundidade (turquesa na beira, azul fundo ao longe), duas
@@ -51,7 +52,7 @@ export function buildWater(kit: OrlaKit): void {
   }
   const uv = { x0: -WEST, w: WEST + W / 2, z0: zFar, d: D };
   // largura da faixa rasa: a da areia, arredondada para casar com as colunas
-  const half = Math.floor((ORLA_HALF_LENGTH + 120) / 8) * 8;
+  const half = Math.floor((PRAIA.half - 4) / 8) * 8;
   const deep = seaGrid(kit, "mar", cols, deepRows, uv, false);
   const shore = seaGrid(kit, "mar-raso", cols.filter((x) => Math.abs(x) <= half + 1e-6), shoreRows, uv, true);
   // dos lados da praia (sem areia embaixo) o raso é opaco, como o mar aberto
@@ -145,7 +146,7 @@ function seaGrid(kit: OrlaKit, name: string, cols: number[], rows: number[], uv:
   const cDeep = new Color3(0.01, 0.1, 0.17);
   const c = new Color3();
   for (const z of rows) {
-    const d = Math.max(0, -z - 50); // distância da arrebentação
+    const d = Math.max(0, -z - 50 + SHORE_SHIFT); // distância da arrebentação
     Color3.LerpToRef(cShallow, cMid, smoothstep(0, 60, d), c);
     Color3.LerpToRef(c, cDeep, smoothstep(60, 600, d), c);
     const depth = Math.max(0, WATER_Y - sandHeightAt(z));

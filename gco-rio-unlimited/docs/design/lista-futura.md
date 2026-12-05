@@ -15,8 +15,10 @@ aérea. Cada categoria vira entregas pequenas, publicadas uma de cada vez.
 esconderijo), facções em mais favelas (v0.21.0, seis pontos dos Tubarões e
 dos Carcarás nas duas comunidades, que dá para tomar) e favelas nos morros
 (v0.22.0, Morro do Guindaste e Morro do Sino, com estrada de acesso, a facção
-nova das Jararacas e mais seis pontos). Faltam praia maior, barcos e lanchas e
-o mapa mais vivo; depois, a polícia aérea.
+nova das Jararacas e mais seis pontos) e praia maior (v0.23.0, areia 30 m mais
+larga e 200 m mais comprida, quatro quiosques nas pontas, quadras de vôlei e de
+pelada com gente jogando). Faltam barcos e lanchas e o mapa mais vivo; depois,
+a polícia aérea.
 
 ## 1. Cidade viva e calendário
 

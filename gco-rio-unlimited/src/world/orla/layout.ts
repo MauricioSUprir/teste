@@ -1,3 +1,4 @@
+import { PRAIA, SHORE_SHIFT } from "./praia";
 import { createRng } from "../../core/math";
 
 /**
@@ -89,6 +90,21 @@ export interface TreeSpec extends PointSpec {
   scale: number;
 }
 
+/**
+ * Quadra de esporte na areia (v0.23.0): vôlei (rede no meio, de um lado ao
+ * outro em z) ou pelada (um golzinho em cada ponta). O comprimento é em x
+ * (ao longo da praia): `hw` é a meia largura em x e `hd` a meia profundidade em z.
+ */
+export interface CourtSpec {
+  id: string;
+  kind: "volei" | "futebol";
+  name: string;
+  x: number;
+  z: number;
+  hw: number;
+  hd: number;
+}
+
 export interface OrlaLayout {
   seed: number;
   bounds: Rect;
@@ -120,6 +136,8 @@ export interface OrlaLayout {
   benches: PointSpec[];
   umbrellas: UmbrellaSpec[];
   lifeguardPosts: Array<PointSpec & { number: number }>;
+  /** Quadras de vôlei e de pelada na areia (v0.23.0). */
+  courts: CourtSpec[];
   sidewalkTrees: TreeSpec[];
   /** Faixas de pedestres: retângulos das listras. */
   crosswalkStripes: Rect[];
@@ -155,6 +173,22 @@ export const SHOP_SIGN_COUNT = 16;
 export const AWNING_COLORS = 6;
 
 const KIOSK_NAMES = ["Quiosque Brisa", "Quiosque Coqueiral", "Quiosque Onda Verde", "Quiosque Pôr do Sol", "Quiosque Maré Alta"];
+/** Quiosques das pontas da praia maior (v0.23.0), fora da cidade, de oeste para leste. */
+const END_KIOSKS: ReadonlyArray<readonly [string, number]> = [
+  ["Quiosque Canto da Pedra", -460],
+  ["Quiosque Restinga", -360],
+  ["Quiosque Maresia", 360],
+  ["Quiosque do Farol", 460],
+];
+/** Quadras na faixa seca nova (entre a areia antiga e o mar). */
+export const BEACH_COURTS: readonly CourtSpec[] = [
+  { id: "futebol-oeste", kind: "futebol", name: "Pelada do Canto", x: -430, z: -48, hw: 16, hd: 10 },
+  { id: "volei-1", kind: "volei", name: "Vôlei do Posto 2", x: -120, z: -56, hw: 8, hd: 4 },
+  { id: "volei-2", kind: "volei", name: "Vôlei do Posto 4", x: 150, z: -56, hw: 8, hd: 4 },
+  { id: "futebol-leste", kind: "futebol", name: "Pelada do Farol", x: 430, z: -48, hw: 16, hd: 10 },
+];
+/** Distância livre em volta das quadras (sem guarda-sol nem posto). */
+export const COURT_MARGIN = 4;
 
 /** Larguras das faixas, do mar para a cidade (metros). */
 const STRIP_WIDTHS = {
@@ -176,7 +210,7 @@ function computeStrips(): OrlaLayout["strips"] {
     return r;
   };
   return {
-    waterEdge: -58,
+    waterEdge: PRAIA.edge,
     sandStart: 0,
     calcadao: next(STRIP_WIDTHS.calcadao),
     bikeLane: next(STRIP_WIDTHS.bikeLane),
@@ -355,8 +389,9 @@ export function createOrlaLayout(seed = 2026): OrlaLayout {
     umbrellas.push({ x: ux, z: uz, rotY: rng.range(0, Math.PI * 2), color: rng.int(0, 5), chairs: rng.int(0, 2), tilt: rng.range(0, 0.12) });
   }
 
-  // Postos de salvamento (guarda-vidas) a cada ~200 m.
-  const lifeguardPosts = [-200, 0, 200].map((px, i) => ({ x: px + 18, z: -24, rotY: Math.PI, number: i + 1 }));
+  // Postos de salvamento (guarda-vidas) a cada ~200 m. Na praia maior
+  // (v0.23.0) ficam mais perto do mar e há mais dois nas pontas.
+  const lifeguardPosts = [-380, -200, 0, 200, 380].map((px, i) => ({ x: px + 18, z: -54, rotY: Math.PI, number: i + 1 }));
 
   // Árvores de calçada (amendoeiras): avenida e ruas transversais, evitando postes.
   const sidewalkTrees: TreeSpec[] = [];
@@ -461,6 +496,34 @@ export function createOrlaLayout(seed = 2026): OrlaLayout {
   const bikeMid = (strips.bikeLane[0] + strips.bikeLane[1]) / 2;
   for (let lx = -L; lx < L; lx += 4) bikeMarks.push({ x0: lx, x1: lx + 1.8, z0: bikeMid - 0.05, z1: bikeMid + 0.05 });
 
+  // Praia maior (v0.23.0): quiosques das pontas, guarda-sóis na faixa seca
+  // nova e quadras. Sorteio próprio, depois de tudo: o resto da cidade (e os
+  // nomes e números dos quiosques de antes) continua igual.
+  const beachRng = createRng(seed + 2300);
+  for (const [name, x] of END_KIOSKS) kiosks.push({ id: `kiosk-${kiosks.length}`, name, x: x + beachRng.range(-6, 6), z: -6, rotY: 0 });
+  const courts = BEACH_COURTS.map((c) => ({ ...c }));
+  const nearCourt = (ux: number, uz: number, m: number) => courts.some((c) => Math.abs(ux - c.x) < c.hw + m && Math.abs(uz - c.z) < c.hd + m);
+  const freeSpot = (ux: number, uz: number) =>
+    !tooClose(ux, uz) && !nearCourt(ux, uz, COURT_MARGIN) && !lifeguardPosts.some((p) => Math.hypot(p.x - ux, p.z - uz) < 5);
+  const addUmbrella = (ux: number, uz: number) =>
+    umbrellas.push({ x: ux, z: uz, rotY: beachRng.range(0, Math.PI * 2), color: beachRng.int(0, 5), chairs: beachRng.int(0, 2), tilt: beachRng.range(0, 0.12) });
+  for (const k of kiosks.slice(-END_KIOSKS.length)) {
+    for (let i = 0; i < 12; i++) {
+      const ux = k.x + beachRng.range(-22, 22);
+      const uz = beachRng.range(-30, -10);
+      if (freeSpot(ux, uz)) addUmbrella(ux, uz);
+    }
+  }
+  const endHalf = PRAIA.half - 25;
+  for (let i = 0; i < 160; i++) {
+    // metade na faixa nova da cidade, metade nas pontas (areia toda)
+    const ends = i % 2 === 1;
+    const side = beachRng.chance(0.5) ? 1 : -1;
+    const ux = ends ? side * beachRng.range(ORLA_HALF_LENGTH + 5, endHalf) : beachRng.range(-ORLA_HALF_LENGTH + 5, ORLA_HALF_LENGTH - 5);
+    const uz = ends ? beachRng.range(-70, -10) : beachRng.range(-70, -44);
+    if (freeSpot(ux, uz)) addUmbrella(ux, uz);
+  }
+
   return {
     seed,
     bounds,
@@ -477,6 +540,7 @@ export function createOrlaLayout(seed = 2026): OrlaLayout {
     benches,
     umbrellas,
     lifeguardPosts,
+    courts,
     sidewalkTrees,
     crosswalkStripes,
     laneMarks,
@@ -518,13 +582,19 @@ export function beachChairs(umbrellas: readonly UmbrellaSpec[]): Array<{ x: numb
   return out;
 }
 
-/** Perfil da areia: plana no alto, curva até a beira e rampa suave mar adentro. */
-export const SAND_PROFILE = { top: 0.15, edge: -58, drop: 0.55, exp: 2.4, slope: 0.09 } as const;
+/**
+ * Perfil da areia: plana no alto, curva até a beira e rampa suave mar adentro.
+ * Na praia maior (v0.23.0) a areia seca ganhou 30 m planos (de 0 a `flat`) e
+ * daí em diante é a mesma curva de antes, deslocada: a beira, a linha d'água
+ * e o fundo do mar têm a mesma forma, só 30 m mais longe.
+ */
+export const SAND_PROFILE = { top: 0.15, flat: SHORE_SHIFT, edge: PRAIA.edge, drop: 0.55, exp: 2.4, slope: 0.09 } as const;
 
 export function sandHeightAt(z: number): number {
   const S = SAND_PROFILE;
   if (z >= 0) return S.top;
-  if (z >= S.edge) return -S.drop * Math.pow(z / S.edge, S.exp);
+  if (z >= S.flat) return 0;
+  if (z >= S.edge) return -S.drop * Math.pow((z - S.flat) / (S.edge - S.flat), S.exp);
   return -S.drop - (S.edge - z) * S.slope;
 }
 
@@ -532,7 +602,7 @@ export function sandHeightAt(z: number): number {
 export function sandHeightGlsl(): string {
   const S = SAND_PROFILE;
   const f = (n: number) => n.toFixed(4);
-  return `float gcoSandH(float z){if(z>=0.0)return ${f(S.top)};if(z>=${f(S.edge)})return -${f(S.drop)}*pow(z/${f(S.edge)},${f(S.exp)});return -${f(S.drop)}-(${f(S.edge)}-z)*${f(S.slope)};}`;
+  return `float gcoSandH(float z){if(z>=0.0)return ${f(S.top)};if(z>=-${f(-S.flat)})return 0.0;if(z>=${f(S.edge)})return -${f(S.drop)}*pow((z+${f(-S.flat)})/${f(S.edge - S.flat)},${f(S.exp)});return -${f(S.drop)}-(${f(S.edge)}-z)*${f(S.slope)};}`;
 }
 
 /**

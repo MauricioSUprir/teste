@@ -171,6 +171,13 @@ export class CharacterLibrary {
     if (build !== "forte") {
       geometry = t.bodyMesh.geometry!.copy(`corpo-${t.body}-${build}`);
       geometry.setVerticesData(VertexBuffer.PositionKind, pos, false);
+      // molde escondido que segura a geometria: sem ele, quando a última
+      // pessoa deste biotipo sai de cena o Babylon descarta a geometria
+      // compartilhada e quem aparece depois fica sem corpo (só roupa e cabelo)
+      const holder = new Mesh(`corpo-${t.body}-${build}-molde`, this.scene);
+      geometry.applyToMesh(holder);
+      holder.setEnabled(false);
+      holder.isPickable = false;
     }
     v = {
       geometry,

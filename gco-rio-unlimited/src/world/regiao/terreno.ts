@@ -5,6 +5,7 @@ import { AERO, COAST_EAST, COAST_WEST, DISTRICTS, type DistrictSpec, LAGOA, LAGO
 import { AEROPORTO } from "./aeroporto";
 import { createNoise2, fbm } from "./ruido";
 import { type P2, smoothLine } from "./spline";
+import { PRAIA } from "../orla/praia";
 
 /**
  * Relevo da região (função pura): em volta da cidade e das comunidades fica o
@@ -16,7 +17,7 @@ import { type P2, smoothLine } from "./spline";
 /** Área em volta da cidade onde vale o morro antigo (as comunidades ficam dentro dela). */
 export const CORE = { x0: -560, x1: 560, z0: -260, z1: 470, blend: 120 } as const;
 /** Faixa da praia (areia e mar raso): o relevo não cobre esta área. */
-export const BEACH_HALF = 410;
+export const BEACH_HALF = PRAIA.half - 10;
 /** Fundo do mar longe da costa. */
 const SEA_FLOOR = -16;
 
@@ -230,7 +231,7 @@ export function createRegionTerrain(hill: (x: number, z: number) => number, seed
     // estrada) e depois íngreme; no mar, desce até o fundo
     const lim = s <= 0 ? 1.2 + s * 1.7 : s <= 90 ? 1.2 + s * 0.34 : 31.8 + (s - 90) * 1.5;
     const cut = s >= 0 ? Math.min(h, lim) : Math.max(SEA_FLOOR, Math.min(h, lim));
-    // entrada suave junto da praia (a areia cobre até |x| = 420)
+    // entrada suave junto da praia (a areia cobre até |x| = PRAIA.half)
     const w = smoothstep(BEACH_HALF - 20, BEACH_HALF + 20, ax);
     return h + (cut - h) * w;
   };
@@ -274,7 +275,7 @@ export function createRegionTerrain(hill: (x: number, z: number) => number, seed
     }
     h = coastCut(x, z, h);
     // pontas da praia (fora da cidade): o chão encosta na areia na mesma
-    // altura (nas bordas dela: z = -4 e |x| = 420) e sobe devagar para fora e
+    // altura (nas bordas dela: z = -4 e |x| = PRAIA.half) e sobe devagar para fora e
     // até a estrada do litoral; assim a borda da areia não aparece
     const ax = Math.abs(x);
     if (ax >= ORLA_HALF_LENGTH && ax < BEACH_HALF + 60 && z < 40) {

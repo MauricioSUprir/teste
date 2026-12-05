@@ -5,6 +5,7 @@
 import type { Game } from "../core/Game";
 import { AEROPORTO } from "../world/regiao/aeroporto";
 import { AERO, COAST_EAST, COAST_WEST, DISTRICTS, MAP_LIMITS, PEDRA_DO_FAROL, lagoaAt } from "../world/regiao/plano";
+import { PRAIA } from "../world/orla/praia";
 
 export type P = readonly [number, number];
 
@@ -49,7 +50,7 @@ const box = (pts: readonly P[]): [number, number, number, number] => [
 ];
 
 /** Meia largura da orla (as ruas da cidade antiga vão de −L a L). */
-const ORLA_HALF = 412;
+const ORLA_HALF = PRAIA.half - 8;
 
 export function mapGeometry(game: Game): MapGeometry {
   // ruas da cidade (as arestas da região são desenhadas pela linha de cada via)
@@ -140,6 +141,8 @@ export function mapGeometry(game: Game): MapGeometry {
   labels.push({ x: 0, z: 70, text: "Orla", kind: "bairro" });
   labels.push({ x: 0, z: game.layout.strips.waterEdge / 2, text: "Praia", kind: "marco" });
   labels.push({ x: PEDRA_DO_FAROL.x, z: PEDRA_DO_FAROL.z, text: "Pedra do Farol", kind: "marco" });
+  // quadras da areia (v0.23.0): só aparecem de perto, como os nomes das ruas
+  for (const c of game.layout.courts) labels.push({ x: c.x, z: c.z, text: c.kind === "volei" ? "Vôlei" : "Pelada", kind: "via" });
   const w = game.layout.strips.waterEdge;
   const sea: P[] = [...[...COAST_WEST].reverse(), [-ORLA_HALF, w], [ORLA_HALF, w], ...COAST_EAST, [1800, -4000], [-1800, -4000]];
   return {

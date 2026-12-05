@@ -2979,6 +2979,151 @@ nova e mais território dos Carcarás) e caminho de carro até a porta.
 - As Jararacas, como as outras facções, ainda não brigam com a polícia nem
   com os Carcarás.
 
+### Praia maior (v0.23.0, 05/12/2026)
+
+Quarta parte dos pedidos da decisão 31: "praia maior". A praia é onde o
+jogo começa; ficou mais larga e mais comprida, com mais gente e esporte na
+areia. O foco continua no crime: um tiro perto para o jogo e todo mundo foge.
+
+**O que mudou para o jogador:**
+- **Areia mais larga:** a beira foi de 58 m para **88 m** do calçadão. Os
+  30 m novos são de areia seca e plana; dali para o mar a areia faz a mesma
+  curva de antes. A linha d'água, o vai e vem, a areia molhada, as ondas
+  que diminuem perto da praia, as pessoas na água e o nado foram todos 30 m
+  mar adentro.
+- **Areia mais comprida:** de 840 m para **1 040 m** (x de -520 a 520), até
+  as pedras das duas pontas, que foram junto. A costa ao lado e o relevo
+  foram ajustados para a areia nova.
+- **Quatro quiosques novos** nas pontas, fora da cidade: **Canto da Pedra**
+  e **Restinga** a oeste, **Maresia** e **do Farol** a leste. Funcionam como
+  os antigos (água de coco, vida). Agora são 9 quiosques.
+- **Mais guarda-sóis e cadeiras:** 284 guarda-sóis (eram 116) e 315
+  cadeiras (eram 126), na faixa nova e nas pontas. **Cinco postos de
+  guarda-vidas** (eram três), mais perto do mar.
+- **Quadras na areia:** **Vôlei do Posto 2** e **Vôlei do Posto 4** (rede,
+  postes, antenas e fita azul no chão), **Pelada do Canto** e **Pelada do
+  Farol** (dois golzinhos com rede e linhas de cal). Postes, traves e redes
+  dos gols têm colisão. No mapa, de perto, aparecem os nomes "Vôlei" e
+  "Pelada".
+- **Gente jogando:** quando o jogador chega a 80 m de uma quadra, aparecem
+  os jogadores (um por quadro, para não travar) e a partida começa. No vôlei
+  é dupla contra dupla: saque, troca de bola por cima da rede, cortada e
+  ponto. Na pelada é 3 contra 3, com goleiro: passe, chute, gol e defesa. A
+  bola é de verdade na cena (amarela no vôlei, branca na pelada) e os
+  jogadores correm até onde ela vai cair.
+- **Tiro para o jogo:** um tiro perto (como já acontecia com os banhistas),
+  uma briga ou um atropelamento param a partida. Quem jogava vira banhista e
+  foge com os outros, e a bola cai na areia. Longe da quadra (100 m) todos
+  saem de cena; na volta, começa outro jogo, com outras pessoas.
+
+**Como foi feito:**
+- `world/orla/praia.ts` (novo): as medidas da praia (`PRAIA`, a beira e a
+  meia largura) e o deslocamento da beira (`SHORE_SHIFT`, 30 m). O mundo, o
+  desenho e a interface usam esses números, sem número solto.
+- `world/orla/layout.ts`: o perfil da areia ganhou a faixa plana; os
+  quiosques das pontas, os guarda-sóis novos e as quadras (`BEACH_COURTS`)
+  usam um sorteio próprio, depois de tudo, e o resto da cidade (os quiosques
+  de antes, os nomes e os números) continua igual. Os postos de guarda-vidas
+  passaram para cinco.
+- `world/orla/courts.ts` (novo): as quadras em 3D (rede de malha com
+  transparência, fitas e linhas coladas na areia, que faz curva perto do
+  mar) e a colisão de postes e gols.
+- `npc/sports.ts` (novo): a simulação pura das partidas (sem motor gráfico),
+  com sorteio próprio. Ela decide os lances, leva os jogadores até onde a
+  bola vai chegar e diz onde a bola está a cada instante.
+  `city/BeachSports.ts` (novo): começa e termina as partidas perto do
+  jogador, coloca os bonecos e a bola na cena e para o jogo com tiro, briga
+  ou atropelamento.
+- `npc/People.ts`: o chute (a perna recua e vai para a frente) e os gestos
+  de toque e cortada para os jogadores.
+- `npc/beach.ts`, `world/orla/sea.ts`, `world/orla/water.ts` e
+  `render/weatherMaterials.ts`: as faixas de banhistas, a água, o vai e vem
+  e o ponto onde as ondas amansam seguem `SHORE_SHIFT`.
+- `world/orla/ground.ts`: o **fundo do mar** (malha nova, ver "Problemas
+  achados").
+- `world/regiao/*` e `world/orla/nature.ts`: a costa, o relevo e as pedras
+  das pontas acompanham a areia nova. `ui/mapData.ts`: a praia no mapa vai
+  até as pontas, e as quadras têm nome.
+
+**Como foi verificado:**
+- Tipos e unidade: `tsc` sem erros; 54 arquivos e 464 testes de unidade
+  passaram. Testes novos:
+  - `sports.test.ts` (5 testes): no vôlei há saque, troca de bola e pontos,
+    cada um fica do seu lado da rede e quem toca está embaixo da bola; na
+    pelada há passe, chute, gol e defesa, ninguém sai do campo e quem recebe
+    o passe chega na bola; mesma semente, mesmo jogo.
+  - `layout.test.ts`: as quadras ficam na areia seca nova, livres de
+    quiosque e de posto; a areia desce até o mar 30 m mais longe.
+- Ponta a ponta, `praia.mjs` (novo, entrou no CI): 15/15 verificações:
+  - a 70 m do calçadão o jogador anda na areia seca (antes ali era mar);
+  - o chute: o pé recua 0,5 m atrás do quadril e vai 0,4 m à frente, nessa
+    ordem;
+  - quatro quiosques novos nas pontas (x de -457 a 462); no do Farol o
+    quiosque atende ("Você já está com a vida cheia (água de coco, R$ 7)");
+  - perto do vôlei entram 4 jogadores, de pé e vivos; a bola sobe a 2,2 m
+    e eles tocam nela (3 toques em 5 s de jogo);
+  - um tiro perto: o jogo para, os 4 fogem e a bola cai na areia;
+  - longe da quadra todos saem de cena; na volta, outro jogo com outras 4
+    pessoas;
+  - na pelada entram 6 (3 contra 3), trocam passes e a bola anda 8 m;
+  - nenhum boneco sem corpo e nenhum erro na página.
+- `sea.mjs` (o mar e o nado, com tudo 30 m mais longe): 12/12 (entra
+  andando e nada onde dá pé fundo, a 100 m do calçadão; boia com as ondas;
+  limite do mar a 360 m; volta nadando e sai andando; o carro para na beira
+  d'água).
+- Também rodaram aqui: `bonecos.mjs` 16/16, `smoke.mjs` 10/10, `story.mjs` 68/68 e `abertura.mjs` 21/21, todos sem falha.
+- Desempenho (medido aqui, v0.22.0 contra v0.23.0, a mesma máquina sem
+  placa de vídeo):
+
+  | | Baixo antes | Baixo agora | Alto antes | Alto agora |
+  |---|---|---|---|---|
+  | Carregar até jogar | 33,6 s | 37,1 s | 109,5 s | 107,8 s |
+  | Triângulos na cena (tudo) | 1,54 M | 1,59 M | 2,31 M | 2,39 M |
+  | Quadras, bolas e fundo do mar | | 21 malhas, 3 mil | | 21 malhas, 3 mil |
+  | No começo (calçadão): na tela / chamadas | 0,76 M / 1 052 | 0,81 M / 1 061 | 1,26 M / 2 518 | 1,33 M / 2 539 |
+  | Na areia, olhando o mar | 0,53 M / 840 | 0,57 M / 823 | 0,68 M / 1 492 | 0,75 M / 1 507 |
+  | No vôlei, com o jogo rolando | 0,54 M / 764 | 0,65 M / 859 | 0,70 M / 1 438 | 0,84 M / 1 594 |
+  | Na ponta leste | 0,96 M / 963 | 0,99 M / 1 107 | 1,53 M / 2 708 | 1,59 M / 2 786 |
+
+  As quadras, as bolas e o fundo do mar quase não custam (3 mil
+  triângulos). O que pesa são os guarda-sóis, as cadeiras e os quiosques
+  novos (3 a 4% a mais de triângulos na cena inteira) e, perto das quadras,
+  os jogadores: no vôlei, 0,11 a 0,14 M de triângulos e 95 a 156 chamadas a
+  mais. No Baixo o jogo carregou 3,5 s mais devagar; no Alto, 1,7 s mais
+  rápido. A mesma versão medida duas vezes aqui varia cerca de 1 s, então o
+  aumento no Baixo parece real e o do Alto não. O FPS daqui (sem placa de
+  vídeo) não serve de medida.
+
+- Fotos tiradas aqui no perfil Alto (1280×720).
+
+**Problemas achados (e corrigidos):**
+- **Faixa escura no mar raso, vista de longe.** O mar raso é translúcido e
+  deixa ver a areia por baixo. Olhando de longe, quase rente à água, a linha
+  de visão desce menos que a rampa da areia (9%): passava por baixo do fim da
+  areia e não encontrava nada, e a faixa ficava escura. Agora há um **fundo
+  do mar** (`fundo-mar`): continua a rampa da areia até 4,4 m de fundura e
+  segue plano por 600 m, com o mesmo material da areia. Conferido em fotos
+  de perto, rente à água, de longe e de cima.
+- **Gente sem corpo (só roupa e cabelo).** O defeito vinha dos 15 estilos de
+  bonecos: os biotipos que não são o "forte" usam uma cópia da malha do
+  corpo, dividida entre todos daquele biotipo. Quando a última pessoa
+  daquele biotipo saía de cena, o Babylon descartava a malha, e quem
+  aparecia depois ficava sem corpo. Ficou mais visível com os jogadores, que
+  entram e saem de cena juntos. Agora um molde escondido segura a malha de
+  cada biotipo. O `praia.mjs` confere que nenhum corpo fica sem vértices.
+- **Chute ao contrário:** na primeira versão a perna ia para trás no chute.
+  Corrigido e medido pelos ossos (o pé vai 0,4 m à frente do quadril).
+
+**Limites:**
+- Só há esportes nas quatro quadras, e o jogador não entra no jogo (nem
+  chuta a bola). Ninguém conta placar na tela.
+- No Alto e no Ultra fica uma emenda fraca no mar, a uns 114 m do calçadão,
+  onde o mar raso (translúcido) encontra o fundo (opaco). Vem da sombra de
+  contato (SSAO), que só enxerga o mar fundo. Tirar o mar do cálculo
+  quebraria o reflexo da água na chuva; fica anotado.
+- Os quiosques das pontas têm o mesmo cardápio dos da cidade.
+- Barcos, lanchas e a marina são a próxima entrega (v0.24.0).
+
 ### Próximas entregas: pedidos de 04/12/2026
 
 Pedidos do proprietário em 04/12: guia de missão e mapa interativo (feitos na

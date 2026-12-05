@@ -1,3 +1,4 @@
+import type { TransformNode } from "@babylonjs/core/Meshes/transformNode";
 import type { Mesh } from "@babylonjs/core/Meshes/mesh";
 import { SceneInstrumentation } from "@babylonjs/core/Instrumentation/sceneInstrumentation";
 import { Scene } from "@babylonjs/core/scene";
@@ -64,6 +65,7 @@ import { type PlaceSpec, doorWorld, serviceWorld, toWorld, worldYaw } from "../w
 import type { PlayerAvatar } from "../player/PlayerAvatar";
 import { poseRider } from "../player/riderPose";
 import type { Character, CharacterLibrary } from "../characters/CharacterLibrary";
+import { PRAIA } from "../world/orla/praia";
 
 export interface GameOptions {
   canvas: HTMLCanvasElement;
@@ -867,7 +869,7 @@ export class Game {
     if (fav.inside(x, z)) return fav.surface(x, z);
     const L = ORLA_HALF_LENGTH;
     if (Math.abs(x) <= L && z < this.layout.cityEnd) return z < 0 ? sandHeightAt(z) : 0.15;
-    if (Math.abs(x) <= 420 && z < 0) return sandHeightAt(z);
+    if (Math.abs(x) <= PRAIA.half && z < 0) return sandHeightAt(z);
     // posto de estrada (v0.13.0): o pátio fica num platô acima do relevo
     for (const p of this.orla.variety.postos) {
       if (p.level && x >= p.rect.x0 && x <= p.rect.x1 && z >= p.rect.z0 && z <= p.rect.z1) return p.level.y;
@@ -1537,7 +1539,7 @@ export class Game {
       },
       chunks: () => this.orla.chunks(),
       activeMeshes: () => this.scene.getActiveMeshes().data.slice(0, this.scene.getActiveMeshes().length).map((m) => m.name),
-      kiosks: () => this.orla.kiosks.map((k) => ({ id: k.id, x: k.position.x, z: k.position.z })),
+      kiosks: () => this.orla.kiosks.map((k) => ({ id: k.id, name: k.name, x: k.position.x, z: k.position.z })),
       places: () =>
         this.orla.places.places.map((p) => {
           const door = doorWorld(p, 1.2);
@@ -1799,14 +1801,20 @@ export class Game {
       personBones: (id: string) => {
         const p = this.city.people?.people.find((q) => q.id === id);
         if (!p) return null;
+        // a cadeia inteira (pai antes do filho): o gesto por cima da animação já vale nesta leitura
+        const force = (n: TransformNode | null): void => {
+          if (!n) return;
+          force(n.parent as TransformNode | null);
+          n.computeWorldMatrix(true);
+        };
         const at = (n: string) => {
           const node = p.char.nodes.get(n);
           if (!node) return null;
-          node.computeWorldMatrix(true);
+          force(node);
           const v = node.getAbsolutePosition();
           return [v.x, v.y, v.z];
         };
-        return { root: [p.feet.x, p.feet.y, p.feet.z], yaw: p.yaw, state: p.state, base: p.anim.current, upper: p.anim.currentUpper, head: at("Head"), hips: at("pelvis"), hand: at("hand_r") };
+        return { root: [p.feet.x, p.feet.y, p.feet.z], yaw: p.yaw, state: p.state, base: p.anim.current, upper: p.anim.currentUpper, head: at("Head"), hips: at("pelvis"), hand: at("hand_r"), knee: at("calf_r"), foot: at("foot_r"), kick: p.kickPhase };
       },
       people: () => (this.city.people?.people ?? []).map((p) => ({ id: p.id, role: p.role, state: p.state, alive: p.alive, x: p.feet.x, y: p.feet.y, z: p.feet.z, health: p.health, temper: p.temper, activity: p.activity, lying: p.lying, chair: p.chair, base: p.anim.current, style: p.char.look.style ?? null, build: p.char.look.build ?? "forte", meshes: p.char.meshes.length })),
       /** Testes: põe uma pessoa num ponto (para ver se ninguém atravessa ninguém). */
@@ -1817,6 +1825,15 @@ export class Game {
         p.feet.z = z;
         return true;
       },
+      /** Testes: faz uma pessoa chutar (pelada) para medir a perna. */
+      kickPerson: (id: string) => {
+        const p = this.city.people?.people.find((q) => q.id === id);
+        p?.kick();
+        return !!p;
+      },
+      /** Quadras da areia: partida, placar, bola e jogadores (v0.23.0). */
+      sports: () => this.city.beachSports.status(),
+      sportsCrew: (id: string) => this.city.beachSports.crewOf(id),
       /** Pessoas que apareceram no terminal do aeroporto. */
       terminalCrowd: () => this.city.terminalCrowd.count,
       /** Banhistas por atividade, toalhas na areia e cadeiras ocupadas. */

@@ -45,6 +45,7 @@ import type { Counter } from "../world/balcoes/balcoes";
 import { TerminalCrowd } from "./TerminalCrowd";
 import { Commerce } from "./Commerce";
 import { Factions } from "./Factions";
+import { BeachSports } from "./BeachSports";
 import type { FavelaLayout } from "../world/favela/layout";
 import type { BuiltPoints } from "../world/favela/buildPoints";
 import { MAX_HEALTH } from "./commerceRules";
@@ -145,6 +146,8 @@ export class CityLife {
   readonly factions: Factions;
   /** Gente no terminal do aeroporto. */
   readonly terminalCrowd: TerminalCrowd;
+  /** Vôlei e pelada nas quadras da areia (v0.23.0). */
+  readonly beachSports: BeachSports;
   /** Fumaça, fogo e explosão dos carros (v0.11.1). */
   readonly carFx: CarFx;
   people: PeopleSystem | null = null;
@@ -229,6 +232,7 @@ export class CityLife {
       setLocked: (id, on) => host.places.setLocked(id, on),
     });
     this.terminalCrowd = new TerminalCrowd(() => this.playerPos(), host.profileLevel);
+    this.beachSports = new BeachSports(host.scene, host.layout.courts, () => this.playerPos(), (m) => host.addShadow(m));
     this.factions = new Factions({
       bus: host.bus,
       interaction: host.interaction,
@@ -315,6 +319,7 @@ export class CityLife {
     this.commerce.attachPeople(this.people);
     this.factions.attachPeople(this.people);
     this.terminalCrowd.attachPeople(this.people);
+    this.beachSports.attachPeople(this.people);
     this.traffic = new TrafficSystem(h.graph, h.vehicles, h.profileLevel, {
       playerPos: () => (h.vehicles.driven ? h.vehicles.driven.position : h.player.feet),
       obstacles: () => this.obstacles(),
@@ -948,6 +953,7 @@ export class CityLife {
     this.commerce.update(dt);
     this.factions.update(dt);
     this.terminalCrowd.update(dt);
+    this.beachSports.update(dt);
     // carro do jogador bateu num carro do trânsito: a IA larga e a física assume.
     // Moto do trânsito atingida (pelo jogador ou por uma viatura perseguindo):
     // o piloto vai ao chão (senão a moto, movida pela IA, seria um muro na rua)

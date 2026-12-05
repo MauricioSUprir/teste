@@ -13,6 +13,7 @@ import type { GroundMaterials } from "./ground";
 import { glowTexture } from "./textures";
 import { LIGHT_COLORS } from "./cityLights";
 import type { PolePoint } from "../regiao/postes";
+import { buildCourts } from "./courts";
 
 export interface KioskAnchor {
   id: string;
@@ -27,6 +28,7 @@ export function buildProps(kit: OrlaKit, mats: GroundMaterials, roadPoles: reado
   buildStreetLights(kit, roadPoles);
   buildBenches(kit, mats);
   buildBeach(kit);
+  buildCourts(kit);
   return buildKiosks(kit, mats);
 }
 

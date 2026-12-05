@@ -45,8 +45,9 @@ const kinds = Object.keys(beach?.byActivity ?? {}).filter((k) => k !== "?");
 check("gente na praia fazendo coisas diferentes", (beach?.bathers ?? 0) >= 5 && kinds.length >= 3, `${beach?.bathers} banhistas: ${JSON.stringify(beach?.byActivity)}`);
 check("toalhas e cangas na areia", (beach?.towels ?? 0) >= 1, `${beach?.towels} toalhas, ${beach?.chairs} cadeiras ocupadas`);
 
-// da areia para dentro do mar, andando (sem parede invisível na beira)
-await page.evaluate(() => window.__gco.teleport(5, -45, Math.PI));
+// da areia para dentro do mar, andando (sem parede invisível na beira).
+// Na praia maior (v0.23.0) a beira fica 30 m mais longe: tudo aqui andou -30 em z.
+await page.evaluate(() => window.__gco.teleport(5, -75, Math.PI));
 await frames(8);
 await page.keyboard.down("KeyW");
 let p = await player();
@@ -56,14 +57,14 @@ for (let i = 0; i < 40 && !p.swimming; i++) {
   p = await player();
   if (p.waterDepth > 0.6 && p.waterDepth < 1.2 && p.speed < 3.6) wadeSlow = true;
 }
-check("anda mar adentro e começa a nadar quando dá pé fundo", p.swimming && p.z < -66, `z ${p.z.toFixed(1)}, fundura ${p.waterDepth.toFixed(2)} m`);
+check("anda mar adentro e começa a nadar quando dá pé fundo", p.swimming && p.z < -96, `z ${p.z.toFixed(1)}, fundura ${p.waterDepth.toFixed(2)} m`);
 check("água pela cintura deixa o passo mais lento", wadeSlow);
 const anim = await page.evaluate(() => window.__gco.avatarAnim());
 check("animação de nado", /^Swim_/.test(anim?.base ?? ""), anim?.base);
 await page.keyboard.up("KeyW");
 
 // boiando: os pés acompanham a superfície (que sobe e desce com as ondas)
-await page.evaluate(() => window.__gco.teleport(5, -120, Math.PI));
+await page.evaluate(() => window.__gco.teleport(5, -150, Math.PI));
 await frames(40);
 const gaps = [];
 const ys = [];
@@ -92,28 +93,28 @@ await page.evaluate(() => window.__gco.setArmed(false));
 await page.screenshot({ path: path.join(OUT, "mar-nadando.png"), timeout: 120_000 });
 
 // limite do mar: boia de contenção longe da praia
-await page.evaluate(() => window.__gco.teleport(5, -320, Math.PI));
+await page.evaluate(() => window.__gco.teleport(5, -350, Math.PI));
 await page.keyboard.down("KeyW");
 await frames(60);
 await page.keyboard.up("KeyW");
 p = await player();
-check("mar tem limite lá longe (−330 m)", p.z > -331, `z ${p.z.toFixed(1)}`);
+check("mar tem limite lá longe (−360 m)", p.z > -361, `z ${p.z.toFixed(1)}`);
 
 // volta à praia: nada (rápido) até dar pé e sai da água andando
-await page.evaluate(() => window.__gco.teleport(5, -74, 0));
+await page.evaluate(() => window.__gco.teleport(5, -104, 0));
 await frames(6);
 const startSwim = (await player()).swimming;
 await page.keyboard.down("ShiftLeft");
 await page.keyboard.down("KeyW");
-for (let i = 0; i < 150 && (p = await player()).z < -58; i++) await frames(6);
+for (let i = 0; i < 150 && (p = await player()).z < -88; i++) await frames(6);
 await page.keyboard.up("KeyW");
 await page.keyboard.up("ShiftLeft");
 await frames(4);
 p = await player();
-check("volta nadando e sai andando na areia", startSwim && !p.swimming && p.z > -60 && p.grounded, `começou nadando: ${startSwim}, z ${p.z.toFixed(1)}`);
+check("volta nadando e sai andando na areia", startSwim && !p.swimming && p.z > -90 && p.grounded, `começou nadando: ${startSwim}, z ${p.z.toFixed(1)}`);
 
 // carro não entra no mar
-await page.evaluate(() => window.__gco.teleport(30, -44, Math.PI));
+await page.evaluate(() => window.__gco.teleport(30, -74, Math.PI));
 await frames(5);
 await page.evaluate(() => window.__gco.spawnCar(1, 4, true));
 await frames(10);
@@ -121,7 +122,7 @@ await page.keyboard.down("KeyW");
 await frames(120);
 await page.keyboard.up("KeyW");
 const car = await page.evaluate(() => window.__gco.car());
-check("carro para na beira d'água (não entra no mar)", car && car.z > -61, car ? `z ${car.z.toFixed(1)}` : "sem carro");
+check("carro para na beira d'água (não entra no mar)", car && car.z > -91, car ? `z ${car.z.toFixed(1)}` : "sem carro");
 await page.evaluate(() => window.__gco.exitCar());
 check("nenhum erro no console", errors.length === 0, errors.slice(0, 3).join(" | "));
 

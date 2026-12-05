@@ -3,6 +3,7 @@ import { ShaderLanguage } from "@babylonjs/core/Materials/shaderLanguage";
 import type { Material } from "@babylonjs/core/Materials/material";
 import type { PBRMaterial } from "@babylonjs/core/Materials/PBR/pbrMaterial";
 import type { UniformBuffer } from "@babylonjs/core/Materials/uniformBuffer";
+import { PRAIA, SHORE_SHIFT } from "../world/orla/praia";
 
 /**
  * Efeitos do clima nos materiais, feitos no próprio shader (custo quase zero
@@ -263,7 +264,7 @@ function waveGlsl(): string {
     // ondas curtas somem com a distância da câmera (evita cintilação)
     code += `{vec2 D=vec2(${(dx / l).toFixed(4)},${(dz / l).toFixed(4)});float k=${k.toFixed(5)};
 float A=${amp.toFixed(4)}*gcoAmp*(1.0-smoothstep(${(len * 7).toFixed(1)},${(len * 14).toFixed(1)},gcoCam));
-float f=k*(dot(D,gcoP)-${c.toFixed(4)}*gcoT);float cf=cos(f);float sf=sin(f);
+float f=k*(dot(D,gcoP-vec2(0.0,${SHORE_SHIFT.toFixed(1)}))-${c.toFixed(4)}*gcoT);float cf=cos(f);float sf=sin(f);
 gcoD+=vec3(${q.toFixed(2)}*A*D.x*cf,A*sf,${q.toFixed(2)}*A*D.y*cf);
 gcoN+=vec3(-D.x*k*A*cf,-${q.toFixed(2)}*k*A*sf,-D.y*k*A*cf);}
 `;
@@ -276,18 +277,21 @@ gcoN+=vec3(-D.x*k*A*cf,-${q.toFixed(2)}*k*A*sf,-D.y*k*A*cf);}
  * centímetros (a areia tem 2% de inclinação: a linha d'água anda ~3 m), com
  * fase diferente ao longo da praia. Mesma conta no shader e na CPU.
  */
-export const SWASH = { amp: 0.07, from: -95, to: -60, w1: 0.55, k1: 0.021, w2: 0.23, k2: -0.013, ph2: 1.3 } as const;
+/** Onde as ondas vão amansando até a beira (z, mesma conta no shader e na CPU). */
+export const WAVE_CALM = { from: -130 + SHORE_SHIFT, to: -56 + SHORE_SHIFT } as const;
+
+export const SWASH = { amp: 0.07, from: -95 + SHORE_SHIFT, to: -60 + SHORE_SHIFT, w1: 0.55, k1: 0.021, w2: 0.23, k2: -0.013, ph2: 1.3 } as const;
 
 export function swashAmplitude(wind: number): number {
   return SWASH.amp * (0.75 + wind * 0.9);
 }
 
-const WAVE_MAIN = /* glsl */ `
+export const WAVE_MAIN = /* glsl */ `
 {
 vec2 gcoP=worldPos.xz;
 float gcoT=gcoWaveParams.y;
 float gcoCam=distance(gcoP,gcoWaveCam.xz);
-float gcoAmp=gcoWaveParams.x*(0.05+0.95*(1.0-smoothstep(-130.0,-56.0,gcoP.y)));
+float gcoAmp=gcoWaveParams.x*(0.05+0.95*(1.0-smoothstep(${WAVE_CALM.from.toFixed(1)},${WAVE_CALM.to.toFixed(1)},gcoP.y)));
 vec3 gcoD=vec3(0.0);vec3 gcoN=vec3(0.0,1.0,0.0);
 ${waveGlsl()}
 gcoD.y+=gcoWaveParams.z*smoothstep(${SWASH.from.toFixed(1)},${SWASH.to.toFixed(1)},gcoP.y)*(0.6*sin(${SWASH.w1}*gcoT+gcoP.x*${SWASH.k1})+0.4*sin(${SWASH.w2}*gcoT+${SWASH.ph2}+gcoP.x*${SWASH.k2}));
@@ -309,8 +313,8 @@ function shoreFragment(sandGlsl: string): Record<string, string> {
     CUSTOM_FRAGMENT_UPDATE_ALPHA: /* glsl */ `
 {
 float gcoTf=gcoWaveParams.y;
-// a areia só existe na praia (|x| até 420 m); fora dela (costões, cais) a água é funda
-float gBeach=1.0-smoothstep(405.0,425.0,abs(vPositionW.x));
+// a areia só existe na praia (|x| até ${PRAIA.half} m); fora dela (costões, cais) a água é funda
+float gBeach=1.0-smoothstep(${(PRAIA.half - 15).toFixed(1)},${(PRAIA.half + 5).toFixed(1)},abs(vPositionW.x));
 float gcoDep=mix(1.0,vPositionW.y-gcoSandH(vPositionW.z),gBeach);
 vec2 gq=vPositionW.xz;
 float gn=sin(gq.x*1.7+sin(gq.y*2.3+gcoTf*0.7)*1.3)*sin(gq.y*3.1-gcoTf*0.9+sin(gq.x*0.9)*1.7);
@@ -402,7 +406,7 @@ export function setWaveCamera(x: number, z: number): void {
 
 /** Altura da superfície do mar (mesma soma do shader; usada por testes e efeitos). */
 export function seaOffsetAt(x: number, z: number, t: number, wind: number, camDist = 0): { dx: number; dy: number; dz: number } {
-  const amp = (0.55 + wind * 1.25) * (0.05 + 0.95 * (1 - smooth(-130, -56, z)));
+  const amp = (0.55 + wind * 1.25) * (0.05 + 0.95 * (1 - smooth(WAVE_CALM.from, WAVE_CALM.to, z)));
   let dx = 0;
   let dy = 0;
   let dz = 0;
@@ -413,7 +417,8 @@ export function seaOffsetAt(x: number, z: number, t: number, wind: number, camDi
     const k = (2 * Math.PI) / len;
     const c = Math.sqrt(9.8 / k);
     const A = a0 * amp * (1 - smooth(len * 7, len * 14, camDist));
-    const f = k * (Dx * x + Dz * z - c * t);
+    // fase contada da beira de antes: na praia maior a onda chega igual, 30 m mais longe
+    const f = k * (Dx * x + Dz * (z - SHORE_SHIFT) - c * t);
     dx += q * A * Dx * Math.cos(f);
     dy += A * Math.sin(f);
     dz += q * A * Dz * Math.cos(f);

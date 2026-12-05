@@ -1,15 +1,16 @@
 import { WEATHER_UNIFORMS, seaOffsetAt } from "../../render/weatherMaterials";
 import { sandHeightAt } from "./layout";
+import { PRAIA, SHORE_SHIFT } from "./praia";
 
 /** Nível do mar parado (m). */
 export const WATER_Y = -0.42;
 /** Onde a malha do mar começa (o mar não chega mais perto que isso da orla). */
 export const SEA_START_Z = -40;
 /** Até onde dá para nadar mar adentro (m, coordenada z). */
-export const SEA_LIMIT_Z = -330;
+export const SEA_LIMIT_Z = -330 + SHORE_SHIFT;
 /** Pessoas da cidade não entram além daqui (água pela cintura). */
 /** Pedestres não passam daqui para o fundo (água pela canela). */
-export const PEOPLE_SHORE_Z = -61;
+export const PEOPLE_SHORE_Z = -61 + SHORE_SHIFT;
 
 /**
  * Altura da superfície do mar num ponto, agora: a mesma soma de ondas do
@@ -22,7 +23,7 @@ export function seaSurfaceAt(x: number, z: number): number {
 }
 
 /** Areia da praia: |x| até aqui. Fora dela o fundo é o relevo da região (costões, cais). */
-const SAND_HALF = 420;
+const SAND_HALF = PRAIA.half;
 let seabed: ((x: number, z: number) => number) | null = null;
 
 /** Liga o fundo do mar fora da praia ao relevo da região (chamado ao montar o mundo). */

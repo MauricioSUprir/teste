@@ -4,12 +4,16 @@ import { VertexBuffer } from "@babylonjs/core/Buffers/buffer";
 import { PBRMaterial } from "@babylonjs/core/Materials/PBR/pbrMaterial";
 import { Color3 } from "@babylonjs/core/Maths/math.color";
 import { Vector3 } from "@babylonjs/core/Maths/math.vector";
+import { Mesh } from "@babylonjs/core/Meshes/mesh";
+import { VertexData } from "@babylonjs/core/Meshes/mesh.vertexData";
+import type { Material } from "@babylonjs/core/Materials/material";
 import { createRng } from "../../core/math";
-import { ORLA_HALF_LENGTH, type Rect, STREET_SIDEWALK, sandHeightAt } from "./layout";
+import { ORLA_HALF_LENGTH, type Rect, SAND_PROFILE, STREET_SIDEWALK, sandHeightAt } from "./layout";
 import { MIRANTE_GATE } from "../regiao/plano";
 import { OrlaKit, boxUVsInMeters, displace, scaleUVs } from "./kit";
 import { calcadaoTextures } from "./textures";
 import { addWet } from "../../render/weatherMaterials";
+import { PRAIA, SHORE_SHIFT } from "./praia";
 
 export interface GroundMaterials {
   concrete: PBRMaterial;
@@ -124,18 +128,18 @@ export function buildGround(kit: OrlaKit, openings: ReadonlyArray<{ x: number; z
 /** Areia com relevo suave e faixa molhada (mais escura) perto da água. */
 function buildSand(kit: OrlaKit): void {
   const { scene, layout, textures, collision } = kit;
-  const L = ORLA_HALF_LENGTH;
-  const depth = 84;
-  const width = 2 * L + 240;
-  const sand = CreateGround("areia", { width, height: depth, subdivisionsX: 160, subdivisionsY: 42, updatable: true }, scene);
+  // a areia vai até um pouco depois da beira (embaixo da água rasa) e de ponta a ponta da praia
+  const depth = 84 - SHORE_SHIFT;
+  const width = 2 * PRAIA.half;
+  const sand = CreateGround("areia", { width, height: depth, subdivisionsX: Math.round(width / 5.25), subdivisionsY: Math.round(depth / 2), updatable: true }, scene);
   sand.position.set(0, 0, -depth / 2);
   const rng = createRng(layout.seed + 1);
   const dunes = Array.from({ length: 6 }, () => [rng.range(0.02, 0.06), rng.range(0, 6.28), rng.range(0.03, 0.08)] as const);
   const height = (x: number, z: number) => {
     const wz = z - depth / 2;
     let y = sandHeightAt(wz);
-    if (wz > -58) {
-      const t = -wz / 58;
+    if (wz > PRAIA.edge) {
+      const t = wz / PRAIA.edge;
       for (const [f, ph, a] of dunes) y += Math.sin(x * f + ph) * a * (1 - t) * t * 4;
     }
     return y - 0.02;
@@ -156,19 +160,66 @@ function buildSand(kit: OrlaKit): void {
   scaleUVs(sand, width, depth, -width / 2, -depth);
   // a foto é de areia fina mais escura; o tom é levado ao dourado claro da areia carioca
   const sandMat = textures.surface("areia", { tile: 3, env: 0.4, tint: new Color3(2.4, 2.6, 2.9), bump: 0.7 });
-  // molhada até onde o vai e vem alcança (a linha d'água anda entre ~-48 e -55)
-  addWet(sandMat, { darken: 0.62, shore: [-43.5, -48.5] });
+  // molhada até onde o vai e vem alcança (a linha d'água anda uns 3 m para cada lado de SHORE_LINE_Z)
+  addWet(sandMat, { darken: 0.62, shore: [-43.5 + SHORE_SHIFT, -48.5 + SHORE_SHIFT] });
   sand.material = sandMat;
   kit.register(sand);
+  kit.register(buildSeabed(kit, -depth, sandMat));
   // colisão com malha bem mais simples e o mesmo relevo (as ondulações têm
   // 100 a 300 m de comprimento): 13× menos triângulos para o motor de física
-  const collider = CreateGround("areia-colisao", { width, height: depth, subdivisionsX: 70, subdivisionsY: 16, updatable: true }, scene);
+  const collider = CreateGround("areia-colisao", { width, height: depth, subdivisionsX: Math.round(width / 12), subdivisionsY: Math.round(depth / 5.25), updatable: true }, scene);
   collider.position.set(0, 0, -depth / 2);
   displace(collider, height);
   collider.isVisible = false;
   collider.isPickable = false;
   collider.freezeWorldMatrix();
   collision.addMesh(collider);
+}
+
+/** Fundo do mar: rampa até esta altura e depois plano. */
+export const SEABED_FLOOR_Y = -4.4;
+
+/**
+ * Fundo do mar depois da areia, embaixo do mar aberto. A água rasa é
+ * translúcida: olhando de longe e de baixo (da areia, a pé), a vista entra na
+ * água e desce menos do que a areia, passando por baixo do fim dela. Sem um
+ * fundo ali aparecia o vazio (uma faixa escura no mar). Continua a rampa da
+ * areia até `SEABED_FLOOR_Y` e segue plano por 600 m, com o mesmo material
+ * (UV em metros, como a areia). Embaixo do mar opaco não aparece.
+ */
+function buildSeabed(kit: OrlaKit, zStart: number, mat: Material): Mesh {
+  const xs = [-(PRAIA.half + 400), PRAIA.half + 400];
+  const y = (z: number) => Math.max(SEABED_FLOOR_Y, sandHeightAt(z)) - 0.02;
+  // onde a rampa (inclinação da areia) chega ao plano
+  const zFlat = zStart - (y(zStart) + 0.02 - SEABED_FLOOR_Y) / SAND_PROFILE.slope;
+  const rows = [zStart, zFlat, zStart - 600];
+  const positions: number[] = [];
+  const normals: number[] = [];
+  const uvs: number[] = [];
+  const indices: number[] = [];
+  for (const z of rows) {
+    for (const x of xs) {
+      positions.push(x, y(z), z);
+      normals.push(0, 1, 0);
+      uvs.push(x, z);
+    }
+  }
+  for (let r = 0; r < rows.length - 1; r++) {
+    const a = r * 2;
+    const b = a + 2;
+    indices.push(a, b, a + 1, a + 1, b, b + 1);
+  }
+  const vd = new VertexData();
+  vd.positions = positions;
+  vd.normals = normals;
+  vd.uvs = uvs;
+  vd.indices = indices;
+  const m = new Mesh("fundo-mar", kit.scene);
+  vd.applyToMesh(m);
+  m.material = mat;
+  m.isPickable = false;
+  m.freezeWorldMatrix();
+  return m;
 }
 
 /** Sinalização horizontal: pistas, faixas de pedestres e ciclovia. */

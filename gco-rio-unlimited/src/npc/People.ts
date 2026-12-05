@@ -25,10 +25,12 @@ import type { Observer } from "@babylonjs/core/Misc/observable";
 import { type BeachActivity, type BeachSpot, pickActivityBalanced, pickBeachSpot } from "./beach";
 import { type TowelSpot, Towels } from "./towels";
 import { blockPlayer, separate } from "./crowd";
+import type { SportMatch } from "./sports";
 
 /** atendente e cliente: ficam dentro de uma loja (não andam pela rua). */
 /** "contato": pessoa da história, parada num lugar fixo (ver src/story). */
-export type PersonRole = "pedestre" | "banhista" | "policial" | "atendente" | "cliente" | "contato" | "faccao";
+/** "esporte": jogador de vôlei ou de pelada na areia (v0.23.0, ver BeachSports). */
+export type PersonRole = "pedestre" | "banhista" | "policial" | "atendente" | "cliente" | "contato" | "faccao" | "esporte";
 
 /**
  * Membro de facção (v0.21.0): fica no posto do ponto, de arma na mão; com a
@@ -97,6 +99,10 @@ const UPPER_CONTACT = [...UPPER_CIVIL, "Interact"];
 const UPPER_ALL = [...UPPER_POLICE, ...UPPER_CONTACT];
 /** Gesto de cabeça da conversa ("sim", "não"): duração (s). */
 const NOD_TIME = 0.95;
+/** Chute na pelada (perna direita para trás e para a frente): duração (s). */
+const KICK_TIME = 0.42;
+/** Sentido do giro da coxa que leva a perna para a frente (conferido na foto). */
+const KICK_SIGN = 1;
 /** Dano do soco de quem revida (o do jogador é 14). */
 const NPC_PUNCH = { ...WEAPONS.punhos, damage: 7, range: 1.25 };
 
@@ -203,6 +209,14 @@ export class Person implements Target {
   faction: FactionPost | null = null;
   /** Andando até um ponto (turma chegando para cobrar), depois fica parado olhando para `yaw`. */
   private goal: { x: number; z: number; yaw: number; speed: number } | null = null;
+  /**
+   * Jogando na quadra (v0.23.0): a partida diz onde ele está; com susto ou
+   * apanhando sai do jogo e vira banhista (foge igual).
+   */
+  sport: { match: SportMatch; index: number } | null = null;
+  private sportAct = 0;
+  /** Chute em andamento (s desde o começo), ou −1. */
+  private kickT = -1;
 
   constructor(
     readonly id: string,
@@ -216,7 +230,7 @@ export class Person implements Target {
     this.walkSpeed = 1.15 + rnd() * 0.4;
     this.offset = (rnd() - 0.5) * 1.2;
     this.temper = rnd();
-    const upper = upperGroupsFor(char, role === "policial" || role === "faccao" ? UPPER_POLICE : role === "contato" ? UPPER_CONTACT : UPPER_CIVIL);
+    const upper = upperGroupsFor(char, role === "policial" || role === "faccao" ? UPPER_POLICE : role === "contato" || role === "esporte" ? UPPER_CONTACT : UPPER_CIVIL);
     const base = new Map([...char.animatorGroups].filter(([n]) => !UPPER_ALL.includes(n)));
     this.anim = new LayeredAnimator(base, upper);
   }
@@ -364,7 +378,7 @@ export class Person implements Target {
   private nodT = 0;
 
   get gesturing(): boolean {
-    return this.nod !== null;
+    return this.nod !== null || this.kickT >= 0;
   }
 
   /**
@@ -387,6 +401,7 @@ export class Person implements Target {
    * lados no "sim", em pé no "não") e levado para o espaço do pescoço.
    */
   applyGesture(): void {
+    if (this.kickT >= 0) this.applyKick();
     const g = this.nod;
     const head = this.char.nodes.get("Head");
     const neck = head?.parent as TransformNode | null | undefined;
@@ -399,6 +414,30 @@ export class Person implements Target {
     neck.computeWorldMatrix(true);
     const local = axis.applyRotationQuaternion(Quaternion.Inverse(neck.absoluteRotationQuaternion));
     head.rotationQuaternion = Quaternion.RotationAxis(local.normalize(), angle).multiply(head.rotationQuaternion);
+  }
+
+  /** Fração do chute em andamento (0 a 1; −1 = nenhum). Testes. */
+  get kickPhase(): number {
+    return this.kickT < 0 ? -1 : this.kickT / KICK_TIME;
+  }
+
+  /** Chuta (pelada): a perna direita vai para trás e chuta para a frente. */
+  kick(): void {
+    if (this.alive) this.kickT = 0;
+  }
+
+  /** Por cima da animação, como o gesto de cabeça: gira a coxa em volta do eixo de lado a lado. */
+  private applyKick(): void {
+    const thigh = this.char.nodes.get("thigh_r");
+    const hip = thigh?.parent as TransformNode | null | undefined;
+    if (!thigh || !hip || !thigh.rotationQuaternion) return;
+    const t = this.kickT / KICK_TIME;
+    // recua (até −0,5 rad), chuta (até +1 rad) e volta
+    const swing = t < 0.35 ? -0.5 * Math.sin((t / 0.35) * (Math.PI / 2)) : t < 0.6 ? -0.5 + 1.5 * ((t - 0.35) / 0.25) : 1 - (t - 0.6) / 0.4;
+    const axis = new Vector3(Math.cos(this.yaw), 0, -Math.sin(this.yaw));
+    hip.computeWorldMatrix(true);
+    const local = axis.applyRotationQuaternion(Quaternion.Inverse(hip.absoluteRotationQuaternion));
+    thigh.rotationQuaternion = Quaternion.RotationAxis(local.normalize(), KICK_SIGN * swing).multiply(thigh.rotationQuaternion);
   }
 
   /** Pessoa parada: vira para este lado (ex.: para quem chega para conversar). */
@@ -555,6 +594,10 @@ export class Person implements Target {
   // ---- comportamento ----
 
   update(dt: number, sys: PeopleSystem): void {
+    if (this.kickT >= 0) {
+      this.kickT += dt;
+      if (this.kickT >= KICK_TIME) this.kickT = -1;
+    }
     if (this.nod) {
       this.nodT += dt;
       if (this.nodT >= NOD_TIME) this.nod = null;
@@ -612,7 +655,35 @@ export class Person implements Target {
     }
     if (this.role === "policial") return this.updatePolice(dt, sys);
     if (this.role === "banhista") return this.updateBather(dt, sys);
+    if (this.role === "esporte") return this.updateSport(dt, sys);
     this.updatePedestrian(dt, sys);
+  }
+
+  /**
+   * Jogador na quadra: posição, direção e golpes vêm da partida; a animação
+   * de andar/correr segue a velocidade. Fora do jogo (susto, pancada, partida
+   * parada), é um banhista como os outros.
+   */
+  private updateSport(dt: number, sys: PeopleSystem): void {
+    const s = this.sport;
+    if (!s || this.state === "fugir" || this.state === "atingido") return this.updateBather(dt, sys);
+    const p = s.match.players[s.index]!;
+    this.feet.x = p.x;
+    this.feet.z = p.z;
+    this.groundY = sandHeightAt(p.z);
+    this.yaw = dampAngle(this.yaw, p.face, 10, dt);
+    const v = p.speed;
+    if (v < 0.3) this.anim.play("Idle_Loop");
+    else if (v < 2.4) this.anim.play("Walk_Loop", true, v / 1.3);
+    else if (v < 5) this.anim.play("Jog_Fwd_Loop", true, v / 3.6);
+    else this.anim.play("Sprint_Loop", true, v / 6.4);
+    if (p.actionId !== this.sportAct) {
+      this.sportAct = p.actionId;
+      if (p.action === "chute") this.kick();
+      else if (p.action === "cortada" || p.action === "saque") this.anim.playUpper("Punch_Cross", false, 1.5, () => this.anim.playUpper(null), true);
+      else this.anim.playUpper("Interact", false, 1.7, () => this.anim.playUpper(null), true);
+    }
+    this.applyTransform(dt);
   }
 
   /** Já começou a poça de sangue (depois de cair morto). */
@@ -1220,9 +1291,9 @@ export class PeopleSystem {
   /** Cria uma pessoa (cara, roupas e animações) num ponto. */
   spawn(role: PersonRole, at: Vector3, yaw: number, look?: LookContext, fixed?: Look): Person {
     const id = `${role === "policial" ? "pm" : role === "contato" ? "h" : role === "faccao" ? "f" : "p"}${this.seq++}`;
-    const ctx: LookContext = look ?? (role === "banhista" ? "praia" : role === "policial" ? "policia" : role === "atendente" ? "atendente" : "rua");
+    const ctx: LookContext = look ?? (role === "banhista" || role === "esporte" ? "praia" : role === "policial" ? "policia" : role === "atendente" ? "atendente" : "rua");
     const clips =
-      role === "policial" || role === "faccao" ? CLIPS_POLICE : role === "contato" ? [...CLIPS_BEACH, "Interact"] : role === "banhista" || role === "cliente" || role === "atendente" ? CLIPS_BEACH : CLIPS_BASE;
+      role === "policial" || role === "faccao" ? CLIPS_POLICE : role === "contato" || role === "esporte" ? [...CLIPS_BEACH, "Interact"] : role === "banhista" || role === "cliente" || role === "atendente" ? CLIPS_BEACH : CLIPS_BASE;
     const char = this.ctx.lib.create(id, fixed ?? randomLook(createRng(9000 + this.seq * 31), ctx), clips);
     const person = new Person(id, role, char, () => this.rng.next());
     person.feet.copyFrom(at);
@@ -1308,10 +1379,15 @@ export class PeopleSystem {
     if (q && room > 1 && !this.blocked(q.x, q.z)) this.spawnAt(spot, q.x, q.z, q.yaw);
   }
 
-  /** Lugar da areia ocupado por quiosque ou posto de salvamento. */
+  /** Lugar da areia ocupado por quiosque, posto de salvamento ou quadra. */
   private blocked(x: number, z: number): boolean {
     const L = this.ctx.layout;
-    return L.kiosks.some((k) => Math.hypot(k.x - x, k.z - z) < 4.2) || L.lifeguardPosts.some((p) => Math.hypot(p.x - x, p.z - z) < 2.6);
+    return (
+      L.kiosks.some((k) => Math.hypot(k.x - x, k.z - z) < 4.2) ||
+      L.lifeguardPosts.some((p) => Math.hypot(p.x - x, p.z - z) < 2.6) ||
+      // quadras (com folga para quem corre atrás da bola)
+      L.courts.some((c) => Math.abs(x - c.x) < c.hw + 2.5 && Math.abs(z - c.z) < c.hd + 2.5)
+    );
   }
 
   private spawnAt(spot: BeachSpot, x: number, z: number, yaw: number): void {

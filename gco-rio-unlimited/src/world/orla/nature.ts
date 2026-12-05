@@ -16,6 +16,7 @@ import { addWet, addWind } from "../../render/weatherMaterials";
 import type { FavelaLayout } from "../favela/layout";
 import type { Region } from "../regiao/regiao";
 import { buildRelief } from "../regiao/buildRelevo";
+import { PRAIA, SHORE_SHIFT } from "./praia";
 
 /**
  * Morros com mata, pedras nas pontas da praia, palmeiras e árvores de calçada.
@@ -94,9 +95,11 @@ function buildHills(kit: OrlaKit, fav: FavelaLayout, region: Region): PBRMateria
   };
   // pontas da praia: pedras na beira d'água (as estradas do litoral passam
   // por trás delas, em z ≈ 20 a 60; o morro com mata agora é o próprio relevo)
-  blob("pedra-ponta", rockMat, L + 96, -12, -62, 120, 46, 120, true);
-  blob("pedra-ponta-2", rockMat, L + 60, -6, -102, 42, 26, 50, true);
-  blob("morro-ponta-pedra", rockMat, -L - 90, -10, -70, 96, 40, 90, true);
+  // (v0.23.0: a praia foi até |x| = PRAIA.half e 30 m mar adentro; as pedras foram junto)
+  const dx = PRAIA.half - 420;
+  blob("pedra-ponta", rockMat, L + 96 + dx, -12, -62 + SHORE_SHIFT, 120, 46, 120, true);
+  blob("pedra-ponta-2", rockMat, L + 60 + dx, -6, -102 + SHORE_SHIFT, 42, 26, 50, true);
+  blob("morro-ponta-pedra", rockMat, -L - 90 - dx, -10, -70 + SHORE_SHIFT, 96, 40, 90, true);
   return terrainMat;
 }
 
