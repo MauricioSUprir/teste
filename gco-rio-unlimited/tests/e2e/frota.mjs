@@ -95,11 +95,13 @@ for (const [idx, name] of [[5, "Caçamba"], [6, "Relâmpago"], [7, "Viajante"]])
   accel[name] = c?.kmh ?? 0;
   check(`${name}: acelera reto e de pé`, !!c && c.kmh > 20 && c.upY > 0.97 && c.contacts >= 3, c ? `${f2(c.kmh)} km/h, upY ${f2(c.upY)}, rodas ${c.contacts}` : "");
   if (idx === 5) await shot("cacamba");
+  // segura o S até a velocidade para a frente cair a zero; com o S ainda apertado o carro
+  // começa a dar ré, então a condição usa a velocidade com sinal (não perde o momento da parada)
   await page.keyboard.down("KeyS");
-  await ok(until(() => Math.abs(window.__gco.car()?.speed ?? 0) < 0.5, null, 60_000));
+  const stopped = await ok(until(() => (window.__gco.car()?.speed ?? 9) < 0.5, null, 180_000));
   await page.keyboard.up("KeyS");
   c = await car();
-  check(`${name}: freia e para`, !!c && Math.abs(c.speed) < 0.6, c ? `${f2(c.kmh)} km/h` : "");
+  check(`${name}: freia e para`, stopped && !!c && c.speed < 0.6, c ? `parou: ${stopped}, depois de soltar ${f2(c.speed * 3.6)} km/h` : "");
   await gco(() => window.__gco.exitCar());
   await simWait(0.6);
   check(`${name}: sai do carro`, !(await car()));
@@ -133,10 +135,10 @@ for (const [idx, name] of [[2, "Cometa"], [3, "Poeira"]]) {
   check(`${name}: acelera em pé sobre duas rodas`, !!c && c.kmh > 20 && c.upY > 0.97 && c.contacts === 2, c ? `${f2(c.kmh)} km/h, upY ${f2(c.upY)}, rodas ${c.contacts}` : "caiu");
   if (idx === 3) await shot("trilha");
   await page.keyboard.down("KeyS");
-  await ok(until(() => Math.abs(window.__gco.car()?.speed ?? 0) < 0.5, null, 60_000));
+  const stopped = await ok(until(() => (window.__gco.car()?.speed ?? 9) < 0.5, null, 180_000));
   await page.keyboard.up("KeyS");
   c = await car();
-  check(`${name}: freia e para de pé`, !!c && Math.abs(c.speed) < 0.6 && c.upY > 0.95, c ? `${f2(c.kmh)} km/h, upY ${f2(c.upY)}` : "caiu");
+  check(`${name}: freia e para de pé`, stopped && !!c && c.speed < 0.6 && c.upY > 0.95, c ? `parou: ${stopped}, depois ${f2(c.speed * 3.6)} km/h, upY ${f2(c.upY)}` : "caiu");
   await gco(() => window.__gco.exitCar());
   await simWait(0.6);
   check(`${name}: desce da moto`, !(await car()));

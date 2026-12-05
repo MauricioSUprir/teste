@@ -18,7 +18,8 @@ export const G = 9.81;
 export interface AircraftSpec {
   id: string;
   name: string;
-  kind: "jato" | "monomotor";
+  /** jato: turbinas (som de turbina); monomotor e turboelice: hélice; linha: avião de linha (turbinas). */
+  kind: "jato" | "monomotor" | "turboelice" | "linha";
   /** Comprimento, envergadura e altura (m). */
   length: number;
   span: number;
@@ -43,6 +44,12 @@ export interface AircraftSpec {
   spool: number;
   /** Trem fixo (não recolhe). */
   fixedGear?: boolean;
+  /** Caixa de colisão da fuselagem e da asa no chão: largura, altura e centro (altura). */
+  hitbox: { w: number; h: number; cy: number };
+  /** Distância (m) de onde dá para entrar no avião. */
+  reach: number;
+  /** Porta por onde o piloto desce: lado (m, negativo = esquerda) e frente (m, a partir do trem principal). */
+  door: readonly [number, number];
 }
 
 /** Albatroz 7: jatinho executivo fictício (dois motores na cauda). */
@@ -63,6 +70,9 @@ export const ALBATROZ: AircraftSpec = {
   rollRate: 1.5,
   yawRate: 0.22,
   spool: 1.6,
+  hitbox: { w: 1.9, h: 2.0, cy: 2.3 },
+  reach: 7.5,
+  door: [-2.6, 3.6],
 };
 
 /** Bem-te-vi 4: monomotor de asa alta fictício, quatro lugares, trem fixo. */
@@ -84,9 +94,62 @@ export const BEMTEVI: AircraftSpec = {
   yawRate: 0.32,
   spool: 0.8,
   fixedGear: true,
+  hitbox: { w: 1.1, h: 1.25, cy: 1.17 },
+  reach: 5,
+  door: [-1.7, 0.9],
 };
 
-export const AIRCRAFT_SPECS: readonly AircraftSpec[] = [ALBATROZ, BEMTEVI];
+/** Garça 10: bimotor turboélice executivo fictício, asa baixa, cauda em T, trem que recolhe. */
+export const GARCA: AircraftSpec = {
+  id: "garca",
+  name: "Garça 10",
+  kind: "turboelice",
+  length: 13.4,
+  span: 16.6,
+  height: 4.4,
+  belly: 0.78,
+  tail: 8.2,
+  tailHeight: 1.6,
+  stall: 36,
+  thrust: 3.3,
+  vmax: 92,
+  pitchRate: 0.72,
+  rollRate: 1.5,
+  yawRate: 0.26,
+  spool: 1.2,
+  hitbox: { w: 1.6, h: 1.6, cy: 1.6 },
+  reach: 6.5,
+  door: [-2.0, -2.4],
+};
+
+/**
+ * Fragata 190: avião de linha fictício (corredor único, dois motores embaixo
+ * das asas). A barriga que bate primeiro sem o trem é a dos motores.
+ */
+export const FRAGATA: AircraftSpec = {
+  id: "fragata",
+  name: "Fragata 190",
+  kind: "linha",
+  length: 35.4,
+  span: 34.2,
+  height: 11.8,
+  belly: 0.6,
+  tail: 19,
+  tailHeight: 3.7,
+  stall: 54,
+  thrust: 3.1,
+  vmax: 142,
+  pitchRate: 0.42,
+  rollRate: 0.85,
+  yawRate: 0.15,
+  spool: 2.8,
+  hitbox: { w: 3.9, h: 3.9, cy: 3.5 },
+  // (de perto da porta da frente até a asa: o trem principal fica 12 m atrás da porta)
+  reach: 16,
+  door: [-3.2, 12.6],
+};
+
+export const AIRCRAFT_SPECS: readonly AircraftSpec[] = [ALBATROZ, BEMTEVI, GARCA, FRAGATA];
 export const aircraftSpecById = (id: string): AircraftSpec | undefined => AIRCRAFT_SPECS.find((s) => s.id === id);
 
 export interface FlightState {

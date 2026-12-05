@@ -45,11 +45,11 @@ export class Aircraft {
     root.rotationQuaternion = Quaternion.Identity();
     this.sync();
     // caixa da fuselagem e da asa: o jogador e os carros não atravessam o avião parado
+    // (do nariz até a cauda, sem as pontas afinadas)
     const s = spot.spec;
-    const jet = s.kind === "jato";
-    const shape = jet
-      ? new PhysicsShapeBox(new Vector3(0, 2.3, -1.1), Quaternion.Identity(), new Vector3(1.9, 2.0, 15.6), scene)
-      : new PhysicsShapeBox(new Vector3(0, 1.17, -0.5), Quaternion.Identity(), new Vector3(1.1, 1.25, 7.8), scene);
+    const hb = s.hitbox;
+    const nose = s.length - s.tail;
+    const shape = new PhysicsShapeBox(new Vector3(0, hb.cy, (nose - s.tail) / 2), Quaternion.Identity(), new Vector3(hb.w, hb.h, s.length * 0.96), scene);
     shape.filterMembershipMask = MASK.vehicle;
     this.body = new PhysicsBody(root, PhysicsMotionType.ANIMATED, false, scene);
     this.body.shape = shape;

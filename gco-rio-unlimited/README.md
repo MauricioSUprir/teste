@@ -47,6 +47,26 @@ Android e iOS com o mesmo código.
 
 ## Estado atual
 
+**v0.19.1 (05/12/2026), aviões novos:** a segunda parte do pedido "mais
+tipos de carros, motos e aviões".
+- **Garça 10**, bimotor turboélice executivo (asa baixa, cauda em T, duas
+  hélices de quatro pás), parado na frente do hangar 2. Decola em cerca de
+  340 m, e o som mistura o assobio da turbina com o ronco das hélices.
+- **Fragata 190**, avião de linha de corredor único (dois motores embaixo
+  das asas, winglets, fileira de janelas e portas), na vaga 2 do pátio. O
+  maior e o mais pesado de pilotar: precisa de uns 950 m de pista, e entra
+  e sai pela porta da frente.
+- **Aviões de linha na IA:** dois dos três aviões que saem dos portões,
+  decolam, dão a volta pelo mar e pousam agora são Fragatas, cada um com a
+  sua pintura. O jatinho Albatroz continua no portão do meio.
+- **Limites:** dá para pilotar os dois, mas não há passageiros nem missões
+  com eles; a ponte de embarque não se move até a porta.
+
+![Fragata 190 na vaga 2](docs/imagens/v0191-2-fragata-frente.jpg)
+![Garça 10 na frente do hangar](docs/imagens/v0191-5-garca-frente.jpg)
+![Fragata da IA decolando](docs/imagens/v0191-8-fragata-ia-no-ar.jpg)
+![Pilotando o Fragata](docs/imagens/v0191-10-pilotando-fragata.jpg)
+
 **v0.19.0 (05/12/2026), frota nova:** primeira parte do pedido "mais tipos
 de carros, motos e aviões".
 - **Três carros novos**, estacionados e no trânsito, todos dirigíveis: a

@@ -20,7 +20,7 @@
  * (rumo leste): os dois nunca se encontram de frente.
  */
 import { AEROPORTO } from "../world/regiao/aeroporto";
-import { ALBATROZ } from "./flight";
+import { ALBATROZ, type AircraftSpec, FRAGATA } from "./flight";
 import { AI_SPEED, type Route, RouteBuilder } from "./route";
 
 const A = AEROPORTO;
@@ -55,10 +55,13 @@ export const AP_EXIT_X = A.links[2]!;
 export const AP_LANE_OUT = A.taxilane.z;
 export const AP_LANE_IN = 250;
 
-/** Vagas dos portões usadas pela IA: trem principal 7 m atrás da linha do nariz, nariz para o terminal. */
-export const AI_GATES: ReadonlyArray<{ x: number; z: number; yaw: number }> = [2, 3, 5].map((i) => ({
+/** Aviões da IA, um por portão: dois aviões de linha e um jatinho executivo no meio. */
+export const AI_FLEET: readonly AircraftSpec[] = [FRAGATA, ALBATROZ, FRAGATA];
+
+/** Vagas dos portões usadas pela IA: o nariz de cada avião na linha de parada, virado para o terminal. */
+export const AI_GATES: ReadonlyArray<{ x: number; z: number; yaw: number }> = [2, 3, 5].map((i, k) => ({
   x: A.gates[i]!,
-  z: A.gateNoseZ - (ALBATROZ.length - ALBATROZ.tail),
+  z: A.gateNoseZ - (AI_FLEET[k]!.length - AI_FLEET[k]!.tail),
   yaw: N,
 }));
 

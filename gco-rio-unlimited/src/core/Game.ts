@@ -50,7 +50,7 @@ import { SEA_LIMIT_Z, seaSurfaceAt, waterDepthAt } from "../world/orla/sea";
 import { MAP_LIMITS, lagoaDepthAt, lagoaSurfaceAt } from "../world/regiao/plano";
 import { type Aircraft, AircraftSystem } from "../air/AircraftSystem";
 import { AirTraffic, type TrafficPhase, playerNearRunway } from "../air/AirTraffic";
-import { ALBATROZ, BEMTEVI, type FlightInput, type FlightWorld, parkedState } from "../air/flight";
+import { ALBATROZ, BEMTEVI, FRAGATA, GARCA, type FlightInput, type FlightWorld, parkedState } from "../air/flight";
 import { AEROPORTO, airsideRects } from "../world/regiao/aeroporto";
 import { CityLife, START_MONEY } from "../city/CityLife";
 import { MISSIONS } from "../story/chapter1";
@@ -296,7 +296,8 @@ export class Game {
     this.vehicles = new VehicleSystem(scene, this.physics, this.profile, parkingSpots(this.layout), this.layout.seed);
     for (const m of this.vehicles.shadowCasters) this.env.addShadowCaster(m);
     for (const v of this.vehicles.vehicles) this.registerVehicle(v);
-    // aviões pilotáveis: o jatinho no pátio e o monomotor na frente do hangar 1
+    // aviões pilotáveis: o jatinho e o avião de linha no pátio, o monomotor e o
+    // bimotor na frente dos hangares
     {
       const A = AEROPORTO;
       const h = A.hangars[0]!;
@@ -307,6 +308,8 @@ export class Game {
         [
           { spec: ALBATROZ, x: A.playerStand.x, z: A.playerStand.z, yaw: A.playerStand.yaw },
           { spec: BEMTEVI, x: (h.x0 + h.x1) / 2, z: h.z0 - 16, yaw: Math.PI },
+          { spec: GARCA, x: A.twinStand.x, z: A.twinStand.z, yaw: A.twinStand.yaw },
+          { spec: FRAGATA, x: A.linerStand.x, z: A.linerStand.z, yaw: A.linerStand.yaw },
         ],
         A.floor,
         // as paredes invisíveis do limite (até 400 m de altura) são para quem anda e dirige
@@ -907,8 +910,12 @@ export class Game {
     this.audio.setListener(cam.x, cam.z, this.rig.yaw);
     this.audio.update(dt, Math.max(0, a.position.z - this.layout.strips.waterEdge), 1);
     const on = playing && !a.crashed;
-    if (spec.kind === "jato") this.audio.updateJet(on, s.engine, s.speed);
-    else this.audio.updateEngine(on, 900 + s.engine * 2600, s.throttle, s.speed, 0);
+    if (spec.kind === "jato" || spec.kind === "linha") this.audio.updateJet(on, s.engine, s.speed);
+    else if (spec.kind === "turboelice") {
+      // turboélice: o assobio da turbina por baixo e o ronco das hélices
+      this.audio.updateJet(on, s.engine * 0.55, s.speed);
+      this.audio.updateEngine(on, 1300 + s.engine * 1500, s.throttle, s.speed, 0);
+    } else this.audio.updateEngine(on, 900 + s.engine * 2600, s.throttle, s.speed, 0);
     if (playing) this.natureAudio(a.position.z);
   }
 
@@ -935,7 +942,7 @@ export class Game {
     this.interaction.register({
       id: a.id,
       position: a.position,
-      radius: a.spec.kind === "jato" ? 7.5 : 5,
+      radius: a.spec.reach,
       getPrompt: () => (this.vehicles.driven || this.aircraft.driven || a.crashed ? null : `Pilotar o ${a.spec.name}`),
       interact: () => {
         if (a.crashed) return "";
@@ -970,7 +977,7 @@ export class Game {
     this.aircraft.exit();
     this.player.setDriving(false);
     // desce pela porta da esquerda (atrás da cabine); depois de uma batida, ao lado dos destroços
-    const [lx, lz] = force ? [-9, 0] : a.spec.kind === "jato" ? [-2.6, 3.6] : [-1.7, 0.9];
+    const [lx, lz] = force ? [-Math.max(9, a.spec.span / 2 + 3), 0] : a.spec.door;
     const c = Math.cos(s.yaw);
     const sn = Math.sin(s.yaw);
     const x = s.x + lx * c + lz * sn;
@@ -1663,7 +1670,7 @@ export class Game {
           alt: a.altitude(this.aircraft.world),
           driven: a === this.aircraft.driven,
         })),
-      /** Entra no avião do modelo (albatroz, bemtevi), levando o jogador até ele. */
+      /** Entra no avião do modelo (albatroz, bemtevi, garca, fragata), levando o jogador até ele. */
       enterPlane: (model = "albatroz") => {
         const a = this.aircraft.planes.find((p) => p.spec.id === model);
         if (!a || a.crashed) return false;

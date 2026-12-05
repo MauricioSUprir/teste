@@ -17,6 +17,10 @@ import type { AircraftSpec, FlightState } from "./flight";
  * - Albatroz 7: jatinho executivo, asa baixa enflechada, dois motores na
  *   cauda, cauda em T, trem que recolhe.
  * - Bem-te-vi 4: monomotor de asa alta com escoras, hélice e trem fixo.
+ * - Garça 10: bimotor turboélice executivo, asa baixa, cauda em T, duas
+ *   hélices de quatro pás, trem que recolhe nas naceles.
+ * - Fragata 190: avião de linha de corredor único, asa baixa enflechada com
+ *   winglets, dois motores embaixo das asas, fileira de janelas e portas.
  */
 export interface PlaneModel {
   root: TransformNode;
@@ -260,9 +264,9 @@ interface Parts {
   body: Geo;
   glass: Geo;
   gear: Geo;
-  /** Hélice (só monomotor): desenhada na origem, girada em volta de Z. */
+  /** Hélice (monomotor e bimotor): desenhada na origem, girada em volta de Z; uma por posição. */
   prop: Geo | null;
-  propAt: V3;
+  propAt: V3[];
   navLeft: V3;
   navRight: V3;
   tail: V3;
@@ -379,7 +383,7 @@ function albatrozParts(livery: Livery = LIVERY_HOME): Parts {
     glass,
     gear,
     prop: null,
-    propAt: [0, 0, 0],
+    propAt: [],
     navLeft: [-7.55, 2.1, -1.95],
     navRight: [7.55, 2.1, -1.95],
     tail: [0, 2.62, -9.3],
@@ -464,7 +468,7 @@ function bemteviParts(): Parts {
     glass,
     gear,
     prop,
-    propAt: [0, 1.12, 3.82],
+    propAt: [[0, 1.12, 3.82]],
     navLeft: [-5.55, 1.98, 0.9],
     navRight: [5.55, 1.98, 0.9],
     tail: [0, 1.46, -4.76],
@@ -472,13 +476,330 @@ function bemteviParts(): Parts {
   };
 }
 
+/** Ponto da casca do corpo `st` no ângulo `a` e na estação `z` (interpolando entre as estações). */
+function hullAt(st: readonly Station[], a: number, z: number, grow = 0): { p: V3; n: V3 } {
+  let i = 0;
+  while (i + 2 < st.length && st[i + 1]!.z > z) i++;
+  const s0 = st[i]!;
+  const s1 = st[i + 1]!;
+  const t = Math.max(0, Math.min(1, (s0.z - z) / Math.max(1e-6, s0.z - s1.z)));
+  const lerp = (u: number, v: number) => u + (v - u) * t;
+  const r = lerp(s0.r, s1.r) + grow;
+  const cy = lerp(s0.cy, s1.cy);
+  const sx = lerp(s0.sx ?? 1, s1.sx ?? 1);
+  const cx = lerp(s0.cx ?? 0, s1.cx ?? 0);
+  const ca = Math.cos(a);
+  const sa = Math.sin(a);
+  return { p: [cx + ca * r * sx, cy + sa * r, z], n: unit([ca / sx, sa, 0]) };
+}
+
+/** Retalho na casca, de (a0, z0) a (a1, z1): janela, porta, contorno. */
+function hullPatch(g: Geo, st: readonly Station[], a0: number, a1: number, z0: number, z1: number, grow: number, c: RGBA): void {
+  const q = [hullAt(st, a0, z0, grow), hullAt(st, a0, z1, grow), hullAt(st, a1, z1, grow), hullAt(st, a1, z0, grow)];
+  quadN(
+    g,
+    q.map((v) => v.p),
+    q.map((v) => v.n),
+    [0, 0, 1, 0, 1, 1, 0, 1],
+    c,
+  );
+}
+
+/** Hélice de `blades` pás de raio `r`, com as pontas amarelas (desenhada na origem, gira em volta de Z). */
+function propeller(blades: number, r: number, width: number, tip: RGBA): Geo {
+  const g = new Geo();
+  for (let k = 0; k < blades; k++) {
+    const a = (k / blades) * Math.PI * 2 + Math.PI / 4;
+    const ca = Math.cos(a);
+    const sa = Math.sin(a);
+    g.beam([ca * 0.1, sa * 0.1, 0], [ca * (r - 0.08), sa * (r - 0.08), 0], width, DARK);
+    g.beam([ca * (r - 0.08), sa * (r - 0.08), 0], [ca * r, sa * r, 0], width, tip);
+  }
+  return g;
+}
+
+/** Pintura do Garça do jogador (bordô e dourado). */
+export const LIVERY_GARCA: Livery = { stripe: [0.42, 0.06, 0.09, 1], accent: [0.85, 0.62, 0.18, 1] };
+
+function garcaParts(livery: Livery = LIVERY_GARCA): Parts {
+  const body = new Geo();
+  const glass = new Geo();
+  const gear = new Geo();
+  const st: Station[] = [
+    { z: 5.2, r: 0.05, cy: 1.42 },
+    { z: 5.0, r: 0.3, cy: 1.45 },
+    { z: 4.4, r: 0.55, cy: 1.5 },
+    { z: 3.6, r: 0.72, cy: 1.56 },
+    { z: 3.0, r: 0.78, cy: 1.59 },
+    { z: 2.5, r: 0.8, cy: 1.6 },
+    { z: -2.6, r: 0.8, cy: 1.6 },
+    { z: -4.6, r: 0.6, cy: 1.76 },
+    { z: -6.8, r: 0.32, cy: 1.96 },
+    { z: -8.2, r: 0.08, cy: 2.06 },
+  ].map((s) => ({ ...s, sx: 0.95 }));
+  const stripe = livery.stripe;
+  const gold = livery.accent;
+  const paint = (a: number, z: number): RGBA => {
+    const s = Math.sin(a);
+    if (s < -0.68) return BELLY;
+    if (s > -0.42 && s < -0.18 && z < 4.2) return stripe;
+    if (s >= -0.18 && s < -0.1 && z < 3.8) return gold;
+    return WHITE;
+  };
+  loft(body, st, 18, paint);
+  // para-brisa (no nariz inclinado) e janelinhas laterais da cabine de comando
+  loft(
+    glass,
+    st,
+    18,
+    () => WHITE,
+    (a, z) => {
+      const s = Math.sin(a);
+      if (z > 3.0 && z < 3.6) return s > 0.22 && Math.abs(Math.cos(a)) < 0.92;
+      if (z > 2.5 && z <= 3.0) return s > 0.12 && s < 0.6;
+      return false;
+    },
+    0.01,
+  );
+  // janelas da cabine: seis de cada lado
+  for (let k = 0; k < 6; k++) {
+    const z = 1.7 - k * 0.66;
+    for (const side of [-1, 1]) {
+      const a0 = Math.asin(0.04);
+      const a1 = Math.asin(0.42);
+      const L = side > 0 ? [a0, a1] : [Math.PI - a1, Math.PI - a0];
+      hullPatch(glass, st, L[0]!, L[1]!, z - 0.17, z + 0.17, 0.01, WHITE);
+    }
+  }
+  // asa baixa reta, um pouco afilada, com diedro
+  const root: Section = { x: 0.45, y: 0.98, z: 1.45, chord: 2.25, t: 0.3 };
+  const tip: Section = { x: 8.3, y: 1.42, z: 0.75, chord: 1.05, t: 0.11 };
+  wings(body, root, tip, WING);
+  // carenagem asa-fuselagem
+  loft(
+    body,
+    [
+      { z: 1.9, r: 0.12, cy: 0.98, sx: 3.6 },
+      { z: 1.3, r: 0.2, cy: 1.0, sx: 2.8 },
+      { z: -0.7, r: 0.2, cy: 1.0, sx: 2.8 },
+      { z: -1.5, r: 0.12, cy: 1.02, sx: 3.6 },
+    ],
+    12,
+    () => BELLY,
+    (a) => Math.sin(a) < 0.2,
+  );
+  // naceles dos motores (em cima da asa), cone da hélice e escapes
+  const propAt: V3[] = [];
+  for (const side of [-1, 1]) {
+    const cx = side * 2.6;
+    const nac: Station[] = [
+      { z: 3.05, r: 0.2, cy: 1.42, cx, sx: 0.9 },
+      { z: 2.85, r: 0.34, cy: 1.42, cx, sx: 0.9 },
+      { z: 2.3, r: 0.42, cy: 1.42, cx, sx: 0.9 },
+      { z: 0.5, r: 0.42, cy: 1.42, cx, sx: 0.9 },
+      { z: -0.9, r: 0.3, cy: 1.38, cx, sx: 0.9 },
+      { z: -2.0, r: 0.08, cy: 1.32, cx, sx: 0.9 },
+    ];
+    loft(body, nac, 14, (a, z) => (Math.sin(a) < -0.45 ? BELLY : z > 2.3 ? stripe : WHITE));
+    loft(
+      body,
+      [
+        { z: 3.55, r: 0.02, cy: 1.42, cx },
+        { z: 3.32, r: 0.13, cy: 1.42, cx },
+        { z: 3.05, r: 0.2, cy: 1.42, cx },
+      ],
+      12,
+      () => WHITE,
+    );
+    // escape de cada lado da nacele, apontando para trás
+    for (const ex of [-1, 1]) body.beam([cx + ex * 0.33, 1.56, 2.1], [cx + ex * 0.46, 1.52, 1.75], 0.13, DARK);
+    propAt.push([cx, 1.42, 3.14]);
+  }
+  // cauda em T: deriva enflechada e profundor em cima
+  panel(body, { x: 0, y: 1.95, z: -4.9, chord: 2.5, t: 0.22 }, { x: 0, y: 4.2, z: -7.3, chord: 1.35, t: 0.12 }, stripe, true);
+  wings(body, { x: 0.06, y: 4.15, z: -7.15, chord: 1.4, t: 0.12 }, { x: 3.0, y: 4.2, z: -7.75, chord: 0.75, t: 0.07 }, WHITE);
+  // trem: bequilha no nariz e as pernas principais embaixo das naceles
+  gear.beam([0, 0.95, 4.0], [0, 0.22, 4.0], 0.07, METAL);
+  wheel(gear, 0, 0.2, 4.0, 0.2, 0.12);
+  for (const side of [-1, 1]) {
+    const x = side * 2.6;
+    gear.beam([x, 1.02, 0.15], [x, 0.32, 0], 0.1, METAL);
+    gear.beam([x - 0.16, 0.3, 0], [x + 0.16, 0.3, 0], 0.06, METAL);
+    wheel(gear, x - 0.13, 0.3, 0, 0.3, 0.13);
+    wheel(gear, x + 0.13, 0.3, 0, 0.3, 0.13);
+  }
+  return {
+    body,
+    glass,
+    gear,
+    prop: propeller(4, 1.05, 0.12, [0.95, 0.78, 0.18, 1]),
+    propAt,
+    navLeft: [-8.36, 1.42, 0.25],
+    navRight: [8.36, 1.42, 0.25],
+    tail: [0, 2.08, -8.32],
+    beacon: [0, 4.32, -7.35],
+  };
+}
+
+/** Pintura do Fragata do jogador (azul-petróleo e dourado, como o jatinho). */
+export const LIVERY_FRAGATA: Livery = { stripe: [0.03, 0.22, 0.36, 1], accent: [0.85, 0.62, 0.18, 1] };
+
+function fragataParts(livery: Livery = LIVERY_FRAGATA): Parts {
+  const body = new Geo();
+  const glass = new Geo();
+  const gear = new Geo();
+  const st: Station[] = [
+    { z: 16.4, r: 0.06, cy: 3.0 },
+    { z: 16.15, r: 0.62, cy: 3.08 },
+    { z: 15.5, r: 1.12, cy: 3.22 },
+    { z: 14.5, r: 1.52, cy: 3.36 },
+    { z: 13.3, r: 1.82, cy: 3.46 },
+    { z: 12.0, r: 1.95, cy: 3.5 },
+    { z: -6.0, r: 1.95, cy: 3.5 },
+    { z: -9.5, r: 1.8, cy: 3.7 },
+    { z: -13.0, r: 1.4, cy: 4.0 },
+    { z: -16.4, r: 0.85, cy: 4.3 },
+    { z: -18.4, r: 0.38, cy: 4.48 },
+    { z: -19.0, r: 0.16, cy: 4.52 },
+  ].map((s) => ({ ...s, sx: 0.97 }));
+  const stripe = livery.stripe;
+  const gold = livery.accent;
+  // branco em cima, filete colorido embaixo das janelas, barriga cinza
+  const paint = (a: number, z: number): RGBA => {
+    const s = Math.sin(a);
+    if (s < -0.56) return BELLY;
+    if (s > -0.4 && s < -0.24 && z < 14.2 && z > -15) return stripe;
+    if (s >= -0.24 && s < -0.17 && z < 13.6 && z > -14) return gold;
+    return WHITE;
+  };
+  loft(body, st, 24, paint);
+  // vidros da cabine de comando: para-brisa no nariz inclinado e janelas laterais
+  loft(
+    glass,
+    st,
+    24,
+    () => WHITE,
+    (a, z) => {
+      const s = Math.sin(a);
+      if (z > 14.5 && z < 15.5) return s > 0.34 && s < 0.97;
+      if (z > 13.3 && z <= 14.5) return s > 0.22 && s < 0.58;
+      return false;
+    },
+    0.012,
+  );
+  // fileira de janelas da cabine de passageiros (as duas portas de cada lado ficam livres)
+  const doors = [
+    [11.55, 12.45],
+    [-7.45, -6.55],
+  ] as const;
+  const w0 = Math.asin(0.1);
+  const w1 = Math.asin(0.27);
+  for (let z = 10.6; z > -10.4; z -= 0.53) {
+    if (doors.some(([d0, d1]) => z > d0 - 0.4 && z < d1 + 0.4)) continue;
+    hullPatch(glass, st, w0, w1, z - 0.14, z + 0.14, 0.01, WHITE);
+    hullPatch(glass, st, Math.PI - w1, Math.PI - w0, z - 0.14, z + 0.14, 0.01, WHITE);
+  }
+  // portas: contorno escuro (e a janelinha de cada porta)
+  const seam: RGBA = [0.42, 0.43, 0.45, 1];
+  const d0 = Math.asin(-0.44);
+  const d1 = Math.asin(0.4);
+  for (const [z0, z1] of doors) {
+    for (const [a0, a1] of [
+      [d0, d1],
+      [Math.PI - d1, Math.PI - d0],
+    ] as const) {
+      const da = 0.035 / 1.95;
+      hullPatch(body, st, a0, a1, z0, z0 + 0.04, 0.006, seam);
+      hullPatch(body, st, a0, a1, z1 - 0.04, z1, 0.006, seam);
+      hullPatch(body, st, a0, a0 + da, z0, z1, 0.006, seam);
+      hullPatch(body, st, a1 - da, a1, z0, z1, 0.006, seam);
+      const wm = (a0 + a1) / 2;
+      hullPatch(glass, st, wm + 0.03, wm + 0.13, (z0 + z1) / 2 - 0.13, (z0 + z1) / 2 + 0.13, 0.01, WHITE);
+    }
+  }
+  // asa baixa enflechada (25°), com diedro e winglet
+  const root: Section = { x: 1.2, y: 2.0, z: 5.0, chord: 6.6, t: 0.75 };
+  const tip: Section = { x: 16.9, y: 3.6, z: -2.4, chord: 1.55, t: 0.18 };
+  wings(body, root, tip, WING);
+  for (const side of [-1, 1]) {
+    panel(body, { x: side * 16.9, y: 3.6, z: -2.4, chord: 1.55, t: 0.14 }, { x: side * 17.1, y: 5.8, z: -3.7, chord: 0.55, t: 0.07 }, stripe, true);
+  }
+  // carenagem asa-fuselagem
+  loft(
+    body,
+    [
+      { z: 6.6, r: 0.3, cy: 2.0, sx: 3.6 },
+      { z: 5.0, r: 0.55, cy: 2.0, sx: 2.9 },
+      { z: -2.0, r: 0.55, cy: 2.0, sx: 2.9 },
+      { z: -4.2, r: 0.3, cy: 2.05, sx: 3.6 },
+    ],
+    16,
+    () => BELLY,
+    (a) => Math.sin(a) < 0.2,
+  );
+  // dois motores embaixo das asas, presos por pilones
+  for (const side of [-1, 1]) {
+    const cx = side * 5.8;
+    const nac: Station[] = [
+      { z: 6.6, r: 0.92, cy: 1.55, cx },
+      { z: 6.3, r: 1.0, cy: 1.55, cx },
+      { z: 4.6, r: 0.98, cy: 1.55, cx },
+      { z: 3.4, r: 0.85, cy: 1.57, cx },
+      { z: 2.6, r: 0.6, cy: 1.6, cx },
+      { z: 1.6, r: 0.42, cy: 1.62, cx },
+    ];
+    loft(body, nac, 18, (a, z) => (z > 3.6 ? stripe : Math.sin(a) < -0.4 ? BELLY : WHITE));
+    cap(body, { ...nac[0]!, r: 0.84 }, 18, 1, DARK);
+    loft(body, [{ ...nac[0]!, r: 0.93, z: 6.62 }, { ...nac[0]!, r: 0.84, z: 6.48 }], 18, () => METAL);
+    // cone do escape
+    loft(
+      body,
+      [
+        { z: 1.6, r: 0.36, cy: 1.62, cx },
+        { z: 0.9, r: 0.08, cy: 1.63, cx },
+      ],
+      12,
+      () => METAL,
+    );
+    cap(body, { z: 1.6, r: 0.42, cy: 1.62, cx }, 12, -1, DARK);
+    panel(body, { x: cx, y: 2.3, z: 5.6, chord: 4.4, t: 0.32 }, { x: cx, y: 2.75, z: 3.2, chord: 3.6, t: 0.26 }, WHITE, true);
+  }
+  // empenagem convencional: deriva alta enflechada e estabilizador
+  panel(body, { x: 0, y: 4.8, z: -11.6, chord: 6.4, t: 0.5 }, { x: 0, y: 11.6, z: -16.8, chord: 2.6, t: 0.2 }, stripe, true);
+  wings(body, { x: 0.4, y: 4.55, z: -14.6, chord: 3.6, t: 0.32 }, { x: 6.3, y: 5.05, z: -18.0, chord: 1.4, t: 0.12 }, WHITE);
+  cap(body, st[st.length - 1]!, 12, -1, DARK);
+  // trem: bequilha dupla e duas pernas principais com duas rodas cada
+  gear.beam([0, 1.75, 11.2], [0, 0.4, 11.2], 0.16, METAL);
+  gear.beam([-0.26, 0.38, 11.2], [0.26, 0.38, 11.2], 0.08, METAL);
+  wheel(gear, -0.22, 0.38, 11.2, 0.38, 0.2);
+  wheel(gear, 0.22, 0.38, 11.2, 0.38, 0.2);
+  for (const side of [-1, 1]) {
+    const x = side * 3.8;
+    gear.beam([x * 0.9, 2.0, 0.25], [x, 0.62, 0], 0.24, METAL);
+    gear.beam([x - 0.5, 0.6, 0], [x + 0.5, 0.6, 0], 0.12, METAL);
+    wheel(gear, x - 0.38, 0.6, 0, 0.6, 0.3);
+    wheel(gear, x + 0.38, 0.6, 0, 0.6, 0.3);
+  }
+  return {
+    body,
+    glass,
+    gear,
+    prop: null,
+    propAt: [],
+    navLeft: [-17.0, 3.62, -2.95],
+    navRight: [17.0, 3.62, -2.95],
+    tail: [0, 4.52, -19.12],
+    beacon: [0, 5.52, 1.0],
+  };
+}
+
 let serial = 0;
 
-/** Monta o avião do modelo `spec` (Albatroz 7 ou Bem-te-vi 4). */
+/** Monta o avião do modelo `spec` (Albatroz 7, Bem-te-vi 4, Garça 10 ou Fragata 190). */
 export function buildPlane(scene: Scene, spec: AircraftSpec, livery?: Livery): PlaneModel {
   const id = `${spec.id}-${serial++}`;
   const mats = materials(scene);
-  const parts = spec.kind === "jato" ? albatrozParts(livery) : bemteviParts();
+  const parts = spec.kind === "jato" ? albatrozParts(livery) : spec.kind === "turboelice" ? garcaParts(livery) : spec.kind === "linha" ? fragataParts(livery) : bemteviParts();
   const root = new TransformNode(`aviao-${id}`, scene);
   const meshes: Mesh[] = [];
   const add = (g: Geo, name: string, mat: PBRMaterial, colors: boolean): Mesh | null => {
@@ -492,10 +813,16 @@ export function buildPlane(scene: Scene, spec: AircraftSpec, livery?: Livery): P
   add(parts.body, "corpo", mats.paint, true);
   add(parts.glass, "vidro", mats.glass, false);
   const gearMesh = add(parts.gear, "trem", mats.gear, true);
-  let prop: Mesh | null = null;
+  const props: Mesh[] = [];
   if (parts.prop) {
-    prop = add(parts.prop, "helice", mats.gear, true);
-    if (prop) prop.position.set(parts.propAt[0], parts.propAt[1], parts.propAt[2]);
+    parts.propAt.forEach((at, k) => {
+      const m = add(parts.prop!, `helice-${k}`, mats.gear, true);
+      if (!m) return;
+      m.position.set(at[0], at[1], at[2]);
+      // as duas hélices do bimotor não giram em fase
+      m.rotation.z = k * 0.7;
+      props.push(m);
+    });
   }
   // luzes de navegação: vermelha na esquerda, verde na direita, branca na cauda;
   // farol anticolisão vermelho piscando em cima e estrobos brancos nas pontas
@@ -509,7 +836,7 @@ export function buildPlane(scene: Scene, spec: AircraftSpec, livery?: Livery): P
     root,
     meshes,
     update(dt, s, time) {
-      if (prop) prop.rotation.z += dt * (4 + s.engine * 75);
+      for (const prop of props) prop.rotation.z += dt * (4 + s.engine * 75);
       // trem: some quando recolhido pela metade (no monomotor, fixo, nunca)
       if (gearMesh) gearMesh.isVisible = visible && s.gear > 0.5;
       const on = visible && s.engine > 0.05;

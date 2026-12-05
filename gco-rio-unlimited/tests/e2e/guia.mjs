@@ -195,7 +195,8 @@ const mOpen = await mp.waitForFunction(() => window.__gco.guide().mapOpen && !do
 // toque no mapa marca o destino
 const mAt = await mp.evaluate(() => window.__gcoMap.toScreen(-200, 300));
 await mp.touchscreen.tap(mAt.x, mAt.y);
-await mp.waitForTimeout(300);
+// espera o toque chegar ao jogo (no CI, com a máquina ocupada, 300 ms fixos às vezes não bastavam)
+await mp.waitForFunction(() => !!window.__gco.guide().waypoint, null, { timeout: 30_000, polling: 200 }).catch(() => {});
 const mwp = await mp.evaluate(() => window.__gco.guide().waypoint);
 check("celular: tocar no minimapa abre o mapa, e um toque marca o destino", mOpen && !!mwp && Math.hypot(mwp.x + 200, mwp.z - 300) < 20, mwp ? `(${mwp.x.toFixed(0)}, ${mwp.z.toFixed(0)})` : "nada marcado");
 await mp.screenshot({ path: path.join(OUT, "guia-mapa-celular.png") });

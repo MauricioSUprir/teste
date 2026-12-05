@@ -6,6 +6,7 @@ import { VertexData } from "@babylonjs/core/Meshes/mesh.vertexData";
 import { PBRMaterial } from "@babylonjs/core/Materials/PBR/pbrMaterial";
 import { addWet } from "../../render/weatherMaterials";
 import type { Geo, RGBA, V3 } from "../favela/geo";
+import { FRAGATA } from "../../air/flight";
 import { AEROPORTO } from "./aeroporto";
 import { paintDigits, windsock } from "./buildAero";
 import type { OesteCtx } from "./buildOeste";
@@ -273,6 +274,19 @@ export function buildAeroporto(ctx: OesteCtx): { lights: number } {
   );
   rect(ps.x - 3, ps.x + 3, ps.z - 8.3, ps.z - 7.7, YELLOW);
   paintDigits(paint, "1", ps.x + 9, ps.z - 4, 0, -1, PY, { w: 1.6, h: 3, t: 0.4 }, YELLOW);
+  // vaga do avião de linha: linha de entrada desde a faixa do pátio e a barra de parada do nariz
+  const ls = AEROPORTO.linerStand;
+  const lnose = ls.z - (FRAGATA.length - FRAGATA.tail);
+  line(
+    [
+      [ls.x, L.z],
+      [ls.x, lnose],
+    ],
+    0.3,
+    YELLOW,
+  );
+  rect(ls.x - 4, ls.x + 4, lnose - 0.3, lnose + 0.3, YELLOW);
+  paintDigits(paint, "2", ls.x + 12, lnose + 4, 0, -1, PY, { w: 1.6, h: 3, t: 0.4 }, YELLOW);
 
   // ------------------------------------------------------------ luzes
   const poste = G(d, mats.metal, true, false);

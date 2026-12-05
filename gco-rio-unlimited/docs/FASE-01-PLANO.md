@@ -2503,6 +2503,103 @@ Ventania). Os aviões novos ficam para a próxima entrega (v0.19.1).
 - Os aviões novos ficam para a v0.19.1.
 - Não conferido num celular de verdade.
 
+### Aviões novos: bimotor Garça 10 e avião de linha Fragata 190 (v0.19.1, 05/12/2026)
+
+Segunda parte do pedido "tem que ter mais tipos de carros, motos e aviões".
+Até a v0.19.0 havia dois aviões pilotáveis (o jatinho Albatroz 7 e o
+monomotor Bem-te-vi 4), e os três aviões da IA eram todos Albatroz.
+
+**O que mudou para o jogador:**
+- **Garça 10**, bimotor turboélice executivo, na frente do hangar 2: asa
+  baixa reta, cauda em T, duas naceles em cima da asa com hélices de quatro
+  pás (pontas amarelas) e o trem que recolhe nas naceles. Decola em cerca de
+  340 m. O som junta o assobio da turbina e o ronco das hélices.
+- **Fragata 190**, avião de linha de corredor único, numa vaga nova (2) no
+  pátio, entre os portões e o jatinho: asa enflechada com winglets, dois
+  motores embaixo das asas, fileira de janelas, quatro portas, bequilha
+  dupla e trem principal com duas rodas de cada lado. É o maior, o mais
+  rápido e o mais pesado de pilotar (rola e vira devagar), e precisa de uns
+  950 m de pista. Entra e sai pela porta da frente.
+- **Aviões de linha na IA:** dos três aviões que saem dos portões, decolam,
+  dão a volta pelo mar e pousam, dois agora são Fragatas (pinturas vermelha
+  e grafite), e o Albatroz continua no portão do meio.
+
+**Como foi feito:**
+- `flight.ts`: os dois modelos novos no mesmo modelo de voo; cada avião
+  passou a dizer a sua caixa de colisão, de onde dá para entrar e onde fica
+  a porta (antes isso era decidido por "jato ou não").
+- `planeModel.ts`: os dois modelos 3D, feitos por código como os outros,
+  com um jeito novo de pôr janelas, portas e contornos em cima da casca do
+  corpo, e várias hélices por avião.
+- `routeAeroporto.ts`: a frota da IA (`AI_FLEET`) e a vaga de cada portão
+  calculada com o tamanho do avião (o nariz de todos para na mesma linha).
+- `aeroporto.ts` e `buildAeroporto.ts`: as vagas do avião de linha (com a
+  linha de entrada, a barra de parada do nariz e o número 2 pintados) e do
+  bimotor.
+
+**Como foi verificado:**
+- Tipos e unidade: `tsc` sem erros; 51 arquivos e 428 testes de
+  unidade passaram. Teste novo `avioes.test.ts` (8
+  testes):
+  - ids e nomes únicos; o Garça turboélice e o Fragata de linha;
+  - o Fragata o maior e o mais lento para rolar; o Garça entre o monomotor e
+    o jatinho;
+  - cada um dos quatro aviões decola dentro da pista do aeroporto com mais
+    de 500 m de sobra e sobe (Albatroz 424 m, Bem-te-vi 340 m, Garça 343 m,
+    Fragata 956 m); o Fragata precisa da maior corrida e o Garça menos que o
+    jatinho;
+  - no chão o nariz sobe o bastante para decolar sem a cauda raspar;
+  - a toda e nivelado, cada um chega perto da sua velocidade máxima;
+  - freia e para bem antes do fim da pista;
+  - IA: dois Fragatas e um Albatroz, cada um com o nariz na linha de parada
+    do portão, e as asas de portões vizinhos sem se tocar;
+  - as vagas dos pilotáveis no pátio, longe dos portões e do jatinho, e o
+    bimotor fora do hangar.
+  - O teste das rotas da IA (`aeroporto-rotas.test.ts`) agora confere cada
+    avião com as suas medidas: as asas de 34 m do Fragata não entram no
+    terminal, nos hangares, nos bombeiros nem nos aviões parados.
+- Ponta a ponta, `avioes.mjs` (novo, entrou no CI): 16/16 verificações:
+  as vagas do Garça e do Fragata; a frota da IA (dois Fragatas e um
+  Albatroz) com o nariz na linha do portão; o aviso "Pilotar o Fragata 190"
+  na porta da frente e a entrada pelo E; o Fragata corre, sai do chão em
+  x −2540 (sobram 940 m de pista), sobe a 148 m sobre a pista com o trem
+  recolhido; o jogador desce pela porta da frente; o Garça entra com o motor
+  e o som de hélice ligados, sai do chão em x −3047 (menos pista que o
+  Fragata), sobe a 145 m e o jogador desce pela porta de trás; sem erros no
+  console. Também rodaram aqui `aviao.mjs` 17/17, `trafego.mjs` 11/11,
+  `frota.mjs` 36/36 e `guia.mjs` 19/19.
+- O `trafego.mjs` passou a conferir cada avião da IA na vaga do seu portão
+  (o Fragata para mais para trás que o jatinho).
+- Fotos tiradas aqui no perfil Alto (1280×720).
+- Desempenho (medido aqui, contando a malha de cada avião): Garça 10 com 11
+  chamadas de desenho e 1 344 triângulos, Fragata 190 com 9 e 1 846 (o
+  Albatroz tem 9 e 1 268). Somando o Garça, o Fragata parado e os dois
+  Fragatas da IA no lugar de dois Albatroz, são cerca de 20 chamadas e 4 500
+  triângulos a mais no aeroporto, contra uns 410 mil triângulos na vista do
+  pátio: menos de 1,5%. O FPS daqui (sem placa de vídeo) não serve de
+  medida.
+
+**Problemas achados (e corrigidos):**
+- No teste novo, o aviso para pilotar não aparecia na porta do Fragata: a
+  distância para entrar contava a partir do trem principal, que fica 12 m
+  atrás da porta. Passou para 16 m.
+- O `guia.mjs` falhou no CI da v0.19.0 no toque no mapa do celular ("nada
+  marcado"), sem relação com a frota: o teste esperava só 300 ms pelo toque.
+  Agora espera o destino aparecer (até 30 s).
+- O `frota.mjs` falhou no CI da v0.19.0 no freio do Relâmpago (5 km/h depois
+  de soltar o S): o carro já tinha parado, mas o S continuava apertado e ele
+  começou a dar ré antes de o teste soltar a tecla (a máquina do CI é mais
+  lenta). O teste agora espera a velocidade para a frente cair a zero
+  (contando a ré) e confere isso, e não a velocidade depois de soltar.
+- No teste novo, o Fragata "não subia acima de 140 m": subia, mas passou por
+  cima do morro que fica depois da pista, e a altura era medida a partir do
+  chão embaixo dele. Agora mede a partir da altura da pista.
+
+**Limites:**
+- Não há passageiros, bagagem nem missões com os aviões novos.
+- A ponte de embarque não se move até a porta do avião.
+- As hélices do Garça giram no mesmo sentido e não têm o disco borrado.
+
 ### Próximas entregas: pedidos de 04/12/2026
 
 Pedidos do proprietário em 04/12: guia de missão e mapa interativo (feitos na

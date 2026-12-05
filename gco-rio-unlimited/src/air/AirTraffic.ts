@@ -2,10 +2,9 @@ import type { Scene } from "@babylonjs/core/scene";
 import type { Mesh } from "@babylonjs/core/Meshes/mesh";
 import { AEROPORTO } from "../world/regiao/aeroporto";
 import { Aircraft } from "./AircraftSystem";
-import { ALBATROZ } from "./flight";
 import type { Livery } from "./planeModel";
 import { type Route, type RoutePoint, poseAt } from "./route";
-import { AI_GATES, apHoldRoute, apLandingRoute, apTakeoffRoute, apTaxiOutRoute, onApRunway, runwayClearS } from "./routeAeroporto";
+import { AI_FLEET, AI_GATES, apHoldRoute, apLandingRoute, apTakeoffRoute, apTaxiOutRoute, onApRunway, runwayClearS } from "./routeAeroporto";
 
 /**
  * Aviões da IA do aeroporto grande: cada um tem um portão e roda o ciclo
@@ -70,6 +69,11 @@ class AiPlane {
 
 export interface TrafficInfo {
   id: string;
+  /** Modelo (albatroz, fragata). */
+  model: string;
+  /** Vaga do portão deste avião. */
+  gateX: number;
+  gateZ: number;
   phase: TrafficPhase;
   x: number;
   y: number;
@@ -95,7 +99,7 @@ export class AirTraffic {
     this.hold = apHoldRoute();
     for (let i = 0; i < Math.min(count, AI_GATES.length); i++) {
       const g = AI_GATES[i]!;
-      const a = new Aircraft(scene, { spec: ALBATROZ, x: g.x, z: g.z, yaw: g.yaw }, AEROPORTO.floor, LIVERIES[i % LIVERIES.length]);
+      const a = new Aircraft(scene, { spec: AI_FLEET[i]!, x: g.x, z: g.z, yaw: g.yaw }, AEROPORTO.floor, LIVERIES[i % LIVERIES.length]);
       const legs = { out: apTaxiOutRoute(g, i), takeoff: apTakeoffRoute(i), landing: apLandingRoute(g, i) };
       this.planes.push(new AiPlane(a, i, legs));
     }
@@ -139,6 +143,9 @@ export class AirTraffic {
   info(): TrafficInfo[] {
     return this.planes.map((p) => ({
       id: p.a.id,
+      model: p.a.spec.id,
+      gateX: p.legs.out.pts[0]!.x,
+      gateZ: p.legs.out.pts[0]!.z,
       phase: p.phase,
       x: p.pose.x,
       y: p.pose.y,

@@ -59,7 +59,8 @@ await gco(() => window.__gco.setHour(10.5));
 {
   const t = await traffic();
   const air = t.filter((p) => p.phase === "decolagem" && !p.onGround);
-  const gates = t.filter((p) => p.phase === "portao" && GATES.some((x) => Math.abs(p.x - x) < 0.5) && Math.abs(p.z - 363) < 0.5 && p.onGround);
+  // cada um na vaga do seu portão (o nariz na linha de parada: o avião de linha fica mais para trás que o jatinho)
+  const gates = t.filter((p) => p.phase === "portao" && GATES.includes(p.gateX) && Math.hypot(p.x - p.gateX, p.z - p.gateZ) < 0.5 && p.onGround);
   check("três aviões da IA: um no circuito e dois nos portões", t.length === 3 && air.length === 1 && gates.length === 2, t.map(desc).join(" | "));
 }
 
@@ -181,7 +182,7 @@ const home = await ok(until(() => window.__gco.traffic()[1].phase === "portao", 
   const s = await gco(() => window.__amostras.map((a) => a[1]).filter((q) => q.phase === "pouso" && q.onGround));
   const lane = s.filter((q) => q.z > 220 && q.z < 330 && Math.abs(Math.cos(q.yaw)) < 0.05);
   const laneOk = lane.length > 3 && lane.every((q) => Math.abs(q.z - 250) < 0.6);
-  check("volta pela faixa de chegada e para de nariz no portão", home && laneOk && Math.abs(p.x - GATES[1]) < 0.5 && Math.abs(p.z - 363) < 0.5 && Math.abs(Math.sin(p.yaw)) < 0.01 && Math.cos(p.yaw) > 0.99, `${desc(p)}; ${lane.length} amostras na faixa`);
+  check("volta pela faixa de chegada e para de nariz no portão", home && laneOk && p.gateX === GATES[1] && Math.hypot(p.x - p.gateX, p.z - p.gateZ) < 0.5 && Math.abs(Math.sin(p.yaw)) < 0.01 && Math.cos(p.yaw) > 0.99, `${desc(p)}; ${lane.length} amostras na faixa`);
 }
 await gco(() => window.__gco.photo([-2330, 30, 300], [-2380, 4, 360]));
 await shot("5-portao");

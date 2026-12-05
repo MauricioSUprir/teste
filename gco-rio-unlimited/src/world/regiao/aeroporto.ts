@@ -58,6 +58,10 @@ export const AEROPORTO = {
   taxilane: { x0: -2740, x1: -1920, z: 300, entries: [-2700, -1950] as readonly number[] },
   /** Vaga do jatinho do jogador (no pátio, a leste dos portões, nariz para o sul). */
   playerStand: { x: -2000, z: 352, yaw: Math.PI },
+  /** Vaga do avião de linha pilotável (entre os portões e o jatinho, nariz para o sul). */
+  linerStand: { x: -2110, z: 362, yaw: Math.PI },
+  /** Vaga do bimotor pilotável: na frente do hangar 2, nariz para o sul (para a pista de táxi). */
+  twinStand: { x: -1695, z: 222, yaw: Math.PI },
   /**
    * Cerca do lado ar: trechos (linhas quebradas). O terminal fecha o vão do
    * meio; o portão de serviço (cancela) fica entre os dois trechos do leste.

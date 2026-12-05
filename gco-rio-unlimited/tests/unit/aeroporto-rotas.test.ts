@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
-import { ALBATROZ } from "../../src/air/flight";
 import { type Route, poseAt } from "../../src/air/route";
 import {
+  AI_FLEET,
   AI_GATES,
   AP_GATE,
   AP_HOLD_SHORT,
@@ -60,15 +60,20 @@ describe("aeroporto grande: rotas dos aviões da IA", () => {
   });
 
   it("no chão, as rodas ficam no pavimento e as asas e a cauda não entram no terminal, nos hangares, nos bombeiros nem nos aviões parados", () => {
-    const half = ALBATROZ.span / 2;
     const boxes = [
       { ...A.terminal, name: "terminal" },
       ...A.hangars.map((h, i) => ({ ...h, name: `hangar ${i}` })),
       { ...A.fire, name: "bombeiros" },
     ];
     for (const [ri, r] of [...outs, ...tos, ...lands].entries()) {
+      // cada avião com as suas medidas (os aviões de linha são bem maiores que o jatinho)
       const mine = AI_GATES[ri % AI_GATES.length]!;
-      const parked = AI_GATES.filter((g) => g !== mine).map((g) => ({ x0: g.x - half, x1: g.x + half, z0: g.z - ALBATROZ.tail, z1: g.z + 7.2, name: `avião no portão ${g.x}` }));
+      const spec = AI_FLEET[ri % AI_GATES.length]!;
+      const half = spec.span / 2;
+      const nose = spec.length - spec.tail;
+      const parked = AI_GATES.map((g, k) => ({ g, o: AI_FLEET[k]! }))
+        .filter(({ g }) => g !== mine)
+        .map(({ g, o }) => ({ x0: g.x - o.span / 2, x1: g.x + o.span / 2, z0: g.z - o.tail, z1: g.z + (o.length - o.tail) + 0.2, name: `avião no portão ${g.x}` }));
       for (const p of r.pts) {
         if (!p.ground) continue;
         expect(onAirside(p.x, p.z, 0.5), `${r.name}: rodas fora do pavimento em (${p.x.toFixed(1)}, ${p.z.toFixed(1)})`).toBe(true);
@@ -77,8 +82,8 @@ describe("aeroporto grande: rotas dos aviões da IA", () => {
         const pts = [
           [p.x + Math.cos(p.yaw) * half, p.z - Math.sin(p.yaw) * half],
           [p.x - Math.cos(p.yaw) * half, p.z + Math.sin(p.yaw) * half],
-          [p.x - fx * ALBATROZ.tail, p.z - fz * ALBATROZ.tail],
-          [p.x + fx * 7, p.z + fz * 7],
+          [p.x - fx * spec.tail, p.z - fz * spec.tail],
+          [p.x + fx * nose, p.z + fz * nose],
         ];
         for (const [x, z] of pts) {
           for (const b of [...boxes, ...parked]) {
@@ -97,11 +102,13 @@ describe("aeroporto grande: rotas dos aviões da IA", () => {
   });
 
   it("no ar: acima do estol, asa até 43° e pelo menos 30 m acima do chão longe da pista", () => {
-    for (const r of [...tos, ...lands, hold]) {
+    // a rota de espera é de todos: vale o estol mais alto da frota
+    const stall = (k: number) => (k < 0 ? Math.max(...AI_FLEET.map((f) => f.stall)) : AI_FLEET[k]!.stall);
+    for (const [r, k] of [...tos.map((r, i) => [r, i] as const), ...lands.map((r, i) => [r, i] as const), [hold, -1] as const]) {
       for (const p of r.pts) {
         expect(Math.abs(p.roll)).toBeLessThanOrEqual(0.75 + 1e-9);
         if (p.ground) continue;
-        expect(p.v, `${r.name} s=${p.s.toFixed(0)}`).toBeGreaterThan(ALBATROZ.stall * 1.1);
+        expect(p.v, `${r.name} s=${p.s.toFixed(0)}`).toBeGreaterThan(stall(k) * 1.1);
         const nearRunway = p.x > R.x0 - 700 && p.x < R.x1 + 300 && Math.abs(p.z - R.z) < 80;
         if (nearRunway) continue;
         const gap = p.y - Math.max(0, region.height(p.x, p.z));
