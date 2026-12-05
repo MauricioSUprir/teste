@@ -3,7 +3,7 @@ import { createRng } from "../core/math";
 import type { Lane, RoadEdge, RoadGraph } from "../world/roads";
 import type { Vehicle } from "../vehicles/Vehicle";
 import type { VehicleSystem } from "../vehicles/VehicleSystem";
-import { CITY_CARS, VAN } from "../vehicles/specs";
+import { CAR_SPECS, CITY_CAR_WEIGHTS, CITY_MOTO_WEIGHTS, VAN, pickWeighted } from "../vehicles/specs";
 import { chooseChaseEdge, distanceField, incomingEdges } from "../police/pursuit";
 
 /**
@@ -438,12 +438,17 @@ export class TrafficSystem {
   private spawnOne(): void {
     const q = this.spawnPoint(60, 150);
     if (!q) return;
-    // uma em cada quatro é moto (a Faísca, de entrega, é a mais comum)
-    if (this.rng.next() < MOTO_TRAFFIC) this.addMoto(q.edge, q.s, this.rng.next() < 0.7 ? 0 : 1, this.rng.int(0, 6));
+    // uma em cada quatro é moto (a Faísca, de entrega, é a mais comum; scooter e trilha aparecem também)
+    if (this.rng.next() < MOTO_TRAFFIC) this.addMoto(q.edge, q.s, pickWeighted(CITY_MOTO_WEIGHTS, this.rng.next()), this.rng.int(0, 6));
     else {
-      // de cada oito carros, um é a van (a lotação; a primeira já é o 2º carro); os outros, carros de passeio
-      const model = this.rng.int(0, CITY_CARS - 1);
-      this.add(q.edge, q.s, ++this.carCount % 8 === 2 ? VAN : model, this.rng.int(0, 7));
+      // de cada oito carros, um é a van (a lotação; a primeira já é o 2º carro), e
+      // se nenhuma van estiver rodando, o próximo carro é van (no perfil Baixo há
+      // poucos carros e a conta de oito podia deixar a cidade sem lotação);
+      // os outros, sorteados com peso (esportivo é raro)
+      const model = pickWeighted(CITY_CAR_WEIGHTS, this.rng.next());
+      const n = ++this.carCount;
+      const noVan = n > 1 && !this.cars.some((c) => c.v.spec.id === CAR_SPECS[VAN]!.id);
+      this.add(q.edge, q.s, n % 8 === 2 || noVan ? VAN : model, this.rng.int(0, 7));
     }
   }
 

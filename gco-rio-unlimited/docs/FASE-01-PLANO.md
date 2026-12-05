@@ -2395,6 +2395,114 @@ sorteadas; a polícia e os banhistas só mudavam as cores.
   elas são cortadas nos triângulos do corpo.
 - Não conferido num celular de verdade.
 
+### Frota nova: picape, esportivo, perua, scooter e moto de trilha (v0.19.0, 05/12/2026)
+
+Primeira parte do pedido "tem que ter mais tipos de carros, motos e aviões".
+Até a v0.18.0 a cidade tinha três carros de passeio (Brisa, Sereno e
+Trilha), a van Mutirão, a ambulância Socorro e duas motos (Faísca e
+Ventania). Os aviões novos ficam para a próxima entrega (v0.19.1).
+
+**O que mudou para o jogador:**
+- **Três carros novos**, estacionados e no trânsito, e todos dá para dirigir:
+  - **Caçamba**, picape de cabine dupla com caçamba aberta (assoalho e
+    paredes por dentro, revestidos de preto), alta, pesada e com tração nas
+    quatro rodas;
+  - **Relâmpago**, esportivo baixo de dois lugares, o mais rápido da cidade e
+    raro na rua (1 em cada 20 carros, mais ou menos);
+  - **Viajante**, perua de família, com o teto indo até a traseira e uma
+    coluna a mais nos vidros.
+- **Duas motos novas**:
+  - **Cometa**, scooter de rodas pequenas, com escudo na frente das pernas,
+    assoalho para os pés, motor e câmbio balançando junto com a roda de trás
+    e um zumbido mais agudo;
+  - **Poeira**, moto de trilha alta, com garfo longo, para-lama alto, abas no
+    tanque, laterais de número, escapamento subindo até a rabeta e ronco de
+    um cilindro.
+- **Mistura na rua:** os carros de passeio são sorteados com peso (Brisa e
+  Sereno os mais comuns, depois Trilha, Caçamba e Viajante; o Relâmpago,
+  raro). Nas motos, a Faísca continua a mais comum, depois a Cometa, e a
+  Ventania e a Poeira aparecem menos. A van continua sendo 1 em cada 8
+  carros do trânsito.
+- Cada modelo novo tem o seu tanque (picape 76 L, esportivo 64 L, perua
+  52 L, scooter 7 L, trilha 9 L) e aparece pelo nome no painel.
+
+**Como foi feito:**
+- **Tudo por código**, como os carros e as motos de antes: nenhum modelo,
+  textura ou arquivo novo, e o download não cresceu.
+- **Caçamba** (`carModel.ts`): a carroceria é esculpida em anéis ao longo do
+  carro, e todo anel precisa ter o mesmo número de pontos. Na picape cada
+  anel ganhou três pontos a mais: dentro da caçamba eles descem pela parede
+  de dentro até o assoalho e vão até o meio; fora dela ficam no próprio
+  topo. Há estações coladas nas duas pontas da caçamba, para a tampa de trás
+  e a parede da cabine saírem retas. A parede da caixa de roda para abaixo
+  do assoalho.
+- **Colunas a mais** nos vidros (`pillars`), usadas na perua.
+- **Scooter e trilha** (`motoModel.ts`): cada estilo de moto tem as suas
+  medidas (inclinação e comprimento do garfo, eixo da balança, guidão,
+  pedaleiras, postura do piloto). Na scooter, os pés do piloto ficam no
+  assoalho e o motor fica na balança.
+- **Sorteio com peso** (`pickWeighted` em `specs.ts`): usa um número só do
+  gerador, como o sorteio antigo, então a cidade continua igual para a
+  mesma semente (só os modelos mudam).
+- Som da moto (`motoSoundRpm`) com uma faixa para cada estilo novo.
+
+**Como foi verificado:**
+- Tipos e unidade: tipos sem erro; 420/420 testes de unidade em 50 arquivos. Teste novo `frota.test.ts` (8 testes):
+  - cada modelo no lugar certo, com nome e id únicos;
+  - o sorteio com peso: proporções certas em 20 mil sorteios, nunca a van nem
+    a ambulância, o esportivo abaixo de 8%;
+  - a caçamba atrás da cabine, com o assoalho acima da caixa de roda e mais
+    de 20 cm abaixo da borda;
+  - as colunas da perua dentro dos vidros e longe da coluna do meio;
+  - o esportivo o mais baixo e o mais rápido; a picape mais alta, pesada e
+    com mais vão livre que os carros comuns;
+  - a scooter com rodas menores e mais lenta; a trilha com mais vão livre e
+    o banco mais alto;
+  - o tanque de cada carroceria e de cada moto, e o som das motos novas.
+- Ponta a ponta, `frota.mjs` (novo, entrou no CI): 36/36 verificações.
+  - Picape e perua estacionadas pela cidade, e o esportivo raro.
+  - Os três carros novos: entram, ficam nas quatro rodas, aceleram de pé em
+    2,5 s (Caçamba 57,9 km/h, Relâmpago 85,3 km/h, Viajante 45,5 km/h),
+    freiam, param e saem. O Relâmpago é o que mais acelera.
+  - Cometa e Poeira: o piloto senta no banco com as mãos a 6 cm do guidão e
+    os pés a 10 cm do apoio; as duas aceleram de pé (42,9 e 50,2 km/h),
+    freiam e param de pé.
+  - No trânsito, as duas motos novas andam com piloto (39 e 41 m em 3 s) e
+    a Caçamba aparece rodando.
+  - Nenhum erro na página.
+- Regressão aqui: `civico.mjs` 28/28 (agora com 2 vans no trânsito);
+  `moto.mjs` 21/21 e `trafego.mjs` 11/11.
+- Fotos tiradas aqui no perfil Alto (1280×720).
+
+**Problemas achados (e corrigidos):**
+- Nas primeiras fotos, o esportivo tinha duas placas pretas furando o capô:
+  a parede de dentro da caixa de roda tinha altura fixa, e o capô dele é
+  baixo. Agora ela para abaixo da lataria em todos os carros.
+- A scooter tinha um escudo reto, como uma tábua, e a lanterna ficava
+  escondida dentro do corpo de trás. O escudo ficou arredondado e a lanterna
+  foi para a ponta.
+- A trilha tinha o tanque e as abas como bolas e a rabeta grossa demais. As
+  abas viraram placas retas e a rabeta ficou fina.
+- No teste novo, as mãos do piloto não chegavam no guidão da scooter
+  (0,25 m) nem no da trilha (0,14 m): o guidão estava baixo e longe. Agora a
+  scooter tem a coluna de direção alta e o guidão recuado, e o piloto das
+  duas se inclina um pouco mais para a frente.
+- `civico.mjs` falhou de novo no CI da v0.18.0: nenhuma van Mutirão no
+  trânsito (0 de 5 carros). Com poucos carros no perfil Baixo, a conta de "1
+  em cada 8" podia deixar a cidade sem lotação por um bom tempo. Agora,
+  além dessa conta, se nenhuma van estiver rodando, o próximo carro do
+  trânsito é uma van.
+
+**Limites:**
+- A caçamba é vazia e não leva carga nem gente.
+- O esportivo não tem aerofólio nem faróis escamoteáveis; os faróis de
+  todos os carros continuam embutidos e discretos.
+- A Poeira anda no asfalto como as outras motos: ainda não há terra,
+  trilha nem física de fora de estrada.
+- Os pneus de cravo da trilha são lisos no desenho.
+- Os aviões novos ficam para a v0.19.1.
+- Não conferido num celular de verdade.
+
 ### Próximas entregas: pedidos de 04/12/2026
 
 Pedidos do proprietário em 04/12: guia de missão e mapa interativo (feitos na

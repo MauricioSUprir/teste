@@ -47,6 +47,29 @@ Android e iOS com o mesmo código.
 
 ## Estado atual
 
+**v0.19.0 (05/12/2026), frota nova:** primeira parte do pedido "mais tipos
+de carros, motos e aviões".
+- **Três carros novos**, estacionados e no trânsito, todos dirigíveis: a
+  picape **Caçamba** (caçamba aberta, cabine dupla, tração nas quatro), o
+  esportivo **Relâmpago** (baixo, o mais rápido da cidade e raro na rua) e a
+  perua **Viajante** (teto até a traseira).
+- **Duas motos novas:** a scooter **Cometa** (rodas pequenas, escudo de
+  pernas, assoalho para os pés, zumbido agudo) e a moto de trilha **Poeira**
+  (alta, garfo longo, para-lama alto, escapamento subindo até a rabeta).
+- A rua sorteia os modelos com peso: Brisa e Sereno continuam os mais
+  comuns; o esportivo aparece pouco.
+- Correção: a van Mutirão às vezes sumia do trânsito no perfil Baixo; agora,
+  se nenhuma estiver rodando, o próximo carro é uma van.
+- **Limites:** a caçamba não leva carga; não há terra nem física de fora de
+  estrada para a trilha; os aviões novos ficam para a v0.19.1.
+
+![A frota nova na orla](docs/imagens/v0190-1-fila.jpg)
+![Caçamba aberta da picape](docs/imagens/v0190-3-cacamba.jpg)
+![Esportivo Relâmpago](docs/imagens/v0190-4-esportivo.jpg)
+![Perua Viajante](docs/imagens/v0190-6-perua.jpg)
+![Na scooter Cometa](docs/imagens/v0190-12-na-scooter.jpg)
+![Moto de trilha Poeira](docs/imagens/v0190-11-trilha-lado.jpg)
+
 **v0.18.0 (05/12/2026), 15 estilos de gente:** o item 10 da lista.
 - **15 estilos**, cada um com as suas roupas, calçados, acessórios e cores:
   praia, saída de praia, casual, esporte, social, executivo, operário,

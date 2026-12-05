@@ -2,8 +2,8 @@
  * Modelos de carro e de moto fictícios da cidade. Medidas em metros, massa em
  * kg, potência em watts. Os nomes são próprios do jogo (nenhuma marca real).
  */
-export type BodyType = "hatch" | "sedan" | "suv" | "van";
-export type MotoStyle = "rua" | "esporte";
+export type BodyType = "hatch" | "sedan" | "suv" | "van" | "picape" | "esportivo" | "perua";
+export type MotoStyle = "rua" | "esporte" | "scooter" | "trilha";
 
 /** O que motor, câmbio e suspensão precisam saber de qualquer veículo. */
 export interface DriveSpec {
@@ -54,6 +54,14 @@ export interface CarSpec extends BaseSpec {
   windows?: { spans: Array<[number, number]>; height: number };
   /** Caixa de colisão do habitáculo: comprimento (fração do carro) e deslocamento para a frente (fração). Padrão [0,42; −0,04]. */
   cabin?: [number, number];
+  /**
+   * Caçamba aberta (picape, v0.19.0): de `t0` a `t1` a carroceria não tem
+   * tampa; as paredes têm `wall` m de espessura e o assoalho fica na altura
+   * `floor` (m do chão).
+   */
+  bed?: { t0: number; t1: number; floor: number; wall: number };
+  /** Colunas pretas a mais nos vidros das laterais (t de cada uma), além da coluna do meio. */
+  pillars?: number[];
 }
 
 /** Moto (v0.12.0): duas rodas no meio, tração atrás; `width` é a largura do guidão. */
@@ -195,12 +203,125 @@ export const CAR_SPECS: readonly CarSpec[] = [
     windows: { spans: [[0.67, 0.86]], height: 0.72 },
     cabin: [0.84, -0.02],
   },
+  {
+    // picape de cabine dupla com caçamba aberta (v0.19.0)
+    kind: "car",
+    id: "cacamba",
+    name: "Caçamba",
+    body: "picape",
+    length: 5.2,
+    width: 1.88,
+    height: 1.82,
+    wheelbase: 3.1,
+    track: 1.6,
+    wheelRadius: 0.37,
+    wheelWidth: 0.24,
+    clearance: 0.24,
+    mass: 1900,
+    power: 135_000,
+    topSpeed: 47,
+    drive: "all",
+    profile: {
+      belt: [[0, 0.78], [0.012, 1.02], [0.03, 1.08], [0.6, 1.1], [0.7, 1.08], [0.9, 1.02], [0.975, 0.9], [1, 0.66]],
+      roof: [[0.385, 1.1], [0.392, 1.74], [0.42, 1.81], [0.62, 1.82], [0.67, 1.74], [0.78, 1.08]],
+      roofPanel: [0.4, 0.64],
+    },
+    bed: { t0: 0.045, t1: 0.375, floor: 0.8, wall: 0.05 },
+    cabin: [0.38, 0.08],
+  },
+  {
+    // esportivo baixo de dois lugares (v0.19.0): raro na rua, o mais rápido da cidade
+    kind: "car",
+    id: "relampago",
+    name: "Relâmpago",
+    body: "esportivo",
+    length: 4.46,
+    width: 1.92,
+    height: 1.22,
+    wheelbase: 2.62,
+    track: 1.64,
+    wheelRadius: 0.34,
+    wheelWidth: 0.27,
+    clearance: 0.11,
+    mass: 1380,
+    power: 300_000,
+    topSpeed: 75,
+    drive: "all",
+    profile: {
+      belt: [[0, 0.6], [0.025, 0.76], [0.07, 0.84], [0.28, 0.86], [0.55, 0.83], [0.72, 0.76], [0.92, 0.64], [0.985, 0.54], [1, 0.42]],
+      roof: [[0.1, 0.85], [0.24, 1.1], [0.36, 1.2], [0.48, 1.22], [0.54, 1.18], [0.7, 0.8]],
+      roofPanel: [0.33, 0.51],
+    },
+    tumble: 0.42,
+    cabin: [0.34, 0.0],
+  },
+  {
+    // perua (station wagon) de família (v0.19.0): o teto vai até a traseira
+    kind: "car",
+    id: "viajante",
+    name: "Viajante",
+    body: "perua",
+    length: 4.62,
+    width: 1.76,
+    height: 1.5,
+    wheelbase: 2.68,
+    track: 1.5,
+    wheelRadius: 0.31,
+    wheelWidth: 0.2,
+    clearance: 0.15,
+    mass: 1320,
+    power: 96_000,
+    topSpeed: 52,
+    drive: "front",
+    profile: {
+      belt: [[0, 0.6], [0.02, 0.8], [0.05, 0.9], [0.12, 0.93], [0.62, 0.95], [0.7, 0.92], [0.92, 0.83], [0.978, 0.7], [1, 0.52]],
+      roof: [[0.025, 0.9], [0.05, 1.38], [0.1, 1.48], [0.58, 1.5], [0.63, 1.44], [0.75, 0.95]],
+      roofPanel: [0.06, 0.6],
+    },
+    pillars: [0.2],
+  },
 ];
 
 /** Carros comuns de passeio (os três primeiros): estacionados e no trânsito. A van entra de vez em quando; a ambulância só nos hospitais. */
 export const CITY_CARS = 3;
 export const VAN = 3;
 export const AMBULANCE = 4;
+export const PICAPE = 5;
+export const ESPORTIVO = 6;
+export const PERUA = 7;
+
+/**
+ * Carros de passeio da cidade (índice em CAR_SPECS e peso no sorteio): os
+ * três de sempre, a picape e a perua; o esportivo é raro. A van entra à
+ * parte (uma vaga em cada sete, um carro em cada oito do trânsito).
+ */
+export const CITY_CAR_WEIGHTS: ReadonlyArray<readonly [number, number]> = [
+  [0, 22],
+  [1, 22],
+  [2, 16],
+  [PICAPE, 15],
+  [PERUA, 15],
+  [ESPORTIVO, 5],
+];
+
+/** Motos da cidade: a Faísca é a mais comum, depois a scooter; a esportiva e a de trilha, menos. */
+export const CITY_MOTO_WEIGHTS: ReadonlyArray<readonly [number, number]> = [
+  [0, 45],
+  [2, 25],
+  [1, 15],
+  [3, 15],
+];
+
+/** Sorteio com pesos a partir de um número de 0 a 1 (um só número do gerador, como antes). */
+export function pickWeighted(table: ReadonlyArray<readonly [number, number]>, u: number): number {
+  const total = table.reduce((s, [, w]) => s + w, 0);
+  let x = Math.min(0.999999, Math.max(0, u)) * total;
+  for (const [i, w] of table) {
+    if (x < w) return i;
+    x -= w;
+  }
+  return table[table.length - 1]![0];
+}
 
 /**
  * Motos: a Faísca é a moto pequena de entrega e de trabalho (a mais comum na
@@ -245,6 +366,46 @@ export const MOTO_SPECS: readonly MotoSpec[] = [
     drive: "rear",
     seatHeight: 0.83,
     seatZ: -0.34,
+  },
+  {
+    // scooter (v0.19.0): rodas pequenas, assoalho para os pés e escudo na frente das pernas
+    kind: "moto",
+    id: "cometa",
+    name: "Cometa",
+    style: "scooter",
+    length: 1.86,
+    width: 0.7,
+    height: 1.16,
+    wheelbase: 1.3,
+    wheelRadius: 0.23,
+    wheelWidth: 0.11,
+    clearance: 0.13,
+    mass: 118,
+    power: 7_500,
+    topSpeed: 27,
+    drive: "rear",
+    seatHeight: 0.78,
+    seatZ: -0.3,
+  },
+  {
+    // moto de trilha (v0.19.0): alta, suspensão longa, para-lamas altos e pneus de cravo
+    kind: "moto",
+    id: "poeira",
+    name: "Poeira",
+    style: "trilha",
+    length: 2.12,
+    width: 0.82,
+    height: 1.24,
+    wheelbase: 1.44,
+    wheelRadius: 0.35,
+    wheelWidth: 0.11,
+    clearance: 0.3,
+    mass: 128,
+    power: 19_000,
+    topSpeed: 37,
+    drive: "rear",
+    seatHeight: 0.92,
+    seatZ: -0.3,
   },
 ];
 

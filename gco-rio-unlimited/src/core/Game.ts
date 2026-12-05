@@ -1554,6 +1554,13 @@ export class Game {
         const up = new Vector3(0, 1, 0).applyRotationQuaternionInPlace(v.root.rotationQuaternion!);
         return { id: v.id, model: v.spec.name, x: v.position.x, y: v.position.y, z: v.position.z, yaw: v.yaw, speed: v.speed, upY: up.y, moto: v.isMoto, lean: v.lean, fallen: v.fallen, dynamic: v.dynamic, driven: v.driven, rider: v.moto?.hasRider ?? false, health: v.cond.health, lastImpact: v.lastImpact, jolts: v.joltLog.slice(-12) };
       },
+      /** Leva um veículo parado para outro lugar (testes: tira da frente o carro do teste anterior). */
+      moveVehicle: (id: string, x: number, z: number, yaw: number) => {
+        const v = this.vehicles.vehicles.find((o) => o.id === id);
+        if (!v || v.driven) return false;
+        v.teleport(x, z, yaw, this.groundAt(x, z));
+        return true;
+      },
       /** O corpo do jogador está sentado na moto? (pai do corpo, quadril no mundo, inclinação) */
       rider: () => {
         const a = this.avatar;

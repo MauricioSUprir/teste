@@ -8,7 +8,7 @@ import type { ParkingSpot } from "../world/roads";
 import { type CarMasters, buildCarMasters, createCarMaterials } from "./carModel";
 import { type MotoMasters, buildMotoMasters } from "./motoModel";
 import { type CarState, burnStep } from "./condition";
-import { CAR_COLORS, CAR_SPECS, CITY_CARS, MOTO_COLORS, MOTO_SPECS, VAN } from "./specs";
+import { CAR_COLORS, CAR_SPECS, CITY_CAR_WEIGHTS, CITY_MOTO_WEIGHTS, MOTO_COLORS, MOTO_SPECS, VAN, pickWeighted } from "./specs";
 import { type DriveInput, Vehicle } from "./Vehicle";
 
 /** Quantos carros estacionados, por perfil (cada um custa triângulos e sombra). */
@@ -40,7 +40,7 @@ const pickCar = (drawn: number, i: number): number => (i % 7 === 3 ? VAN : drawn
 export class VehicleSystem {
   readonly vehicles: Vehicle[] = [];
   readonly masters: CarMasters[];
-  /** Moldes das motos (Faísca, Ventania). */
+  /** Moldes das motos (Faísca, Ventania, Cometa, Poeira). */
   readonly motoMasters: MotoMasters[];
   driven: Vehicle | null = null;
   /** Quem quer saber de batidas, fogo, explosões e tanque vazio. */
@@ -71,8 +71,9 @@ export class VehicleSystem {
     chosen.forEach((spot, i) => {
       const moto = rng.next() < MOTO_SHARE;
       // a Faísca (moto pequena) é a mais comum na rua; carros de passeio
-      // sorteados e, de cada sete vagas, uma com van (sem sorteio a mais: o resto da cidade fica igual)
-      const masters = moto ? this.motoMasters[rng.next() < 0.7 ? 0 : 1]! : this.masters[pickCar(rng.int(0, CITY_CARS - 1), i)]!;
+      // sorteados com pesos (o esportivo é raro) e, de cada sete vagas, uma
+      // com van (um número do gerador por vaga, como antes: o resto da cidade fica igual)
+      const masters = moto ? this.motoMasters[pickWeighted(CITY_MOTO_WEIGHTS, rng.next())]! : this.masters[pickCar(pickWeighted(CITY_CAR_WEIGHTS, rng.next()), i)]!;
       const palette = moto ? MOTO_COLORS : CAR_COLORS;
       const color = palette[rng.int(0, palette.length - 1)]!;
       // parado na rua: de um quarto a quase cheio
@@ -103,7 +104,7 @@ export class VehicleSystem {
     return this.track(v);
   }
 
-  /** Coloca uma moto nova (0 Faísca, 1 Ventania). */
+  /** Coloca uma moto nova (0 Faísca, 1 Ventania, 2 Cometa, 3 Poeira). */
   spawnMoto(index: number, color: number | readonly [number, number, number], position: Vector3, yaw: number): Vehicle {
     const rgb = typeof color === "number" ? MOTO_COLORS[color % MOTO_COLORS.length]! : color;
     const v = new Vehicle(`m${this.seq++}`, this.scene, this.motoMasters[index % this.motoMasters.length]!, rgb, position, yaw);

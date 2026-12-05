@@ -221,13 +221,16 @@ export function buildCarMasters(scene: Scene, spec: CarSpec, mats: CarMaterials,
     }
     return y;
   };
+  const bed = spec.bed;
+  const inBed = (t: number) => !!bed && t >= bed.t0 && t <= bed.t1;
   const bodyRing = (t: number) => {
     const w = Math.max(0.015, (W / 2) * plan(t));
     const yb = bottom(t);
     const yt = Math.max(yb + 0.04, belt(t));
     const h = yt - yb;
     const rb = Math.min(0.07, h / 4, w * 0.3);
-    const rt = Math.min(0.17, h / 3, w * 0.45);
+    // na caçamba a borda de cima é quase reta (a parede é fina)
+    const rt = inBed(t) ? Math.min(0.035, h / 3, w * 0.3) : Math.min(0.17, h / 3, w * 0.45);
     const pts: Array<[number, number]> = [[0, yb]];
     const kinds: string[] = [];
     pts.push([w - rb, yb]);
@@ -240,11 +243,35 @@ export function buildCarMasters(scene: Scene, spec: CarSpec, mats: CarMaterials,
     kinds.push("lado", "lado");
     arc(pts, w - rt - 0.012, yt - rt, rt, 0, Math.PI / 2, hi ? 4 : 2);
     for (let k = 0; k < (hi ? 4 : 2); k++) kinds.push("ombro");
-    pts.push([0, yt]);
-    kinds.push("topo");
+    if (bed) {
+      // picape: três pontos a mais em todo anel (o loft pede o mesmo número).
+      // Na caçamba: topo da parede, parede de dentro até o assoalho e o
+      // assoalho até o meio; fora dela os três ficam no próprio topo.
+      const xa = w - rt - 0.012;
+      const xi = Math.max(0.01, xa - bed.wall);
+      const open = inBed(t);
+      const yf = open ? Math.min(bed.floor, yt - 0.05) : yt;
+      pts.push([xi, yt], [xi, yf], [0, yf]);
+      kinds.push("topo", "cacamba", "cacamba");
+    } else {
+      pts.push([0, yt]);
+      kinds.push("topo");
+    }
     return { pts, kinds };
   };
-  const bodyParts = loft(stations(0, 1, hi ? 60 : 30), bodyRing, z, (kind) => (kind === "fundo" ? "fundo" : "pintura"));
+  // na picape, estações coladas nas pontas da caçamba (a tampa e a parede da cabine saem retas)
+  const bodyTs = stations(0, 1, hi ? 60 : 30);
+  if (bed) {
+    const e = 0.0005;
+    bodyTs.push(bed.t0 - e, bed.t0 + e, bed.t1 - e, bed.t1 + e);
+    bodyTs.sort((a, b) => a - b);
+  }
+  const bodyParts = loft(bodyTs, bodyRing, z, (kind, t) => {
+    if (kind === "fundo") return "fundo";
+    // a caçamba por dentro é revestida (plástico preto); fora dela, o mesmo topo pintado
+    if (kind === "cacamba") return inBed(t) ? "fundo" : "pintura";
+    return "pintura";
+  });
 
   // ---- habitáculo: vidros, colunas e teto ----
   const roofPts = spec.profile.roof;
@@ -287,6 +314,7 @@ export function buildCarMasters(scene: Scene, spec: CarSpec, mats: CarMaterials,
     if (win) return win.spans.some(([a, b]) => t >= a && t <= b) ? "vidro" : "pintura";
     // laterais: vidro, com a coluna B em preto e a coluna C pintada
     if (Math.abs(t - tB) < 0.014) return "plastico";
+    if (spec.pillars?.some((tp) => Math.abs(t - tp) < 0.012)) return "plastico";
     if (t < tp0 + 0.01 && spec.body !== "hatch") return "pintura";
     return "vidro";
   });
@@ -320,7 +348,11 @@ export function buildCarMasters(scene: Scene, spec: CarSpec, mats: CarMaterials,
     trimParts.push(partData(box(), new Vector3(s * (W / 2 - 0.04), spec.clearance + 0.05, 0), new Vector3(0.05, 0.08, spec.wheelbase - 2 * archR - 0.05)));
     // caixa de roda: parede interna escura atrás de cada roda
     for (const az of axles) {
-      trimParts.push(partData(box(), new Vector3(s * (spec.track / 2 - spec.wheelWidth / 2 - 0.06), r + 0.08, az), new Vector3(0.02, 2 * r + 0.1, 2 * archR)));
+      // a parede da caixa de roda para abaixo da lataria (o capô do esportivo é
+      // baixo) e, na caçamba, abaixo do assoalho
+      const tAx = (az + L / 2) / L;
+      const y1 = Math.min(2 * r + 0.13, belt(tAx) - 0.06, inBed(tAx) ? bed!.floor - 0.01 : Infinity);
+      trimParts.push(partData(box(), new Vector3(s * (spec.track / 2 - spec.wheelWidth / 2 - 0.06), (0.03 + y1) / 2, az), new Vector3(0.02, y1 - 0.03, 2 * archR)));
     }
     // retrovisores (pintados) na base da coluna A
     const tm = Math.min(tg1 - 0.03, 0.73);

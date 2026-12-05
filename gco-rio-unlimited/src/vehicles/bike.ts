@@ -1,4 +1,5 @@
 import { G } from "./dynamics";
+import type { MotoStyle } from "./specs";
 
 /**
  * Física da moto em funções puras (testáveis sem motor gráfico).
@@ -18,7 +19,7 @@ export const FALL_JOLT = 6.5;
 /** Moto parada no descanso lateral: tombada um pouco para a esquerda (rad, negativo = esquerda). */
 export const KICKSTAND_LEAN = -0.16;
 /** Litros no tanque de cada estilo. */
-export const MOTO_TANK = { rua: 12, esporte: 15 } as const;
+export const MOTO_TANK = { rua: 12, esporte: 15, scooter: 7, trilha: 9 } as const;
 /** Peso do piloto somado ao da moto na física (kg). */
 export const RIDER_MASS = 75;
 /** Aceleração lateral máxima com o guidão todo virado (m/s²): ~0,85 g, deitando ~40°. */
@@ -83,6 +84,11 @@ export function bikeRpm(carRpm: number): number {
  * um cilindro, ronca grave e pipocado; a Ventania, de quatro, grita alto.
  * Recebe a rotação simulada do carro (850 a 6.250).
  */
-export function motoSoundRpm(carRpm: number, style: "rua" | "esporte"): number {
-  return style === "rua" ? 650 + (carRpm - 850) * 0.55 : 900 + (carRpm - 850) * 1.1;
+export function motoSoundRpm(carRpm: number, style: MotoStyle): number {
+  if (style === "rua") return 650 + (carRpm - 850) * 0.55;
+  // scooter (Cometa): motorzinho com câmbio automático, zumbido mais agudo e constante
+  if (style === "scooter") return 820 + (carRpm - 850) * 0.62;
+  // trilha (Poeira): um cilindro grande, grave mas solto
+  if (style === "trilha") return 700 + (carRpm - 850) * 0.7;
+  return 900 + (carRpm - 850) * 1.1;
 }
