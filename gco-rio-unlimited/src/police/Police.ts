@@ -83,6 +83,8 @@ export class PoliceSystem {
   seen = false;
   /** O jogador está escondido num imóvel dele? (v0.20.0) */
   hideAtHome: () => boolean = () => false;
+  /** Fuga pelo mar (v0.24.0): quantas vezes mais rápido o alerta some (1 = normal). */
+  escapeBoost: () => number = () => 1;
   private spawnTimer = 0;
   private blockTimer = 8;
   private flash = 0;
@@ -546,7 +548,7 @@ export class PoliceSystem {
       }
     }
     // escondido num imóvel seu (v0.20.0), longe da vista: a polícia perde o rastro mais rápido
-    this.wanted.update(dt * hideBoost(this.hideAtHome(), this.seen), this.seen);
+    this.wanted.update(dt * hideBoost(this.hideAtHome(), this.seen) * (this.seen ? 1 : this.escapeBoost()), this.seen);
     this.ctx.siren(level > 0 && sirenDist < 200 ? sirenAt : null);
     if (level === 0) return;
     // bloqueio na rua à frente (alerta 3+), com o jogador correndo de carro

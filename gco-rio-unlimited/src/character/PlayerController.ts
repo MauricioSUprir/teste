@@ -118,12 +118,19 @@ export class PlayerController {
     this.cc.setPosition(this.centerFromFeet(feet, this.height));
     this.cc.setVelocity(Vector3.Zero());
     if (heading !== undefined) this.heading = heading;
+    // posto em pé acima da água (no píer, saindo do barco em que subiu
+    // nadando, v0.24.0): para de nadar; dentro da água, o próximo passo decide
+    if (this.swimming && this.water && feet.y > this.water.surface(feet.x, feet.z) + 0.25) this.swimming = false;
   }
 
   fixedStep(dt: number, intent: MoveIntent): void {
     if (intent.walkToggle) this.walking = !this.walking;
     const c0 = this.cc.getPosition();
-    this.waterDepth = this.water ? this.water.depth(c0.x, c0.z) : 0;
+    let depth = this.water ? this.water.depth(c0.x, c0.z) : 0;
+    // em pé numa estrutura acima da água (píer da marina, beira do cais, v0.24.0):
+    // seco. Caindo dela, assim que o pé chega na água, nada.
+    if (depth > 0 && !this.swimming && c0.y - this.height / 2 > this.water!.surface(c0.x, c0.z) + 0.25) depth = 0;
+    this.waterDepth = depth;
     // com folga: entra nadando a 1,3 m e só volta a andar abaixo de 1,1 m
     let swim = this.swimming ? this.waterDepth > SWIM_DEPTH - 0.2 : this.waterDepth > SWIM_DEPTH;
     // no raso, com o pé já encostado no fundo, volta a andar: nadando ele não

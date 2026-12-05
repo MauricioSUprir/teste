@@ -3124,6 +3124,214 @@ areia. O foco continua no crime: um tiro perto para o jogo e todo mundo foge.
 - Os quiosques das pontas têm o mesmo cardápio dos da cidade.
 - Barcos, lanchas e a marina são a próxima entrega (v0.24.0).
 
+### Barcos e lanchas (v0.24.0, 05/12/2026)
+
+Quinta parte dos pedidos da decisão 31: "barcos e lanchas". O foco continua
+no crime: o barco é mais um jeito de fugir. A polícia não tem barco, e no
+mar aberto, longe da vista dela, o alerta some mais rápido.
+
+**O que mudou para o jogador:**
+- **Três barcos pilotáveis**, todos feitos por código (sem modelo de fora):
+  - **Lancha Arraia 26** (7,8 m): rápida, até 21 m/s (uns 75 km/h). Acima
+    de uns 8 m/s levanta o bico e planeia; na curva deita para dentro.
+  - **Barco Garoupa** (9,4 m, de pesca): lento (8,5 m/s) e pesado, com
+    cabine; bate com menos estrago.
+  - **Bote Siri** (pequeno): 11 m/s, cala pouco e entra no raso.
+  - Os três sobem e descem com a onda (proa e popa em alturas diferentes),
+    deixam espuma atrás da popa e dois rastros em V (em cima da onda, mais
+    compridos quanto mais rápido) e têm o som do motor subindo com a
+    rotação.
+- **Marina do Cais:** saindo do cais do porto (Cais Velho), uma rampa de
+  madeira desce até um píer de 76 m mar adentro, sobre estacas, com quatro
+  dedos de cada lado, cabeços de amarração, luminárias e a placa. Seis
+  barcos ficam amarrados nas vagas (três lanchas, dois botes e um barco de
+  pesca). O piso tem colisão: anda-se nele.
+- **Colônia de Pescadores**, na ponta oeste da praia, logo a leste da pedra
+  da ponta: dois botes e um barco de pesca fundeados no raso, com boias
+  laranja.
+- **Dois barcos da IA** dão voltas ao largo: um barco de pesca devagar e
+  uma lancha passeando em frente à praia.
+- **Pilotar:** perto do barco aparece "Pilotar a/o ..." e o **E** (ou o
+  botão no celular) põe o jogador sentado no console (no Garoupa ele fica
+  na cabine). W acelera, S freia e dá ré, A/D viram; no controle, RT/LT e o
+  analógico. O barco precisa de água correndo no leme: parado, quase não
+  vira. A câmera segue de trás e nunca entra na água.
+- **Painel:** a velocidade, a marcha (MAR, RÉ ou RASO) e o **casco** no
+  lugar da lataria; barco não tem gasolina.
+- **Batidas:** bater no píer, nas pedras das pontas da praia ou em outro
+  barco faz o barco voltar um pouco e estraga o casco (o de pesca estraga menos); vibra o controle e o celular
+  como a batida de carro.
+  Com o casco zerado o barco afunda, o jogador cai na água (ou fica no píer,
+  se estiver ao lado dele), e o barco volta para a vaga 30 s depois, com o
+  jogador a mais de 150 m.
+- **Encalhar:** no raso o casco raspa no fundo e freia; chegando na areia o
+  barco para na beira, encalhado, sem subir nela ("Encalhou: dê ré (S) para
+  sair do raso"). De ré conta a popa, que está na água mais funda, e o
+  barco sai.
+- **Sair do barco:** acima de 6 m/s não deixa ("Diminua a velocidade").
+  Perto do píer, do cais ou da areia o jogador desce em terra; senão cai na
+  água nadando e volta a bordo pelo E. Longe da costa, onde não dá para
+  nadar, o jogo não deixa pular.
+- **Limite do mar:** a 1,4 km da praia o barco é segurado ("Mar aberto:
+  daqui o barco não passa").
+- **Fuga pelo mar:** no barco, em água com mais de 4 m e sem a polícia ver,
+  o alerta some 2,5 vezes mais rápido.
+- **Mapa e minimapa:** ícone "Ba" na marina e na colônia, nomes "Marina do
+  Cais" e "Colônia de Pescadores", e o mapa grande mostra mais mar (até
+  520 m da praia).
+- **Controles:** seção "Barco" na tela de Controles.
+- **Pedras das pontas da praia com colisão:** até aqui o jogador (e agora
+  os barcos) passavam por dentro delas. Quatro guarda-sóis que tinham
+  ficado dentro das pedras desde a praia maior saíram (eram 284, são 280) e
+  os banhistas não nascem mais lá dentro.
+
+**Como foi feito:**
+- `sea/boat.ts` (novo): a física pura do barco (sem motor gráfico): motor
+  com resposta suave, empuxo e arrasto do casco, leme que depende da água
+  correndo, deriva lateral, bico levantado ao planear, banda na curva,
+  casco seguindo a onda (`floatOnWaves`), raspar e encalhar no raso,
+  batida em obstáculo duro e o limite do mar. Devolve eventos (batida,
+  encalhou, limite) para o jogo reagir.
+- `sea/marina.ts` (novo): o píer, as vagas, a colônia, as voltas dos barcos
+  da IA, a colisão do píer (`pierSolid`) e a regra da fuga pelo mar.
+- `sea/boatModel.ts` (novo): os três barcos em 3D (casco com bico e
+  costado, console, para-brisa, cabine, motor de popa) e o lugar do
+  piloto. A esteira é posta no mundo a cada quadro, vértice por vértice, em
+  cima da onda. Barco e esteira somem a mais de 650 m da câmera
+  (`BOAT_DRAW_FAR`).
+- `sea/BoatSystem.ts` (novo): cria e anda com todos os barcos (parados, da
+  IA e o pilotado), a colisão entre barcos (retângulo de cada casco),
+  o estrago, o afundar e a volta para a vaga.
+- `sea/buildMarina.ts` (novo): o píer em 3D, com colisão no piso e nas
+  estacas.
+- `world/orla/coastRocks.ts` (novo): as pedras das pontas da praia (antes
+  números soltos em `nature.ts`) e a deformação delas; o contorno de cada
+  pedra na linha d'água sai da mesma conta do desenho e vira obstáculo duro
+  para o barco (`coastRockAt`). `nature.ts` passa a malha da pedra, já no
+  mundo, para a física (colisão do jogador). `layout.ts` tira os
+  guarda-sóis de dentro delas e `npc/beach.ts`, os banhistas.
+- `core/Game.ts`: entrar, pilotar e sair (como o avião), câmera, painel,
+  som, vibração, avisos e a API de testes dos barcos.
+- `character/PlayerController.ts`: em pé numa estrutura acima da água o
+  jogador fica seco; posto acima da água (saindo do barco) para de nadar.
+- `police/Police.ts` e `city/CityLife.ts`: a fuga pelo mar; a polícia trata
+  barco como avião (`piloting`).
+- `ui/*`, `core/events.ts`: painel de barco, legenda e nomes no mapa,
+  controles. `world/regiao/buildBairros.ts`: a altura do cais, para a
+  rampa.
+
+**Como foi verificado:**
+- Tipos e unidade: `tsc` sem erros; 55 arquivos e 493 testes de unidade
+  passaram. `boat.test.ts` (novo, 27 testes): cada barco chega perto da
+  velocidade máxima sem passar; anda para onde a proa aponta; solto vai
+  parando, e de ré anda devagar; o leme vira para o lado certo (de ré, ao
+  contrário) e parado não vira; a lancha escorrega de lado na curva e o
+  barco de pesca quase não; indo para a praia raspa no fundo e para antes
+  da areia; chegando rápido numa praia íngreme para na beira, sem quicar, e
+  sai de ré; encalhado com o meio do casco no seco, sai de ré; encalhado
+  sai de ré; bate no cais e avisa a velocidade; não sai
+  da área navegável; o casco segue a água e inclina com a onda; a lancha
+  levanta o bico e deita na curva; o piloto fica no convés; o píer sai do
+  cais; cada vaga em água funda, sem encostar em outro barco nem no píer;
+  saindo reto pela proa, nenhum barco da colônia bate em outro; as voltas
+  da IA em água funda, e o barco da IA faz a volta inteira sozinho; a fuga
+  pelo mar só vale no barco, em água funda e fora da vista da polícia; o
+  contorno das pedras na linha d'água bate com o tamanho delas; nenhum
+  barco fundeado fica dentro de pedra nem sai reto contra ela; as voltas da
+  IA não passam pelas pedras; na pedra o barco bate e volta. Em
+  `layout.test.ts`, nenhum guarda-sol, quiosque, palmeira, banco, posto ou
+  quadra dentro das pedras; em `beach.test.ts`, ninguém nasce dentro delas.
+- Ponta a ponta, `barcos.mjs` (novo, entra no CI): 30/30. Seis barcos na
+  marina, três na colônia e dois da IA, todos boiando na vaga; o piso do
+  píer acima da água e a rampa; desce a rampa e anda pelo píer; o aviso e o
+  E para pilotar, com o painel de barco (sem gasolina, com casco) e o
+  piloto sentado; S tira a lancha da vaga de ré; W e D levam para o mar;
+  sai da marina para o sul sem encostar no píer; passa de 60 km/h e
+  planeia; o casco segue a onda; a esteira fica em cima da onda (desvio
+  médio de 3 cm), toda atrás da popa; na curva deita para dentro; ao largo
+  o alerta some 2,5 vezes mais rápido; de frente para a praia encalha no
+  raso sem subir na areia e de ré sai (9,7 m em 6,9 s); bate no píer, estraga
+  o casco e não atravessa; sai no píer em terra firme; longe dele cai na
+  água nadando e volta a bordo pelo E; no mar aberto não deixa sair; com o
+  casco zerado afunda e o jogador fica no píer; os barcos da IA andam e
+  boiam; a lancha afundada volta para a vaga; o bote da colônia anda com o
+  piloto sentado atrás; o bote bate na pedra da ponta oeste (parou em
+  x = −442, a pedra corta a água em −449) e o jogador também não a
+  atravessa (topo da pedra a 9,8 m); o mapa com os barcos na legenda; sem
+  erros no console. Fotos em `docs/imagens/v0240-*`.
+- Regressão: no build final, `barcos.mjs` 30/30 e `smoke.mjs` 10/10; no
+  build anterior (o mesmo, sem os barcos sumirem a 650 m), `praia.mjs` 15/15
+  (com as pedras com colisão e os guarda-sóis tirados de dentro delas) e
+  `sea.mjs` 12/12; antes, num build sem as pedras, `aviao.mjs` 17/17.
+- Desempenho (medido aqui, v0.23.0 contra v0.24.0, a mesma máquina sem
+  placa de vídeo; "antes do corte" é a v0.24.0 sem o sumir a 650 m):
+
+  | | Baixo v0.23 | Baixo antes do corte | Baixo agora | Alto v0.23 | Alto antes do corte | Alto agora |
+  |---|---|---|---|---|---|---|
+  | Carregar até jogar | 33,5 s | 32,8 s | 31,6 s | 106,9 s | 110,2 s | 110,4 s |
+  | Triângulos na cena (tudo) | 1,589 M | 1,599 M | 1,599 M | 2,389 M | 2,400 M | 2,400 M |
+  | No começo (calçadão): na tela / chamadas | 0,81 M / 1 061 | 0,81 M / 1 143 | 0,80 M / 1 093 | 1,33 M / 2 539 | 1,33 M / 2 640 | 1,33 M / 2 566 |
+  | Na areia, olhando o mar | 0,60 M / 865 | 0,59 M / 896 | 0,58 M / 858 | 0,75 M / 1 507 | 0,75 M / 1 610 | 0,75 M / 1 540 |
+  | Na marina | 0,32 M / 493 | 0,33 M / 600 | 0,33 M / 600 | 0,50 M / 1 082 | 0,50 M / 1 287 | 0,50 M / 1 287 |
+  | Na colônia | 0,48 M / 679 | 0,45 M / 773 | 0,48 M / 766 | 0,60 M / 1 349 | 0,60 M / 1 519 | 0,58 M / 1 442 |
+  | Pilotando a lancha ao largo | | 0,40 M / 614 | 0,40 M / 586 | | 0,59 M / 1 334 | 0,59 M / 1 273 |
+
+  A entrega soma 55 malhas e 10,6 mil triângulos (menos de 1% da cena). O
+  que pesa são as chamadas de desenho: cada peça de barco é uma. Antes do
+  corte, os barcos eram desenhados de qualquer lugar (82 chamadas a mais no
+  começo no Baixo, 101 no Alto). Com o corte ficaram 32 a mais no Baixo e 27
+  no Alto, que devem ser os barcos a menos de 650 m dali (a colônia fica a
+  uns 440 m do começo). Perto da marina continuam 107 (Baixo) e 205 (Alto)
+  chamadas a mais: são os onze barcos e o píer, que ali estão à vista. Para
+  carregar, o Baixo ficou 1,9 s mais rápido e o Alto 3,5 s mais lento que a
+  v0.23.0. A mesma versão medida duas vezes aqui varia cerca de 1 s, então a
+  diferença do Alto pode ser real; a causa não foi separada. O FPS daqui
+  (sem placa de vídeo) não serve de medida.
+
+**Problemas achados (e corrigidos):**
+- **Lancha quicando na areia como numa parede.** A areia era tratada como
+  obstáculo duro. Agora o barco para na beira, encalhado, e uma batida
+  rápida estraga só metade.
+- **Encalhado não saía de ré.** O raspar no fundo olhava a proa (na areia)
+  até dando ré. Agora, de ré, olha a popa.
+- **Encalhado com o meio do casco no seco, nem a ré tirava.** A beira vai e
+  vem com a onda; quando a água baixava, o meio do casco ficava na areia e o
+  barco era segurado para qualquer lado. Agora o meio só segura indo para o
+  mais raso. Apareceu no `barcos.mjs` (de ré andou só 3 m em 6 s) e virou
+  teste de unidade.
+- **Jogador "nadando" em pé no cais e no píer.** A natação usava a fundura
+  do mar embaixo da estrutura. Agora, com o pé acima da água, fica seco;
+  caindo dela, nada assim que o pé chega na água.
+- **Quem voltava a bordo nadando e saía no píer continuava nadando** em
+  cima do piso. Agora, posto acima da água, para de nadar.
+- **Na colônia, o barco de pesca estava fundeado bem na frente de um
+  bote:** saindo reto, o bote batia nele. Foi para o lado, e um teste
+  confere o caminho livre de cada barco.
+- **A colônia inteira estava dentro da pedra da ponta oeste.** A pedra é só
+  desenho (sem colisão) e a conta da física dizia "água", então todos os
+  testes passavam; só a foto mostrou. A colônia foi para x = −416, ao lado
+  da pedra, as pedras ganharam colisão (jogador e barco) e um teste confere
+  que nenhum barco fica dentro de pedra.
+- **Rastro da lancha parecendo uma laje cinza.** A esteira era uma placa
+  reta presa ao barco; a onda passava por cima e ela aparecia embaixo
+  d'água. Agora acompanha a onda, e o `barcos.mjs` confere.
+- **Barcos desenhados a qualquer distância.** A medição de desempenho
+  mostrou 82 chamadas de desenho a mais no Baixo (101 no Alto) logo no
+  começo, no calçadão, com a marina a mais de 1 km. Cada peça do barco era
+  uma chamada, estivesse onde estivesse. Agora barco e esteira somem a mais
+  de 650 m da câmera.
+
+**Limites:**
+- A batida é medida em dois pontos do casco (proa e centro): de lado, um
+  barco pode encostar um pouco no píer ou em outro antes de bater. Barcos
+  parados não são empurrados.
+- Da água não dá para subir no píer (só voltando ao barco e saindo nele).
+- O piloto do Garoupa fica escondido na cabine.
+- Os barcos da IA fazem sempre a mesma volta e não desviam do jogador (a
+  batida estraga os dois).
+- Não há missões de barco ainda, nem a polícia de barco (a polícia aérea é
+  a entrega depois do mapa mais vivo).
+
 ### Próximas entregas: pedidos de 04/12/2026
 
 Pedidos do proprietário em 04/12: guia de missão e mapa interativo (feitos na

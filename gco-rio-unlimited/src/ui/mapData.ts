@@ -2,6 +2,7 @@
  * O que o minimapa e o mapa grande desenham e não muda durante o jogo: ruas,
  * becos das comunidades, litoral e nomes dos lugares. Montado uma vez.
  */
+import { COLONIA, PIER } from "../sea/marina";
 import type { Game } from "../core/Game";
 import { AEROPORTO } from "../world/regiao/aeroporto";
 import { AERO, COAST_EAST, COAST_WEST, DISTRICTS, MAP_LIMITS, PEDRA_DO_FAROL, lagoaAt } from "../world/regiao/plano";
@@ -141,6 +142,9 @@ export function mapGeometry(game: Game): MapGeometry {
   labels.push({ x: 0, z: 70, text: "Orla", kind: "bairro" });
   labels.push({ x: 0, z: game.layout.strips.waterEdge / 2, text: "Praia", kind: "marco" });
   labels.push({ x: PEDRA_DO_FAROL.x, z: PEDRA_DO_FAROL.z, text: "Pedra do Farol", kind: "marco" });
+  // barcos (v0.24.0)
+  labels.push({ x: PIER.x, z: PIER.z1 - 12, text: "Marina do Cais", kind: "marco" });
+  labels.push({ x: COLONIA.x, z: COLONIA.z - 22, text: COLONIA.name, kind: "marco" });
   // quadras da areia (v0.23.0): só aparecem de perto, como os nomes das ruas
   for (const c of game.layout.courts) labels.push({ x: c.x, z: c.z, text: c.kind === "volei" ? "Vôlei" : "Pelada", kind: "via" });
   const w = game.layout.strips.waterEdge;
@@ -154,7 +158,8 @@ export function mapGeometry(game: Game): MapGeometry {
     areas,
     labels,
     rocks: [{ x: PEDRA_DO_FAROL.x, z: PEDRA_DO_FAROL.z, r: PEDRA_DO_FAROL.r * 0.8 }],
-    limits: { x0: MAP_LIMITS.x0 - 40, x1: MAP_LIMITS.x1 + 40, z0: -300, z1: MAP_LIMITS.z1 + 30 },
+    // o mar vai até onde os barcos andam (v0.24.0: a volta do barco de pesca passa de −450)
+    limits: { x0: MAP_LIMITS.x0 - 40, x1: MAP_LIMITS.x1 + 40, z0: -520, z1: MAP_LIMITS.z1 + 30 },
   };
 }
 
@@ -179,6 +184,7 @@ export const PLACE_ICON: Record<string, [string, string]> = {
   ambulante: ["A", "#ffb347"],
   imovel: ["V", "#d8d2c4"],
   esconderijo: ["E", "#7ee08a"],
+  barcos: ["Ba", "#4fd1e8"],
   // pontos de facção (v0.21.0), na cor de quem manda neles
   "faccao-tubaroes": ["F", "#3d8fe8"],
   "faccao-carcaras": ["F", "#ff8a3d"],
@@ -206,6 +212,7 @@ export const PLACE_NAME: Record<string, string> = {
   ambulante: "Ambulante",
   imovel: "Imóvel à venda (vira esconderijo)",
   esconderijo: "Seu esconderijo",
+  barcos: "Barcos (marina e colônia)",
   "faccao-tubaroes": "Ponto dos Tubarões (aliados)",
   "faccao-carcaras": "Ponto dos Carcarás (rivais)",
   "faccao-jararacas": "Ponto das Jararacas (rivais)",

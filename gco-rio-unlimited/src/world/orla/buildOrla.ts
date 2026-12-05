@@ -18,6 +18,7 @@ import { type BuiltFavela, buildFavela } from "../favela/buildFavela";
 import { type BuiltPoints, buildFactionPoints } from "../favela/buildPoints";
 import { createFactionPoints } from "../favela/points";
 import { OrlaKit } from "./kit";
+import { buildMarina } from "../../sea/buildMarina";
 import { buildGround } from "./ground";
 import { buildWater } from "./water";
 import { SEA_LIMIT_Z, setSeabed } from "./sea";
@@ -112,6 +113,8 @@ export function buildOrla(scene: Scene, layout: OrlaLayout, collision: StaticCol
   const counters = t("balcões (dados)", () => createCounters(layout, region.net, lots, placeSpecs, roadPoles));
   const bairros = t("bairros", () => buildBairros(kit, region, [...lots, ...cityLotsAsDistrictLots(variety.lots)], counters));
   // hospitais, delegacias e o presídio: os dos bairros e os da cidade
+  // marina do Cais (v0.24.0): píer de madeira saindo do cais do porto, com os barcos amarrados
+  if (Number.isFinite(bairros.quayY)) t("marina", () => buildMarina(kit, bairros.quayY));
   const civic = civicSites([...lots, ...cityCivicLots(layout, variety.civic)]);
   const civicStats = t("prédios públicos", () => buildCivico(kit, civic));
   t("luzes", () => kit.cityLights.build());

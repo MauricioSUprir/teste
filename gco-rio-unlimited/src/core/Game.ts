@@ -47,9 +47,14 @@ import { addFavelaWalkways, buildRoadGraph, parkingSpots, type RoadGraph } from 
 import { WEAPONS } from "../combat/ballistics";
 import { canopyRect } from "../world/orla/postoArea";
 import type { BeachActivity } from "../npc/beach";
-import { SEA_LIMIT_Z, seaSurfaceAt, waterDepthAt } from "../world/orla/sea";
+import { SEA_LIMIT_Z, WATER_Y, seaSurfaceAt, waterDepthAt } from "../world/orla/sea";
 import { MAP_LIMITS, lagoaDepthAt, lagoaSurfaceAt } from "../world/regiao/plano";
 import { type Aircraft, AircraftSystem } from "../air/AircraftSystem";
+import { type Boat, BoatSystem } from "../sea/BoatSystem";
+import { type BoatInput, type BoatWorld, IDLE as BOAT_IDLE, boatSpeed, floatingState } from "../sea/boat";
+import { pilotSeat } from "../sea/boatModel";
+import { AI_BOAT_ROUTES, BOAT_SPOTS, pierSolid, seaEscapeBoost } from "../sea/marina";
+import { coastRockAt } from "../world/orla/coastRocks";
 import { AirTraffic, type TrafficPhase, playerNearRunway } from "../air/AirTraffic";
 import { ALBATROZ, BEMTEVI, FRAGATA, GARCA, type FlightInput, type FlightWorld, parkedState } from "../air/flight";
 import { AEROPORTO, airsideRects } from "../world/regiao/aeroporto";
@@ -87,6 +92,8 @@ const EYE_SWIM = 1.62;
  * com a animação de dirigir: medido no jogo (o quadril cai em cima do banco).
  */
 const RIDE_OFFSET = new Vector3(0, -1.0, 0.1);
+/** Até onde (z) os barcos vão mar adentro (a malha do mar acaba em −1540). */
+const BOAT_SEA_Z0 = -1400;
 
 export class Game {
   readonly bus = new EventBus<GameEvents>();
@@ -121,10 +128,13 @@ export class Game {
   vehicles!: VehicleSystem;
   /** Aviões pilotáveis do aeroporto (v0.15.0). */
   aircraft!: AircraftSystem;
+  /** Barcos e lanchas (v0.24.0): marina, colônia e os da IA. */
+  boats!: BoatSystem;
   /** Aviões da IA do aeroporto grande. */
   traffic!: AirTraffic;
   /** Testes: comando do avião no lugar do teclado. */
   private flightOverride: FlightInput | null = null;
+  private boatOverride: BoatInput | null = null;
   /** Personagens (carregados em segundo plano depois da tela de título). */
   characters: CharacterLibrary | null = null;
   private charactersPromise: Promise<CharacterLibrary | null> = Promise.resolve(null);
@@ -324,6 +334,21 @@ export class Game {
       this.traffic = new AirTraffic(scene);
       for (const m of this.traffic.shadowCasters) this.env.addShadowCaster(m);
     }
+    // barcos (v0.24.0): na marina do Cais Velho, na colônia de pescadores e os da IA ao largo
+    this.boats = new BoatSystem(scene, this.boatWorld(), BOAT_SPOTS(), AI_BOAT_ROUTES);
+    for (const m of this.boats.shadowCasters) this.env.addShadowCaster(m);
+    for (const b of this.boats.boats) this.registerBoat(b);
+    this.boats.onHit = (b, speed) => {
+      if (b !== this.boats.driven) return;
+      this.haptics.play({ kind: "batida", jolt: speed });
+      this.audio.crash(speed, 0);
+    };
+    this.boats.onSink = (b) => this.boatSunk(b);
+    this.boats.onEvent = (b, e) => {
+      if (b !== this.boats.driven) return;
+      if (e.kind === "encalhou") this.bus.emit("ui:toast", { message: "Encalhou: dê ré (S) para sair do raso" });
+      else if (e.kind === "limite") this.boatLimitToast();
+    };
     this.graph = buildRoadGraph(this.layout);
     addFavelaWalkways(this.graph, this.orla.favela);
     // estradas, via expressa e ruas dos bairros: trânsito, polícia, pedestres e minimapa
@@ -399,8 +424,15 @@ export class Game {
       hour: () => this.clockHour,
       setHour: (h) => this.setHour(h),
       haptic: (e) => this.haptics.play(e),
-      flying: () => !!this.aircraft.driven,
-      exitAircraft: (force) => this.exitAircraft(force),
+      piloting: () => !!this.aircraft.driven || !!this.boats.driven,
+      exitPiloted: (force) => {
+        this.exitAircraft(force);
+        this.exitBoat(force);
+      },
+      seaEscape: (seen) => {
+        const b = this.boats.driven;
+        return seaEscapeBoost(!!b, b ? waterDepthAt(b.state.x, b.state.z) : 0, seen);
+      },
     });
     // carros que a cidade pôs agora (os guardados na garagem) também dão para entrar
     for (const v of this.vehicles.vehicles) this.registerVehicle(v);
@@ -541,6 +573,15 @@ export class Game {
       this.vehicles.fixedStep(dt, this.player.feet);
       return;
     }
+    const boat = this.boats.driven;
+    if (boat) {
+      const d = i.getDrive();
+      this.boats.fixedStep(dt, this.boatOverride ?? (scene ? BOAT_IDLE : { throttle: d.throttle, steer: d.steer }));
+      // o jogador vai junto (cidade, mapa e carregamento por pedaços seguem o barco)
+      if (this.boats.driven) this.player.teleport(boat.position);
+      this.vehicles.fixedStep(dt, this.player.feet);
+      return;
+    }
     this.vehicles.fixedStep(dt, this.player.feet);
     // a pé (o carro pode ter sumido sem passar pela saída: garagem, prisão)
     this.player.setDriving(false);
@@ -572,6 +613,7 @@ export class Game {
     this.orla.places.update(dt, here, carNow ? carNow.position : null);
     this.post.setIndoor(this.orla.places.indoor);
     this.aircraft?.update(dt, here);
+    this.boats?.update(dt, here);
     if (this.traffic) {
       const who = this.aircraft.driven?.position ?? this.vehicles.driven?.position ?? this.player.feet;
       this.traffic.update(dt, playerNearRunway(who.x, who.y, who.z));
@@ -619,6 +661,11 @@ export class Game {
     }
     if (this.aircraft.driven) {
       this.flyUpdate(dt, look, playing);
+      if (this.settings.dynamicResolution && this.dynRes.update(frameMs, dt)) this.applyRenderScale();
+      return;
+    }
+    if (this.boats.driven) {
+      this.boatUpdate(dt, look, playing);
       if (this.settings.dynamicResolution && this.dynRes.update(frameMs, dt)) this.applyRenderScale();
       return;
     }
@@ -948,7 +995,7 @@ export class Game {
       id: a.id,
       position: a.position,
       radius: a.spec.reach,
-      getPrompt: () => (this.vehicles.driven || this.aircraft.driven || a.crashed ? null : `Pilotar o ${a.spec.name}`),
+      getPrompt: () => (this.vehicles.driven || this.aircraft.driven || this.boats.driven || a.crashed ? null : `Pilotar o ${a.spec.name}`),
       interact: () => {
         if (a.crashed) return "";
         this.enterAircraft(a);
@@ -960,7 +1007,7 @@ export class Game {
   }
 
   enterAircraft(a: Aircraft): void {
-    if (this.vehicles.driven || this.aircraft.driven || a.crashed) return;
+    if (this.vehicles.driven || this.aircraft.driven || this.boats.driven || a.crashed) return;
     this.aircraft.enter(a);
     this.player.setDriving(true);
     this.avatar.setVisible(false);
@@ -1009,6 +1056,186 @@ export class Game {
     a.hide();
   }
 
+  // ------------------------------------------------------------------ barcos (v0.24.0)
+
+  /** Água, píer e área navegável para os barcos. */
+  private boatWorld(): BoatWorld {
+    return {
+      depth: (x, z) => waterDepthAt(x, z),
+      surface: (x, z) => seaSurfaceAt(x, z),
+      // píer e as pedras das pontas da praia (bate e volta, não atravessa)
+      solid: (x, z) => pierSolid(x, z) || coastRockAt(x, z) !== null,
+      bounds: { x0: MAP_LIMITS.x0 + 20, x1: MAP_LIMITS.x1 - 20, z0: BOAT_SEA_Z0, z1: 120 },
+    };
+  }
+
+  private boatLimitAt = 0;
+  private boatLimitToast(): void {
+    if (this.simSeconds - this.boatLimitAt < 4) return;
+    this.boatLimitAt = this.simSeconds;
+    this.bus.emit("ui:toast", { message: "Mar aberto: daqui o barco não passa" });
+  }
+
+  private registerBoat(b: Boat): void {
+    const art = b.spec.kind === "lancha" ? "a" : "o";
+    this.interaction.register({
+      id: b.id,
+      position: b.position,
+      // do píer: o centro do barco fica a meio casco da passarela
+      radius: b.spec.length / 2 + 2.2,
+      getPrompt: () => (this.vehicles.driven || this.aircraft.driven || this.boats.driven || b.sunk ? null : `Pilotar ${art} ${b.spec.name}`),
+      interact: () => {
+        if (b.sunk) return "";
+        this.enterBoat(b);
+        if (this.input.lastDevice === "touch") return `${b.spec.name}: direcional para cima acelera, para baixo dá ré, para os lados vira. Usar sai`;
+        if (this.input.lastDevice === "gamepad") return `${b.spec.name}: gatilho direito acelera, esquerdo dá ré, analógico vira, X sai`;
+        return `${b.spec.name}: W acelera, S dá ré, A/D vira, E sai (perto do píer ou da areia, desce em terra)`;
+      },
+    });
+  }
+
+  enterBoat(b: Boat): void {
+    if (this.vehicles.driven || this.aircraft.driven || this.boats.driven || b.sunk) return;
+    this.boats.enter(b);
+    if (this.boats.driven !== b) return;
+    this.player.setDriving(true);
+    this.seatBoatPilot(b);
+    this.interaction.update({ x: 0, y: -999, z: 0 }, { x: 0, z: 1 });
+    this.lastPrompt = null;
+    this.bus.emit("interaction:focus", { prompt: null });
+    this.vehicleHudAt = 0;
+  }
+
+  /** Senta o piloto no banco do console (lancha) ou atrás, na cana do motor (bote); no barco de pesca fica na casaria. */
+  private seatBoatPilot(b: Boat): void {
+    const seat = pilotSeat(b.spec);
+    const r = this.avatar.root;
+    if (!seat) {
+      this.avatar.setVisible(false);
+      return;
+    }
+    r.parent = b.model.root;
+    r.position.set(seat.x, seat.y + RIDE_OFFSET.y, seat.z + RIDE_OFFSET.z);
+    r.rotation.set(0, 0, 0);
+    this.avatar.setVisible(true);
+  }
+
+  /**
+   * Sai do barco: perto do píer, do cais ou da areia, desce em terra firme;
+   * senão pula na água do lado (e nada). Longe demais da costa não deixa
+   * (passando do limite de nado não dá para voltar a nado). `force`: afundou,
+   * preso ou morto: sai de qualquer jeito, na água dentro do limite.
+   */
+  exitBoat(force = false): void {
+    const b = this.boats.driven;
+    if (!b) return;
+    const s = b.state;
+    if (!force && Math.abs(boatSpeed(s)) > 6) {
+      this.bus.emit("ui:toast", { message: "Diminua a velocidade para sair do barco" });
+      return;
+    }
+    const spot = this.boatExitSpot(b);
+    if (!spot && !force) {
+      this.bus.emit("ui:toast", { message: "Longe demais da costa para pular na água: chegue mais perto da praia ou do píer" });
+      return;
+    }
+    this.boats.exit();
+    this.player.setDriving(false);
+    const r = this.avatar.root;
+    if (r.parent) {
+      r.parent = null;
+      r.rotation.set(0, this.avatar.yaw, 0);
+    }
+    const at = spot ?? new Vector3(s.x, seaSurfaceAt(s.x, Math.max(s.z, SEA_LIMIT_Z + 4)), Math.max(s.z, SEA_LIMIT_Z + 4));
+    this.player.teleport(at, s.yaw);
+    this.rig.leaveVehicle();
+    this.rig.yaw = s.yaw;
+    this.avatar.yaw = s.yaw;
+    this.avatar.setVisible(true);
+    this.bus.emit("vehicle:state", { driving: false });
+    this.audio.updateEngine(false, 0, 0);
+  }
+
+  /** Onde o jogador desce do barco: chão firme por perto (píer, cais, areia) ou água do lado; null se for mar aberto. */
+  private boatExitSpot(b: Boat): Vector3 | null {
+    const s = b.state;
+    const f = { x: Math.sin(s.yaw), z: Math.cos(s.yaw) };
+    const rt = { x: f.z, z: -f.x };
+    const L = b.spec.length / 2;
+    const W = b.spec.beam / 2;
+    const offsets: Array<[number, number]> = [
+      [-(W + 0.9), 0],
+      [W + 0.9, 0],
+      [0, L + 1.2],
+      [-(W + 0.9), L * 0.6],
+      [W + 0.9, L * 0.6],
+      [-(W + 2.2), 0],
+      [W + 2.2, 0],
+      [0, L + 2.6],
+    ];
+    const mask = { collideWith: MASK.world };
+    let water: Vector3 | null = null;
+    for (const [ox, oz] of offsets) {
+      const x = s.x + rt.x * ox + f.x * oz;
+      const z = s.z + rt.z * ox + f.z * oz;
+      // piso do píer ou do cais embaixo do ponto (acima da água)
+      const hit = this.physics.raycast(new Vector3(x, s.y + 4, z), new Vector3(x, WATER_Y - 0.5, z), mask);
+      if (hit.hasHit && hit.hitPoint.y > seaSurfaceAt(x, z) + 0.2) return new Vector3(x, hit.hitPoint.y + 0.05, z);
+      const depth = waterDepthAt(x, z);
+      if (depth <= 0.05) return new Vector3(x, this.groundAt(x, z) + 0.1, z);
+      if (!water && z > SEA_LIMIT_Z + 4) water = new Vector3(x, seaSurfaceAt(x, z), z);
+    }
+    return water;
+  }
+
+  /** Quadro pilotando o barco: câmera atrás, painel, som, piloto sentado e sair. */
+  private boatUpdate(dt: number, look: { x: number; y: number }, playing: boolean): void {
+    const b = this.boats.driven!;
+    const s = b.state;
+    const spec = b.spec;
+    const speed = boatSpeed(s);
+    this.rig.updateVehicle(dt, look, { position: b.position, yaw: s.yaw, speed, length: spec.length + 1.5, height: spec.deck + 1.6 });
+    this.sceneCamera(dt);
+    // a câmera não mergulha
+    const camPos = this.rig.camera.position;
+    const sea = seaSurfaceAt(camPos.x, camPos.z);
+    if (camPos.y < sea + 0.5) camPos.y = sea + 0.5;
+    if (pilotSeat(spec)) this.avatar.ride(dt);
+    else this.avatar.setVisible(false);
+    if (playing && this.story.talking) this.story.menuInput(this.input.takeMenu());
+    this.vehicleHudAt -= dt;
+    if (this.vehicleHudAt <= 0) {
+      this.vehicleHudAt = 1 / 15;
+      this.bus.emit("vehicle:state", {
+        driving: true,
+        name: spec.name,
+        kmh: Math.abs(speed) * 3.6,
+        gear: 1,
+        gearText: s.aground ? "RASO" : s.engine < -0.05 ? "RÉ" : "MAR",
+        rpm: 700 + Math.abs(s.engine) * 5200,
+        fuel: 1,
+        health: b.hull,
+        boat: true,
+      });
+    }
+    if (playing && this.input.consumePressed("interact") && !this.story.skipLine()) this.exitBoat();
+    if (playing && this.input.consumePressed("camera")) this.bus.emit("ui:toast", { message: "Pilotando, a câmera fica atrás do barco" });
+    const cam = this.rig.camera.position;
+    this.audio.setListener(cam.x, cam.z, this.rig.yaw);
+    this.audio.update(dt, 0, 1);
+    // motor de popa: ronco agudo, a rotação sobe com o manete; o barco de pesca, mais grave
+    const base = spec.kind === "pesca" ? 600 : 1000;
+    const span = spec.kind === "pesca" ? 1900 : spec.kind === "bote" ? 3600 : 4600;
+    this.audio.updateEngine(playing, base + Math.abs(s.engine) * span, Math.abs(b.input.throttle), Math.abs(speed), 0);
+    if (playing) this.natureAudio(-100);
+  }
+
+  /** Barco afundou com o jogador: ele cai na água (perto da costa, se estava longe). */
+  private boatSunk(b: Boat): void {
+    this.bus.emit("ui:toast", { message: `${b.spec.name} afundou` });
+    this.exitBoat(true);
+  }
+
   private readonly registeredCars = new WeakSet<Vehicle>();
   /** Relógio da simulação (passos fixos jogando), para os testes esperarem tempo de jogo. */
   private simSeconds = 0;
@@ -1033,7 +1260,7 @@ export class Game {
   }
 
   enterVehicle(v: Vehicle): void {
-    if (this.vehicles.driven) return;
+    if (this.vehicles.driven || this.boats.driven) return;
     this.vehicles.enter(v);
     this.player.setDriving(true);
     if (v.isMoto) this.seatRider(v);
@@ -1488,10 +1715,10 @@ export class Game {
         return { x: c.x, y: c.y, z: c.z };
       },
       focus: () => this.interaction.focused?.id ?? null,
-      teleport: (x: number, z: number, yaw: number) => {
+      teleport: (x: number, z: number, yaw: number, y?: number) => {
         // nos morros o chão é alto: começa um pouco acima do piso
         const fav = this.orla.favela;
-        this.player.teleport(new Vector3(x, fav.inside(x, z) ? fav.surface(x, z) + 0.25 : this.groundAt(x, z) + 0.2, z), yaw);
+        this.player.teleport(new Vector3(x, y ?? (fav.inside(x, z) ? fav.surface(x, z) + 0.25 : this.groundAt(x, z) + 0.2), z), yaw);
         this.rig.yaw = yaw;
       },
       /** Comunidades: caminhos, casas, postes e altura do piso num ponto. */
@@ -1707,6 +1934,81 @@ export class Game {
       },
       /** Chão e água para o voo em (x, z). */
       flightGround: (x: number, z: number) => ({ ground: this.aircraft.world.ground(x, z), water: this.aircraft.world.water(x, z) }),
+      /** Barcos (v0.24.0): estado de cada um (os da marina e da colônia, depois os da IA). */
+      boats: () =>
+        this.boats.all.map((b) => ({
+          id: b.id,
+          model: b.spec.id,
+          kind: b.spec.kind,
+          home: b.home?.id ?? null,
+          place: b.home?.place ?? "ia",
+          ai: !!b.route,
+          x: b.state.x,
+          y: b.state.y,
+          z: b.state.z,
+          yaw: b.state.yaw,
+          pitch: b.state.pitch,
+          roll: b.state.roll,
+          speed: boatSpeed(b.state),
+          u: b.state.u,
+          engine: b.state.engine,
+          aground: b.state.aground,
+          hull: b.hull,
+          sunk: b.sunk,
+          visible: b.model.root.isEnabled(),
+          driven: b === this.boats.driven,
+          depth: waterDepthAt(b.state.x, b.state.z),
+          surface: seaSurfaceAt(b.state.x, b.state.z),
+        })),
+      /** Entra no barco da vaga (id da vaga: marina-0, colonia-1…), levando o jogador até ele. */
+      enterBoat: (home = "marina-0") => {
+        const b = this.boats.boats.find((q) => q.home?.id === home);
+        if (!b || b.sunk) return false;
+        this.player.teleport(b.position.add(new Vector3(0, 0.5, 0)));
+        this.enterBoat(b);
+        return this.boats.driven === b;
+      },
+      exitBoat: (force = false) => this.exitBoat(force),
+      /** Leva o barco pilotado (parado) para (x, z), virado para `yaw`. */
+      placeBoat: (x: number, z: number, yaw: number) => {
+        const b = this.boats.driven;
+        if (!b) return false;
+        b.state = floatingState(x, z, yaw, seaSurfaceAt(x, z));
+        b.sync();
+        this.player.teleport(b.position);
+        return true;
+      },
+      /** Comando do barco no lugar do teclado (null volta ao teclado). */
+      boatInput: (o: BoatInput | null) => {
+        this.boatOverride = o;
+      },
+      /** Estraga (ou, negativo, conserta) o casco do barco pilotado (testes). */
+      damageBoat: (amount: number) => {
+        const b = this.boats.driven;
+        if (!b) return false;
+        b.hull = Math.max(1, Math.min(100, b.hull - amount));
+        return true;
+      },
+      /** Fator de fuga pelo mar agora (1 = normal). */
+      seaEscape: () => {
+        const b = this.boats.driven;
+        return seaEscapeBoost(!!b, b ? waterDepthAt(b.state.x, b.state.z) : 0, false);
+      },
+      /** Piloto: onde está o corpo e se aparece. */
+      boatPilot: () => {
+        const r = this.avatar.root;
+        const p = r.getAbsolutePosition();
+        return { parented: !!r.parent, visible: this.avatar.meshes.some((m) => m.isVisible && m.isEnabled()), x: p.x, y: p.y, z: p.z };
+      },
+      /** Topo do que tem colisão em (x, z), de cima para baixo (piso do píer, cais, telhado). */
+      floorAt: (x: number, z: number, from = 40) => {
+        const hit = this.physics.raycast(new Vector3(x, from, z), new Vector3(x, -10, z), { collideWith: MASK.world });
+        return hit.hasHit ? hit.hitPoint.y : null;
+      },
+      /** Alerta: nível e quanto tempo sem a polícia ver (s). */
+      wantedInfo: () => ({ level: this.city.wanted.level, unseen: this.city.wanted.unseen }),
+      /** Água em (x, z): profundidade, superfície, píer. */
+      seaAt: (x: number, z: number) => ({ depth: waterDepthAt(x, z), surface: seaSurfaceAt(x, z), pier: pierSolid(x, z) }),
       /** Leva o carro dirigido (parado) para outro ponto. */
       moveCar: (x: number, z: number, yaw: number) => this.vehicles.driven?.teleport(x, z, yaw, this.groundAt(x, z)),
       story: () => this.story.debug(),

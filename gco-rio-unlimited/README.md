@@ -47,6 +47,52 @@ Android e iOS com o mesmo código.
 
 ## Estado atual
 
+**v0.24.0 (05/12/2026), barcos e lanchas:** quinta parte dos pedidos novos.
+- **Três barcos pilotáveis:** a **Lancha Arraia 26** (rápida: até uns 75
+  km/h, levanta o bico e planeia), o **Barco Garoupa** (de pesca, lento e
+  pesado) e o **Bote Siri** (pequeno, entra no raso). O casco sobe e desce com
+  a onda, empina ao acelerar e deita para dentro na curva.
+- **Marina do Cais:** um píer de madeira descendo do cais por uma rampa, com
+  dedos dos dois lados e seis barcos amarrados nas vagas. Na ponta oeste da
+  praia, ao lado da pedra, a **Colônia de Pescadores**, com dois botes e um
+  barco de pesca fundeados. Mais dois barcos da IA passeiam ao largo.
+- **Pilotar:** chegue perto e aperte **E** (ou o botão no celular). **W**
+  acelera, **S** freia e dá ré, **A**/**D** viram; no controle, gatilhos e
+  analógico. O painel mostra a velocidade e o casco (no lugar da lataria);
+  barco não usa gasolina.
+- **Batidas e encalhe:** bater no píer, nas pedras das pontas da praia ou em
+  outro barco estraga o casco; com o casco zerado o barco afunda (e volta
+  para a vaga depois). No raso o barco **encalha** na beira (não sobe na
+  areia): dê ré para sair.
+- **Esteira:** espuma branca atrás da popa e dois rastros em V, em cima da
+  onda; mais rápido, mais comprida.
+- **Sair do barco:** perto do píer, do cais ou da areia você desce em
+  terra; senão cai na água nadando e pode voltar a bordo pelo **E**. Longe
+  da costa (fora de onde dá para nadar) o jogo não deixa pular.
+- **Fuga pelo mar:** a polícia não tem barco. Ao largo (água funda) e sem
+  ser visto, o alerta some 2,5 vezes mais rápido.
+- **Mapa:** marina e colônia com ícone próprio (Ba) e nome.
+- **Correções:** andando no cais ou no píer, acima da água, o jogador não
+  "nada" mais em pé (o jogo usava a fundura do mar embaixo da estrutura). As
+  **pedras das pontas da praia** ganharam colisão: antes o jogador (e os
+  barcos) passavam por dentro delas; quatro guarda-sóis que tinham ficado lá
+  dentro desde a praia maior saíram (são 280 agora) e os banhistas não
+  aparecem mais dentro delas.
+- **Desempenho:** a entrega soma menos de 1% dos triângulos da cena. Barcos
+  a mais de 650 m da câmera não são desenhados.
+- **Limites:** a batida é medida em dois pontos do casco (proa e centro), e
+  os barcos parados não são empurrados; do mar não dá para subir no píer
+  (só voltando ao barco); o piloto do Garoupa fica escondido na cabine; os
+  barcos da IA fazem sempre a mesma volta.
+
+![A Marina do Cais vista de cima](docs/imagens/v0240-1-marina.jpg)
+![O píer, ao nível do piso](docs/imagens/v0240-2-pier.jpg)
+![Lancha planando a 75 km/h, com o painel de barco](docs/imagens/v0240-3-lancha-planando.jpg)
+![Lancha na curva, deitando para dentro](docs/imagens/v0240-4-lancha-curva.jpg)
+![A lancha vista de fora, com a esteira](docs/imagens/v0240-5-lancha-de-fora.jpg)
+![Colônia de Pescadores, ao lado da pedra da ponta](docs/imagens/v0240-6-colonia.jpg)
+![Marina e colônia no mapa](docs/imagens/v0240-7-mapa.jpg)
+
 **v0.23.0 (05/12/2026), praia maior:** quarta parte dos pedidos novos.
 - **Areia 30 m mais larga** (a beira foi de 58 m para 88 m do calçadão) e
   **mais comprida** (de 840 m para 1 040 m, até as pedras das pontas). O mar,

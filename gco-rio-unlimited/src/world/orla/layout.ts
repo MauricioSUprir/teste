@@ -1,4 +1,5 @@
 import { PRAIA, SHORE_SHIFT } from "./praia";
+import { coastRockAt } from "./coastRocks";
 import { createRng } from "../../core/math";
 
 /**
@@ -538,7 +539,9 @@ export function createOrlaLayout(seed = 2026): OrlaLayout {
     streetLights,
     palms,
     benches,
-    umbrellas,
+    // nenhum guarda-sol dentro das pedras das pontas (v0.24.0: elas ganharam
+    // colisão; quatro tinham ficado lá dentro desde a praia maior)
+    umbrellas: umbrellas.filter((u) => !coastRockAt(u.x, u.z, 3)),
     lifeguardPosts,
     courts,
     sidewalkTrees,

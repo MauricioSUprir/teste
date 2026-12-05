@@ -159,6 +159,20 @@ export const CONTROLS_HELP: readonly HelpSection[] = [
     ],
   },
   {
+    id: "barco",
+    title: "Barco",
+    device: "todos",
+    rows: [
+      { keys: ["E"], text: "perto do barco (na marina do Cais ou na colônia de pescadores): pilotar · pilotando: sair (perto do píer, do cais ou da areia, desce em terra; senão pula na água)" },
+      { keys: ["W", "S"], text: "acelerar · ré (S com o barco andando para a frente segura)" },
+      { keys: ["A", "D"], text: "virar (o barco precisa de água correndo no leme: parado, quase não vira)" },
+      { keys: ["Controle"], text: "RT / R2 acelera, LT / L2 dá ré, analógico esquerdo vira" },
+      { keys: ["Celular"], text: "o analógico acelera e vira; botão Sair" },
+      { keys: [], text: "Três barcos: a lancha Arraia (rápida, deita na curva e levanta o bico), o barco de pesca Garoupa (lento e pesado) e o bote Siri (pequeno, entra no raso). No raso o casco raspa e encalha: dê ré. Batida forte estraga o casco; zerado, o barco afunda." },
+      { keys: [], text: "Fuga: no barco, longe da areia e fora da vista da polícia, o alerta some bem mais rápido (a polícia não tem barco)." },
+    ],
+  },
+  {
     id: "lojas-historia",
     title: "Mapa, lojas, banco e história",
     device: "todos",

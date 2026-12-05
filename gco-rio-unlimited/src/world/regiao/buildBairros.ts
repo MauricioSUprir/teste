@@ -52,6 +52,8 @@ export interface BuiltBairros {
   lagoaBenches: number;
   /** Comércio de balcão (v0.17.0): lojas, carrinhos e caixas eletrônicos montados. */
   balcoes: BuiltBalcoes;
+  /** Altura do topo do cais do porto (m; NaN sem o cais). A marina (v0.24.0) desce dele. */
+  quayY: number;
 }
 
 type RGB = readonly [number, number, number];
@@ -743,9 +745,11 @@ export function buildBairros(kit: OrlaKit, region: Region, lots: readonly Lot[],
   // ------------------------------------------- cais, pátio, contêineres, guindastes
   const cais = net.roads.find((q) => q.plan.id === "cais");
   let containers = 0;
+  let quayY = Number.NaN;
   if (cais) {
     const d = "porto";
     const yTop = cais.y.reduce((a, b) => a + b, 0) / cais.y.length;
+    quayY = yTop;
     const P = PATIO;
     const concreto = G(d, matConcreto, false);
     const cx = (P.x0 + P.x1) / 2;
@@ -1012,7 +1016,7 @@ export function buildBairros(kit: OrlaKit, region: Region, lots: readonly Lot[],
   });
   const common = lots.filter((l) => !l.civic);
   const city = common.filter((l) => l.district === "cidade").length;
-  return { buildings: common.length - city, cityLots: city, triangles, meshes, containers: containers + oeste.containers, trees, lagoaBenches: lagoa?.benches ?? 0, balcoes };
+  return { buildings: common.length - city, cityLots: city, triangles, meshes, containers: containers + oeste.containers, trees, lagoaBenches: lagoa?.benches ?? 0, balcoes, quayY };
 }
 
 export interface TreeSpot {

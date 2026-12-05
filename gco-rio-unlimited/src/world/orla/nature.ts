@@ -7,7 +7,7 @@ import { PBRMaterial } from "@babylonjs/core/Materials/PBR/pbrMaterial";
 import { Color3 } from "@babylonjs/core/Maths/math.color";
 import { Matrix, Quaternion, Vector3 } from "@babylonjs/core/Maths/math.vector";
 import { createRng } from "../../core/math";
-import { ORLA_HALF_LENGTH, sandHeightAt } from "./layout";
+import { sandHeightAt } from "./layout";
 import { OrlaKit, scaleUVs, template } from "./kit";
 import { forestSpots } from "./forest";
 import { branchedTrunk, leafCardMaterial, leafCards, lobedCrown, scaledCrown } from "./trees";
@@ -16,7 +16,7 @@ import { addWet, addWind } from "../../render/weatherMaterials";
 import type { FavelaLayout } from "../favela/layout";
 import type { Region } from "../regiao/regiao";
 import { buildRelief } from "../regiao/buildRelevo";
-import { PRAIA, SHORE_SHIFT } from "./praia";
+import { COAST_ROCKS, rockNoise, rockSeed } from "./coastRocks";
 
 /**
  * Morros com mata, pedras nas pontas da praia, palmeiras e árvores de calçada.
@@ -82,24 +82,27 @@ function buildHills(kit: OrlaKit, fav: FavelaLayout, region: Region): PBRMateria
 
   // pedras nas pontas da praia (com mata por cima)
   const rockMat = textures.surface("pedra", { tile: 18, env: 0.3, tint: new Color3(0.82, 0.8, 0.78) });
-  const L = ORLA_HALF_LENGTH;
-  const blob = (name: string, mat: PBRMaterial, x: number, y: number, z: number, sx: number, sy: number, sz: number, cast = false) => {
-    const m = CreateSphere(name, { diameter: 1, segments: 40, updatable: true }, scene);
-    roughen(m, x * 0.13 + z * 0.07);
-    m.scaling.set(sx, sy, sz);
-    m.position.set(x, y, z);
-    // UV em metros aproximados para a textura não esticar
-    scaleUVs(m, Math.max(sx, sz) * 3, sy * 1.5);
-    m.material = mat;
-    kit.register(m, { cast });
-  };
   // pontas da praia: pedras na beira d'água (as estradas do litoral passam
-  // por trás delas, em z ≈ 20 a 60; o morro com mata agora é o próprio relevo)
-  // (v0.23.0: a praia foi até |x| = PRAIA.half e 30 m mar adentro; as pedras foram junto)
-  const dx = PRAIA.half - 420;
-  blob("pedra-ponta", rockMat, L + 96 + dx, -12, -62 + SHORE_SHIFT, 120, 46, 120, true);
-  blob("pedra-ponta-2", rockMat, L + 60 + dx, -6, -102 + SHORE_SHIFT, 42, 26, 50, true);
-  blob("morro-ponta-pedra", rockMat, -L - 90 - dx, -10, -70 + SHORE_SHIFT, 96, 40, 90, true);
+  // por trás delas, em z ≈ 20 a 60; o morro com mata agora é o próprio relevo).
+  // Medidas em coastRocks.ts (a mesma conta dá a colisão dos barcos)
+  for (const r of COAST_ROCKS) {
+    const m = CreateSphere(r.name, { diameter: 1, segments: 40, updatable: true }, scene);
+    roughen(m, rockSeed(r));
+    m.scaling.set(r.sx, r.sy, r.sz);
+    m.position.set(r.x, r.y, r.z);
+    // UV em metros aproximados para a textura não esticar
+    scaleUVs(m, Math.max(r.sx, r.sz) * 3, r.sy * 1.5);
+    // v0.24.0: com colisão (antes o jogador atravessava a pedra); a malha vai
+    // para o mundo já escalada, que é como a física a lê
+    m.bakeCurrentTransformIntoVertices();
+    // normais refeitas no mundo (a escala é desigual: girar as normais junto as entortaria)
+    const baked: number[] = [];
+    VertexData.ComputeNormals(m.getVerticesData(VertexBuffer.PositionKind)!, m.getIndices()!, baked);
+    m.updateVerticesData(VertexBuffer.NormalKind, baked);
+    m.material = rockMat;
+    kit.register(m, { cast: true });
+    collision.addMesh(m);
+  }
   return terrainMat;
 }
 
@@ -110,11 +113,7 @@ function roughen(m: Mesh, seed: number): void {
     const x = pos[i]!;
     const y = pos[i + 1]!;
     const z = pos[i + 2]!;
-    const n =
-      0.16 * Math.sin(x * 9 + seed) * Math.cos(z * 7 - seed) +
-      0.08 * Math.sin(y * 17 + x * 11 + seed * 2) +
-      0.05 * Math.cos(z * 23 - y * 13) +
-      (y > 0.15 ? 0.06 * Math.sin(x * 31 + z * 29) : 0);
+    const n = rockNoise(x, y, z, seed);
     const k = 1 + n;
     pos[i] = x * k;
     pos[i + 1] = y * (1 + n * 0.6);

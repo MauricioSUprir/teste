@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import { createRng } from "../../src/core/math";
 import { BEACH_ZONES, type BeachActivity, pickActivityBalanced, pickBeachSpot } from "../../src/npc/beach";
 import { beachChairs, createOrlaLayout } from "../../src/world/orla/layout";
+import { COAST_ROCKS, coastRockAt } from "../../src/world/orla/coastRocks";
 
 const layout = createOrlaLayout(2026);
 const chairs = beachChairs(layout.umbrellas);
@@ -26,6 +27,21 @@ describe("praia: quem faz o quê e onde", () => {
       if (s.activity === "cadeira") expect(s.chair).toBeGreaterThanOrEqual(0);
     }
     expect(n).toBeGreaterThan(500);
+  });
+
+  it("nas pontas da praia, ninguém nasce dentro das pedras", () => {
+    const rng = createRng(7);
+    for (const r of COAST_ROCKS) {
+      const player = { x: r.x - Math.sign(r.x) * 60, z: -40 };
+      let n = 0;
+      for (let i = 0; i < 400; i++) {
+        const s = pickBeachSpot(rng, layout.umbrellas, chairs, new Set(), player, 10, 80);
+        if (!s) continue;
+        n++;
+        expect(coastRockAt(s.x, s.z), `${s.activity} (${s.x.toFixed(1)}, ${s.z.toFixed(1)})`).toBeNull();
+      }
+      expect(n).toBeGreaterThan(200);
+    }
   });
 
   it("com pouca gente, a praia tem variedade (sorteio equilibrado)", () => {

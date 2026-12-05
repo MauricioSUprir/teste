@@ -1,6 +1,7 @@
 import type { Rng } from "../core/math";
 import type { UmbrellaSpec } from "../world/orla/layout";
 import { PRAIA, SHORE_SHIFT } from "../world/orla/praia";
+import { coastRockAt } from "../world/orla/coastRocks";
 
 /**
  * O que cada banhista está fazendo. Cada atividade tem lugar certo na praia:
@@ -106,7 +107,8 @@ export function pickBeachSpot(
   const L = PRAIA.half - 20;
   const ok = (x: number, z: number) => {
     const d = Math.hypot(x - player.x, z - player.z);
-    return Math.abs(x) < L && d >= minD && d <= maxD;
+    // nem dentro das pedras das pontas (v0.24.0: elas têm colisão)
+    return Math.abs(x) < L && d >= minD && d <= maxD && !coastRockAt(x, z, 1.5);
   };
   const alongX = () => Math.max(-L, Math.min(L, player.x + rng.range(-maxD, maxD)));
   const inZone = (zone: readonly [number, number]) => rng.range(zone[0], zone[1]);

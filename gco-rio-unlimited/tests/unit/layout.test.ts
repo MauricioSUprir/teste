@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { BUILDING_STYLES, ORLA_HALF_LENGTH, buildingHeight, createHillHeight, createOrlaLayout, pointInRect, rectsOverlap, sandHeightAt } from "../../src/world/orla/layout";
 import { PRAIA, SHORE_SHIFT } from "../../src/world/orla/praia";
+import { COAST_ROCKS, coastRockAt } from "../../src/world/orla/coastRocks";
 
 describe("layout da orla", () => {
   const L = createOrlaLayout(2026);
@@ -82,10 +83,19 @@ describe("layout da orla", () => {
       expect(Math.abs(u.x)).toBeLessThan(PRAIA.half - 20);
       for (const c of L.courts) expect(Math.abs(u.x - c.x) < c.hw + 3 && Math.abs(u.z - c.z) < c.hd + 3).toBe(false);
       for (const k of L.kiosks) expect(Math.hypot(u.x - k.x, u.z - k.z)).toBeGreaterThanOrEqual(6);
+      // nem dentro das pedras das pontas (que têm colisão desde a v0.24.0)
+      expect(coastRockAt(u.x, u.z, 3), `guarda-sol (${u.x.toFixed(1)}, ${u.z.toFixed(1)})`).toBeNull();
     }
     for (let i = 0; i < L.umbrellas.length; i++)
       for (let j = i + 1; j < L.umbrellas.length; j++)
         expect(Math.hypot(L.umbrellas[i]!.x - L.umbrellas[j]!.x, L.umbrellas[i]!.z - L.umbrellas[j]!.z)).toBeGreaterThanOrEqual(3.2);
+  });
+
+  it("pedras das pontas: nas pontas da areia e sem quiosque, palmeira, banco ou posto de salva-vidas dentro", () => {
+    for (const r of COAST_ROCKS) expect(Math.abs(Math.abs(r.x) - PRAIA.half)).toBeLessThan(70);
+    for (const k of ["kiosks", "palms", "benches", "lifeguardPosts"] as const)
+      for (const p of L[k] as ReadonlyArray<{ x: number; z: number }>) expect(coastRockAt(p.x, p.z, 3), `${k} (${p.x.toFixed(1)}, ${p.z.toFixed(1)})`).toBeNull();
+    for (const c of L.courts) for (const [dx, dz] of [[-1, -1], [1, -1], [-1, 1], [1, 1]] as const) expect(coastRockAt(c.x + dx * c.hw, c.z + dz * c.hd, 3)).toBeNull();
   });
 
   it("quadras de vôlei e de pelada ficam na areia seca nova, livres de quiosque e posto", () => {

@@ -798,8 +798,13 @@ export class Ui {
     this.touch?.setDriving(v.driving);
     if (!v.driving) return;
     el.querySelector("b")!.textContent = String(Math.round(v.kmh));
-    // avião: sem gasolina e lataria no painel (a marcha vira SOLO, TREM ou VOO)
-    el.classList.toggle("aviao", v.gearText !== undefined);
+    // avião: sem gasolina e lataria no painel (a marcha vira SOLO, TREM ou VOO);
+    // barco (v0.24.0): sem gasolina, a lataria vira o casco (a marcha: MAR, RÉ ou RASO)
+    const boat = v.boat === true;
+    el.classList.toggle("aviao", v.gearText !== undefined && !boat);
+    el.classList.toggle("barco", boat);
+    const latName = el.querySelector(".lataria em") as HTMLElement;
+    latName.textContent = boat ? "Casco" : "Lataria";
     el.querySelector(".gear")!.textContent = v.gearText ?? (v.gear < 0 ? "R" : String(v.gear));
     el.querySelector(".car-name")!.textContent = v.name;
     (el.querySelector(".rpm i") as HTMLElement).style.width = `${Math.min(100, (v.rpm / 6500) * 100).toFixed(0)}%`;

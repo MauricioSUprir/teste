@@ -17,8 +17,9 @@ dos Carcarás nas duas comunidades, que dá para tomar) e favelas nos morros
 (v0.22.0, Morro do Guindaste e Morro do Sino, com estrada de acesso, a facção
 nova das Jararacas e mais seis pontos) e praia maior (v0.23.0, areia 30 m mais
 larga e 200 m mais comprida, quatro quiosques nas pontas, quadras de vôlei e de
-pelada com gente jogando). Faltam barcos e lanchas e o mapa mais vivo; depois,
-a polícia aérea.
+pelada com gente jogando) e barcos e lanchas (v0.24.0, a Marina do Cais com
+seis barcos, a Colônia de Pescadores, dois barcos da IA ao largo e a fuga
+pelo mar). Falta o mapa mais vivo; depois, a polícia aérea.
 
 ## 1. Cidade viva e calendário
 
