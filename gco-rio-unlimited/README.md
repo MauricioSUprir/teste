@@ -47,6 +47,40 @@ Android e iOS com o mesmo código.
 
 ## Estado atual
 
+**v0.28.0 (05/12/2026), online, fase 1 "cidade com amigos":** jogar com
+amigos na mesma cidade, até 8 por sala.
+- **Como jogar junto:** no menu (título ou pausa), **Online**. Escolha um
+  nome e toque em **Criar sala**: sai um código de 5 letras (ex.: `K7M2P`).
+  Mande o código para os amigos; eles abrem o jogo, tocam em **Online**,
+  digitam o código e tocam em **Entrar**.
+- **Um vê o outro na cidade:** a pé (andando, correndo, pulando, nadando,
+  mirando), de carro, de moto (sentado, com as mãos no guidão), de lancha e
+  de avião, com o mesmo modelo e a mesma cor. O nome de cada um aparece em
+  cima da cabeça, na cor do jogador, e um ponto com o nome aparece no
+  minimapa e no mapa grande.
+- **Chat:** no computador, **T** abre e **Enter** manda; no celular, o
+  botão **Chat**. Enquanto você digita, o personagem não anda.
+- **Avisos** quando alguém entra ou sai. A **hora e o clima** são os de
+  quem criou a sala; se essa pessoa sai, a sala passa para quem está nela
+  há mais tempo.
+- **Cada um com o próprio jogo:** dinheiro, missões, carros, casas,
+  polícia, pedestres e trânsito continuam sendo de cada um. Os veículos
+  parados são os mesmos para todos: quando um amigo pega um carro, barco ou
+  avião parado, a cópia some do seu jogo (não ficam dois um dentro do
+  outro).
+- **Servidor gratuito:** fica no Render e dorme quando ninguém joga. A
+  primeira entrada do dia pode levar até 1 minuto (a tela avisa que está
+  acordando o servidor).
+- **Limites desta fase:** ainda não há tiro nem soco entre jogadores, não
+  dá para entrar no carro do amigo, e as estrelas da polícia são de cada
+  um. Isso vem nas próximas fases (PvP, polícia online, carona e crimes e
+  assaltos em grupo). Se a conexão cair, é preciso entrar na sala de novo
+  pelo menu. Detalhes em `docs/design/online.md`.
+
+**v0.27.0 (05/12/2026), capítulo 2 da história, "Cais Velho":** está no
+jogo, mas a documentação, as fotos e as medidas desta versão ficaram em
+`docs/rascunhos` (pausadas para o online) e entram aqui na retomada.
+
 **v0.26.0 (05/12/2026), polícia aérea:** o helicóptero da polícia, que
 entra nas estrelas altas.
 - **Com 3 estrelas, vem o helicóptero:** chega de longe (aviso e ícone no

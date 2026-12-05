@@ -504,6 +504,25 @@ export class MapScreen {
       g.fill();
       g.stroke();
     }
+    // online: os outros jogadores da sala, na cor de cada um, com o nome
+    const friends = game.online?.markers() ?? [];
+    if (friends.length) {
+      g.font = `800 12px ${FONT_TEXT}`;
+      for (const p of friends) {
+        const x = sx(p.x);
+        const y = sz(p.z);
+        g.fillStyle = p.color;
+        g.strokeStyle = "rgba(16,21,18,0.95)";
+        g.lineWidth = 2.5;
+        g.beginPath();
+        g.arc(x, y, 7, 0, Math.PI * 2);
+        g.fill();
+        g.stroke();
+        g.lineWidth = 3;
+        g.strokeText(p.name, x, y - 15);
+        g.fillText(p.name, x, y - 15);
+      }
+    }
     // destino marcado: alfinete
     const wp = game.waypoint;
     if (wp) pin(g, sx(wp.x), sz(wp.z));

@@ -21,6 +21,7 @@ trabalho intensivo, não versões simplificadas):
 | 8. Qualidade dos personagens | Personagens realistas (protagonista e NPCs): corpo com esqueleto e pele, rostos, cabelos e roupas; personalizáveis (roupas, acessórios, cabelo, tom de pele) e adaptáveis (altura, biotipo, idade) por um gerador paramétrico, com níveis de detalhe para rodar no celular | Pedido em 02/12/2026: trabalho intensivo |
 | 9. Movimento de tudo | Animações e física com acabamento: pessoas (andar, correr, gestos, transições suaves, pés no chão em rampas e degraus), carros (suspensão, rolagem, rodas, derrapagem), vida da cidade (pássaros, folhas, bandeiras, roupas no varal), mar (ondas que se movem de verdade, arrebentação, espuma), palmeiras ao vento | Pedido em 02/12/2026: trabalho intensivo |
 | 7. Identidade própria | Guia de identidade do jogo: HUD e menus com estilo próprio, ícones, sons de interface e vinheta sonora, marcas/lojas/rádios fictícias, placas de rua e sinalização da cidade, tela de carregamento com arte própria | Pedido em 02/12/2026 |
+| **Online** | Pedido de 05/12/2026: jogar com amigos. Fase 1 "cidade com amigos" (salas de até 8, ver os outros a pé e nos veículos, nome e ponto no mapa, chat); depois PvP, polícia online, carona e crimes em grupo | **Fase 1 no jogo em 05/12/2026 (v0.28.0)**; ver "Online, fase 1" abaixo e `design/online.md` |
 
 Entregas fora das etapas:
 - **Abertura em vídeo e logo oficial** (02/12/2026): vídeo enviado pelo proprietário
@@ -3636,6 +3637,144 @@ nas estrelas altas, com holofote à noite.
 - Ainda não há polícia de barco, nem helicóptero pilotável pelo jogador.
 - A volta de outro helicóptero depois de 45 s não foi vista no teste de
   ponta a ponta (o teste não espera o destroço sumir); está no código.
+
+### Online, fase 1: cidade com amigos (v0.28.0, 05/12/2026)
+
+O pedido "da um pause ... e começa o online, a única coisa que vc vai fazer
+agr é o online". O resto ficou pausado (o fechamento da v0.27.0 está em
+`docs/rascunhos`). A fase 1 é a base de todo o online: sala, os outros
+jogadores na cidade e o chat. O crime em grupo vem nas fases seguintes.
+
+**O que mudou para o jogador:**
+- **Menu Online** no título e na pausa: nome (2 a 16 letras, guardado no
+  aparelho), **Criar sala** (código de 5 letras e números, sem os que se
+  confundem) ou **Entrar** com o código de um amigo (maiúsculas,
+  minúsculas, espaço e traço tanto faz). A tela mostra a lista da sala, cada
+  um com a sua cor, e quem comanda a sala.
+- **Até 8 por sala.** Cada um vê os outros na cidade:
+  - a pé, com a roupa que cada um escolheu, andando, correndo, pulando,
+    agachando, nadando, armado, mirando e caindo;
+  - de carro e de moto (o mesmo modelo e a mesma cor; na moto, o corpo
+    sentado com as mãos no guidão), de lancha, barco ou bote e de avião;
+  - com o **nome em cima da cabeça**, na cor do jogador (some a 320 m), e um
+    **ponto no minimapa** (preso na borda quando o outro está longe) e no
+    mapa grande, com o nome.
+- **Chat:** T abre, Enter manda, Esc fecha; no celular, o botão Chat.
+  Enquanto o campo está aberto, as teclas vão só para o texto. As
+  mensagens somem depois de 14 s e voltam com o chat aberto.
+- **Avisos** de quem entra e sai. Quando quem criou a sala sai, ela passa
+  para quem está nela há mais tempo.
+- **A hora e o clima da sala** são os de quem a comanda; ao sair, o clima
+  volta ao das configurações.
+- **Cada um continua com o próprio jogo salvo.** Não dá para entrar no
+  carro de outro jogador nem estragá-lo; o trânsito de cada jogo desvia dos
+  carros dos outros jogadores.
+- **Veículos parados:** os carros e motos estacionados, os barcos da
+  marina e da colônia e os aviões do aeroporto são os mesmos em todos os
+  jogos. Quando um amigo pega um deles, a cópia parada some do seu jogo
+  (o carro sai da cidade; o barco e o avião voltam para a vaga depois,
+  longe de você).
+- **Selo no canto:** "Online", o código e quantos estão na sala.
+
+**Como foi feito** (detalhes em `docs/design/online.md`):
+- `net/protocol.ts` e `net/lobby.ts` (O1a): as mensagens, as conferências e
+  as salas, puros (sem rede nem 3D). O servidor (`server/index.mjs`, Node +
+  `ws`) usa esses dois arquivos direto, sem compilar.
+- `net/interp.ts`: buffer dos últimos 24 estados de cada jogador,
+  interpolação 200 ms atrás, relógio do servidor visto daqui.
+- `net/OnlineClient.ts`: a conexão (acorda o servidor que dorme, se
+  apresenta, cria ou entra, manda o estado 10 vezes por segundo e o chat).
+- `net/RemotePlayers.ts`: os outros jogadores em 3D (corpo, carro, moto,
+  barco, avião), usando os mesmos modelos do jogo.
+- `net/Online.ts`: junta tudo e aplica a hora e o clima da sala.
+- `ui/OnlineUi.ts`: a tela, o selo, o chat e os nomes em cima das cabeças.
+- `core/Game.ts`: o estado deste jogador (`netState`), a hora e o clima da
+  sala e a API de testes (`online`, `onlineStart`, `onlineSay`,
+  `onlineLeave`, `onlineClose`, `netState`).
+- `platform/input/Input.ts`: digitando num campo de texto, as teclas não
+  movem o personagem.
+- `vehicles/Vehicle.ts`, `city/CityLife.ts`: o carro de outro jogador não
+  leva dano e entra nos obstáculos do trânsito.
+- `sea/BoatSystem.ts` e `air/AircraftSystem.ts` (`take`), `core/Game.ts`
+  (`claimLocal`): a cópia parada do veículo que um amigo pegou some.
+- **Servidor no Render, plano gratuito** (`gco-rio-online`), criado em
+  05/12/2026: `https://gco-rio-online.onrender.com`. O log de início mostra
+  "GCO online: porta 10000, protocolo 1". Ele dorme sem ninguém jogando.
+
+**Como foi verificado:**
+- Tipos e unidade: `tsc` sem erros; unidade 566/566 (60 arquivos).
+  `online.test.ts` (O1a, 16 testes): nomes, chat e códigos limpos; estado
+  conferido (números no lugar, dentro do mundo); limite de mensagens;
+  origens; salas (criar, entrar, cheia, vagas e cores, dono passando
+  adiante, sala vazia some). `onlineClient.test.ts` (novo, 10 testes, com o
+  `Lobby` de verdade e uma conexão falsa): ângulo pelo caminho mais curto;
+  interpolação e teleporte longo pulando direto; troca de veículo; buffer
+  (repetido, fora de ordem, antes e depois); relógio do servidor; endereço
+  de `/saude`; criar, entrar, ver o outro, chat e sair com o dono passando
+  adiante; erros (nome curto, código impossível, sala que não existe,
+  conexão que cai); sair da sala e não mandar estado fora dela; acordar o
+  servidor antes de conectar.
+- Ponta a ponta, `online.mjs` (novo, entra no CI): 39/39 na quarta rodada.
+  Sobe o servidor de verdade numa porta local e abre dois jogos (Ana e
+  Beto), cada um com o próprio jogo salvo. Confere: o servidor de pé e
+  recusando outro site (403); Ana cria a sala pelo menu da pausa (código de
+  5 letras) e Beto entra digitando o código em minúsculas e com traço; a
+  lista, o selo "Online … 2/8" e o aviso de quem entrou; um vê o outro no
+  lugar certo, com o nome em cima da cabeça; andando, a posição acompanha
+  (no máximo 0,5 m de diferença andando, 0,2 m parado); carro (mesmo
+  modelo e lugar, corpo escondido, Beto não consegue entrar, o carro some
+  quando ela sai); moto (corpo sentado a 0,2 m do banco, animação de
+  pilotar); carro estacionado (o mesmo parado some do jogo do Beto); lancha
+  (chegou em 2,2 s, visível de perto, a lancha parada da mesma vaga some do
+  jogo do Beto) e avião (chegou em 1,6 s, o parado some); chat (T, Enter;
+  digitando o personagem não anda; HTML aparece como texto); hora e clima
+  da sala (no teste, o dado chegou ao Beto em 2,8 s e foi aplicado em 9,4
+  s, com os dois jogos lentos pela placa de vídeo simulada; o jogo confere
+  a cada 1 s); quem não comanda não muda a hora; sair da sala; quem
+  comanda fecha e a sala passa adiante; código que não existe; servidor
+  caindo; e, num terceiro jogo (Caio), o caminho pelo menu inicial (Online,
+  Criar sala, Jogar). Sem erros no console nos três.
+- O servidor do Render: o log de início diz que ele subiu. Daqui não deu
+  para conectar nele (a rede deste ambiente não deixa sair para esse
+  endereço), então a conexão de verdade pela internet ainda não foi testada
+  por mim; o teste de ponta a ponta usa o mesmo servidor numa porta local.
+
+**Problemas achados (e corrigidos):**
+- **O clima voltava ao das configurações sem motivo:** o jogo fazia isso a
+  cada mudança da conexão (acordando o servidor, conectando), mesmo sem ter
+  entrado numa sala. Agora só quando sai de uma sala.
+- **Pelo menu inicial, o "Jogar" podia ficar apagado:** criando a sala
+  antes de os gráficos ficarem prontos, o botão só acendia com outra
+  mudança na sala. Agora a tela se atualiza quando o jogo fica pronto (o
+  teste passa por esse caminho).
+- **A documentação falava em demora de 120 a 180 ms** do Brasil até o
+  servidor, sem medir. Trocado por "ainda não foi medida".
+- **O teste de ponta a ponta falhou em 5 de 34 na primeira rodada:** a
+  lancha, o avião e a hora da sala. Nenhum erro no console. Ao ir para a
+  marina e o aeroporto, o jogo de teste carrega a região nova, e com a
+  placa de vídeo simulada fica parado vários segundos; o teste esperava 1,5
+  s fixos. O teste agora espera o estado chegar (até 60 s) e anota quanto
+  levou, leva o Beto para perto para ver o modelo visível, e espera os dois
+  jogos voltarem a rodar liso antes de testar a hora.
+- **Dois veículos um dentro do outro:** a foto da lancha mostrou a lancha
+  da Ana e, no mesmo lugar, a lancha parada do jogo do Beto (os parados são
+  os mesmos nos dois jogos). Agora a cópia parada some quando um amigo pega
+  o veículo (carro, moto, barco ou avião); o teste confere os três casos.
+- **Texto com gênero:** a lista dizia "dono da sala: a hora e o clima são
+  os dele". Trocado por "comanda a sala (a hora e o clima vêm daqui)".
+
+**Limites:**
+- Sem tiro nem soco entre jogadores; polícia, pedestres, trânsito e
+  missões são de cada um (as estrelas de um não aparecem para o outro).
+- Conexão que cai não volta sozinha: é preciso entrar de novo pelo menu.
+- O servidor gratuito dorme sem ninguém e é um só, nos EUA; a demora do
+  Brasil não foi medida. A primeira entrada pode levar até 1 minuto.
+- Os veículos dos outros são desenhados mais simples: o carro não mostra
+  amassado nem fogo, e o avião vem sempre com a pintura padrão.
+- A mais de 450 m, o corpo do outro não é desenhado (o ponto no mapa
+  continua).
+- Se o amigo pegou um veículo parado antes de você entrar na sala, a cópia
+  parada continua no seu jogo.
 
 ### Próximas entregas: pedidos de 04/12/2026
 

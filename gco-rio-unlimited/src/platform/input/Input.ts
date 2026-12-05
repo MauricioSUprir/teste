@@ -43,8 +43,17 @@ export class Input {
   private readonly disposers: Array<() => void> = [];
   lastDevice: "keyboard" | "gamepad" | "touch" = "keyboard";
 
+  /** Solta todas as teclas seguradas (o jogador abriu o chat: não sai andando sozinho). */
+  releaseKeys(): void {
+    this.keys.clear();
+    this.mouseHeld.clear();
+    this.pressed.clear();
+  }
+
   constructor(private readonly canvas: HTMLCanvasElement) {
     const onKeyDown = (e: KeyboardEvent) => {
+      // digitando (chat do online, nome): as teclas são do texto, não do jogo
+      if (isTyping(e.target)) return;
       if (!this.enabled && e.code !== "Escape" && e.code !== "KeyP" && e.code !== "KeyM") return;
       const action = KEY_ACTIONS[e.code];
       if (action || MOVE_KEYS[e.code]) e.preventDefault();
@@ -263,4 +272,11 @@ export class Input {
   dispose(): void {
     for (const d of this.disposers) d();
   }
+}
+
+/** O foco está num campo de texto (as teclas vão para ele). */
+function isTyping(t: EventTarget | null): boolean {
+  if (!t || typeof (t as HTMLElement).tagName !== "string") return false;
+  const el = t as HTMLElement;
+  return el.tagName === "INPUT" || el.tagName === "TEXTAREA" || el.isContentEditable;
 }

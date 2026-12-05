@@ -6,8 +6,8 @@ export const GAME = {
   franchise: "Grand City Odyssey",
   short: "GCO",
   title: "Rio Unlimited",
-  version: "0.27.0",
-  milestone: "Fase 01: hospitais, delegacias e presídio",
+  version: "0.28.0",
+  milestone: "Fase 01: online, cidade com amigos",
 } as const;
 
 /** Paleta oficial (proposta "Tropical Freedom" enviada pelo proprietário). */

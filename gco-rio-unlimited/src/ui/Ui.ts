@@ -16,6 +16,7 @@ import { GUIDE_COLOR, type MapGeometry, PLACE_ICON, mapGeometry } from "./mapDat
 import { MapScreen, pin } from "./MapScreen";
 import { formatDistance } from "../world/guide";
 import { FONT_TEXT } from "./fonts";
+import { OnlineUi } from "./OnlineUi";
 
 const WEATHER_NAMES: Record<string, string> = { limpo: "Céu limpo", nublado: "Nublado", chuva: "Chuva", tempestade: "Tempestade" };
 
@@ -37,6 +38,7 @@ export class Ui {
   private fpsTimer = 0;
   private settingsReturn: "title" | "pause" = "title";
   private intro: Intro | null = null;
+  private onlineUi: OnlineUi | null = null;
   private readonly $ = <T extends HTMLElement = HTMLElement>(sel: string) => this.root.querySelector<T>(sel)!;
 
   constructor(private readonly root: HTMLElement) {
@@ -51,6 +53,7 @@ export class Ui {
         <nav class="menu">
           <button class="btn primary" data-act="play">Jogar</button>
           <button class="btn hidden" data-act="new-game">Novo jogo</button>
+          <button class="btn" data-act="online">Online</button>
           <button class="btn" data-act="settings">Configurações</button>
           <button class="btn" data-act="bench">Testar desempenho</button>
           <button class="btn" data-act="device">Meu aparelho</button>
@@ -111,6 +114,7 @@ export class Ui {
             <button class="btn primary" data-act="resume">Continuar</button>
             <button class="btn hidden" data-act="abort-mission">Desistir da missão</button>
             <button class="btn hidden" data-act="skip-prologue">Pular abertura</button>
+            <button class="btn" data-act="online">Online</button>
             <button class="btn" data-act="settings">Configurações</button>
             <button class="btn" data-act="controls">Controles</button>
             <button class="btn" data-act="device">Meu aparelho</button>
@@ -194,6 +198,22 @@ export class Ui {
       aviso.textContent = game.crashNotice;
       aviso.classList.remove("hidden");
     }
+    this.onlineUi = new OnlineUi(
+      this.root,
+      game,
+      {
+        back: (to) => {
+          this.hideAll();
+          this.show(to);
+        },
+        play: (from) => {
+          if (this.touch) void enterFullscreenLandscape();
+          if (from === "pause") game.resume();
+          else game.play();
+        },
+      },
+      !!this.touch,
+    );
     game.bus.on("game:state", ({ state }) => this.onState(state));
     game.bus.on("game:ready", () => this.setPlayReady(true));
     this.setPlayReady(game.ready);
@@ -338,6 +358,10 @@ export class Ui {
         break;
       case "new-game":
         this.openNewGame();
+        break;
+      case "online":
+        this.hideAll();
+        this.onlineUi?.open(game.state === "paused" ? "pause" : "title");
         break;
       case "close-new":
         this.hideAll();
@@ -759,6 +783,17 @@ export class Ui {
       }
       return [R + mx, R + mz, out];
     };
+    // online: os outros jogadores da sala, na cor de cada um (longe, presos na borda)
+    for (const p of game.online?.markers() ?? []) {
+      const [mx, mz, out] = toMap(p);
+      g.fillStyle = p.color;
+      g.strokeStyle = "rgba(16,21,18,0.95)";
+      g.lineWidth = 2;
+      g.beginPath();
+      g.arc(mx, mz, out ? 4 : 5.5, 0, Math.PI * 2);
+      g.fill();
+      g.stroke();
+    }
     for (const c of story?.contacts ?? []) {
       const [mx, mz] = toMap(c);
       g.fillStyle = "#ffd12e";
@@ -1048,6 +1083,7 @@ export class Ui {
 
   private hideAll(): void {
     for (const id of ["loading", "title", "novo", "pause", "settings", "controls", "device", "bench", "hud"]) this.$(`#${id}`).classList.add("hidden");
+    this.onlineUi?.close();
     this.touch?.setVisible(false);
   }
 

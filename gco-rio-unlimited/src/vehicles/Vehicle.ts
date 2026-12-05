@@ -106,6 +106,11 @@ export class Vehicle {
   /** Dirigido pela IA (trânsito ou polícia): a física não acorda o carro. */
   ai = false;
   /**
+   * De outro jogador do online (v0.28.0): só repete a posição que chega pela
+   * rede. Não dá para entrar nem estragar (cada um cuida do próprio carro).
+   */
+  remote = false;
+  /**
    * Motorista da IA dirigindo pela física (viatura perseguindo): comandos como
    * os do jogador. Com ele, o carro fica sempre simulado.
    */
@@ -347,6 +352,7 @@ export class Vehicle {
 
   /** Batida (ou tiro) vinda de fora: estraga a lataria como um tranco de `jolt` m/s. */
   damage(jolt: number): void {
+    if (this.remote) return;
     this.lastImpact = jolt;
     applyImpact(this.cond, jolt);
     this.onHit?.(this, jolt);

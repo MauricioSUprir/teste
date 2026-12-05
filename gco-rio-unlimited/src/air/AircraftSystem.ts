@@ -128,6 +128,19 @@ export class AircraftSystem {
     return this.planes.flatMap((p) => p.model.meshes);
   }
 
+  /**
+   * Online (v0.28.0): um amigo da sala pegou este avião (os parados são os
+   * mesmos em todos os jogos). Ele some daqui e volta para a vaga depois,
+   * como um destroço. O pilotado fica.
+   */
+  take(a: Aircraft): void {
+    if (a === this.driven || a.crashed) return;
+    a.state.crashed = "levado";
+    a.state.engine = 0;
+    a.state.throttle = 0;
+    a.hide();
+  }
+
   enter(a: Aircraft): void {
     if (a.crashed) return;
     this.driven = a;

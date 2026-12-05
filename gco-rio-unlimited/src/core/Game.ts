@@ -70,6 +70,8 @@ import { Guide, type GuideDest, type GuideView, WAYPOINT_REACHED } from "../worl
 import { type PlaceSpec, doorWorld, serviceWorld, toWorld, worldYaw } from "../world/places/places";
 import type { PlayerAvatar } from "../player/PlayerAvatar";
 import { poseRider } from "../player/riderPose";
+import { type ChatLine, DEFAULT_ONLINE_URL, Online } from "../net/Online";
+import { FLAG, type NetState, type NetVehicle } from "../net/protocol";
 import type { Character, CharacterLibrary } from "../characters/CharacterLibrary";
 import { PRAIA } from "../world/orla/praia";
 
@@ -138,6 +140,8 @@ export class Game {
   private boatOverride: BoatInput | null = null;
   /** Personagens (carregados em segundo plano depois da tela de título). */
   characters: CharacterLibrary | null = null;
+  /** Online (v0.28.0): criado quando o jogador abre o menu Online. */
+  online: Online | null = null;
   private charactersPromise: Promise<CharacterLibrary | null> = Promise.resolve(null);
   /** Pessoas montadas pela vitrine dos testes. */
   private readonly vitrine: Character[] = [];
@@ -556,6 +560,7 @@ export class Game {
     scene.onAfterAnimationsObservable.add(() => {
       try {
         this.poseMotoRider();
+        this.online?.poseRiders();
       } catch (e) {
         logError("pose do piloto", e, true);
       }
@@ -661,6 +666,8 @@ export class Game {
       this.audio.updateAirTraffic(n ? Math.max(0, 1 - n.d / 1500) ** 1.5 : 0, n?.power ?? 0);
     }
     this.env.update(dt);
+    // online: os outros jogadores andam (e este manda a posição) até com o jogo em pausa
+    this.online?.update(dt);
     const strike = this.climate.update(dt, this.rig.camera, this.state === "playing" || this.state === "title");
     if (strike) this.audio.thunder(strike.distance);
     if (this.state === "playing") this.tickClock(dt);
@@ -847,6 +854,129 @@ export class Game {
   }
 
   /** Troca o boneco de cápsulas pelo corpo com esqueleto (quando os personagens carregam). */
+  // ------------------------------------------------------------------ online
+
+  /** Endereço do servidor do online: o do site; nos testes (ou numa máquina local), ?online=ws://… troca. */
+  private onlineUrl(): string {
+    const q = this.opts.params.get("online");
+    if (q && /^wss?:\/\/[^\s]+$/i.test(q) && (this.testMode || /^ws:\/\/(localhost|127\.0\.0\.1)(:\d+)?\/?$/i.test(q))) return q;
+    const env = import.meta.env.VITE_ONLINE_URL as string | undefined;
+    return env && /^wss?:\/\//i.test(env) ? env : DEFAULT_ONLINE_URL;
+  }
+
+  /** O online (criado na primeira vez que o menu Online abre). */
+  openOnline(): Online {
+    if (this.online) return this.online;
+    this.online = new Online(
+      {
+        scene: this.scene,
+        characters: () => this.characters,
+        vehicles: this.vehicles,
+        claim: (v) => this.claimLocal(v),
+        netState: () => this.netState(),
+        eye: () => this.rig.camera.position,
+        applyWorld: (h, w) => this.applyRoomWorld(h, w),
+        restoreWorld: () => {
+          this.climate.set(this.settings.weather);
+          this.syncDaylight();
+        },
+        toast: (message) => this.bus.emit("ui:toast", { message }),
+        changed: () => this.bus.emit("online:changed", {}),
+        chat: (line: ChatLine) => this.bus.emit("online:chat", line),
+      },
+      this.onlineUrl(),
+    );
+    return this.online;
+  }
+
+  /**
+   * Online: um amigo pegou um veículo parado que também existe neste jogo (os
+   * carros, barcos e aviões parados são os mesmos em todos os jogos). O daqui
+   * some: o carro sai da cidade; o barco e o avião voltam para a vaga depois,
+   * longe do jogador. Só um parado do mesmo modelo, a até 4 m.
+   */
+  private claimLocal(v: NetVehicle): void {
+    const near = (x: number, z: number): boolean => Math.hypot(x - v.x, z - v.z) < 4;
+    if (v.k === "carro" || v.k === "moto") {
+      for (const c of this.vehicles.vehicles) {
+        // só os das vagas (v0 a v999), parados: nem o daqui, nem trânsito, nem de outro amigo
+        const slot = /^v(\d+)$/.exec(c.id);
+        if (!slot || Number(slot[1]) >= 1000 || c === this.vehicles.driven || c.ai || c.remote || c.spec.id !== v.id) continue;
+        if (near(c.position.x, c.position.z)) {
+          this.vehicles.remove(c);
+          return;
+        }
+      }
+      return;
+    }
+    if (v.k === "barco") {
+      const b = this.boats?.all.find((o) => !o.route && !!o.home && !o.sunk && o.spec.id === v.id && near(o.state.x, o.state.z));
+      if (b) this.boats.take(b);
+      return;
+    }
+    const a = this.aircraft?.planes.find((p) => !p.crashed && p.spec.id === v.id && near(p.state.x, p.state.z));
+    if (a) this.aircraft.take(a);
+  }
+
+  /** Hora e clima do dono da sala (só corrige o relógio quando ele está bem diferente). */
+  private applyRoomWorld(hour: number, weather: string): void {
+    let d = Math.abs(hour - this.clockHour) % 24;
+    if (d > 12) d = 24 - d;
+    if (d > 0.25) this.setHour(hour);
+    const kinds: readonly string[] = ["limpo", "nublado", "chuva", "tempestade"];
+    if (kinds.includes(weather) && weather !== this.climate.weather.kind) {
+      this.climate.set(weather as WeatherKind);
+      this.syncDaylight();
+    }
+  }
+
+  /** Estado deste jogador para os outros da sala: corpo, veículo, roupa, vida, hora e clima. */
+  netState(): NetState | null {
+    if (!this.player) return null;
+    const p = this.player;
+    const a = this.avatar;
+    const pc = this.city?.playerCombat;
+    const feet = p.feet;
+    const armed = "armed" in a ? a.armed : false;
+    const aiming = "aiming" in a ? a.aiming : false;
+    const f =
+      (p.grounded ? FLAG.grounded : 0) |
+      (p.crouched ? FLAG.crouched : 0) |
+      (p.swimming ? FLAG.swimming : 0) |
+      (armed ? FLAG.armed : 0) |
+      (aiming ? FLAG.aiming : 0) |
+      (pc && !pc.alive ? FLAG.dead : 0);
+    let v: NetVehicle | null = null;
+    const car = this.vehicles.driven;
+    const boat = this.boats.driven;
+    const plane = this.aircraft.driven;
+    if (car) {
+      const fwd = car.root.getDirection(Vector3.Forward());
+      const pos = car.position;
+      v = { k: car.isMoto ? "moto" : "carro", id: car.spec.id, c: car.color, x: pos.x, y: pos.y, z: pos.z, yaw: car.yaw, pitch: -Math.asin(Math.max(-1, Math.min(1, fwd.y))), roll: 0, sp: car.speed, st: car.steerAngle };
+    } else if (boat) {
+      const s = boat.state;
+      v = { k: "barco", id: boat.spec.id, c: boat.hullColor, x: s.x, y: s.y, z: s.z, yaw: s.yaw, pitch: s.pitch, roll: s.roll, sp: s.u, st: s.engine };
+    } else if (plane) {
+      const s = plane.state;
+      v = { k: "aviao", id: plane.spec.id, c: [1, 1, 1], x: s.x, y: s.y, z: s.z, yaw: s.yaw, pitch: s.pitch, roll: s.roll, sp: s.speed, st: s.gear };
+    }
+    return {
+      x: feet.x,
+      y: v ? feet.y : this.avatarY,
+      z: feet.z,
+      yaw: a.yaw,
+      sp: p.horizontalSpeed,
+      vy: p.verticalSpeed,
+      f,
+      o: this.city?.commerce.outfit ?? 0,
+      hp: pc ? pc.health : 100,
+      v,
+      h: this.clockHour,
+      w: this.climate.weather.kind,
+    };
+  }
+
   private swapAvatar(a: PlayerAvatar): void {
     const old = this.avatar;
     a.yaw = old.yaw;
@@ -1768,6 +1898,46 @@ export class Game {
         return { x: c.x, y: c.y, z: c.z };
       },
       focus: () => this.interaction.focused?.id ?? null,
+      /** Online: status, sala, quem está nela, os outros jogadores como aparecem aqui e o chat. */
+      online: () => {
+        const o = this.online;
+        if (!o) return null;
+        return {
+          status: o.status,
+          code: o.code,
+          host: o.isHost,
+          url: o.url,
+          error: o.lastError,
+          roster: o.roster(),
+          chat: o.chatLog.map((l) => ({ ...l })),
+          remotes: [...o.remotes.players.values()].map((p) => {
+            const s = p.shown;
+            const av = p.avatar;
+            return {
+              id: p.info.id,
+              name: p.info.name,
+              host: p.info.host,
+              x: s?.x ?? null,
+              y: s?.y ?? null,
+              z: s?.z ?? null,
+              vehicle: s?.v ? { k: s.v.k, id: s.v.id, x: s.v.x, y: s.v.y, z: s.v.z } : null,
+              avatar: av ? { visible: av.meshes.some((m) => m.isEnabled() && m.isVisible), x: av.root.getAbsolutePosition().x, y: av.root.getAbsolutePosition().y, z: av.root.getAbsolutePosition().z, anim: av.anim.current, dead: av.dead, armed: av.armed, outfit: s?.o ?? null } : null,
+              car: p.car ? { id: p.car.spec.id, x: p.car.position.x, z: p.car.position.z, remote: p.car.remote, inFleet: this.vehicles.vehicles.includes(p.car) } : null,
+              boat: p.boat ? { id: p.boat.spec.id, x: p.boat.model.root.position.x, z: p.boat.model.root.position.z, visible: p.boat.model.root.isEnabled() } : null,
+              plane: p.plane ? { x: p.plane.root.position.x, y: p.plane.root.position.y, z: p.plane.root.position.z, visible: p.plane.root.isEnabled() } : null,
+              buffered: p.buffer.size,
+              // hora e clima no último estado que chegou (os de quem comanda a sala)
+              hour: p.buffer.latest?.s.h ?? null,
+              weather: p.buffer.latest?.s.w ?? null,
+            };
+          }),
+        };
+      },
+      onlineStart: (name: string, code: string | null = null) => this.openOnline().start(name, code),
+      onlineSay: (text: string) => this.online?.say(text) ?? false,
+      onlineLeave: () => this.online?.leave(),
+      onlineClose: () => this.online?.close(),
+      netState: () => this.netState(),
       teleport: (x: number, z: number, yaw: number, y?: number) => {
         // nos morros o chão é alto: começa um pouco acima do piso
         const fav = this.orla.favela;
@@ -1935,6 +2105,13 @@ export class Game {
         return v.id;
       },
       exitCar: () => this.exitVehicle(),
+      /** Entra num carro (ou moto) da cidade pelo id (ex.: um estacionado, "v12"); false se não existe. */
+      enterCarById: (id: string) => {
+        const v = this.vehicles.vehicles.find((c) => c.id === id && !c.ai && !c.remote);
+        if (!v) return false;
+        this.enterVehicle(v);
+        return this.vehicles.driven === v;
+      },
       /** Aviões pilotáveis: estado de cada um. */
       planes: () =>
         this.aircraft.planes.map((a) => ({

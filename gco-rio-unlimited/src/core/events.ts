@@ -14,6 +14,10 @@ export interface GameEvents {
   "settings:changed": { settings: Settings };
   "time:changed": { hour: number; weather?: string };
   "ui:toast": { message: string };
+  /** Online (v0.28.0): conexão, sala ou lista de jogadores mudou. */
+  "online:changed": Record<string, never>;
+  /** Online: mensagem nova no chat da sala. */
+  "online:chat": { name: string; text: string; color: string; mine: boolean };
   /** Mapa grande aberto ou fechado (o jogo fica parado enquanto está aberto). */
   "ui:map": { open: boolean };
   /** A cena 3D não aparece com nenhuma configuração (o vigia da imagem desistiu). */

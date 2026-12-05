@@ -690,8 +690,8 @@ export class CityLife {
     const h = this.host;
     const out: Obstacle[] = [];
     for (const v of h.vehicles.vehicles) {
-      // carros do trânsito se enxergam entre si; a viatura dirigindo pela física é obstáculo
-      if (v.ai && !v.pilot) continue;
+      // carros do trânsito se enxergam entre si; a viatura dirigindo pela física e o carro de outro jogador do online são obstáculo
+      if (v.ai && !v.pilot && !v.remote) continue;
       out.push({ x: v.position.x, z: v.position.z, y: v.position.y, gap: v.spec.length / 2 + 4.5, isPlayer: v.driven });
     }
     if (!h.vehicles.driven && !h.piloting()) out.push({ x: h.player.feet.x, z: h.player.feet.z, y: h.player.feet.y, gap: 3.2, isPlayer: true });

@@ -15,6 +15,8 @@ let nextId = 1;
 export class Boat {
   readonly id = `barco-${nextId++}`;
   readonly spec: BoatSpec;
+  /** Cor do casco (o online manda para os outros jogadores). */
+  readonly hullColor: [number, number, number];
   readonly model: BoatModel;
   readonly body: PhysicsBody;
   state: BoatState;
@@ -37,6 +39,7 @@ export class Boat {
     public route: AiBoatRoute | null = null,
   ) {
     this.spec = spec;
+    this.hullColor = hullColor;
     this.state = floatingState(x, z, yaw);
     this.model = buildBoat(scene, spec, hullColor);
     this.model.root.rotationQuaternion = Quaternion.Identity();
@@ -263,6 +266,17 @@ export class BoatSystem {
       }
     }
     b.sync();
+  }
+
+  /**
+   * Online (v0.28.0): um amigo da sala pegou este barco (os barcos parados são
+   * os mesmos em todos os jogos). Ele some daqui e volta para a vaga depois,
+   * como depois de afundar. O pilotado e os da IA ficam.
+   */
+  take(b: Boat): void {
+    if (b === this.driven || b.route || b.sunk || !b.home) return;
+    b.hull = 0;
+    this.sink(b);
   }
 
   private sink(b: Boat): void {

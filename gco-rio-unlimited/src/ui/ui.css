@@ -437,3 +437,46 @@ kbd { display: inline-block; min-width: 26px; padding: 3px 7px; border-radius: 6
 .touch-ui .mapa-topo { max-width: 52vw; padding: 6px 10px 8px; }
 .touch-ui .mapa-topo h2 { font-size: 22px; }
 .touch-ui .mapa-dica { display: none; }
+
+/* ---------- online (v0.28.0) ---------- */
+.online-card { gap: 12px; }
+.online-card .note { margin: 0; font-size: 14px; line-height: 1.4; color: var(--sand); opacity: .9; }
+.online-fora { display: flex; flex-direction: column; gap: 10px; }
+.online-campo { display: flex; flex-direction: column; gap: 4px; font-size: 13px; color: var(--sand); }
+.online-card input { appearance: none; min-height: 44px; padding: 8px 12px; border-radius: 10px; border: 2px solid rgba(232, 213, 174, 0.35);
+  background: rgba(16, 21, 18, 0.75); color: #fff; font: 600 17px/1.2 var(--font); }
+.online-card input:focus { outline: none; border-color: var(--tropical); }
+.online-entrar { display: flex; gap: 8px; }
+.online-entrar input { flex: 1 1 auto; min-width: 0; text-transform: uppercase; letter-spacing: .18em; font-weight: 800; }
+.online-sala { margin: 0; display: flex; align-items: center; gap: 10px; flex-wrap: wrap; color: var(--sand); font-size: 15px; }
+.online-sala b { font: 900 34px/1 var(--display); letter-spacing: .14em; color: #fff; }
+.online-lista { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 6px; }
+.online-lista li { display: flex; align-items: center; gap: 8px; font-weight: 700; }
+.online-lista i { width: 12px; height: 12px; border-radius: 50%; flex: none; box-shadow: 0 0 0 2px rgba(16, 21, 18, 0.9); }
+.online-lista small { font-weight: 500; opacity: .7; font-size: 12px; }
+.online-status { margin: 0; min-height: 1.3em; font-size: 14px; color: var(--sand); }
+.online-status.erro { color: #ff8a73; }
+.online-hud { position: absolute; top: 132px; right: 16px; padding: 5px 10px; border-radius: 8px; background: rgba(16, 21, 18, 0.6);
+  color: var(--sand); font: 600 13px/1 var(--font); letter-spacing: .04em; pointer-events: none; }
+.online-hud b { color: var(--tropical); text-transform: uppercase; letter-spacing: .1em; margin-right: 4px; }
+.online-hud .cod { color: #fff; font-weight: 800; letter-spacing: .14em; }
+.online-chat { position: absolute; left: 18px; bottom: calc(min(180px, 19vw) + 30px); width: min(420px, 40vw); margin: 0; padding: 0; list-style: none;
+  display: flex; flex-direction: column; gap: 3px; pointer-events: none; }
+.online-chat li { font: 600 14px/1.3 var(--font); color: #fff; text-shadow: 0 1px 3px rgba(0, 0, 0, .85); background: rgba(16, 21, 18, 0.45);
+  padding: 3px 8px; border-radius: 6px; width: fit-content; max-width: 100%; overflow-wrap: anywhere; transition: opacity .6s; }
+.online-chat li.velho { opacity: 0; }
+.online-chat.aberto li.velho { opacity: .85; }
+.online-digitar { position: absolute; left: 18px; bottom: calc(min(180px, 19vw) + 4px); width: min(420px, 40vw); margin: 0; }
+.online-digitar input { width: 100%; min-height: 34px; padding: 6px 10px; border-radius: 8px; border: 2px solid var(--tropical);
+  background: rgba(16, 21, 18, 0.85); color: #fff; font: 600 15px/1.2 var(--font); pointer-events: auto; }
+.online-digitar input:focus { outline: none; }
+.online-chat-btn { position: absolute; top: max(62px, calc(env(safe-area-inset-top) + 56px)); right: max(10px, env(safe-area-inset-right));
+  min-width: 46px; height: 34px; padding: 0 10px; border-radius: 10px; border: 2px solid rgba(232, 213, 174, 0.4); background: rgba(16, 21, 18, 0.6);
+  color: var(--sand); font: 700 13px/1 var(--font); pointer-events: auto; }
+.online-tags { position: absolute; inset: 0; pointer-events: none; overflow: hidden; }
+.online-tag { position: absolute; left: 0; top: 0; font: 800 14px/1 var(--font); white-space: nowrap; text-shadow: 0 1px 2px #000, 0 0 4px rgba(0, 0, 0, .8);
+  will-change: transform; }
+.em-cena .online-tags, .em-cena .online-chat, .em-cena .online-hud { opacity: 0; }
+.touch-ui .online-hud { top: max(8px, env(safe-area-inset-top)); right: calc(max(10px, env(safe-area-inset-right)) + 56px); }
+.touch-ui .online-chat { left: 50%; transform: translateX(-50%); bottom: auto; top: max(52px, calc(env(safe-area-inset-top) + 44px)); width: min(380px, 48vw); align-items: center; }
+.touch-ui .online-digitar { left: 50%; transform: translateX(-50%); bottom: auto; top: max(10px, env(safe-area-inset-top)); width: min(380px, 60vw); }
