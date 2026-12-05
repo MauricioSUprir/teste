@@ -33,6 +33,7 @@ const check = (name, ok, detail = "") => {
 
 const browser = await chromium.launch();
 const page = await browser.newPage({ viewport: { width: 1280, height: 720 }, deviceScaleFactor: 1 });
+page.setDefaultTimeout(120_000); // CI lento: clique e espera com folga
 const errors = [];
 page.on("pageerror", (e) => errors.push(e.message));
 // Renderizadores opcionais que a cena consulta mas o jogo não usa (caixa envolvente e contorno).

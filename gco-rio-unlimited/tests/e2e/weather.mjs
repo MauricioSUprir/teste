@@ -27,6 +27,7 @@ const browser = await chromium.launch();
 
 async function open(query) {
   const page = await browser.newPage({ viewport: { width: 1280, height: 720 } });
+  page.setDefaultTimeout(120_000); // CI lento: clique e espera com folga
   const errors = [];
   page.on("pageerror", (e) => errors.push(e.message));
   // erro de compilação de shader aparece no console (não derruba a página)

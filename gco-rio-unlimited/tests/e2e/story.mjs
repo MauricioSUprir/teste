@@ -34,6 +34,7 @@ const URL = `http://localhost:${PORT}/?test=1&autostart=1&dynres=0&quality=low`;
 async function open(ctxOpts, query = "") {
   const ctx = await browser.newContext(ctxOpts);
   const page = await ctx.newPage();
+  page.setDefaultTimeout(120_000); // CI lento: clique e espera com folga
   const errors = [];
   page.on("pageerror", (e) => errors.push(e.message));
   page.on("console", (m) => {

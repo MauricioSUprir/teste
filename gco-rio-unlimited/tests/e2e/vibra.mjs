@@ -85,6 +85,7 @@ const tools = (page) => {
 // ---- 1. computador com controle
 {
   const page = await browser.newPage({ viewport: { width: 960, height: 540 }, deviceScaleFactor: 1 });
+  page.setDefaultTimeout(120_000); // CI lento: clique e espera com folga
   watch(page);
   await page.addInitScript(fakes);
   const { until, gco, simWait, ok } = tools(page);
@@ -186,6 +187,7 @@ const tools = (page) => {
 {
   const ctx = await browser.newContext({ ...devices["Pixel 7"] });
   const page = await ctx.newPage();
+  page.setDefaultTimeout(120_000); // CI lento: clique e espera com folga
   watch(page);
   await page.addInitScript(fakes);
   const { until, gco, simWait } = tools(page);

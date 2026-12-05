@@ -84,6 +84,7 @@ const errors = { A: [], B: [], C: [] };
 const open = async (who) => {
   const ctx = await browser.newContext({ viewport: { width: 640, height: 360 }, deviceScaleFactor: 1 });
   const page = await ctx.newPage();
+  page.setDefaultTimeout(120_000); // CI lento: clique e espera com folga
   page.on("pageerror", (e) => errors[who].push(e.message));
   page.on("console", (m) => {
     if (m.type() === "error" && !/getBoundingBoxRenderer|getOutlineRenderer/.test(m.text())) errors[who].push(m.text());
@@ -126,9 +127,9 @@ for (const p of [A, B]) {
 // 1. Ana cria a sala pelo menu (Esc → Online → nome → Criar sala)
 const menuOnline = async (page) => {
   await page.keyboard.press("Escape");
-  await until(page, () => window.__gco.state() === "paused", null, 10_000);
+  await until(page, () => window.__gco.state() === "paused", null, 60_000);
   await page.click('#pause [data-act="online"]');
-  await until(page, () => !document.querySelector("#online").classList.contains("hidden"), null, 5000);
+  await until(page, () => !document.querySelector("#online").classList.contains("hidden"), null, 30_000);
 };
 await menuOnline(A);
 await A.fill("#online .online-nome", "Ana");
@@ -418,6 +419,7 @@ check("sem erros no console (Beto)", errors.B.length === 0, errors.B.slice(0, 3)
   errors.C = [];
   const ctx = await browser.newContext({ viewport: { width: 640, height: 360 }, deviceScaleFactor: 1 });
   const C = await ctx.newPage();
+  C.setDefaultTimeout(120_000); // CI lento: clique e espera com folga
   C.on("pageerror", (e) => errors.C.push(e.message));
   C.on("console", (m) => {
     if (m.type() === "error" && !/getBoundingBoxRenderer|getOutlineRenderer/.test(m.text())) errors.C.push(m.text());

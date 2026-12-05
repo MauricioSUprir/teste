@@ -37,6 +37,7 @@ const CH2 = ["carga-na-serra", "mare-cheia", "armazem", "recado", "esconderijo"]
 const browser = await chromium.launch();
 const ctx = await browser.newContext({ viewport: { width: 960, height: 540 }, deviceScaleFactor: 1 });
 const page = await ctx.newPage();
+page.setDefaultTimeout(120_000); // CI lento: clique e espera com folga
 const errors = [];
 page.on("pageerror", (e) => errors.push(e.message));
 page.on("console", (m) => {
