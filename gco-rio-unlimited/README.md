@@ -47,6 +47,46 @@ Android e iOS com o mesmo código.
 
 ## Estado atual
 
+**v0.29.0 (05/12/2026), passe visual no mapa todo:** a cidade inteira
+ganhou as camadas do vídeo de referência do proprietário (forma, textura,
+acabamento, luz e neblina), sem textura nova para baixar e sem pesar no
+celular.
+- **Sujeira em tudo:** paredes com manchas, umidade subindo do rodapé (ela
+  acompanha a ladeira), escorrido escuro descendo de cada andar e
+  rachaduras finas de perto. No asfalto: tons diferentes, remendos, óleo e
+  rachaduras. Na calçada, sujeira; no telhado, limo e ferrugem. A mancha
+  fica fosca e o óleo, liso.
+- **Coisas de rua:** junto aos postes com calçada, lixeira (dá para bater
+  nela), monte de sacos de lixo e bueiro na sarjeta. Nos prédios,
+  aparelhos de ar-condicionado entre as janelas ou na varanda e cano de
+  descida; nos sobrados do Centro Antigo e nos escritórios do Cais Velho,
+  ar-condicionado também.
+- **Luz que se vê:** cada poste da rua e da favela tem um halo em volta da
+  lâmpada e um facho de luz até o chão. O facho é fraco com tempo seco e
+  aparece mais com chuva e chão molhado.
+- **Bruma da noite:** à noite o ar da cidade fica levemente alaranjado e
+  as luzes de longe se apagam nele, como numa cidade úmida.
+- **Janelas:** uma em cada três janelas acesas tem luz fria de TV ou LED.
+- **Cor por bairro:** o Cais Velho fica frio e esverdeado, o Distrito
+  Industrial apagado e o Centro Antigo quente. A cor muda aos poucos
+  enquanto você anda.
+- **Desempenho** (medido no navegador sem placa de vídeo, perfil Baixo,
+  nos mesmos pontos e horas):
+  - tempo até a tela de título praticamente igual: de 8,9 a 9,8 s antes e
+    9,8 s depois;
+  - as pessoas da rua, que chegam com o jogo já aberto, levam de 2 a 5 s a
+    mais;
+  - de 1 a 4% mais triângulos e 2% mais chamadas de desenho;
+  - o mesmo tempo de quadro (a diferença ficou dentro da variação entre
+    uma medida e outra).
+
+  Os detalhes novos só são desenhados de perto.
+- **Limites:** a sujeira é feita pelo shader, não pintada à mão (o
+  escorrido cai de cada andar, não de cada janela). O halo e o facho não
+  iluminam nada (quem ilumina é a luz do poste). A lixeira não cai com
+  batida e o saco não voa. Só três bairros têm cor própria. Detalhes em
+  `docs/design/passe-visual.md`.
+
 **v0.28.0 (05/12/2026), online, fase 1 "cidade com amigos":** jogar com
 amigos na mesma cidade, até 8 por sala.
 - **Como jogar junto:** no menu (título ou pausa), **Online**. Escolha um
