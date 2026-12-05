@@ -2729,6 +2729,134 @@ e salvar o jogo.
   demais (roupa clara estourando no perfil Alto). Foi visto nas fotos dos
   imóveis; a causa ainda não foi investigada.
 
+### Facções nas comunidades (v0.21.0, 05/12/2026)
+
+Segunda parte dos pedidos da decisão 31: "pontos de facção criminosa
+(fictícia) em mais favelas". Fica no foco do crime: cada comunidade ganha
+território, gente armada e um motivo para subir o morro.
+
+**O que mudou para o jogador:**
+- **Duas facções fictícias:** os **Tubarões** (azul, do Vando Tubarão, para
+  quem o protagonista trabalha) mandam no Morro do Sabiá; os **Carcarás**
+  (laranja, do Joca Carcará), rivais, mandam na Comunidade da Pedra Alta.
+- **Seis pontos**, três em cada comunidade, sempre nos mesmos lugares, nas
+  entradas e ruas largas (sobra caminho para passar de carro). Cada ponto
+  tem mureta de blocos com a **pichação** da facção, barricada de pneus e
+  tambores, mesa de plástico com cadeiras e rádio, e **três membros**
+  armados: dois na mesa e um olheiro mais abaixo, de onde sobe quem chega.
+  Os membros usam camiseta e boné na cor da facção.
+- **No mapa e no minimapa**, cada ponto aparece como um **F** na cor de quem
+  manda nele. Ao entrar numa comunidade aparece de quem é a área ("Comunidade
+  da Pedra Alta · área dos Carcarás (rivais)").
+- **Ponto rival:** a uns 24 m o olheiro manda ir embora (uma vez por
+  aproximação). Abrem fogo em quem fica a menos de 11 m por uns 3,5 s, em
+  quem saca a arma à vista deles (até 26 m), em quem atira por perto (até
+  45 m) e em quem para o carro na boca do ponto. Um ponto atacado chama os
+  vizinhos da mesma facção (até 90 m). Sem ver o jogador por 20 s, voltam ao
+  posto.
+- **Ponto aliado:** os Tubarões cumprimentam quem passa e não ligam para a
+  arma na mão; só atiram se o jogador atacar um deles.
+- **Tomar o ponto:** derrubar os três membros. A pichação fica azul, o ícone
+  também, e o **caixa do ponto** aparece na mesa: R$ 600 a R$ 1.200 e 30
+  balas. Na próxima vez, quem está no ponto são os Tubarões.
+- **Retomada:** 15 minutos de jogo depois, com o jogador a mais de 160 m, os
+  Carcarás retomam o ponto (aviso na tela).
+- **Lei do silêncio:** membro de facção não chama a polícia. Tudo fica
+  gravado (dono de cada ponto, quantas vezes foi tomado, o relógio).
+
+**Como foi feito:**
+- `points.ts` (novo, dados): os seis pontos, escolhidos andando pelos
+  caminhos das comunidades: largura suficiente, sem casa em cima, longe dos
+  lugares da história e uns dos outros; a mureta encostada numa beira e os
+  postos dos três membros.
+- `factionRules.ts` (novo, funções puras): as duas facções, a reação do
+  ponto (aviso, tiro, raiva que passa), o caixa, o território, a retomada e
+  a leitura segura do salvamento.
+- `buildPoints.ts` (novo): mureta, pichação (textura desenhada na hora, com
+  escorrido de tinta e o símbolo de cada facção), pneus, tambores, mesa,
+  cadeiras, rádio e o caixa; tudo junto por material numa malha só por
+  ponto, com colisão (serve de cobertura nos tiroteios).
+- `People.ts`: o membro de facção (fica no posto de arma na mão, vira para
+  quem chega, avança um pouco e atira quando está com raiva). O tiro da
+  polícia virou o tiro de qualquer um armado, com o dano de cada um.
+- `Factions.ts` (novo): quem entra em cena perto (85 m) e sai longe
+  (120 m), os avisos, o tiroteio, a tomada, o caixa, a retomada e a
+  gravação. `CityLife.ts` liga tudo, põe os ícones no mapa e deixa os
+  membros fora das testemunhas da polícia.
+- `buildFavela.ts`: os postes de luz não nascem em cima dos pontos.
+
+**Como foi verificado:**
+- Tipos e unidade: `tsc` sem erros; 53 arquivos e 456 testes de unidade
+  passaram. Teste novo `faccoes.test.ts` (18 testes):
+  - três pontos em cada comunidade, sempre os mesmos, dentro dela, numa
+    entrada ou rua; tudo do ponto no próprio caminho, sem casa em cima;
+  - sobram pelo menos 4,2 m de largura para passar; a mureta na beira;
+  - três membros por ponto no piso do caminho, o olheiro mais abaixo;
+  - pontos a 45 m ou mais uns dos outros e a mais de 40 m da história;
+  - aviso uma vez; tiro só depois de uns segundos perto demais, ou com a
+    arma à vista; de carro andando passa, parado vira alvo; aliado nunca
+    atira sozinho; a raiva passa sem ver o jogador;
+  - caixa entre R$ 600 e R$ 1.200, território, retomada e salvamento.
+- Ponta a ponta, `faccoes.mjs` (novo, entrou no CI): 31/31 verificações:
+  - seis pontos com pichação e ícone na cor do dono; ninguém neles com o
+    jogador longe;
+  - a 42 m do Ponto da Pedra entram três Carcarás armados, de laranja, e
+    aparece o aviso de área dos Carcarás;
+  - a 19 m vem o aviso ("Ô, tá perdido? Aqui é Carcará. Meia-volta!"), sem
+    tiro; a 8 m abrem fogo, com o aviso na tela, e acertam (vida 82);
+  - derrubando os três o ponto é tomado (pichação e mapa azuis) e o caixa
+    aparece; com E o jogador pega R$ 900 e 30 balas e o caixa some;
+  - voltando, três Tubarões de azul no ponto; de pistola na mão a 4 m eles
+    não atiram e cumprimentam;
+  - recarregando a página o ponto continua dos Tubarões; com 14 minutos não
+    volta, com 15 os Carcarás retomam (pichação e mapa laranja);
+  - no Sabiá, de pistola na mão a 9 m de um ponto aliado ninguém atira;
+    batendo num membro o ponto inteiro abre fogo;
+  - um tiro para o alto a 38 m de outro ponto rival: abrem fogo;
+  - sem erros no console.
+- Também rodaram aqui, sem falhas: `story.mjs` 68/68 (a história passa
+  pelo Morro do Sabiá), `chase.mjs` 16/16 (o tiro da polícia mudou junto),
+  `casas.mjs` 24/24 e `civico.mjs` 28/28 (com a ambulância de volta).
+- Desempenho (medido aqui no perfil Alto): os seis pontos somam 54 malhas e
+  27 264 triângulos (9 malhas e uns 4 500 triângulos por ponto: mureta,
+  pichação, pneus, dois tambores, mesa e cadeiras, cadeira vermelha, rádio e
+  o caixa). Como as casas da comunidade, somem de longe (a mais de 170 m no
+  Alto e 120 m nos outros perfis). Perto de um ponto a tela tinha 1,80
+  milhão de triângulos (a cidade e o morro em volta), então o ponto é uns
+  0,25%. Os três membros são bonecos iguais aos pedestres e só existem com o
+  jogador a menos de 85 m (saem a 120 m). O FPS daqui (sem placa de vídeo)
+  não serve de medida.
+- Fotos tiradas aqui no perfil Alto (1280×720).
+
+**Problemas achados (e corrigidos):**
+- O teste de ponta a ponta achou um defeito: quando os Carcarás abriam fogo
+  porque o jogador ficou perto demais, o aviso "Os Carcarás abriram fogo!"
+  não aparecia (o estado já estava com raiva antes de chamar o tiroteio).
+  Agora abrir fogo passa sempre pelo mesmo caminho, com o aviso e o
+  reforço dos vizinhos.
+- O olheiro ficava às vezes mais alto que os outros: a descida era
+  calculada pelas pontas do caminho, e não no lugar do ponto. Agora é
+  medida ali mesmo.
+- Os membros calmos pareciam estar mirando (pose de pistola erguida). Agora
+  ficam à vontade, com a pistola baixada.
+- A ambulância do Hospital da Orla sumiu na v0.20.0 (o teste `civico.mjs`
+  falhou no CI): com os imóveis ocupando prédios, o hospital mudou de prédio
+  e as vagas da rua ficaram do outro lado, a 8,4 m da saída, e a busca só
+  aceitava até 7 m. Agora aceita a vaga do outro lado da rua, e se a vaga
+  estiver com um carro comum estacionado, o carro sai e a ambulância fica.
+  `civico.mjs` voltou a passar aqui (28/28).
+- "área ds Tubarões" no aviso de território: corrigido para "dos".
+
+**Limites:**
+- Só duas facções e seis pontos, nas duas comunidades que já existem (as
+  cidades nos morros são a próxima parte da decisão 31).
+- A polícia e as facções ainda não brigam entre si, e a polícia não sobe o
+  morro atrás de facção.
+- Os membros só usam pistola, não correm atrás do jogador pelo morro (no
+  máximo 22 m do posto) e não entram em carro.
+- Não há missões de facção nem guerra entre elas fora da retomada
+  automática; tomar ponto não muda a história do capítulo 1.
+
 ### Próximas entregas: pedidos de 04/12/2026
 
 Pedidos do proprietário em 04/12: guia de missão e mapa interativo (feitos na

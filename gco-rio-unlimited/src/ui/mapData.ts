@@ -176,6 +176,9 @@ export const PLACE_ICON: Record<string, [string, string]> = {
   ambulante: ["A", "#ffb347"],
   imovel: ["V", "#d8d2c4"],
   esconderijo: ["E", "#7ee08a"],
+  // pontos de facção (v0.21.0), na cor de quem manda neles
+  "faccao-tubaroes": ["F", "#3d8fe8"],
+  "faccao-carcaras": ["F", "#ff8a3d"],
 };
 
 /** Nome de cada tipo, para a legenda do mapa grande. */
@@ -199,6 +202,8 @@ export const PLACE_NAME: Record<string, string> = {
   ambulante: "Ambulante",
   imovel: "Imóvel à venda (vira esconderijo)",
   esconderijo: "Seu esconderijo",
+  "faccao-tubaroes": "Ponto dos Tubarões (aliados)",
+  "faccao-carcaras": "Ponto dos Carcarás (rivais)",
 };
 
 /** Cor do traço do guia para cada tipo de destino. */

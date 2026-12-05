@@ -55,7 +55,14 @@ export interface BuiltFavela {
  * `avoid(x, z, r)`: onde as casinhas de cenário dos morros em volta não podem
  * ficar (estradas e bairros da região).
  */
-export function buildFavela(kit: OrlaKit, fav: FavelaLayout, terrainMat: Material, avoid?: (x: number, z: number, r: number) => boolean): BuiltFavela {
+export function buildFavela(
+  kit: OrlaKit,
+  fav: FavelaLayout,
+  terrainMat: Material,
+  avoid?: (x: number, z: number, r: number) => boolean,
+  /** Trechos de caminho sem poste (os pontos de facção, v0.21.0). */
+  clear: ReadonlyArray<{ x: number; z: number; r: number }> = [],
+): BuiltFavela {
   const { scene, textures, collision } = kit;
   const size = kit.high ? 1024 : 512;
   const detail = kit.high ? new Texture(textures.url("reboco_detalhe.webp"), scene, { gammaSpace: false }) : null;
@@ -165,7 +172,7 @@ export function buildFavela(kit: OrlaKit, fav: FavelaLayout, terrainMat: Materia
     buildPaths(side, g, rng);
     const level = kit.profile.level;
     out.houses += buildHouses(kit, side, g, rng, level === "low" || level === "medium", level === "low");
-    out.poles += buildPoles(kit, fav, side, g, rng, pools);
+    out.poles += buildPoles(kit, fav, side, g, rng, pools, clear);
 
     add(g.terrain, `favela-terreno-${tag}`, terrainMat, true, { collide: true });
     add(g.reboco, `favela-casas-reboco-${tag}`, houseMats.get("reboco")!, true, { cast: true });
@@ -886,7 +893,7 @@ interface LightPool {
   light: number;
 }
 
-function buildPoles(kit: OrlaKit, fav: FavelaLayout, side: FavelaSide, g: Record<"pole" | "lamp" | "iron", Geo>, rng: Rng, pools: LightPool[]): number {
+function buildPoles(kit: OrlaKit, fav: FavelaLayout, side: FavelaSide, g: Record<"pole" | "lamp" | "iron", Geo>, rng: Rng, pools: LightPool[], clear: ReadonlyArray<{ x: number; z: number; r: number }> = []): number {
   const { collision } = kit;
   const H = 8;
   let count = 0;
@@ -915,6 +922,7 @@ function buildPoles(kit: OrlaKit, fav: FavelaLayout, side: FavelaSide, g: Record
           const x = cx + fz * s * (p.width / 2 - 0.3);
           const z = cz - fx * s * (p.width / 2 - 0.3);
           if (!fav.inside(x, z) || fav.houseAt(x, z, 0.3)) continue;
+          if (clear.some((c) => Math.hypot(c.x - x, c.z - z) < c.r)) continue;
           placed = { x, z, s };
           break;
         }

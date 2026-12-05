@@ -28,7 +28,23 @@ import { blockPlayer, separate } from "./crowd";
 
 /** atendente e cliente: ficam dentro de uma loja (não andam pela rua). */
 /** "contato": pessoa da história, parada num lugar fixo (ver src/story). */
-export type PersonRole = "pedestre" | "banhista" | "policial" | "atendente" | "cliente" | "contato";
+export type PersonRole = "pedestre" | "banhista" | "policial" | "atendente" | "cliente" | "contato" | "faccao";
+
+/**
+ * Membro de facção (v0.21.0): fica no posto do ponto, de arma na mão; com a
+ * raiva ligada (`aggro`), atira no jogador sem largar o ponto (no máximo
+ * `leash` metros do posto).
+ */
+export interface FactionPost {
+  x: number;
+  z: number;
+  yaw: number;
+  armed: boolean;
+  aggro: boolean;
+  leash: number;
+  /** Dano de cada tiro. */
+  damage: number;
+}
 type State = "andar" | "esperar" | "parado" | "fugir" | "atingido" | "morto" | "policia" | "brigar";
 
 export interface MovingCar {
@@ -183,6 +199,8 @@ export class Person implements Target {
    * qualquer um, se o jogador sacar a arma ou se apanhar muito.
    */
   hostile = false;
+  /** Membro de facção: posto no ponto e se está atirando (v0.21.0). */
+  faction: FactionPost | null = null;
   /** Andando até um ponto (turma chegando para cobrar), depois fica parado olhando para `yaw`. */
   private goal: { x: number; z: number; yaw: number; speed: number } | null = null;
 
@@ -198,7 +216,7 @@ export class Person implements Target {
     this.walkSpeed = 1.15 + rnd() * 0.4;
     this.offset = (rnd() - 0.5) * 1.2;
     this.temper = rnd();
-    const upper = upperGroupsFor(char, role === "policial" ? UPPER_POLICE : role === "contato" ? UPPER_CONTACT : UPPER_CIVIL);
+    const upper = upperGroupsFor(char, role === "policial" || role === "faccao" ? UPPER_POLICE : role === "contato" ? UPPER_CONTACT : UPPER_CIVIL);
     const base = new Map([...char.animatorGroups].filter(([n]) => !UPPER_ALL.includes(n)));
     this.anim = new LayeredAnimator(base, upper);
   }
@@ -424,7 +442,7 @@ export class Person implements Target {
       this.scare(from);
       return;
     }
-    if (this.role !== "policial") {
+    if (this.role !== "policial" && this.role !== "faccao") {
       // socado pelo jogador desarmado: quem tem sangue quente revida
       const fight =
         !this.inside && info.byPlayer && info.weapon === "punhos" && !!people && !people.ctx.playerArmed() && this.health > this.fleeHealth && (this.hostile || this.state === "brigar" || this.temper < 0.62);
@@ -443,7 +461,7 @@ export class Person implements Target {
 
   /** Começa a fugir do perigo em `p`. */
   scare(p: Vector3): void {
-    if (!this.alive || this.role === "policial") return;
+    if (!this.alive || this.role === "policial" || this.role === "faccao") return;
     if (this.inside) {
       // dentro da loja não tem para onde correr: se abaixa atrás do balcão
       this.cower = Math.max(this.cower, 10 + Math.random() * 6);
@@ -581,6 +599,7 @@ export class Person implements Target {
       if (!sys.ctx.playerDriving() && sys.ctx.playerAlive() && Math.hypot(p.x - this.feet.x, p.z - this.feet.z) < 60) this.fightLeft = 9999;
     }
     if (this.goal && this.fightLeft <= 0 && this.state !== "fugir" && this.state !== "atingido") return this.updateGoal(dt);
+    if (this.role === "faccao") return this.updateFaction(dt, sys);
     if (this.role !== "policial" && this.fightLeft > 0) {
       // levou o soco: cambaleia um instante e volta para a briga
       if (this.state === "atingido") {
@@ -974,6 +993,66 @@ export class Person implements Target {
     this.holdGun(hostile, aiming ? rel : 0, pitch, aiming);
   }
 
+  /**
+   * Membro de facção (v0.21.0). Calmo: no posto, de arma na mão, de olho em
+   * quem chega perto. Com raiva: avança até ter o jogador a uns 16 m (sem se
+   * afastar do posto mais que `leash`), mira e atira quando vê.
+   */
+  private updateFaction(dt: number, sys: PeopleSystem): void {
+    const f = this.faction;
+    if (!f) {
+      this.applyTransform(dt);
+      return;
+    }
+    const p = sys.ctx.playerFeet();
+    const dx = p.x - this.feet.x;
+    const dz = p.z - this.feet.z;
+    const dist = Math.hypot(dx, dz);
+    const face = Math.atan2(dx, dz);
+    const home = Math.hypot(f.x - this.feet.x, f.z - this.feet.z);
+    const aggro = f.aggro && f.armed && sys.ctx.playerAlive();
+    if (aggro) {
+      const want = dist > 16 && home < f.leash;
+      this.chasing = this.chasing ? want : want && dist > 19;
+      if (this.chasing) {
+        this.stepToward(p.x, p.z, 3.1, dt);
+        this.anim.play("Jog_Fwd_Loop", true, 1);
+      } else {
+        this.yaw = dampAngle(this.yaw, face, 10, dt);
+        this.anim.play("Pistol_Idle_Loop");
+      }
+      const aiming = dist < 34;
+      if (aiming) {
+        if (this.anim.currentUpper !== "Pistol_Shoot") this.anim.playUpper("Pistol_Aim_Neutral");
+        if (this.shotCooldown <= 0 && sys.canSee(this, p)) {
+          this.shotCooldown = 0.85 + Math.random() * 0.75;
+          sys.armedShoot(this, p, dist, f.damage);
+        }
+      } else {
+        this.anim.playUpper(null);
+      }
+      this.applyTransform(dt);
+      const rel = Math.atan2(Math.sin(face - this.yaw), Math.cos(face - this.yaw));
+      this.holdGun(true, aiming ? rel : 0, -Math.atan2(0.3, Math.max(1, dist)), aiming);
+      return;
+    }
+    this.chasing = false;
+    this.anim.playUpper(null);
+    if (home > 0.7) {
+      // volta para o posto andando
+      this.stepToward(f.x, f.z, 1.7, dt);
+      this.anim.play("Walk_Loop", true, 1);
+    } else {
+      // no posto: vira para quem chega perto, senão para o lado de sempre
+      const look = dist < 14 && sys.ctx.playerAlive() ? face : f.yaw;
+      this.yaw = dampAngle(this.yaw, look, 3, dt);
+      // calmo: em pé, à vontade, com a pistola baixada na mão
+      this.anim.play("Idle_Loop");
+    }
+    this.applyTransform(dt);
+    this.holdGun(f.armed, 0, 0);
+  }
+
   private holdGun(on: boolean, relYaw: number, pitch: number, aiming = false): void {
     if (!on) {
       if (this.gun) this.gun.isVisible = false;
@@ -1113,12 +1192,17 @@ export class PeopleSystem {
   }
 
   policeShoot(cop: Person, target: Vector3, dist: number): void {
+    this.armedShoot(cop, target, dist, 11);
+  }
+
+  /** Tiro de pistola de quem está armado (policial ou membro de facção). */
+  armedShoot(cop: Person, target: Vector3, dist: number, damage: number): void {
     const muzzle = cop.feet.add(new Vector3(Math.sin(cop.yaw) * 0.45, 1.42 * cop.char.look.height, Math.cos(cop.yaw) * 0.45));
     const aim = target.add(new Vector3(0, 1.15, 0)).subtract(muzzle).normalize();
     // pontaria piora com a distância
     const spread = 0.03 + dist * 0.0028;
     cop.anim.playUpper("Pistol_Shoot", false, 1.4, () => cop.anim.playUpper("Pistol_Aim_Neutral"), true);
-    this.ctx.combat.fire(muzzle, aim, { ...WEAPONS.pistola, damage: 11 }, { byPlayer: false, shooterId: cop.id, spread, rnd: () => this.rng.next(), muzzle });
+    this.ctx.combat.fire(muzzle, aim, { ...WEAPONS.pistola, damage }, { byPlayer: false, shooterId: cop.id, spread, rnd: () => this.rng.next(), muzzle });
   }
 
   onHurt(p: Person, byPlayer: boolean, weapon: string, from: Vector3): void {
@@ -1130,15 +1214,15 @@ export class PeopleSystem {
     this.ctx.bus.emit("combat:hurt", { id: p.id, kind: p.kind, byPlayer, dead: true, weapon, x: p.feet.x, y: p.feet.y, z: p.feet.z });
     this.ctx.combat.remove(p.id);
     this.alarm(p.feet, 25);
-    if (byPlayer) this.ctx.dropMoney(p.feet.clone(), p.role === "policial" ? 60 : 8 + Math.floor(Math.random() * 35));
+    if (byPlayer) this.ctx.dropMoney(p.feet.clone(), p.role === "policial" ? 60 : p.role === "faccao" ? 25 + Math.floor(Math.random() * 40) : 8 + Math.floor(Math.random() * 35));
   }
 
   /** Cria uma pessoa (cara, roupas e animações) num ponto. */
   spawn(role: PersonRole, at: Vector3, yaw: number, look?: LookContext, fixed?: Look): Person {
-    const id = `${role === "policial" ? "pm" : role === "contato" ? "h" : "p"}${this.seq++}`;
+    const id = `${role === "policial" ? "pm" : role === "contato" ? "h" : role === "faccao" ? "f" : "p"}${this.seq++}`;
     const ctx: LookContext = look ?? (role === "banhista" ? "praia" : role === "policial" ? "policia" : role === "atendente" ? "atendente" : "rua");
     const clips =
-      role === "policial" ? CLIPS_POLICE : role === "contato" ? [...CLIPS_BEACH, "Interact"] : role === "banhista" || role === "cliente" || role === "atendente" ? CLIPS_BEACH : CLIPS_BASE;
+      role === "policial" || role === "faccao" ? CLIPS_POLICE : role === "contato" ? [...CLIPS_BEACH, "Interact"] : role === "banhista" || role === "cliente" || role === "atendente" ? CLIPS_BEACH : CLIPS_BASE;
     const char = this.ctx.lib.create(id, fixed ?? randomLook(createRng(9000 + this.seq * 31), ctx), clips);
     const person = new Person(id, role, char, () => this.rng.next());
     person.feet.copyFrom(at);

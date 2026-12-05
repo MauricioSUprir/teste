@@ -44,6 +44,9 @@ import type { PlacesWorld } from "../world/places/buildPlaces";
 import type { Counter } from "../world/balcoes/balcoes";
 import { TerminalCrowd } from "./TerminalCrowd";
 import { Commerce } from "./Commerce";
+import { Factions } from "./Factions";
+import type { FavelaLayout } from "../world/favela/layout";
+import type { BuiltPoints } from "../world/favela/buildPoints";
 import { MAX_HEALTH } from "./commerceRules";
 import { wakeHour } from "./homeRules";
 import type { HapticEvent } from "../platform/haptics";
@@ -75,6 +78,9 @@ export interface CityHost {
   places: PlacesWorld;
   /** Hospitais, delegacias e o presídio (v0.11.0). */
   civic: readonly CivicSite[];
+  /** Comunidades e os pontos de facção montados nelas (v0.21.0). */
+  favela: FavelaLayout;
+  factionPoints: BuiltPoints;
   /** Balcões da calçada (v0.17.0): lojas de balcão, caixas eletrônicos e ambulantes. */
   counters: readonly Counter[];
   /** Hora do relógio do jogo (0–24). */
@@ -135,6 +141,8 @@ export class CityLife {
   readonly wanted = new Wanted();
   readonly playerCombat: PlayerCombat;
   readonly commerce: Commerce;
+  /** Facções nas comunidades (v0.21.0). */
+  readonly factions: Factions;
   /** Gente no terminal do aeroporto. */
   readonly terminalCrowd: TerminalCrowd;
   /** Fumaça, fogo e explosão dos carros (v0.11.1). */
@@ -221,6 +229,18 @@ export class CityLife {
       setLocked: (id, on) => host.places.setLocked(id, on),
     });
     this.terminalCrowd = new TerminalCrowd(() => this.playerPos(), host.profileLevel);
+    this.factions = new Factions({
+      bus: host.bus,
+      interaction: host.interaction,
+      built: host.factionPoints,
+      favela: host.favela,
+      wallet: this.playerCombat,
+      playerPos: () => this.playerPos(),
+      onFoot: () => !host.vehicles.driven && !host.flying() && !this.downReason && host.isPlaying() && this.playerCombat.alive,
+      armed: () => this.playerCombat.armed && !host.vehicles.driven && !host.flying(),
+      carSpeed: () => Math.abs(host.vehicles.driven?.speed ?? 0),
+      playerAlive: () => this.playerCombat.alive,
+    });
   }
 
   /** Troca a roupa do protagonista (loja de roupas): novo corpo com a mesma pose. */
@@ -251,6 +271,7 @@ export class CityLife {
     this.moneySaved = START_MONEY;
     storage.save("progresso", { money: START_MONEY });
     this.commerce.resetProgress();
+    this.factions.resetProgress();
   }
 
   get downState(): "hospital" | "preso" | null {
@@ -292,6 +313,7 @@ export class CityLife {
       h.profileLevel,
     );
     this.commerce.attachPeople(this.people);
+    this.factions.attachPeople(this.people);
     this.terminalCrowd.attachPeople(this.people);
     this.traffic = new TrafficSystem(h.graph, h.vehicles, h.profileLevel, {
       playerPos: () => (h.vehicles.driven ? h.vehicles.driven.position : h.player.feet),
@@ -376,7 +398,8 @@ export class CityLife {
 
   private witnessed(at: Vector3, radius: number): boolean {
     for (const p of this.people?.people ?? []) {
-      if (!p.alive) continue;
+      // membro de facção não chama a polícia (lei do silêncio)
+      if (!p.alive || p.role === "faccao") continue;
       const d = Vector3.Distance(p.feet, at);
       if (d < (p.role === "policial" ? radius * 1.8 : radius)) return true;
     }
@@ -694,11 +717,24 @@ export class CityLife {
       // vizinho quando ele era colado (Hospital do Cais na v0.17.0)
       let at = stationCarSpot(s, true);
       if (!at) {
-        const free = curb
-          .filter((p) => Math.abs(p.z - s.exit.z) < 7 && Math.abs(p.x - s.exit.x) < s.w / 2 + 4)
-          .sort((a, b) => Math.abs(a.x - s.exit.x) - Math.abs(b.x - s.exit.x))
-          .find((p) => h.vehicles.vehicles.every((v) => Math.hypot(v.position.x - p.x, v.position.z - p.z) > 6.5));
-        at = free ? { x: free.x, y: 0, z: free.z, yaw: free.yaw } : null;
+        // vaga da calçada em frente; as vagas ficam de um lado só da rua, então
+        // pode ser a do outro lado (Hospital da Orla desde a v0.20.0: 8,4 m)
+        const near = curb
+          .filter((p) => Math.abs(p.z - s.exit.z) < 10 && Math.abs(p.x - s.exit.x) < s.w / 2 + 4)
+          .sort((a, b) => Math.abs(a.x - s.exit.x) - Math.abs(b.x - s.exit.x));
+        const blockers = (p: { x: number; z: number }) => h.vehicles.vehicles.filter((v) => Math.hypot(v.position.x - p.x, v.position.z - p.z) <= 6.5);
+        let spot = near.find((p) => blockers(p).length === 0);
+        // vaga do hospital ocupada por carro comum estacionado: o carro sai e a
+        // ambulância fica (antes o hospital ficava sem ambulância, conforme o
+        // sorteio dos carros parados)
+        if (!spot && near[0]) {
+          const parked = blockers(near[0]);
+          if (parked.every((v) => /^v\d+$/.test(v.id) && !v.driven)) {
+            for (const v of parked) h.removeVehicle(v);
+            spot = near[0];
+          }
+        }
+        at = spot ? { x: spot.x, y: 0, z: spot.z, yaw: spot.yaw } : null;
       }
       if (!at) continue;
       const v = h.vehicles.spawn(AMBULANCE, AMBULANCE_WHITE, new Vector3(at.x, at.y, at.z), at.yaw);
@@ -910,6 +946,7 @@ export class CityLife {
     this.fuelStop(dt);
     this.updatePickups(dt);
     this.commerce.update(dt);
+    this.factions.update(dt);
     this.terminalCrowd.update(dt);
     // carro do jogador bateu num carro do trânsito: a IA larga e a física assume.
     // Moto do trânsito atingida (pelo jogador ou por uma viatura perseguindo):
@@ -950,8 +987,10 @@ export class CityLife {
 
   /** Dados do minimapa. */
   minimap(): { police: Array<{ x: number; z: number }>; cars: Array<{ x: number; z: number }>; places: Array<{ x: number; z: number; kind: string }> } {
-    if (this.markersOwned !== this.commerce.homes.size) {
-      this.markersOwned = this.commerce.homes.size;
+    // comprou um imóvel ou um ponto de facção mudou de dono: refaz os ícones
+    const version = this.commerce.homes.size * 1000 + this.factions.version;
+    if (this.markersOwned !== version) {
+      this.markersOwned = version;
       this.markers = null;
     }
     return {
@@ -959,6 +998,7 @@ export class CityLife {
       places: (this.markers ??= [
         ...this.commerce.markers(),
         ...this.host.civic.map((c) => ({ x: c.exit.x, z: c.exit.z, kind: c.kind })),
+        ...this.factions.markers(),
         ...this.host.postos.map((p) => {
           const c = canopyRect(p);
           return { x: c.cx, z: c.cz, kind: "posto" };

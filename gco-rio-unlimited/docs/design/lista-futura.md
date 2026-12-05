@@ -11,6 +11,12 @@ bonecos, mais carros, motos e aviões, os pedidos da decisão 31 (comprar casas,
 facções, cidades nos morros, praia maior, barcos, mapa mais vivo) e a polícia
 aérea. Cada categoria vira entregas pequenas, publicadas uma de cada vez.
 
+**Andamento da decisão 31:** comprar casas (v0.20.0, três imóveis que viram
+esconderijo) e facções em mais favelas (v0.21.0, seis pontos dos Tubarões e
+dos Carcarás nas duas comunidades, que dá para tomar). Faltam cidades nos
+morros, praia maior, barcos e lanchas e o mapa mais vivo; depois, a polícia
+aérea.
+
 ## 1. Cidade viva e calendário
 
 - Ônibus, metrô e trens com horários próprios (pontos, estações, linhas).

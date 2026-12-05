@@ -51,6 +51,9 @@ polícia. Cada capítulo abre um bairro novo do mapa e um tipo de crime novo.
   turma. Protege e cobra.
 - **Os do Cais**: turma rival do Cais Velho, que faz contrabando pelo porto.
   Chefe: **Moreira**, ex-estivador.
+- **Os Carcarás** (v0.21.0): facção rival que manda na Comunidade da Pedra
+  Alta, do outro lado da orla. Chefe: **Joca Carcará**. Cor laranja; os
+  Tubarões são azuis.
 - **Lia Guedes** (30): piloto de táxi aéreo no aeroporto. Endividada como o
   protagonista; peça do golpe final.
 
@@ -116,6 +119,23 @@ Os bairros do oeste e do meio entram na história:
   capítulo 2 (guardar carro, dinheiro e armas).
 - **Lagoa das Garças**: o píer é o lugar das conversas que ninguém pode ouvir
   (o acordo com o Moreira pelas costas do Vando, o encontro com a Lia).
+
+## Facções nas comunidades (v0.21.0)
+
+Fora das missões, cada comunidade tem três pontos de facção (mureta pichada,
+barricada de pneus e tambores, mesa com o caixa do ponto e três membros
+armados):
+
+- **Morro do Sabiá**: pontos dos **Tubarões**, aliados. Cumprimentam quem
+  trabalha para o Vando; só atiram se o jogador atacar um deles.
+- **Comunidade da Pedra Alta**: pontos dos **Carcarás**, rivais. Avisam para ir
+  embora; atiram em quem chega perto demais, saca a arma à vista deles ou atira
+  por perto. Um ponto atacado chama os vizinhos.
+- **Tomar o ponto**: derrubar os três membros. O ponto passa para os Tubarões
+  (a pichação muda) e o caixa da mesa fica para o jogador (R$ 600 a R$ 1.200 e
+  30 balas). Depois de um tempo, com o jogador longe, os Carcarás retomam.
+- Membro de facção não chama a polícia (lei do silêncio). A polícia e as
+  facções ainda não brigam entre si.
 
 ## O que o jogo precisa ganhar para isso
 

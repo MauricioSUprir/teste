@@ -389,6 +389,8 @@ export class Game {
       setAvatar: (a) => this.swapAvatar(a),
       places: this.orla.places,
       civic: this.orla.civic,
+      favela: this.orla.favela,
+      factionPoints: this.orla.factionPoints,
       counters: this.orla.counters,
       postos: this.orla.variety.postos,
       registerVehicle: (v) => this.registerVehicle(v),
@@ -1868,6 +1870,10 @@ export class Game {
             })),
         };
       },
+      /** Pontos de facção nas comunidades (v0.21.0): dono, fase, membros, caixa e ícones do mapa. */
+      factions: () => ({ ...this.city.factions.debug(), markers: this.city.minimap().places.filter((m) => m.kind.startsWith("faccao-")) }),
+      /** Adianta o relógio das facções (teste da retomada). */
+      factionsAdvance: (seconds: number) => this.city.factions.advance(seconds),
       clerk: (id: string) => this.city.commerce.clerkOf(id),
       setMoney: (n: number) => (this.city.playerCombat.money = n),
       setHealth: (n: number) => (this.city.playerCombat.health = n),

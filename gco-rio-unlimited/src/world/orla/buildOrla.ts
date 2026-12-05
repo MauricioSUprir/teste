@@ -15,6 +15,8 @@ import { createRoadLights } from "../regiao/postes";
 import { type BuiltBairros, buildBairros } from "../regiao/buildBairros";
 import { type FavelaLayout, createFavelaLayout } from "../favela/layout";
 import { type BuiltFavela, buildFavela } from "../favela/buildFavela";
+import { type BuiltPoints, buildFactionPoints } from "../favela/buildPoints";
+import { createFactionPoints } from "../favela/points";
 import { OrlaKit } from "./kit";
 import { buildGround } from "./ground";
 import { buildWater } from "./water";
@@ -44,6 +46,8 @@ export interface BuiltOrla {
   /** Comunidades nas laterais (relevo, caminhos e casas). */
   favela: FavelaLayout;
   favelaStats: BuiltFavela;
+  /** Pontos de facção nas comunidades (v0.21.0). */
+  factionPoints: BuiltPoints;
   /** Lojas, bancos, bares, garagens e oficinas onde se entra. */
   places: PlacesWorld;
   /** Região em volta da cidade: relevo, estradas, via expressa e bairros novos. */
@@ -97,7 +101,10 @@ export function buildOrla(scene: Scene, layout: OrlaLayout, collision: StaticCol
     const road = region.net.roads[q.r]!;
     return q.d < road.hw + road.sidewalk + SHOULDER_FLAT + r + 6;
   };
-  const favelaStats = t("comunidades", () => buildFavela(kit, favela, terrainMat, avoid));
+  // pontos de facção (v0.21.0): sem poste em cima da barricada
+  const factionSpecs = t("pontos de facção (dados)", () => createFactionPoints(favela));
+  const favelaStats = t("comunidades", () => buildFavela(kit, favela, terrainMat, avoid, factionSpecs.map((q) => ({ x: q.x, z: q.z, r: 6.5 }))));
+  const factionPoints = t("pontos de facção", () => buildFactionPoints(kit, favela, factionSpecs));
   const roads = t("estradas", () => buildEstradas(kit, region));
   // os sobrados, casas, galpões e a igreja da cidade usam os mesmos construtores dos bairros
   // comércio de balcão (v0.17.0): lojas dos bairros, caixas 24h e ambulantes (dados)
@@ -133,6 +140,7 @@ export function buildOrla(scene: Scene, layout: OrlaLayout, collision: StaticCol
     lights: kit.cityLights,
     favela,
     favelaStats,
+    factionPoints,
     places,
     region,
     regionStats: { ...roads, reliefTriangles: kit.reliefStats.triangles, reliefMeshes: kit.reliefStats.meshes, roadLights: roadPoles.length },

@@ -47,6 +47,30 @@ Android e iOS com o mesmo código.
 
 ## Estado atual
 
+**v0.21.0 (05/12/2026), facções nas comunidades:** segunda parte dos
+pedidos novos, "pontos de facção em mais favelas", com o foco no crime.
+- **Duas facções fictícias:** os **Tubarões** (azul, aliados, do Vando)
+  no Morro do Sabiá e os **Carcarás** (laranja, rivais) na Pedra Alta.
+- **Seis pontos**, três em cada comunidade: mureta pichada, barricada de
+  pneus e tambores, mesa com rádio e três membros armados. No mapa, um **F**
+  na cor de quem manda.
+- **Rivais:** mandam ir embora; abrem fogo em quem chega perto demais, saca
+  a arma à vista deles ou atira por perto, e chamam os pontos vizinhos.
+- **Aliados:** cumprimentam e só atiram se forem atacados.
+- **Tomar o ponto:** derrubando os três, o ponto vira dos Tubarões e o caixa
+  da mesa fica para o jogador (R$ 600 a R$ 1.200 e 30 balas). Uns 15
+  minutos depois, com o jogador longe, os Carcarás retomam.
+- Também: a ambulância do Hospital da Orla, que tinha sumido na v0.20.0,
+  voltou.
+- **Limites:** a polícia e as facções ainda não brigam entre si; não há
+  missões de facção.
+
+![Ponto dos Carcarás](docs/imagens/v0210-1-ponto-rival.jpg)
+![Ponto dos Tubarões](docs/imagens/v0210-2-ponto-aliado.jpg)
+![Tiroteio no ponto rival](docs/imagens/v0210-3-tiroteio.jpg)
+![Ponto tomado, com o caixa na mesa](docs/imagens/v0210-4-ponto-tomado.jpg)
+![Pontos no mapa](docs/imagens/v0210-5-mapa.jpg)
+
 **v0.20.0 (05/12/2026), imóveis e esconderijos:** primeira parte dos
 pedidos novos, "comprar casas", com o foco no crime.
 - **Três imóveis à venda**, trancados e com placa VENDE-SE: Quitinete da
