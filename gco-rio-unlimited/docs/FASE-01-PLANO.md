@@ -3776,6 +3776,108 @@ jogadores na cidade e o chat. O crime em grupo vem nas fases seguintes.
 - Se o amigo pegou um veículo parado antes de você entrar na sala, a cópia
   parada continua no seu jogo.
 
+### Passe visual no mapa todo (v0.29.0, 05/12/2026)
+
+O pedido: o proprietário mandou um vídeo curto ("How? 8 steps", feito por
+IA) que monta um beco em camadas (forma, cor, sujeira, acabamento, luz e
+neblina) e pediu "em todo o mapa, quero que vc se baseie nesse pra
+aumentar a qualidade no mapa todo". O online (fases 2 a 4) ficou pausado
+para isto. Detalhes de cada camada em `docs/design/passe-visual.md`.
+
+**O que mudou para o jogador:**
+- **Sujeira em tudo** (G1): paredes com manchas, umidade no rodapé que
+  acompanha a ladeira, escorrido de cada andar e rachaduras finas de perto;
+  asfalto com tons, remendos, óleo e rachaduras; calçada, laje e telhado
+  com limo e ferrugem. Vale para a cidade, os bairros, as comunidades, o
+  aeroporto e o posto.
+- **Coisas de rua** (G2): lixeira, monte de sacos de lixo e bueiro junto
+  aos postes com calçada; ar-condicionado e cano de descida nos prédios,
+  nos sobrados do Centro Antigo e nos escritórios do Cais Velho.
+- **Luz que se vê** (G3): halo em volta de cada lâmpada e facho em cone
+  até o chão (forte com chuva ou chão molhado), em todos os 642 postes.
+- **Bruma da noite:** névoa leve alaranjada à noite; as luzes de longe se
+  apagam nela.
+- **Janelas:** à noite, uma em cada três janelas acesas tem luz azulada de
+  TV (antes uma em cada cinco).
+- **Cor por bairro:** Cais Velho frio, Distrito Industrial apagado, Centro
+  Antigo quente.
+
+**Como foi feito:**
+- `render/grimeMaterials.ts`: um efeito no material (plugin de shader) que
+  suja a partir da posição no mundo, sem textura nova para baixar. A altura
+  do chão vem de um mapa do relevo do mapa inteiro (uma célula a cada
+  10 m), guardado numa textura pequena.
+- `world/orla/clutter.ts` (puro): onde vão a lixeira, os sacos e o bueiro
+  de cada poste. As peças são instâncias finas em pedaços de 150 a 160 m e
+  só são desenhadas de perto (de 110 a 320 m, conforme a peça).
+- `render/lightGlows.ts`: halos e fachos são um desenho só para o mapa
+  inteiro; os de longe e todos de dia são jogados para fora da tela no
+  próprio shader.
+- `render/grading.ts`: a cor de cada bairro muda devagar conforme a câmera
+  anda.
+- API de testes: `grime(false)` e `glows(false)` tiram o efeito, para fotos
+  de antes e depois no mesmo lugar; `photo`; `onToast` (os testes recebem
+  cada aviso na hora em que sai).
+- `tests/e2e/visual-screens.mjs`: fotos sempre nos mesmos 14 pontos e
+  horas (dia, noite, chuva e favela), com e sem o efeito.
+
+**Como foi verificado:**
+- Tipos e unidade: `tsc` sem erros; unidade 586/586 (64 arquivos). Novos:
+  - `grime.test.ts` (4): o mapa do relevo cobre a área nas duas pontas,
+    acerta a altura e a inclinação, e vai do aeroporto ao Centro Antigo;
+  - `clutter.test.ts` (5): o mesmo sorteio dá o mesmo resultado; nada no
+    acostamento; bueiro no asfalto e lixeira na calçada; um poste não muda
+    o vizinho;
+  - `lightGlows.test.ts` (6): forma do halo e do facho, facho inclinado,
+    poste sem facho e distâncias por perfil;
+  - `grading.test.ts` (5): cor padrão na orla, tom do bairro, passagem aos
+    poucos na borda e áreas iguais às dos bairros.
+- Fotos de antes e depois nos mesmos pontos (placa de vídeo simulada,
+  1280×720). Elas mostraram dois problemas, corrigidos (abaixo).
+- Desempenho no perfil Baixo (o do celular), na mesma máquina, antes e
+  depois:
+  - até a tela de título: de 8,9 a 9,8 s antes, 9,8 s depois;
+  - até a cidade pronta: de 31 a 34 s antes, 36 s depois (as pessoas, que
+    carregam com o jogo já aberto, levam de 2 a 5 s a mais);
+  - triângulos: de 2 a 4% a mais; chamadas de desenho: 2% a mais (1121 →
+    1144 na avenida à noite);
+  - tempo de quadro: o mesmo (dentro da variação entre rodadas);
+  - perfil Médio: de 1 a 3% mais triângulos, carregamento igual dentro da
+    variação.
+- CI, primeira rodada com o passe visual: dos 35 testes de ponta a ponta,
+  29 passaram, 4 falharam e 2 ainda rodavam quando estas notas foram
+  escritas. As 4 falhas (história, crimes na rua, online e facções) foram
+  de tempo de espera (abaixo), não de imagem nem de erro no console.
+
+**Problemas achados (e corrigidos):**
+- **Rachadura de parede virava rabisco preto** de longe (foto da rua
+  comercial e da favela): agora é mais fina, mais rara e só aparece a
+  menos de 12 a 40 m.
+- **O mapa do relevo levava 1 s para montar** no perfil Baixo (215 mil
+  pontos). Com uma célula a cada 10 m (antes 6 m), leva 0,27 s.
+- **Parecia faltar o halo** de um poste na foto da chuva: conferido de
+  perto, o halo estava lá; na chuva ele vira névoa clara (o brilho embaixo
+  do poste dobra: de 36 para 72).
+- **Testes de ponta a ponta lentos no CI** (a placa de vídeo simulada roda
+  o jogo bem mais devagar): o teste dos barcos, do online, das facções, da
+  perseguição, da história e dos crimes na rua esperavam pouco tempo de
+  relógio. Agora esperam mais e dizem o que faltou quando falham. A
+  história esperava o menu da pausa sem conferir se ele estava aberto;
+  agora confere e aperta Esc de novo se for preciso.
+- **Avisos perdidos nos testes:** os testes liam o aviso na tela, e dois
+  avisos no mesmo quadro (CI lento) apagavam o primeiro. Agora os testes
+  recebem cada aviso direto do jogo.
+
+**Limites:**
+- A sujeira é desenhada pelo shader, não pintada à mão: o escorrido cai da
+  linha de cada andar, não da janela nem da calha.
+- Halo e facho não iluminam nada; quem ilumina o chão são as luzes dos
+  postes (Médio para cima) ou o brilho pintado no chão (Baixo).
+- O facho atravessa o chão em ladeira forte.
+- As coisas de rua não reagem: a lixeira não cai com batida.
+- Só três bairros têm cor própria.
+- O ar-condicionado dos prédios com varanda quase não aparece nas fotos.
+
 ### Próximas entregas: pedidos de 04/12/2026
 
 Pedidos do proprietário em 04/12: guia de missão e mapa interativo (feitos na

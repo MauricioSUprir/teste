@@ -451,15 +451,23 @@ try {
   check("o Cação passa a missão dele: \"Falar com Cação (missão: Taxa de proteção)\"", pT === "Falar com Cação (missão: Taxa de proteção)", pT);
   await skipTalk();
   await step("taxa-de-protecao", 1).catch(() => null);
-  await press("Escape");
-  await until(() => window.__gco.state() === "paused", null, 20_000).catch(() => null);
+  // a pausa precisa estar aberta e o botão à vista (no CI, um Esc pode cair numa fala ou num quadro lento)
+  const pauseOpen = () =>
+    gco(() => {
+      const b = document.querySelector('[data-act="abort-mission"]');
+      return window.__gco.state() === "paused" && !!b && b.offsetParent !== null;
+    });
+  for (let i = 0; i < 6 && !(await pauseOpen()); i++) {
+    if ((await gco(() => window.__gco.state())) !== "paused") await press("Escape");
+    await until(() => window.__gco.state() === "paused", null, 20_000).catch(() => null);
+  }
   const abortBtn = await gco(() => {
     const b = document.querySelector('[data-act="abort-mission"]');
     return b && !b.classList.contains("hidden") ? b.textContent : "";
   });
   check("pausa mostra \"Desistir da missão\"", /Desistir da missão \(Taxa de proteção\)/.test(abortBtn), abortBtn);
   await page.screenshot({ path: path.join(OUT, "historia-pausa.png") });
-  await page.click('[data-act="abort-mission"]');
+  await page.click('[data-act="abort-mission"]', { timeout: 90_000 });
   await until(() => window.__gco.state() === "playing" && !window.__gco.story().active, null, 20_000).catch(() => null);
   const fail2 = await gco(() => document.querySelector(".faixa:not(.hidden)")?.textContent ?? "");
   check("desistiu: missão falha e o jogo volta", !(await st()).active && /desistiu/.test(fail2), fail2);

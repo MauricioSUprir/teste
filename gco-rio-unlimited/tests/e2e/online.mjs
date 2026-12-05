@@ -354,7 +354,8 @@ await wait(1500);
   const took = `chegou em ${tArrive} s, aplicado em ${((Date.now() - t0) / 1000).toFixed(1)} s`;
   check("Beto segue a hora e o clima da Ana (quem comanda a sala)", ok, `hora ${f1(await g(B, () => window.__gco.clock()))}, clima ${await g(B, () => window.__gco.weather().kind)}, ${took}`);
   await g(B, () => window.__gco.setHour(5));
-  await until(B, () => Math.abs(window.__gco.clock() - 21) < 0.3, null, 15_000);
+  // o jogo confere a hora da sala a cada 1 s; no CI (SwiftShader) um segundo de jogo pode levar vários
+  await until(B, () => Math.abs(window.__gco.clock() - 21) < 0.3, null, 45_000);
   const ha = await g(A, () => window.__gco.clock());
   const hb = await g(B, () => window.__gco.clock());
   check("quem não comanda a sala não muda a hora da sala (e volta para a hora da sala)", Math.abs(ha - 21) < 0.3 && Math.abs(hb - 21) < 0.3, `Ana ${f1(ha)}, Beto ${f1(hb)}`);
@@ -364,8 +365,8 @@ await wait(1500);
 {
   await menuOnline(B);
   await B.click('#online [data-oact="sair"]');
-  const left = await until(B, () => window.__gco.online()?.status === "pronto", null, 5000);
-  const toast = await until(A, () => /Beto saiu da sala/.test(document.querySelector(".toast")?.textContent ?? ""), null, 5000);
+  const left = await until(B, () => window.__gco.online()?.status === "pronto", null, 20_000);
+  const toast = await until(A, () => /Beto saiu da sala/.test(document.querySelector(".toast")?.textContent ?? ""), null, 20_000);
   const oa = await on(A);
   const obb = await on(B);
   check("Beto sai da sala: some para a Ana, que recebe o aviso", left && toast && oa.remotes.length === 0 && obb.remotes.length === 0 && oa.roster.length === 1);
@@ -375,10 +376,10 @@ await wait(1500);
 // 11. o dono sai: a sala passa para quem fica
 {
   await g(B, (c) => window.__gco.onlineStart("Beto", c), code);
-  await until(B, () => window.__gco.online()?.status === "na-sala", null, 10_000);
-  await until(A, () => window.__gco.online()?.roster.length === 2, null, 5000);
+  await until(B, () => window.__gco.online()?.status === "na-sala", null, 30_000);
+  await until(A, () => window.__gco.online()?.roster.length === 2, null, 20_000);
   await g(A, () => window.__gco.onlineClose());
-  const host = await until(B, () => window.__gco.online()?.host === true, null, 5000);
+  const host = await until(B, () => window.__gco.online()?.host === true, null, 20_000);
   const toast = await toastOf(B);
   check("Ana (que comanda) fecha o online: a sala passa para o Beto, com aviso", host && /Agora a sala é sua/.test(toast), toast);
   const oa = await on(A);

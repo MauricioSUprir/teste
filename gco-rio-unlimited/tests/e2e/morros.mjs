@@ -99,11 +99,8 @@ await gco(() => {
   document.querySelector(".hint")?.classList.add("hidden");
   window.__gco.setHour(14);
   window.__toasts = [];
-  const el = document.querySelector(".toast");
-  new MutationObserver(() => {
-    const t = el.textContent ?? "";
-    if (t && window.__toasts[window.__toasts.length - 1] !== t) window.__toasts.push(t);
-  }).observe(el, { childList: true, characterData: true, subtree: true });
+  // direto da fonte: dois avisos no mesmo quadro (CI lento) não se perdem
+  window.__gco.onToast((t) => window.__toasts.push(t));
 });
 
 // ---- 1. quatro comunidades, as estradas de acesso e os pontos das facções
@@ -238,7 +235,7 @@ check("a uns 20 m, as Jararacas mandam ir embora, com fala delas, sem atirar", w
 await gco(() => window.__gco.setHealth(100));
 await goTo(await spotNear(J, 8, 2));
 const fired = await ok(until((id) => window.__gco.factions().points.find((q) => q.id === id).aggro, J.id, 60_000));
-check("perto demais por uns segundos, abrem fogo", fired && (await sawToast(/^As Jararacas abriram fogo!/, 5_000)), (await toasts()).slice(-1)[0] ?? "");
+check("perto demais por uns segundos, abrem fogo", fired && (await sawToast(/^As Jararacas abriram fogo!/, 20_000)), (await toasts()).slice(-1)[0] ?? "");
 await shot("jararacas");
 await gco(() => window.__gco.setHealth(100));
 
@@ -255,7 +252,7 @@ check(
   taken && p.owner === "tubaroes" && p.tag === "ponto-pichacao-tubaroes" && F.markers.some((m) => Math.hypot(m.x - J.x, m.z - J.z) < 0.5 && m.kind === "faccao-tubaroes"),
   `${p.phase}, dono ${p.owner}, ${p.tag}`,
 );
-check("aviso de ponto tomado", await sawToast(new RegExp(`^${J.name} tomado!`), 5_000), (await toasts()).slice(-2).join(" | "));
+check("aviso de ponto tomado", await sawToast(new RegExp(`^${J.name} tomado!`), 20_000), (await toasts()).slice(-2).join(" | "));
 // longe (na orla) e com o tempo, as Jararacas retomam
 await goTo({ x: 0, z: 60, yaw: 0 });
 await ok(until((id) => window.__gco.factions().points.find((q) => q.id === id).phase === "longe", J.id, 60_000));

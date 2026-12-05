@@ -137,11 +137,8 @@ try {
     document.querySelector(".hint")?.classList.add("hidden");
     window.__gco.setHour(14);
     window.__toasts = [];
-    const el = document.querySelector(".toast");
-    new MutationObserver(() => {
-      const t = el.textContent ?? "";
-      if (t && window.__toasts[window.__toasts.length - 1] !== t) window.__toasts.push(t);
-    }).observe(el, { childList: true, characterData: true, subtree: true });
+    // direto da fonte: dois avisos no mesmo quadro (CI lento) não se perdem
+    window.__gco.onToast((t) => window.__toasts.push(t));
   });
   const sawToast = (re, timeout = 30_000) => ok(until((src) => window.__toasts.some((t) => new RegExp(src).test(t)), re.source, timeout));
 

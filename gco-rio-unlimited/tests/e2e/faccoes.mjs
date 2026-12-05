@@ -55,11 +55,8 @@ const boot = async () => {
     window.__gco.setHour(14);
     // guarda todos os avisos que aparecem (um aviso novo apaga o anterior na tela)
     window.__toasts = [];
-    const el = document.querySelector(".toast");
-    new MutationObserver(() => {
-      const t = el.textContent ?? "";
-      if (t && window.__toasts[window.__toasts.length - 1] !== t) window.__toasts.push(t);
-    }).observe(el, { childList: true, characterData: true, subtree: true });
+    // direto da fonte: dois avisos no mesmo quadro (CI lento) não se perdem
+    window.__gco.onToast((t) => window.__toasts.push(t));
   });
 };
 const toasts = () => gco(() => window.__toasts.slice());
@@ -162,8 +159,10 @@ check("a uns 20 m, os Carcarás mandam ir embora, sem atirar", warned && p.warne
 // ---- 4. perto demais por alguns segundos: abrem fogo e acertam
 await gco(() => window.__gco.setHealth(100));
 await goTo(await spotNear(P, 8, 2));
-const fired = await ok(until((id) => window.__gco.factions().points.find((q) => q.id === id).aggro, P.id, 60_000));
-check("perto demais por uns segundos, abrem fogo (aviso na tela)", fired && (await sawToast(/^Os Carcarás abriram fogo!/, 5_000)), `a ${f1((await point(P.id)).dist)} m`);
+// tempo real folgado: no CI (SwiftShader) os "uns segundos" de jogo podem levar minutos
+const fired = await ok(until((id) => window.__gco.factions().points.find((q) => q.id === id).aggro, P.id, 180_000));
+const firedToast = fired && (await sawToast(/^Os Carcarás abriram fogo!/, 20_000));
+check("perto demais por uns segundos, abrem fogo (aviso na tela)", fired && firedToast, `a ${f1((await point(P.id)).dist)} m${fired ? "" : ", NÃO ABRIRAM FOGO A TEMPO"}${fired && !firedToast ? ", SEM O AVISO" : ""}`);
 const hit = await ok(until(() => window.__gco.city().health < 100, null, 60_000));
 const hp = await gco(() => window.__gco.city().health);
 await gco(() => window.__gco.setHealth(100));
@@ -182,7 +181,7 @@ check(
   taken && p.owner === "tubaroes" && p.tag === "ponto-pichacao-tubaroes" && p.times === 1,
   `${p.phase}, dono ${p.owner}, ${p.tag}, tomado ${p.times}x`,
 );
-check("aviso de ponto tomado", await sawToast(new RegExp(`^${P.name} tomado! Agora é dos Tubarões`), 5_000));
+check("aviso de ponto tomado", await sawToast(new RegExp(`^${P.name} tomado! Agora é dos Tubarões`), 20_000));
 check("no mapa o ponto fica azul", F.markers.some((m) => Math.hypot(m.x - P.x, m.z - P.z) < 0.5 && m.kind === "faccao-tubaroes"));
 check("o caixa aparece na mesa", p.stash && p.stashVisible);
 
@@ -205,7 +204,7 @@ check(
   focused && money - 1000 >= 600 && money - 1000 <= 1200 && g1.reserve - g0.reserve === 30 && !p.stash && !p.stashVisible,
   `foco ${focused}, +R$ ${money - 1000}, +${g1.reserve - g0.reserve} balas, caixa ${p.stash}`,
 );
-check("aviso do caixa", await sawToast(new RegExp(`^Caixa do ${P.name}: \\+R\\$`), 5_000), (await toasts()).slice(-1)[0] ?? "");
+check("aviso do caixa", await sawToast(new RegExp(`^Caixa do ${P.name}: \\+R\\$`), 20_000), (await toasts()).slice(-1)[0] ?? "");
 
 // ---- 7. voltando depois: os novos donos são aliados (azuis, não atiram, cumprimentam)
 await goTo(away);
@@ -255,7 +254,7 @@ check(
   retaken && p.tag === "ponto-pichacao-carcaras" && F.markers.some((m) => Math.hypot(m.x - P.x, m.z - P.z) < 0.5 && m.kind === "faccao-carcaras"),
   `dono ${p.owner}, ${p.tag}`,
 );
-check("aviso da retomada", await sawToast(new RegExp(`^Os Carcarás retomaram o ${P.name}`), 5_000));
+check("aviso da retomada", await sawToast(new RegExp(`^Os Carcarás retomaram o ${P.name}`), 20_000));
 
 // ---- 10. ponto aliado: arma na mão não provoca; bater num membro, sim
 const A = F.points.find((q) => q.side === 0);
@@ -271,7 +270,7 @@ await gco((id) => window.__gco.hurtPerson(id, 30), a.members[0].id);
 await simWait(0.3);
 a = await point(A.id);
 check("bateu num aliado: o ponto inteiro abre fogo", a.aggro && a.members.every((m) => m.aggro), `com raiva ${a.members.filter((m) => m.aggro).length}`);
-check("aviso de ataque aos aliados", await sawToast(/^Você atacou os Tubarões\. O .+ abriu fogo!/, 5_000));
+check("aviso de ataque aos aliados", await sawToast(/^Você atacou os Tubarões\. O .+ abriu fogo!/, 20_000));
 await arm(false);
 await goTo(away);
 await gco(() => window.__gco.setHealth(100));

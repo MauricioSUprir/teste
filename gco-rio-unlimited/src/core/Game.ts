@@ -2298,6 +2298,8 @@ export class Game {
       storyAbort: () => this.story.abort(),
       charactersReady: () => !!this.characters,
       cityReady: () => this.city.started,
+      /** Recebe cada aviso na hora em que sai (dois no mesmo quadro não se perdem, como olhando a tela). */
+      onToast: (fn: (message: string) => void) => this.bus.on("ui:toast", ({ message }) => fn(message)),
       city: () => ({
         people: this.city.people?.people.filter((p) => p.role !== "policial").length ?? 0,
         alive: this.city.people?.people.filter((p) => p.alive).length ?? 0,

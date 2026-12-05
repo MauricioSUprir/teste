@@ -25,7 +25,7 @@ bairros, das comunidades, do aeroporto e do posto.
   - manchas grandes e irregulares;
   - umidade subindo no rodapé, a mais ou menos 1 m do chão, com a borda
     irregular. A altura do chão vem de um mapa do relevo do mapa inteiro
-    (uma célula a cada 6 m), então a mancha acompanha a ladeira;
+    (uma célula a cada 10 m), então a mancha acompanha a ladeira;
   - escorrido escuro descendo de cada linha de andar;
   - rachaduras finas e raras, só de muito perto (somem entre 12 e 40 m). De
     longe, uma linha fina vira um rabisco preto na parede.
@@ -95,6 +95,35 @@ desenhada perto da câmera:
   - **Distrito Industrial:** apagado, quase sem cor.
   - **Centro Antigo:** quente, com luz amarela.
   - **Orla e resto:** a cor de sempre.
+
+## Desempenho (medido em 05/12/2026)
+
+Medido na mesma máquina, com placa de vídeo simulada (SwiftShader), tela de
+1280×720, antes e depois do passe visual. Os números absolutos são lentos
+(a placa simulada é muito mais lenta que um celular); o que vale é a
+diferença.
+
+**Perfil Baixo (o do celular):**
+
+| | Antes | Depois |
+|---|---|---|
+| Até a tela de título | 8,9 a 9,8 s | 9,8 s |
+| Até a cidade pronta | 31 a 34 s | 36 s |
+| Chamadas de desenho (avenida à noite) | 1121 | 1144 (+2%) |
+
+- Triângulos a mais: 3,7% na rua comercial, 4,1% na avenida à noite e 1,8%
+  na favela à noite.
+- Tempo de quadro: o mesmo, dentro da variação entre rodadas.
+- A cidade pronta leva mais por causa das pessoas, que carregam com o jogo
+  já aberto (de 2 a 5 s a mais). Isso não atrasa a entrada no jogo.
+- O mapa do relevo da sujeira levava 1 s com uma célula a cada 6 m; com uma
+  a cada 10 m, leva 0,27 s. A altura entre dois pontos do mapa é
+  interpolada, então em ladeira muito irregular a mancha do rodapé pode
+  ficar um pouco mais alta ou mais baixa que 1 m.
+- Montar o brilho de todos os postes leva de 10 a 14 ms.
+
+**Perfil Médio:** de 1,3% a 3,2% mais triângulos; o carregamento ficou
+igual dentro da variação (13,7 s antes e 14,0 s depois até o título).
 
 ## Para comparar (testes)
 

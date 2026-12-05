@@ -57,7 +57,8 @@ await page.evaluate(() => window.__gco.setWanted(1));
 const came = await ok(until(() => window.__gco.police().length > 0, null, 60_000));
 let list = await police();
 check("com alerta, uma viatura aparece", came, fmt(list));
-const close = await ok(until(() => { window.__gco.setWanted(Math.max(1, window.__gco.city().wanted)); return window.__gco.police().some((c) => c.d < 60); }));
+// tempo real folgado: no CI (SwiftShader) a viatura anda devagar em tempo real
+const close = await ok(until(() => { window.__gco.setWanted(Math.max(1, window.__gco.city().wanted)); return window.__gco.police().some((c) => c.d < 60); }, null, 480_000));
 list = await police();
 check("a viatura vem pelas ruas até perto do jogador", close, fmt(list));
 await page.screenshot({ path: path.join(OUT, "perseguicao-chegando.png") });

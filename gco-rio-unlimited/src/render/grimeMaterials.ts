@@ -38,7 +38,7 @@ export interface GrimeOptions {
 const KIND_ID: Record<GrimeKind, number> = { parede: 1, asfalto: 2, piso: 3, telhado: 4 };
 
 /** Área coberta pelo mapa de alturas do chão (o mapa inteiro, com folga). */
-export const GROUND_MAP_AREA = { x0: -3600, x1: 1400, z0: -320, z1: 1220, cell: 6 } as const;
+export const GROUND_MAP_AREA = { x0: -3600, x1: 1400, z0: -320, z1: 1220, cell: 10 } as const;
 
 export const GRIME_STATE = {
   /** Liga e desliga a sujeira toda (configuração e comparação de fotos). */

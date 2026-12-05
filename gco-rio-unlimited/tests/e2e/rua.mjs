@@ -55,11 +55,8 @@ await gco(() => {
   window.__gco.setHour(14);
   // guarda todos os avisos (um novo apaga o anterior na tela)
   window.__toasts = [];
-  const el = document.querySelector(".toast");
-  new MutationObserver(() => {
-    const t = el.textContent ?? "";
-    if (t && window.__toasts[window.__toasts.length - 1] !== t) window.__toasts.push(t);
-  }).observe(el, { childList: true, characterData: true, subtree: true });
+  // direto da fonte: dois avisos no mesmo quadro (CI lento) não se perdem
+  window.__gco.onToast((t) => window.__toasts.push(t));
 });
 check("personagens carregados e cidade ligada", true);
 
@@ -81,9 +78,10 @@ const start = async (kind, cop, spots = []) => {
   const t0 = Date.now();
   let moved = Date.now();
   let k = 0;
-  while (Date.now() - t0 < 240_000) {
+  // tempo real folgado: no CI (SwiftShader) os pedestres assustados levam minutos para voltar a andar
+  while (Date.now() - t0 < 480_000) {
     if (await gco((a) => window.__gco.streetStart(a.kind, a.cop), { kind, cop })) return true;
-    if (spots.length && Date.now() - moved > 40_000) {
+    if (spots.length && Date.now() - moved > 60_000) {
       const [x, z, yaw] = spots[k++ % spots.length];
       await gco(([a, b, y]) => window.__gco.teleport(a, b, y), [x, z, yaw]);
       moved = Date.now();
@@ -185,7 +183,17 @@ started = await start("briga", undefined, [
   [-10, 34, Math.PI / 2],
 ]);
 const f = (await street())?.fight;
-check("briga começa: dois pedestres se estranham", started && !!f, f ? `${f.a} e ${f.b}` : "não começou");
+// se não começou, quem estava em volta e em que estado (para entender a falha)
+const around = f
+  ? ""
+  : await gco(() => {
+      const me = window.__gco.player();
+      const ps = window.__gco.people().filter((p) => p.role === "pedestre" && Math.hypot(p.x - me.x, p.z - me.z) < 60);
+      const n = {};
+      for (const p of ps) n[p.state] = (n[p.state] ?? 0) + 1;
+      return `; em volta (60 m): ${ps.length} pedestres ${JSON.stringify(n)}`;
+    });
+check("briga começa: dois pedestres se estranham", started && !!f, f ? `${f.a} e ${f.b}` : `não começou${around}`);
 const t3 = (await street())?.log.at(-1)?.t ?? 0;
 // (o outro pode vir andando de outra calçada até ela)
 const punching = await sawLog("comecou-soco", t3, 300_000);
