@@ -127,14 +127,14 @@ const away = { x: me0.x, z: me0.z, yaw: 0 };
 let F = await fac();
 const own = (side) => F.points.filter((p) => p.side === side);
 check(
-  "seis pontos: três dos Tubarões no Sabiá e três dos Carcarás na Pedra Alta",
-  F.points.length === 6 && own(0).every((p) => p.owner === "tubaroes") && own(1).every((p) => p.owner === "carcaras") && own(0).length === 3,
+  "três pontos dos Tubarões no Sabiá e três dos Carcarás na Pedra Alta (doze ao todo, com os morros novos da v0.22.0)",
+  F.points.length === 12 && own(0).every((p) => p.owner === "tubaroes") && own(1).every((p) => p.owner === "carcaras") && own(0).length === 3 && own(1).length === 3,
   F.points.map((p) => `${p.name} (${p.owner})`).join(", "),
 );
 check("pichação de cada ponto na cor de quem manda", F.points.every((p) => p.tag === `ponto-pichacao-${p.owner}`), F.points.map((p) => p.tag).join(", "));
 check(
-  "no mapa, três pontos azuis (aliados) e três laranja (rivais)",
-  F.markers.filter((m) => m.kind === "faccao-tubaroes").length === 3 && F.markers.filter((m) => m.kind === "faccao-carcaras").length === 3,
+  "no mapa, três pontos azuis (aliados), seis laranja e três roxos (rivais)",
+  F.markers.filter((m) => m.kind === "faccao-tubaroes").length === 3 && F.markers.filter((m) => m.kind === "faccao-carcaras").length === 6 && F.markers.filter((m) => m.kind === "faccao-jararacas").length === 3,
   F.markers.map((m) => m.kind).join(", "),
 );
 check("ninguém nos pontos com o jogador longe (membros só entram em cena perto)", F.points.every((p) => p.phase === "longe" && p.members.length === 0));

@@ -6,10 +6,11 @@
  *
  * Os nomes são inventados: os Tubarões (do Vando, para quem o protagonista
  * trabalha) mandam no Morro do Sabiá; os Carcarás, rivais, na Comunidade da
- * Pedra Alta.
+ * Pedra Alta e no Morro do Sino (v0.22.0); as Jararacas, outra facção rival
+ * (v0.22.0), no Morro do Guindaste, ao lado do Cais Velho.
  */
 
-export type FactionId = "tubaroes" | "carcaras";
+export type FactionId = "tubaroes" | "carcaras" | "jararacas";
 
 export interface Faction {
   id: FactionId;
@@ -25,6 +26,8 @@ export interface Faction {
   relation: "aliada" | "rival";
   /** Chefe (só para os textos). */
   boss: string;
+  /** Falas do olheiro: o aviso para ir embora (rival) ou o cumprimento (aliada). */
+  lines: readonly string[];
 }
 
 export const FACTIONS: Record<FactionId, Faction> = {
@@ -37,6 +40,7 @@ export const FACTIONS: Record<FactionId, Faction> = {
     tag: "TUBARÕES",
     relation: "aliada",
     boss: "Vando Tubarão",
+    lines: ["«Fala, cria do Vando. Tá tranquilo aqui.»", "«Tubarão na área. Pode passar.»", "«Qualquer coisa, grita. A gente segura aqui.»"],
   },
   carcaras: {
     id: "carcaras",
@@ -47,11 +51,26 @@ export const FACTIONS: Record<FactionId, Faction> = {
     tag: "CARCARÁS",
     relation: "rival",
     boss: "Joca Carcará",
+    lines: ["«Ô, tá perdido? Aqui é Carcará. Meia-volta!»", "«Mão longe da cintura e vaza daqui, parceiro.»", "«Cria do Vando aqui não sobe. Último aviso.»"],
+  },
+  jararacas: {
+    id: "jararacas",
+    name: "Jararacas",
+    the: "as Jararacas",
+    color: [0.58, 0.26, 0.86],
+    css: "#b26cf0",
+    tag: "JARARACAS",
+    relation: "rival",
+    boss: "Cida Jararaca",
+    lines: ["«Morro da Cida, parceiro. Volta por onde veio.»", "«Aqui quem pica é jararaca. Dá meia-volta.»", "«Gente do Vando no Guindaste? Último aviso.»"],
   },
 };
 
-/** Facção da casa de cada comunidade (índice do lado: 0 = Sabiá, 1 = Pedra Alta). */
-export const HOME_FACTION: readonly FactionId[] = ["tubaroes", "carcaras"];
+/**
+ * Facção da casa de cada comunidade (índice em COMMUNITIES): Sabiá, Pedra
+ * Alta, Guindaste e Sino.
+ */
+export const HOME_FACTION: readonly FactionId[] = ["tubaroes", "carcaras", "jararacas", "carcaras"];
 /** A facção do jogador (o ponto tomado passa para ela). */
 export const PLAYER_FACTION: FactionId = "tubaroes";
 
@@ -178,10 +197,10 @@ export function territory(owners: readonly FactionId[]): FactionId | "disputa" |
   return owners.every((o) => o === owners[0]) ? owners[0]! : "disputa";
 }
 
-/** Texto da entrada numa comunidade. */
-export function territoryLine(name: string, owner: FactionId | "disputa" | null): string {
+/** Texto da entrada numa comunidade (`home`: a facção da casa, para dizer quem disputa com os Tubarões). */
+export function territoryLine(name: string, owner: FactionId | "disputa" | null, home: FactionId = "carcaras"): string {
   if (!owner) return name;
-  if (owner === "disputa") return `${name} · área em disputa entre os Tubarões e os Carcarás`;
+  if (owner === "disputa") return `${name} · área em disputa entre ${FACTIONS[PLAYER_FACTION].the} e ${FACTIONS[home === PLAYER_FACTION ? "carcaras" : home].the}`;
   const f = FACTIONS[owner];
   return `${name} · área d${f.the} (${f.relation === "aliada" ? "aliados" : "rivais"})`;
 }
@@ -210,7 +229,7 @@ export function loadFactions(raw: unknown, ids: readonly string[]): SavedFaction
   const rec = (v: unknown): Record<string, unknown> => (v && typeof v === "object" ? (v as Record<string, unknown>) : {});
   for (const id of ids) {
     const o = rec(r.owners)[id];
-    if (o === "tubaroes" || o === "carcaras") out.owners[id] = o;
+    if (typeof o === "string" && o in FACTIONS) out.owners[id] = o as FactionId;
     const t = num(rec(r.takenAt)[id]);
     if (t !== null) out.takenAt[id] = Math.min(t, out.clock);
     const k = num(rec(r.times)[id], 1e6);
@@ -219,12 +238,8 @@ export function loadFactions(raw: unknown, ids: readonly string[]): SavedFaction
   return out;
 }
 
-/** Falas do olheiro rival (aviso para ir embora). */
-export const RIVAL_WARNINGS = [
-  "«Ô, tá perdido? Aqui é Carcará. Meia-volta!»",
-  "«Mão longe da cintura e vaza daqui, parceiro.»",
-  "«Cria do Vando aqui não sobe. Último aviso.»",
-] as const;
+/** Falas do olheiro rival dos Carcarás (aviso para ir embora); cada facção tem as suas em `lines`. */
+export const RIVAL_WARNINGS = FACTIONS.carcaras.lines;
 
 /** Falas de quem é aliado quando o jogador passa. */
-export const ALLY_GREETINGS = ["«Fala, cria do Vando. Tá tranquilo aqui.»", "«Tubarão na área. Pode passar.»", "«Qualquer coisa, grita. A gente segura aqui.»"] as const;
+export const ALLY_GREETINGS = FACTIONS.tubaroes.lines;

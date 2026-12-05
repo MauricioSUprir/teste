@@ -1,21 +1,25 @@
 import { describe, expect, it } from "vitest";
 import { VertexData } from "@babylonjs/core/Meshes/mesh.vertexData";
-import { ORLA_HALF_LENGTH, createHillHeight, createOrlaLayout } from "../../src/world/orla/layout";
-import { FAVELA, type FavelaPathKind, createFavelaLayout } from "../../src/world/favela/layout";
+import { ORLA_HALF_LENGTH, createOrlaLayout } from "../../src/world/orla/layout";
+import { ACCESS_ROAD_OFFSET, COMMUNITIES, FAVELA, MAX_GRADE, type FavelaPathKind, createFavelaLayout } from "../../src/world/favela/layout";
 import { Geo } from "../../src/world/favela/geo";
+import { createRegion } from "../../src/world/regiao/regiao";
 import { addFavelaWalkways, buildRoadGraph, reachableWalk } from "../../src/world/roads";
 
 const layout = createOrlaLayout(2026);
-const hill = createHillHeight(layout.seed, layout.cityEnd);
+// o relevo em volta é o da região (com as estradas), como no jogo
+const region = createRegion(layout);
+const hill = region.height;
 const fav = createFavelaLayout(layout, hill);
 const L = ORLA_HALF_LENGTH;
 
 describe("comunidades: layout", () => {
-  it("é determinístico e tem casas e caminhos dos dois lados", () => {
+  it("é determinístico e tem casas e caminhos em todas as comunidades", () => {
     const again = createFavelaLayout(layout, hill);
-    expect(fav.sides).toHaveLength(2);
-    for (let s = 0; s < 2; s++) {
-      expect(fav.sides[s]!.houses.length).toBeGreaterThan(300);
+    expect(fav.sides).toHaveLength(COMMUNITIES.length);
+    expect(fav.sides.map((s) => s.name)).toEqual(["Morro do Sabiá", "Comunidade da Pedra Alta", "Morro do Guindaste", "Morro do Sino"]);
+    for (let s = 0; s < fav.sides.length; s++) {
+      expect(fav.sides[s]!.houses.length).toBeGreaterThan(s < 2 ? 850 : 550);
       expect(again.sides[s]!.houses.length).toBe(fav.sides[s]!.houses.length);
       expect(again.sides[s]!.houses[17]).toEqual(fav.sides[s]!.houses[17]);
       const kinds = new Set(fav.sides[s]!.paths.map((p) => p.kind));
@@ -23,22 +27,63 @@ describe("comunidades: layout", () => {
     }
   });
 
-  it("as entradas continuam as ruas da cidade na altura do asfalto", () => {
+  it("as entradas continuam as ruas da cidade (ou a estrada de acesso) na altura do asfalto", () => {
     for (const side of fav.sides) {
       const entradas = side.paths.filter((p) => p.kind === "entrada");
       expect(entradas.length).toBeGreaterThanOrEqual(3);
       for (const p of entradas) {
-        expect(Math.abs(Math.abs(p.pts[0]![0]) - L)).toBeLessThan(1e-6);
-        expect(p.heights[0]).toBe(0);
-        // a rua da cidade passa por ali
-        expect(layout.rows.some((r) => p.pts[0]![1] > r.street[0] && p.pts[0]![1] < r.street[1])).toBe(true);
+        const [x, z] = p.pts[0]!;
+        if (side.spec.entries === null) {
+          expect(Math.abs(Math.abs(x) - L)).toBeLessThan(1e-6);
+          expect(p.heights[0]).toBe(0);
+          // a rua da cidade passa por ali
+          expect(layout.rows.some((r) => z > r.street[0] && z < r.street[1])).toBe(true);
+        } else {
+          // começa em cima da beira do asfalto da estrada de acesso, na altura dela
+          const road = region.net.roadAt(x, z, 12)!;
+          expect(road).not.toBeNull();
+          expect(road.d).toBeGreaterThan(ACCESS_ROAD_OFFSET - 2);
+          expect(road.d).toBeLessThan(ACCESS_ROAD_OFFSET - 0.5);
+          expect(Math.abs(p.heights[0]! - road.y)).toBeLessThan(0.05);
+        }
+      }
+    }
+  });
+
+  it("comunidades novas: estrada de acesso no pé, longe das outras comunidades e dos bairros", () => {
+    for (let i = 2; i < fav.sides.length; i++) {
+      const c = fav.sides[i]!.spec;
+      const r = fav.rects[i]!;
+      // longe das outras (≥ 40 m) e dentro da grade do relevo (bordas na grade de 10 m)
+      fav.rects.forEach((o, k) => {
+        if (k === i) return;
+        const gap = Math.max(o.x0 - r.x1, r.x0 - o.x1, o.z0 - r.z1, r.z0 - o.z1);
+        expect(gap).toBeGreaterThanOrEqual(40);
+      });
+      for (const v of [r.x0, r.x1]) expect(Math.abs(((v + 850) / 10) % 1)).toBeLessThan(1e-9);
+      for (const v of [r.z0, r.z1]) expect(Math.abs(((v + 4) / 10) % 1)).toBeLessThan(1e-9);
+      expect(region.terrain.districtAt((r.x0 + r.x1) / 2, (r.z0 + r.z1) / 2, 0)).toBeNull();
+      // a estrada passa no pé do morro em toda a faixa
+      for (let z = c.z0; z <= c.z1; z += 10) {
+        const road = region.net.roadAt(c.foot - c.dir * ACCESS_ROAD_OFFSET, z, 3);
+        expect(road).not.toBeNull();
+      }
+      // o relevo da região fica protegido (sem corte de estrada) dentro dela
+      expect(region.terrain.protectedAt((r.x0 + r.x1) / 2, (r.z0 + r.z1) / 2)).toBe(true);
+      // sem paredão no alto: da última rua até 20 m além da borda o morro sobe menos de 45%
+      for (let z = c.z0 + 30; z <= c.z1 - 30; z += 10) {
+        const a = fav.height(c.foot + c.dir * (c.u1 - 45), z);
+        const b = fav.height(c.foot + c.dir * (c.u1 + 20), z);
+        expect(Math.abs(b - a) / 65).toBeLessThan(0.45);
       }
     }
   });
 
   it("rampas dentro do limite de cada tipo de caminho", () => {
-    const max: Record<FavelaPathKind, number> = { entrada: 0.1, rua: 0.12, ladeira: 0.14, beco: 0.42 };
+    expect(MAX_GRADE).toEqual({ entrada: 0.1, rua: 0.12, ladeira: 0.14, beco: 0.42 });
     for (const side of fav.sides) {
+      // nas comunidades novas a ladeira pode ir a 16%
+      const max = { ...MAX_GRADE, ...side.spec.grade };
       for (const p of side.paths) {
         for (let i = 1; i < p.pts.length; i++) {
           const len = Math.hypot(p.pts[i]![0] - p.pts[i - 1]![0], p.pts[i]![1] - p.pts[i - 1]![1]);
@@ -156,6 +201,13 @@ describe("comunidades: layout", () => {
     const xs = [-L - FAVELA.u1, L + FAVELA.u1];
     for (const x of xs) for (let z = FAVELA.z0; z <= FAVELA.z1; z += 13) expect(fav.height(x, z)).toBeCloseTo(hill(x, z), 6);
     for (const z of [FAVELA.z0, FAVELA.z1]) for (let u = 0; u <= FAVELA.u1; u += 11) expect(fav.height(L + u, z)).toBeCloseTo(hill(L + u, z), 6);
+    // comunidades novas: o mesmo no alto e nas laterais
+    for (let i = 2; i < fav.sides.length; i++) {
+      const c = fav.sides[i]!.spec;
+      const top = c.foot + c.dir * c.u1;
+      for (let z = c.z0; z <= c.z1; z += 13) expect(fav.height(top, z)).toBeCloseTo(hill(top, z), 6);
+      for (const z of [c.z0, c.z1]) for (let u = 0; u <= c.u1; u += 11) expect(fav.height(c.foot + c.dir * u, z)).toBeCloseTo(hill(c.foot + c.dir * u, z), 6);
+    }
     // fora das comunidades é o morro de sempre
     expect(fav.height(0, 600)).toBe(hill(0, 600));
   });
@@ -180,9 +232,19 @@ describe("comunidades: pedestres", () => {
     expect(g.walkAdjacent).toHaveLength(g.walkNodes.length);
     const reach = reachableWalk(g, 0);
     const hillNodes = g.walkNodes.filter((n) => n.y !== undefined);
-    const reached = hillNodes.filter((n) => reach.has(n.id)).length;
-    // quase todos os nós dos morros são alcançáveis a partir da cidade
-    expect(reached / hillNodes.length).toBeGreaterThan(0.97);
+    const inSide = (si: number) => hillNodes.filter((n) => fav.which(n.x, n.z) === si);
+    // quase todos os nós das comunidades da cidade são alcançáveis a partir dela
+    const cityHill = [...inSide(0), ...inSide(1)];
+    expect(cityHill.filter((n) => reach.has(n.id)).length / cityHill.length).toBeGreaterThan(0.97);
+    // nas comunidades novas (pé na estrada, sem calçada) a rede é dela: tudo
+    // se alcança de dentro dela
+    for (let si = 2; si < fav.sides.length; si++) {
+      const nodes = inSide(si);
+      expect(nodes.length).toBeGreaterThan(150);
+      // (o primeiro nó é o começo da primeira rua de nível)
+      const own = reachableWalk(g, nodes[0]!.id);
+      expect(nodes.filter((n) => own.has(n.id)).length / nodes.length).toBeGreaterThan(0.97);
+    }
     // o nó do morro tem a altura do piso
     const high = hillNodes.reduce((a, b) => ((b.y ?? 0) > (a.y ?? 0) ? b : a));
     expect(high.y!).toBeGreaterThan(15);

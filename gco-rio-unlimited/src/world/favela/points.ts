@@ -67,6 +67,17 @@ const WANTS: readonly (readonly Want[])[] = [
     { kind: "rua", nth: 1, t: 0.78, name: "das Laranjeiras" },
     { kind: "rua", nth: 2, t: 0.25, name: "do Cruzeiro" },
   ],
+  // comunidades novas (v0.22.0): Guindaste (Jararacas) e Sino (Carcarás)
+  [
+    { kind: "entrada", nth: 1, t: 0.55, name: "do Guindaste" },
+    { kind: "rua", nth: 0, t: 0.8, name: "da Âncora" },
+    { kind: "rua", nth: 2, t: 0.3, name: "da Corda" },
+  ],
+  [
+    { kind: "entrada", nth: 1, t: 0.55, name: "do Sino" },
+    { kind: "rua", nth: 1, t: 0.25, name: "da Romaria" },
+    { kind: "rua", nth: 2, t: 0.75, name: "das Velas" },
+  ],
 ];
 
 /** Medidas do ponto. */
@@ -203,7 +214,7 @@ export function pointFits(fav: FavelaLayout, q: FactionPointSpec): boolean {
 }
 
 /**
- * Cria os pontos das duas comunidades. Começa no lugar desejado de cada um e,
+ * Cria os pontos das comunidades. Começa no lugar desejado de cada um e,
  * se ali não cabe (boca de beco, outro caminho chegando), anda pelo caminho
  * de 1,5 em 1,5 m (para os dois lados, nas duas beiras) até caber.
  */

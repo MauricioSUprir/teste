@@ -179,6 +179,7 @@ export const PLACE_ICON: Record<string, [string, string]> = {
   // pontos de facção (v0.21.0), na cor de quem manda neles
   "faccao-tubaroes": ["F", "#3d8fe8"],
   "faccao-carcaras": ["F", "#ff8a3d"],
+  "faccao-jararacas": ["F", "#b26cf0"],
 };
 
 /** Nome de cada tipo, para a legenda do mapa grande. */
@@ -204,6 +205,7 @@ export const PLACE_NAME: Record<string, string> = {
   esconderijo: "Seu esconderijo",
   "faccao-tubaroes": "Ponto dos Tubarões (aliados)",
   "faccao-carcaras": "Ponto dos Carcarás (rivais)",
+  "faccao-jararacas": "Ponto das Jararacas (rivais)",
 };
 
 /** Cor do traço do guia para cada tipo de destino. */

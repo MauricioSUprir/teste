@@ -2,14 +2,16 @@ import { createRng, smoothstep } from "../../core/math";
 import { ORLA_HALF_LENGTH, type OrlaLayout } from "../orla/layout";
 
 /**
- * Comunidades nas laterais da cidade: o morro começa onde as ruas acabam e
- * sobe com casas coladas umas nas outras, ruas que acompanham a encosta,
- * ladeiras em diagonal ligando uma rua à outra e becos (escadarias) subindo
- * reto entre as casas. Tudo aqui é dado puro e determinístico; a montagem das
- * malhas fica em buildFavela.
+ * Comunidades nos morros: o morro começa onde as ruas acabam e sobe com casas
+ * coladas umas nas outras, ruas que acompanham a encosta, ladeiras em
+ * diagonal ligando uma rua à outra e becos (escadarias) subindo reto entre as
+ * casas. Tudo aqui é dado puro e determinístico; a montagem das malhas fica
+ * em buildFavela.
  *
- * Coordenadas locais: `u` = distância para fora da cidade (0 na borda,
- * x = ±300) e `z` igual ao do mundo.
+ * Coordenadas locais: `u` = distância do pé do morro, morro acima (0 na borda
+ * de baixo) e `z` igual ao do mundo. As duas primeiras comunidades encostam
+ * nas laterais da cidade (pé em x = ±300); as da v0.22.0 ficam nos morros
+ * entre elas e os bairros, com o pé numa estrada de acesso própria.
  */
 export const FAVELA = {
   /** Faixa ocupada (relevo próprio, casas, ruas): u de 0 a 220, z de 96 a 356. */
@@ -35,7 +37,7 @@ export const FAVELA = {
 export type FavelaPathKind = "entrada" | "rua" | "ladeira" | "beco";
 const PATH_WIDTH: Record<FavelaPathKind, number> = { entrada: 8, rua: 6.5, ladeira: 6, beco: 2.6 };
 /** Rampa máxima de cada tipo de caminho (beco é escadaria: pode ser íngreme). */
-const MAX_GRADE: Record<FavelaPathKind, number> = { entrada: 0.1, rua: 0.12, ladeira: 0.14, beco: 0.42 };
+export const MAX_GRADE: Record<FavelaPathKind, number> = { entrada: 0.1, rua: 0.12, ladeira: 0.14, beco: 0.42 };
 
 export interface FavelaPath {
   kind: FavelaPathKind;
@@ -81,12 +83,60 @@ export interface FavelaHouse {
 export type FavelaRoof = "laje" | "mureta" | "telha";
 
 export interface FavelaSide {
-  /** −1 = oeste, 1 = leste. */
+  /** −1 = oeste, 1 = leste (lado do mundo). */
   side: -1 | 1;
   name: string;
+  /** Onde fica e para que lado sobe (ver COMMUNITIES). */
+  spec: CommunitySpec;
   paths: FavelaPath[];
   houses: FavelaHouse[];
 }
+
+/** Uma comunidade: onde fica, para que lado o morro sobe e por onde se entra. */
+export interface CommunitySpec {
+  name: string;
+  /** Nome curto (malhas, testes). */
+  tag: string;
+  /** Lado do mundo: −1 oeste, 1 leste. */
+  side: -1 | 1;
+  /** x do pé do morro (u = 0) e para que lado de x o morro sobe. */
+  foot: number;
+  dir: -1 | 1;
+  /** Fundo (m, morro acima) e faixa em z. */
+  u1: number;
+  z0: number;
+  z1: number;
+  /** Quanto a encosta sobe do pé ao alto (m). */
+  rise: number;
+  /** As três ruas de nível, de baixo para cima. */
+  streets: readonly [string, string, string];
+  /**
+   * Entradas: `null` = as ruas da cidade continuam morro adentro (pé na
+   * cidade, altura 0); senão os z das entradas, que saem da estrada de
+   * acesso que passa no pé do morro (altura dela).
+   */
+  entries: readonly number[] | null;
+  /** Rampa máxima própria de algum tipo de caminho (senão a de sempre). */
+  grade?: Partial<Record<FavelaPathKind, number>>;
+}
+
+/**
+ * As comunidades. As duas primeiras são as de sempre (v0.8.0), sem mudança
+ * nenhuma. A v0.22.0 acrescenta duas nos morros do lado de fora: o Morro do
+ * Guindaste, entre o Cais Velho e o Morro do Sabiá, e o Morro do Sino, entre
+ * a Pedra Alta e o Centro Antigo. Elas são um pouco menores (200 × 220 m)
+ * para pesar menos no celular.
+ */
+export const COMMUNITIES: readonly CommunitySpec[] = [
+  { name: "Morro do Sabiá", tag: "oeste", side: -1, foot: -ORLA_HALF_LENGTH, dir: -1, u1: 220, z0: 96, z1: 356, rise: 27, streets: ["Rua da Caixa d'Água", "Rua do Mirante", "Rua da Mangueira"], entries: null },
+  { name: "Comunidade da Pedra Alta", tag: "leste", side: 1, foot: ORLA_HALF_LENGTH, dir: 1, u1: 220, z0: 96, z1: 356, rise: 27, streets: ["Rua Alto da Pedra", "Rua das Laranjeiras", "Rua do Cruzeiro"], entries: null },
+  // o pé delas sobe junto com a estrada: as ladeiras podem ser um pouco mais íngremes (16%)
+  { name: "Morro do Guindaste", tag: "guindaste", side: -1, foot: -790, dir: 1, u1: 200, z0: 106, z1: 326, rise: 26, streets: ["Rua da Âncora", "Rua do Apito", "Rua da Corda"], entries: [146, 216, 286], grade: { ladeira: 0.16 } },
+  { name: "Morro do Sino", tag: "sino", side: 1, foot: 790, dir: -1, u1: 200, z0: 106, z1: 326, rise: 26, streets: ["Rua do Badalo", "Rua da Romaria", "Rua das Velas"], entries: [146, 216, 286], grade: { ladeira: 0.16 } },
+];
+
+/** Estrada de acesso no pé das comunidades novas: o eixo fica a 6 m da borda (a beira do asfalto a 1,1 m dela). */
+export const ACCESS_ROAD_OFFSET = 6;
 
 export interface FavelaLayout {
   sides: FavelaSide[];
@@ -105,22 +155,26 @@ export interface FavelaLayout {
   houseAt(x: number, z: number, margin: number): boolean;
   /** Está numa comunidade (com o relevo próprio)? */
   inside(x: number, z: number): boolean;
-  /** Retângulos (mundo) do relevo detalhado de cada lado. */
+  /** Índice da comunidade em que o ponto está (−1 fora de todas). */
+  which(x: number, z: number): number;
+  /** u local (distância do pé, morro acima) de x na comunidade `si`. */
+  uOf(si: number, x: number): number;
+  /** Retângulos (mundo) do relevo detalhado de cada comunidade. */
   rects: Array<{ x0: number; x1: number; z0: number; z1: number }>;
 }
 
-export const FAVELA_NAMES = ["Morro do Sabiá", "Comunidade da Pedra Alta"] as const;
+export const FAVELA_NAMES = COMMUNITIES.map((c) => c.name);
 export const FAVELA_COLORS = 12;
 
-/** Encosta da comunidade antes de recortar as ruas (u, z locais). */
-function slope(rngSeed: number) {
+/** Encosta da comunidade antes de recortar as ruas (u, z locais), sem a altura do pé. */
+function slope(rngSeed: number, c: CommunitySpec) {
   const rng = createRng(rngSeed);
-  const bumps = Array.from({ length: 18 }, () => ({ u: rng.range(40, 215), z: rng.range(90, 360), h: rng.range(-2.6, 3.2), r: rng.range(18, 42) }));
+  const bumps = Array.from({ length: 18 }, () => ({ u: rng.range(40, c.u1 - 5), z: rng.range(c.z0 - 6, c.z1 + 4), h: rng.range(-2.6, 3.2), r: rng.range(18, 42) }));
   return (u: number, z: number): number => {
     let b = 0;
     for (const p of bumps) b += p.h * Math.exp(-((u - p.u) ** 2 + (z - p.z) ** 2) / (p.r * p.r));
     const ripple = 0.9 * Math.sin(u / 13 + z / 21) + 0.6 * Math.sin(z / 9.5 - u / 17);
-    return 27 * smoothstep(20, 205, u) + (b + ripple) * smoothstep(14, 46, u);
+    return c.rise * smoothstep(20, c.u1 - 15, u) + (b + ripple) * smoothstep(14, 46, u);
   };
 }
 
@@ -168,24 +222,34 @@ class SegmentGrid {
 }
 
 /**
- * Cria as duas comunidades. `hill` é o relevo dos morros em volta (o mesmo que
- * já cobre o fundo da cidade); dentro das comunidades ele dá lugar à encosta
- * com as ruas, e nas bordas os dois se misturam.
+ * Cria as comunidades. `hill` é o relevo em volta (o da região, com as
+ * estradas); dentro das comunidades ele dá lugar à encosta com as ruas, e nas
+ * bordas os dois se misturam.
  */
 export function createFavelaLayout(orla: OrlaLayout, hill: (x: number, z: number) => number): FavelaLayout {
   const L = ORLA_HALF_LENGTH;
   const sides: FavelaSide[] = [];
   const grids: SegmentGrid[] = [];
   const slopes: Array<(u: number, z: number) => number> = [];
+  const Us: Array<(x: number) => number> = [];
   // ruas paralelas da cidade que viram entrada da comunidade (centro de cada uma)
   const streetZ = orla.rows.map((r) => (r.street[0] + r.street[1]) / 2).filter((z) => z > FAVELA.playZ0 + 6 && z < FAVELA.playZ1 - 6);
 
-  ([-1, 1] as const).forEach((side, si) => {
+  COMMUNITIES.forEach((cs, si) => {
+    const side = cs.side;
     const seed = orla.seed + 500 + si * 97;
     const rng = createRng(seed);
-    const s = slope(seed);
+    const rawSlope = slope(seed, cs);
+    // pé na cidade: x = ±(300 + u), chão 0 no pé; pé numa estrada: o chão do
+    // pé é o da faixa plana da estrada (o piso dela fica 25 cm acima)
+    const city = cs.entries === null;
+    const X = city ? (u: number) => side * (L + u) : (u: number) => cs.foot + cs.dir * u;
+    const u = city ? (x: number) => side * x - L : (x: number) => cs.dir * (x - cs.foot);
+    const footZ = city ? null : footProfile((z) => hill(X(-0.5), z), cs.z0 - 60, cs.z1 + 60);
+    const s = footZ ? (uu: number, z: number) => footZ(z) + rawSlope(uu, z) : rawSlope;
+    const entryH = (z: number) => (footZ ? footZ(z) + 0.25 : 0);
     slopes.push(s);
-    const X = (u: number) => side * (L + u);
+    Us.push(u);
     const paths: FavelaPath[] = [];
     // ruas de nível (acompanham a encosta, com curvas suaves): u em função de z
     type Level = { u: number; za: number; zb: number; amp: number; ph: number };
@@ -206,38 +270,40 @@ export function createFavelaLayout(orla: OrlaLayout, hill: (x: number, z: number
       return out;
     };
     const ph = rng.range(0, 6);
-    const r1: Level = { u: 40, za: 104, zb: 350, amp: 3, ph };
-    const r2: Level = { u: 94 + rng.range(-4, 4), za: 112, zb: 346, amp: 5, ph: ph + 1 };
-    const r3: Level = { u: 150 + rng.range(-4, 4), za: 122, zb: 338, amp: 5, ph: ph + 2 };
-    const names = side < 0 ? ["Rua da Caixa d'Água", "Rua do Mirante", "Rua da Mangueira"] : ["Rua Alto da Pedra", "Rua das Laranjeiras", "Rua do Cruzeiro"];
-    paths.push({ kind: "rua", name: names[0]!, width: PATH_WIDTH.rua, pts: level(r1), heights: [] });
-    paths.push({ kind: "rua", name: names[1]!, width: PATH_WIDTH.rua, pts: level(r2), heights: [] });
-    paths.push({ kind: "rua", name: names[2]!, width: PATH_WIDTH.rua, pts: level(r3), heights: [] });
+    const { z0, z1 } = cs;
+    const r1: Level = { u: 40, za: z0 + 8, zb: z1 - 6, amp: 3, ph };
+    const r2: Level = { u: 94 + rng.range(-4, 4), za: z0 + 16, zb: z1 - 10, amp: 5, ph: ph + 1 };
+    const r3: Level = { u: 150 + rng.range(-4, 4), za: z0 + 26, zb: z1 - 18, amp: 5, ph: ph + 2 };
+    const names = cs.streets;
+    paths.push({ kind: "rua", name: names[0], width: PATH_WIDTH.rua, pts: level(r1), heights: [] });
+    paths.push({ kind: "rua", name: names[1], width: PATH_WIDTH.rua, pts: level(r2), heights: [] });
+    paths.push({ kind: "rua", name: names[2], width: PATH_WIDTH.rua, pts: level(r3), heights: [] });
     // as pontas de quem liga duas ruas ficam em cima do eixo delas
     const on = (r: Level, z: number): readonly [number, number] => [uAt(r, z), z];
-    // entradas: as ruas da cidade continuam morro adentro até a primeira rua
-    for (const z of streetZ) paths.push({ kind: "entrada", name: "Entrada", width: PATH_WIDTH.entrada, pts: line([0, z], on(r1, z), 6), heights: [] });
+    // entradas: as ruas da cidade (ou a estrada de acesso) continuam morro
+    // adentro até a primeira rua; da estrada, a entrada começa em cima da
+    // beira do asfalto (1,5 m para fora)
+    for (const z of cs.entries ?? streetZ) paths.push({ kind: "entrada", name: "Entrada", width: PATH_WIDTH.entrada, pts: line([city ? 0 : -1.5, z], on(r1, z), 6), heights: [] });
     // ladeiras em zigue-zague: sobem da rua de baixo para a de cima na diagonal
     const flip = side > 0 ? 1 : -1;
-    const zA = 150 + flip * 10;
-    const zB = 296 - flip * 14;
+    const zA = z0 + 54 + flip * 10;
+    const zB = z1 - 60 - flip * 14;
     paths.push({ kind: "ladeira", name: "Ladeira", width: PATH_WIDTH.ladeira, pts: line(on(r1, zA), on(r2, zA + 78), 6, 3, ph), heights: [] });
     paths.push({ kind: "ladeira", name: "Ladeira", width: PATH_WIDTH.ladeira, pts: line(on(r2, zB), on(r3, zB - 96), 6, 3, ph + 1), heights: [] });
     // becos/escadarias retos encosta acima, entre uma rua e outra
-    for (let z = 120 + rng.range(0, 14); z < 340; z += rng.range(26, 40)) {
+    for (let z = z0 + 24 + rng.range(0, 14); z < z1 - 16; z += rng.range(26, 40)) {
       paths.push({ kind: "beco", name: "Beco", width: PATH_WIDTH.beco, pts: line(on(r1, z), on(r2, z + rng.range(-8, 8)), 4, 1.5, z), heights: [] });
     }
-    for (let z = 132 + rng.range(0, 14); z < 334; z += rng.range(30, 44)) {
+    for (let z = z0 + 36 + rng.range(0, 14); z < z1 - 22; z += rng.range(30, 44)) {
       paths.push({ kind: "beco", name: "Beco", width: PATH_WIDTH.beco, pts: line(on(r2, z), on(r3, z + rng.range(-8, 8)), 4, 1.5, z), heights: [] });
     }
     // alguns becos acima da última rua, até o mato
-    for (let z = 140 + rng.range(0, 20); z < 330; z += rng.range(44, 64)) {
+    for (let z = z0 + 44 + rng.range(0, 20); z < z1 - 26; z += rng.range(44, 64)) {
       paths.push({ kind: "beco", name: "Beco", width: PATH_WIDTH.beco, pts: line(on(r3, z), [uAt(r3, z) + rng.range(26, 40), z + rng.range(-6, 6)], 4, 1, z), heights: [] });
     }
 
     // alturas: o terreno ao longo do eixo, suavizado e com a rampa limitada;
     // ruas primeiro, depois quem se liga nelas (pontas presas nas alturas delas)
-    const u = (x: number) => side * x - L;
     const grid = new SegmentGrid();
     const done: FavelaPath[] = [];
     const heightOn = (x: number, z: number): number | null => {
@@ -270,10 +336,10 @@ export function createFavelaLayout(orla: OrlaLayout, hill: (x: number, z: number
           }
           return sum / n;
         });
-        // pontas presas: na cidade (altura 0) ou na rua em que o caminho chega
+        // pontas presas: na cidade (altura 0) ou na estrada de acesso, ou na rua em que o caminho chega
         const first = p.pts[0]!;
         const last = p.pts[p.pts.length - 1]!;
-        const a = kind === "entrada" ? 0 : heightOn(first[0], first[1]);
+        const a = kind === "entrada" ? entryH(first[1]) : heightOn(first[0], first[1]);
         const b = heightOn(last[0], last[1]);
         if (a !== null || b !== null) {
           const da = a === null ? 0 : a - h[0]!;
@@ -281,18 +347,38 @@ export function createFavelaLayout(orla: OrlaLayout, hill: (x: number, z: number
           h = h.map((v, i) => v + da + (db - da) * (i / Math.max(1, h.length - 1)));
         }
         // rampa máxima: limita para frente e para trás
-        const g = MAX_GRADE[kind];
-        for (let pass = 0; pass < 2; pass++) {
+        const g = cs.grade?.[kind] ?? MAX_GRADE[kind];
+        const forward = () => {
           for (let i = 1; i < h.length; i++) {
             const len = Math.hypot(p.pts[i]![0] - p.pts[i - 1]![0], p.pts[i]![1] - p.pts[i - 1]![1]);
             h[i] = Math.max(h[i - 1]! - g * len, Math.min(h[i - 1]! + g * len, h[i]!));
           }
+        };
+        const backward = () => {
           for (let i = h.length - 2; i >= 0; i--) {
             const len = Math.hypot(p.pts[i + 1]![0] - p.pts[i]![0], p.pts[i + 1]![1] - p.pts[i]![1]);
             h[i] = Math.max(h[i + 1]! - g * len, Math.min(h[i + 1]! + g * len, h[i]!));
           }
-          // as pontas presas voltam ao lugar (a rampa cede no meio)
-          if (kind === "entrada") h[0] = 0;
+        };
+        if (city) {
+          for (let pass = 0; pass < 2; pass++) {
+            forward();
+            backward();
+            // as pontas presas voltam ao lugar (a rampa cede no meio)
+            if (kind === "entrada") h[0] = a!;
+          }
+        } else {
+          // comunidades novas: o pé sobe junto com a estrada e as ladeiras
+          // chegam perto da rampa máxima; as duas pontas ficam presas e a
+          // rampa se ajusta entre elas (de trás para a frente e depois de
+          // frente para trás: cabe sempre que a subida toda couber na rampa)
+          for (let pass = 0; pass < 2; pass++) {
+            if (a !== null) h[0] = a;
+            if (b !== null) h[h.length - 1] = b;
+            backward();
+            if (a !== null) h[0] = a;
+            forward();
+          }
         }
         p.heights = h;
         done.push(p);
@@ -300,15 +386,28 @@ export function createFavelaLayout(orla: OrlaLayout, hill: (x: number, z: number
     }
     paths.forEach((p, i) => grid.add(p, i));
     grids.push(grid);
-    sides.push({ side, name: FAVELA_NAMES[si]!, paths, houses: [] });
+    sides.push({ side, name: cs.name, spec: cs, paths, houses: [] });
   });
 
-  const rects = sides.map((s) => (s.side < 0 ? { x0: -L - FAVELA.u1, x1: -L, z0: FAVELA.z0, z1: FAVELA.z1 } : { x0: L, x1: L + FAVELA.u1, z0: FAVELA.z0, z1: FAVELA.z1 }));
-  const inside = (x: number, z: number) => Math.abs(x) >= L && Math.abs(x) <= L + FAVELA.u1 && z >= FAVELA.z0 && z <= FAVELA.z1;
+  const rects = COMMUNITIES.map((c) => {
+    const a = c.foot;
+    const b = c.foot + c.dir * c.u1;
+    return { x0: Math.min(a, b), x1: Math.max(a, b), z0: c.z0, z1: c.z1 };
+  });
+  /** Comunidade em que o ponto está (−1 em nenhuma). */
+  const which = (x: number, z: number): number => {
+    for (let i = 0; i < rects.length; i++) {
+      const r = rects[i]!;
+      if (x >= r.x0 && x <= r.x1 && z >= r.z0 && z <= r.z1) return i;
+    }
+    return -1;
+  };
+  const inside = (x: number, z: number) => which(x, z) >= 0;
+  const uOf = (si: number, x: number) => Us[si]!(x);
 
   /** Encosta com as ruas recortadas (sem a mistura com o morro). */
   const carved = (si: number, x: number, z: number): number => {
-    const uu = Math.abs(x) - L;
+    const uu = Us[si]!(x);
     const natural = slopes[si]!(uu, z);
     const n = grids[si]!.nearest(x, z);
     if (!n) return natural;
@@ -320,20 +419,21 @@ export function createFavelaLayout(orla: OrlaLayout, hill: (x: number, z: number
 
   const height = (x: number, z: number): number => {
     const h = hill(x, z);
-    if (!inside(x, z)) return h;
-    const si = x < 0 ? 0 : 1;
-    const uu = Math.abs(x) - L;
-    // mistura com o morro só nas bordas de fora (do lado da cidade não: ali é a rua)
-    const edge = Math.min(FAVELA.u1 - uu, z - FAVELA.z0, FAVELA.z1 - z);
+    const si = which(x, z);
+    if (si < 0) return h;
+    const c = COMMUNITIES[si]!;
+    const uu = Us[si]!(x);
+    // mistura com o morro só nas bordas de fora (do lado do pé não: ali é a rua)
+    const edge = Math.min(c.u1 - uu, z - c.z0, c.z1 - z);
     const w = smoothstep(0, FAVELA.blend, edge);
     if (w <= 0) return h;
-    const c = carved(si, x, z);
-    return h + (c - h) * w;
+    const k = carved(si, x, z);
+    return h + (k - h) * w;
   };
 
   const pathAt = (x: number, z: number, margin = 0): { side: number; path: number; h: number; edge: number } | null => {
-    if (!inside(x, z)) return null;
-    const si = x < 0 ? 0 : 1;
+    const si = which(x, z);
+    if (si < 0) return null;
     const n = grids[si]!.nearest(x, z);
     return n && n.edge <= margin ? { side: si, path: n.path, h: n.h, edge: n.edge } : null;
   };
@@ -369,13 +469,17 @@ export function createFavelaLayout(orla: OrlaLayout, hill: (x: number, z: number
       }
       return false;
     };
-    const uOf = (x: number) => s.side * x - L;
+    const uLocal = Us[si]!;
+    const spec = s.spec;
+    const playU = spec.u1 - 8;
+    const playZ0 = spec.z0 + 4;
+    const playZ1 = spec.z1 - 4;
     /** O retângulo cabe: dentro da área, fora dos caminhos e sem invadir outra casa (encostar pode). */
     const fits = (r: Rect): boolean => {
       const cs = corners(r);
       for (const [x, z] of cs) {
-        const uu = uOf(x);
-        if (uu < 2 || uu > FAVELA.playU - 1 || z < FAVELA.playZ0 + 0.5 || z > FAVELA.playZ1 - 0.5) return false;
+        const uu = uLocal(x);
+        if (uu < 2 || uu > playU - 1 || z < playZ0 + 0.5 || z > playZ1 - 0.5) return false;
       }
       if (anyNear(r.x, r.z, (o) => overlap(o, r, 0.04))) return false;
       // perímetro amostrado a cada ~1,6 m (o caminho mais estreito tem 2,6 m) e o centro
@@ -403,8 +507,8 @@ export function createFavelaLayout(orla: OrlaLayout, hill: (x: number, z: number
     };
     /** Lá no alto a comunidade rareia e vira mato. */
     const thinned = (x: number) => {
-      const uu = uOf(x);
-      return uu > 168 && rng.chance(smoothstep(168, 210, uu) * 0.9);
+      const uu = uLocal(x);
+      return uu > spec.u1 - 52 && rng.chance(smoothstep(spec.u1 - 52, spec.u1 - 10, uu) * 0.9);
     };
     const FLOORS: Record<FavelaPathKind | "miolo", number[]> = {
       rua: [2, 2, 3, 3, 3, 4, 4],
@@ -544,11 +648,12 @@ export function createFavelaLayout(orla: OrlaLayout, hill: (x: number, z: number
     }
 
     // 3) buracos que sobraram: casas menores, alinhadas com o caminho mais perto
-    for (let gz = FAVELA.playZ0 + 2; gz < FAVELA.playZ1 - 2; gz += 2.8) {
-      for (let gu = 4; gu < FAVELA.playU - 3; gu += 2.8) {
+    const Xw = spec.entries === null ? (uu: number) => s.side * (L + uu) : (uu: number) => spec.foot + spec.dir * uu;
+    for (let gz = playZ0 + 2; gz < playZ1 - 2; gz += 2.8) {
+      for (let gu = 4; gu < playU - 3; gu += 2.8) {
         const uu = gu + rng.range(-1, 1);
         const z = gz + rng.range(-1, 1);
-        const x = s.side * (L + uu);
+        const x = Xw(uu);
         if (thinned(x) || rng.chance(0.08)) continue; // quintal, mato
         // já tem casa aqui (o mais comum: o miolo já foi preenchido)
         if (anyNear(x, z, (o) => Math.abs((x - o.x) * o.c - (z - o.z) * o.s) < o.hw + 1.2 && Math.abs((x - o.x) * o.s + (z - o.z) * o.c) < o.hd + 1.2)) continue;
@@ -569,7 +674,7 @@ export function createFavelaLayout(orla: OrlaLayout, hill: (x: number, z: number
             nz = -nz;
           }
           yaw = Math.atan2(nx, nz);
-        } else yaw = s.side > 0 ? -Math.PI / 2 : Math.PI / 2; // de frente para a cidade, morro abaixo
+        } else yaw = (spec.entries === null ? s.side : spec.dir) > 0 ? -Math.PI / 2 : Math.PI / 2; // de frente para o pé, morro abaixo
         for (const [w, d] of [[rng.range(5.5, 7.5), rng.range(6, 8)], [rng.range(4.2, 5.5), rng.range(4.6, 6)], [3.6, 4.2]] as const) {
           const r = rect(x, z, w, d, yaw + rng.range(-0.04, 0.04));
           if (!fits(r)) continue;
@@ -616,7 +721,21 @@ export function createFavelaLayout(orla: OrlaLayout, hill: (x: number, z: number
     return false;
   };
 
-  return { sides, height, surface, pathAt, occupied, houseAt, inside, rects };
+  return { sides, height, surface, pathAt, occupied, houseAt, inside, which, uOf, rects };
+}
+
+/**
+ * Chão no pé de uma comunidade nova, ao longo de z (lido uma vez a cada 1 m
+ * e interpolado: o relevo da região é caro para ler a cada vértice).
+ */
+function footProfile(at: (z: number) => number, z0: number, z1: number): (z: number) => number {
+  const n = Math.ceil(z1 - z0);
+  const ys = Float64Array.from({ length: n + 1 }, (_, i) => at(z0 + i));
+  return (z: number) => {
+    const f = Math.max(0, Math.min(n - 1e-9, z - z0));
+    const i = Math.floor(f);
+    return ys[i]! + (ys[Math.min(n, i + 1)]! - ys[i]!) * (f - i);
+  };
 }
 
 /** Retângulo girado de uma casa: centro, meias medidas e a frente em (s, c). */

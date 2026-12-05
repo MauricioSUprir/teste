@@ -1,4 +1,5 @@
 import { smoothstep } from "../../core/math";
+import { COMMUNITIES } from "../favela/layout";
 import { ORLA_HALF_LENGTH, SAND_PROFILE, sandHeightAt } from "../orla/layout";
 import { AERO, COAST_EAST, COAST_WEST, DISTRICTS, type DistrictSpec, LAGOA, LAGOA_BANK, PEDRA_DO_FAROL, ROAD_PLANS, districtY, lagoaDist, lagoaE } from "./plano";
 import { AEROPORTO } from "./aeroporto";
@@ -147,12 +148,14 @@ export interface RegionTerrain {
   protectedAt(x: number, z: number): boolean;
 }
 
-/** Comunidades (relevo próprio) e cidade: as mesmas faixas de favela/layout.ts e orla/layout.ts. */
-const PROTECTED = [
-  { x0: -520, x1: -300, z0: 96, z1: 356 },
-  { x0: 300, x1: 520, z0: 96, z1: 356 },
-  { x0: -300, x1: 300, z0: -60, z1: 342.6 },
-] as const;
+/** Comunidades (relevo próprio): os mesmos retângulos de favela/layout.ts. */
+const COMMUNITY_RECTS = COMMUNITIES.map((c) => ({ x0: Math.min(c.foot, c.foot + c.dir * c.u1), x1: Math.max(c.foot, c.foot + c.dir * c.u1), z0: c.z0, z1: c.z1 }));
+/** Comunidades e cidade (a mesma faixa de orla/layout.ts): as estradas não mexem no relevo ali. */
+const PROTECTED = [...COMMUNITY_RECTS, { x0: -300, x1: 300, z0: -60, z1: 342.6 }] as const;
+
+/** Comunidades novas (pé numa estrada): o morro em volta é aparado (ver `natural`). */
+const CAPPED = COMMUNITIES.flatMap((c, i) => (c.entries === null ? [] : [{ r: COMMUNITY_RECTS[i]!, foot: c.foot, rise: c.rise }]));
+const CAP_REACH = 120;
 
 /**
  * Distância (m) até a comunidade mais perto (0 dentro). O corte e o aterro das
@@ -161,7 +164,7 @@ const PROTECTED = [
  */
 export function communityDistance(x: number, z: number): number {
   let best = Infinity;
-  for (const r of PROTECTED.slice(0, 2)) {
+  for (const r of COMMUNITY_RECTS) {
     const dx = Math.max(r.x0 - x, 0, x - r.x1);
     const dz = Math.max(r.z0 - z, 0, z - r.z1);
     best = Math.min(best, Math.hypot(dx, dz));
@@ -188,7 +191,8 @@ export function createRegionTerrain(hill: (x: number, z: number) => number, seed
     ROAD_PLANS.filter((p) => p.id.startsWith("costao")).map((p) => smoothLine(p.ctrl, 8)),
     { x0: -1000, z0: -300, x1: 1000, z1: 400, cell: 20, reach: 220 },
   );
-  const favelaFade = (x: number, z: number) => smoothstep(0, 26, Math.min(rectDist(x, z, PROTECTED[0]), rectDist(x, z, PROTECTED[1])));
+  // (só as duas comunidades da cidade: as estradas do litoral passam longe das outras)
+  const favelaFade = (x: number, z: number) => smoothstep(0, 26, Math.min(rectDist(x, z, COMMUNITY_RECTS[0]!), rectDist(x, z, COMMUNITY_RECTS[1]!)));
   // tendência por distância do mar: costões, morro, vale, serra ao fundo
   const trendZ: ReadonlyArray<readonly [number, number]> = [
     [-200, 26], [120, 42], [420, 70], [650, 84], [850, 58], [1100, 92], [1400, 210], [1800, 330], [2400, 380],
@@ -240,7 +244,7 @@ export function createRegionTerrain(hill: (x: number, z: number) => number, seed
     return P.h * Math.pow(k, 0.42) + 6 * n2(x / 40, z / 40) - 4;
   };
 
-  const natural = (x: number, z: number): number => {
+  const natural0 = (x: number, z: number): number => {
     // morro antigo perto da cidade, relevo novo longe; mistura na faixa CORE.blend
     const dc = rectDist(x, z, CORE);
     const old = dc < CORE.blend ? hill(x, z) : 0;
@@ -279,6 +283,28 @@ export function createRegionTerrain(hill: (x: number, z: number) => number, seed
       h += (ground - h) * w;
     }
     return Math.max(h, pedra(x, z));
+  };
+
+  /**
+   * Comunidades novas (v0.22.0): o morro em volta não sobe mais que ~37° a
+   * partir do alto delas (pé + subida + 4 m), senão a borda de fora (onde o
+   * relevo dela passa para o do morro) vira um paredão. Só baixa, nunca sobe,
+   * e solta aos poucos até CAP_REACH m da borda.
+   */
+  const natural = (x: number, z: number): number => {
+    let h = natural0(x, z);
+    for (const c of CAPPED) {
+      const d = rectDist(x, z, c.r);
+      if (d >= CAP_REACH) continue;
+      const foot = natural0(c.foot, Math.min(c.r.z1, Math.max(c.r.z0, z)));
+      const cap = foot + c.rise + 4 + 0.75 * d;
+      if (h <= cap) continue;
+      // (dentro das comunidades da cidade e na beira delas o morro fica como era)
+      const fade = favelaFade(x, z);
+      if (fade <= 0) continue;
+      h -= (h - cap) * (1 - smoothstep(CAP_REACH * 0.6, CAP_REACH, d)) * fade;
+    }
+    return h;
   };
 
   const districtAt = (x: number, z: number, margin = 0): DistrictSpec | null =>

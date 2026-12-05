@@ -151,7 +151,7 @@ export function buildFavela(
 
   fav.sides.forEach((side, si) => {
     const rng = createRng(kit.layout.seed + 4000 + si * 17);
-    const tag = side.side < 0 ? "oeste" : "leste";
+    const tag = side.spec.tag;
     const g = {
       reboco: new Geo(),
       tijolo: new Geo(),
@@ -281,7 +281,7 @@ function buildTerrain(g: Geo, fav: FavelaLayout, si: number): void {
   const C = TERRAIN_GRID.step;
   const nx = Math.round((r.x1 - r.x0) / S);
   const nz = Math.round((r.z1 - r.z0) / S);
-  const L = ORLA_HALF_LENGTH;
+  const spec = fav.sides[si]!.spec;
   // vértices da borda: interpolados entre os da malha grossa (sem frestas)
   const coarseH = (x: number, z: number) => fav.height(x, z);
   const coarseN = (x: number, z: number) => terrainNormal(fav.height, x, z, C);
@@ -318,9 +318,9 @@ function buildTerrain(g: Geo, fav: FavelaLayout, si: number): void {
         n = [-dx / l, 1 / l, -dz / l];
       }
       // terra batida entre as casas; verde no alto e nas bordas (igual ao morro)
-      const u = Math.abs(x) - L;
-      const edge = Math.min(FAVELA.u1 - u, z - FAVELA.z0, FAVELA.z1 - z);
-      const green = Math.max(smoothstep(150, 214, u), 1 - smoothstep(2, FAVELA.blend, edge), onEdge(i, k) ? 1 : 0);
+      const u = fav.uOf(si, x);
+      const edge = Math.min(spec.u1 - u, z - spec.z0, spec.z1 - z);
+      const green = Math.max(smoothstep(spec.u1 - 70, spec.u1 - 6, u), 1 - smoothstep(2, FAVELA.blend, edge), onEdge(i, k) ? 1 : 0);
       const c: RGBA = [DIRT[0] + (HILL_TINT[0] - DIRT[0]) * green, DIRT[1] + (HILL_TINT[1] - DIRT[1]) * green, DIRT[2] + (HILL_TINT[2] - DIRT[2]) * green, 1];
       g.vertex([x, y, z], n, x, z, c);
     }

@@ -2857,6 +2857,128 @@ território, gente armada e um motivo para subir o morro.
 - Não há missões de facção nem guerra entre elas fora da retomada
   automática; tomar ponto não muda a história do capítulo 1.
 
+### Comunidades novas nos morros (v0.22.0, 05/12/2026)
+
+Terceira parte dos pedidos da decisão 31: "mais favelas e cidades nos
+morros". Sem sair do foco do crime: as comunidades novas têm dono (uma facção
+nova e mais território dos Carcarás) e caminho de carro até a porta.
+
+**O que mudou para o jogador:**
+- **Duas comunidades novas**, nas encostas além das duas que já existiam:
+  - **Morro do Guindaste**, a oeste, entre o Morro do Sabiá e o Cais Velho
+    (710 casas, 21 caminhos: Rua da Âncora, Rua do Apito, Rua da Corda e as
+    ladeiras e becos);
+  - **Morro do Sino**, a leste, entre a Pedra Alta e o Centro Antigo
+    (687 casas, 21 caminhos: Rua do Badalo, Rua da Romaria, Rua das Velas).
+  Cada uma tem 200 m de fundo e 220 m de largura, sobe uns 26 m do pé ao
+  alto e é feita do mesmo jeito das antigas: casas coladas nos lotes,
+  lajes, caixas d'água, postes, fios e becos.
+- **Estrada de acesso:** a **Estrada do Guindaste** e a **Estrada do Sino**
+  saem da estrada do costão e sobem pelo pé de cada comunidade. Dela saem
+  três entradas para dentro do morro, na altura do asfalto (sem degrau).
+- **Uma facção nova, as Jararacas** (roxo, da Cida Jararaca), rivais, mandam
+  no Morro do Guindaste. Os **Carcarás** ganham o Morro do Sino.
+- **Mais seis pontos de facção** (agora são doze): três das Jararacas no
+  Guindaste e três dos Carcarás no Sino. As Jararacas têm pichação própria
+  (o nome e uma cobra), falas próprias ("Gente do Vando no Guindaste? Último
+  aviso.") e o **F** roxo no mapa. Funcionam como os pontos da v0.21.0:
+  avisam, abrem fogo, podem ser tomados (com o caixa) e são retomados
+  depois de uns 15 minutos.
+- Ao entrar, aparece de quem é a área ("Morro do Guindaste · área das
+  Jararacas (rivais)"). No mapa e no minimapa, as duas comunidades novas
+  têm nome e caminhos, como as antigas.
+
+**Como foi feito:**
+- `favela/layout.ts`: as comunidades deixaram de ser "uma de cada lado da
+  cidade" e viraram uma lista (`COMMUNITIES`), cada uma com o seu pé, o
+  sentido em que sobe, a largura, a altura e os nomes das ruas. As duas
+  antigas ficaram idênticas (mesmos caminhos, casas, pontos e alturas; o
+  teste compara). Nas novas, o pé acompanha a estrada de acesso (que sobe
+  junto com o morro) e as entradas saem do acostamento dela.
+- `regiao/plano.ts`: as duas estradas novas (classe estrada, sem calçada).
+- `regiao/terreno.ts`: o relevo protegido das comunidades vem da lista; em
+  volta das novas, o morro de trás é rebaixado até o alto da comunidade,
+  para não virar um paredão.
+- `factionRules.ts` e `Factions.ts`: a facção nova, as falas de cada facção
+  e o dono de cada comunidade; `points.ts` e `buildPoints.ts`: os pontos
+  novos e a pichação das Jararacas; `mapData.ts`: o ícone roxo.
+- `forest.ts`: a mata em volta das comunidades novas, como nas antigas.
+
+**Como foi verificado:**
+- Tipos e unidade: `tsc` sem erros; 53 arquivos e 457 testes de unidade
+  passaram. `favela.test.ts` (12 testes) cobre as quatro comunidades:
+  - as duas antigas iguais às de antes;
+  - as novas a 40 m ou mais das outras, longe dos bairros, com estrada no
+    pé a cada 10 m, sem paredão nas bordas (inclinação abaixo de 45%);
+  - entradas na altura da estrada;
+  - ladeiras dentro do limite de inclinação, sem degrau;
+  - mais de 97% dos caminhos ligados entre si.
+  `faccoes.test.ts` (18 testes) passou a cobrir doze pontos, três facções
+  com cores e falas diferentes e o aviso de território das Jararacas.
+- Ponta a ponta, `morros.mjs` (novo, entrou no CI): 19/19 verificações:
+  - quatro comunidades, todas com casas (as novas com 710 e 687);
+  - as estradas de acesso passam no pé das duas novas;
+  - doze pontos, três das Jararacas no Guindaste e três dos Carcarás no
+    Sino, com pichação na cor do dono; no mapa, três F roxos e seis laranja;
+  - de carro, sobe a Estrada do Guindaste do costão até o alto da
+    comunidade (239 m), sem sair do asfalto e sem capotar;
+  - a pé, da estrada para dentro pela entrada de baixo: andou 21,8 m, no
+    caminho, com os pés no piso (12,8 m e 12,7 m), sem parede nem degrau;
+  - ao entrar, o aviso "Morro do Guindaste · área das Jararacas (rivais)";
+  - a 40 m, três Jararacas armadas de camiseta roxa; a 20 m, a fala delas
+    ("Gente do Vando no Guindaste? Último aviso."), sem tiro; a 8 m, abrem
+    fogo ("As Jararacas abriram fogo!");
+  - derrubando as três, o ponto fica dos Tubarões (pichação e mapa azuis);
+    15 minutos depois, com o jogador longe, as Jararacas retomam;
+  - no Sino, três Carcarás de laranja, o aviso de área dos Carcarás e o
+    jogador de pé no piso;
+  - sem erros no console.
+- Também rodaram aqui, sem falhas: `faccoes.mjs` 31/31 (com a contagem
+  nova: três pontos em cada comunidade antiga, doze ao todo), `story.mjs`
+  68/68 (a história passa pelo Morro do Sabiá), `regiao.mjs` 17/17 (relevo e
+  estradas), `guia.mjs` 19/19 (rotas pelas estradas, que ganharam duas
+  vias), `oeste.mjs` 15/15 (o lado oeste, perto do Guindaste) e
+  `trafego.mjs` 11/11.
+- Desempenho (medido aqui, v0.21.0 contra v0.22.0, a mesma máquina sem
+  placa de vídeo):
+
+  | | Baixo antes | Baixo agora | Alto antes | Alto agora |
+  |---|---|---|---|---|
+  | Carregar até jogar | 31,8 s | 33,8 s | 101,9 s | 108,7 s |
+  | Triângulos na cena (tudo) | 1,35 M | 1,54 M | 2,05 M | 2,31 M |
+  | Comunidades novas | | 26 malhas, 153 mil | | 28 malhas, 221 mil |
+  | Na orla: na tela / chamadas | 0,76 M / 1 028 | 0,76 M / 1 052 | 1,25 M / 2 482 | 1,26 M / 2 518 |
+  | No Sabiá: na tela / chamadas | 0,48 M / 823 | 0,56 M / 860 | 0,85 M / 1 955 | 0,96 M / 2 027 |
+  | No Guindaste: na tela / chamadas | 0,41 M / 674 | 0,53 M / 934 | 0,66 M / 1 673 | 0,81 M / 2 135 |
+
+  As comunidades novas custam uns 2 s a mais para carregar no Baixo (as
+  casas são montadas na hora) e 13 a 14% a mais de triângulos na cena
+  inteira, mas na orla, onde o jogo começa, a tela quase não muda. Dentro
+  do Guindaste a tela fica mais leve que na orla. As casas de longe somem
+  como as das antigas. O FPS daqui (sem placa de vídeo) não serve de
+  medida.
+- Fotos tiradas aqui no perfil Alto (1280×720).
+
+**Problemas achados (e corrigidos):**
+- Degraus nas ladeiras das comunidades novas (de 11,7 m na primeira
+  versão, depois 1,9 m e 3,1 m): o pé subia com a estrada e a ladeira não
+  conseguia vencer a diferença dentro do limite de inclinação. Corrigido
+  com o morro um pouco mais baixo (26 m), ladeiras até 16% nas novas e o
+  ajuste das alturas preso nas duas pontas.
+- Paredão atrás das comunidades novas: o morro natural chegava a 95 a 139 m
+  e a comunidade termina em uns 50 m. Agora o morro é rebaixado em volta
+  delas, só nas novas (o relevo das antigas não mudou; o teste compara).
+- O aviso de quem ataca um ponto aliado dizia "O [chefe] não vai gostar".
+  Com uma chefe (Cida Jararaca) ficaria errado; agora sai só o nome.
+
+**Limites:**
+- São favelas novas nos morros; bairros de casas e prédios no alto do morro
+  (além do Jardim do Alto, que já existe) ficam para o "mapa mais vivo".
+- Dentro das comunidades novas não há lojas, contatos da história nem
+  missões; as casas de longe nos morros (cenário) continuam sem porta.
+- As Jararacas, como as outras facções, ainda não brigam com a polícia nem
+  com os Carcarás.
+
 ### Próximas entregas: pedidos de 04/12/2026
 
 Pedidos do proprietário em 04/12: guia de missão e mapa interativo (feitos na

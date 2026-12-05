@@ -19,7 +19,6 @@ import {
   HOME_FACTION,
   PLAYER_FACTION,
   POINT_AMMO,
-  RIVAL_WARNINGS,
   type RivalWatch,
   type SavedFactions,
   freshWatch,
@@ -240,7 +239,7 @@ export class Factions {
       this.version++;
       this.toast(`${s.b.spec.name} tomado! Agora é d${FACTIONS[PLAYER_FACTION].the}. Pegue o caixa na mesa.`);
     } else {
-      this.toast(`Você derrubou o ${s.b.spec.name} d${FACTIONS[was].the}. O ${FACTIONS[was].boss} não vai gostar.`);
+      this.toast(`Você derrubou o ${s.b.spec.name} d${FACTIONS[was].the}. ${FACTIONS[was].boss} não vai gostar.`);
     }
     this.persist();
   }
@@ -300,7 +299,10 @@ export class Factions {
       const rival = FACTIONS[s.owner].relation === "rival";
       const r = stepWatch(s.watch, { dist, onFoot: h.onFoot(), armed: h.armed(), seen: s.seen, carSpeed: h.carSpeed(), rival, dt });
       const calmed = s.watch.aggro && !r.s.aggro;
-      if (r.warn) this.toast(`${FACTIONS[s.owner].name}: ${RIVAL_WARNINGS[this.rng.int(0, RIVAL_WARNINGS.length - 1)]}`);
+      if (r.warn) {
+        const lines = FACTIONS[s.owner].lines;
+        this.toast(`${FACTIONS[s.owner].name}: ${lines[this.rng.int(0, lines.length - 1)]}`);
+      }
       // abrir fogo passa pelo provoke (aviso na tela e reforço dos vizinhos), com o estado de antes
       if (r.fire) this.provoke(s, true);
       else s.watch = r.s;
@@ -334,13 +336,13 @@ export class Factions {
     }
     // entrou numa comunidade: de quem é a área
     const fav = h.favela;
-    const side = fav.inside(p.x, p.z) ? (p.x < 0 ? 0 : 1) : -1;
+    const side = fav.which(p.x, p.z);
     if (side !== this.inSide) {
       this.inSide = side;
       if (side >= 0 && this.save.clock - (this.lastLine[side] ?? -1e9) > 45) {
         this.lastLine[side] = this.save.clock;
         const owners = this.points.filter((s) => s.b.spec.side === side).map((s) => s.owner);
-        this.toast(territoryLine(fav.sides[side]!.name, territory(owners)));
+        this.toast(territoryLine(fav.sides[side]!.name, territory(owners), HOME_FACTION[side]));
       }
     }
   }

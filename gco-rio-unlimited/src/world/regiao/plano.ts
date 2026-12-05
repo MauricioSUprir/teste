@@ -440,6 +440,11 @@ export const ROAD_PLANS: readonly RoadPlan[] = [
   { id: "bica", name: "Travessa da Bica", cls: "rua", district: "vila", start: { on: "hortensias" }, end: { on: "largo-aurora" }, ctrl: [[-356, 580], [-356, 593], [-356, 606]] },
   // sai do alto da Estrada do Mirante (perto do mirante) e entra na vila pela Rua do Sol
   { id: "subida-aurora", name: "Subida da Aurora", cls: "rua", start: { on: "mirante" }, end: { on: "sol" }, ctrl: [[-72, 645], [-82, 668], [-116, 684], [-162, 680], [-192, 652], [-220, 636]] },
+
+  // ---- comunidades novas (v0.22.0): estrada no pé de cada morro, saindo da estrada do litoral ----
+  // o eixo fica a 6 m da borda da comunidade (favela/layout.ts, ACCESS_ROAD_OFFSET): as entradas saem da beira do asfalto
+  { id: "guindaste", name: "Estrada do Guindaste", cls: "estrada", start: { on: "costao-oeste" }, ctrl: [[-796, 52], [-796, 90], [-796, 150], [-796, 220], [-796, 290], [-796, 342]] },
+  { id: "sino", name: "Estrada do Sino", cls: "estrada", start: { on: "costao-leste" }, ctrl: [[800, 46], [797, 72], [796, 100], [796, 160], [796, 230], [796, 290], [796, 342]] },
 ];
 
 /** Praças com igreja no meio do largo: o largo (rua fechada em volta) e o bairro. */

@@ -47,6 +47,27 @@ Android e iOS com o mesmo código.
 
 ## Estado atual
 
+**v0.22.0 (05/12/2026), comunidades novas nos morros:** terceira parte dos
+pedidos novos, "mais favelas nos morros", com o foco no crime.
+- **Morro do Guindaste** (oeste, perto do Cais Velho) e **Morro do Sino**
+  (leste, perto do Centro Antigo): duas favelas novas nas encostas, com
+  ~700 casas cada, ruas, ladeiras e becos, como as antigas.
+- **Estrada de acesso** subindo pelo pé de cada uma (Estrada do Guindaste e
+  Estrada do Sino), com três entradas para dentro do morro, sem degrau.
+- **Facção nova, as Jararacas** (roxo, da Cida Jararaca), rivais, no
+  Guindaste; os **Carcarás** ganham o Sino. Mais seis pontos (agora são
+  doze), com pichação, falas e ícone próprios; dá para tomar, e elas
+  retomam com o tempo.
+- **Limites:** dentro das novas não há lojas nem missões; as facções ainda
+  não brigam com a polícia nem entre si.
+
+![Morro do Guindaste e a estrada de acesso](docs/imagens/v0220-1-guindaste-de-cima.jpg)
+![Entrada do Guindaste vista da estrada](docs/imagens/v0220-2-guindaste-entrada.jpg)
+![Ponto das Jararacas](docs/imagens/v0220-3-ponto-jararacas.jpg)
+![Morro do Sino](docs/imagens/v0220-4-sino-de-cima.jpg)
+![Ponto dos Carcarás no Sino](docs/imagens/v0220-5-ponto-sino.jpg)
+![As quatro comunidades no mapa](docs/imagens/v0220-6-mapa.jpg)
+
 **v0.21.0 (05/12/2026), facções nas comunidades:** segunda parte dos
 pedidos novos, "pontos de facção em mais favelas", com o foco no crime.
 - **Duas facções fictícias:** os **Tubarões** (azul, aliados, do Vando)

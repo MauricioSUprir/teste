@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
-import { createHillHeight, createOrlaLayout } from "../../src/world/orla/layout";
-import { createFavelaLayout } from "../../src/world/favela/layout";
+import { createOrlaLayout } from "../../src/world/orla/layout";
+import { COMMUNITIES, createFavelaLayout } from "../../src/world/favela/layout";
+import { createRegion } from "../../src/world/regiao/regiao";
 import { POINT, createFactionPoints, pointFits, pointFootprint, walkPath } from "../../src/world/favela/points";
 import {
   FACTIONS,
@@ -19,8 +20,8 @@ import {
 } from "../../src/city/factionRules";
 
 const layout = createOrlaLayout(2026);
-const hill = createHillHeight(layout.seed, layout.cityEnd);
-const fav = createFavelaLayout(layout, hill);
+// o relevo em volta é o da região (com as estradas), como no jogo
+const fav = createFavelaLayout(layout, createRegion(layout).height);
 const points = createFactionPoints(fav);
 
 /** Lugares da história no Morro do Sabiá (capítulo 1): a entrada do meio e a laje do Bigode. */
@@ -31,19 +32,29 @@ const STORY_SPOTS = [
 
 describe("facções: pontos nas comunidades", () => {
   it("três pontos em cada comunidade, sempre os mesmos", () => {
-    expect(points).toHaveLength(6);
-    expect(points.filter((p) => p.side === 0)).toHaveLength(3);
-    expect(points.filter((p) => p.side === 1)).toHaveLength(3);
+    const n = COMMUNITIES.length;
+    expect(n).toBe(4);
+    expect(points).toHaveLength(3 * n);
+    for (let si = 0; si < n; si++) expect(points.filter((p) => p.side === si)).toHaveLength(3);
     expect(createFactionPoints(fav)).toEqual(points);
-    expect(new Set(points.map((p) => p.id)).size).toBe(6);
-    expect(new Set(points.map((p) => p.name)).size).toBe(6);
+    expect(new Set(points.map((p) => p.id)).size).toBe(3 * n);
+    expect(new Set(points.map((p) => p.name)).size).toBe(3 * n);
+    // os das comunidades da cidade não mudaram de lugar (o salvamento e a história dependem deles)
+    expect(points.slice(0, 6).map((p) => [p.id, Math.round(p.x * 10) / 10, Math.round(p.z * 10) / 10])).toEqual([
+      ["ponto-0-0", -323.5, 271.6],
+      ["ponto-0-1", -390.3, 171.2],
+      ["ponto-0-2", -453.3, 291],
+      ["ponto-1-0", 323, 197.6],
+      ["ponto-1-1", 400, 294.9],
+      ["ponto-1-2", 440.3, 175.8],
+    ]);
     for (const p of points) expect(p.name.startsWith("Ponto ")).toBe(true);
   });
 
   it("cada ponto fica dentro da sua comunidade, num caminho largo (entrada ou rua)", () => {
     for (const p of points) {
-      expect(fav.inside(p.x, p.z)).toBe(true);
-      expect(Math.sign(p.x)).toBe(p.side === 0 ? -1 : 1);
+      expect(fav.which(p.x, p.z)).toBe(p.side);
+      expect(Math.sign(p.x)).toBe(fav.sides[p.side]!.side);
       const path = fav.sides[p.side]!.paths[p.path]!;
       expect(["entrada", "rua"]).toContain(path.kind);
       expect(p.y).toBeCloseTo(fav.surface(p.x, p.z), 5);
@@ -125,12 +136,19 @@ describe("facções: regras", () => {
     return { s: st, warns, fires };
   };
 
-  it("duas facções fictícias: os Tubarões aliados no Sabiá, os Carcarás rivais na Pedra Alta", () => {
-    expect(HOME_FACTION).toEqual(["tubaroes", "carcaras"]);
+  it("três facções fictícias: os Tubarões aliados no Sabiá, os Carcarás na Pedra Alta e no Sino, as Jararacas no Guindaste", () => {
+    expect(HOME_FACTION).toEqual(["tubaroes", "carcaras", "jararacas", "carcaras"]);
+    expect(HOME_FACTION).toHaveLength(COMMUNITIES.length);
     expect(FACTIONS.tubaroes.relation).toBe("aliada");
     expect(FACTIONS.carcaras.relation).toBe("rival");
+    expect(FACTIONS.jararacas.relation).toBe("rival");
     expect(PLAYER_FACTION).toBe("tubaroes");
-    expect(FACTIONS.tubaroes.css).not.toBe(FACTIONS.carcaras.css);
+    const css = Object.values(FACTIONS).map((f) => f.css);
+    expect(new Set(css).size).toBe(css.length);
+    // cada facção com as suas falas (o aviso dos Carcarás fala de Carcará, o das Jararacas não)
+    for (const f of Object.values(FACTIONS)) expect(f.lines.length).toBeGreaterThanOrEqual(3);
+    expect(FACTIONS.jararacas.lines.some((l) => l.includes("Carcará"))).toBe(false);
+    expect(FACTIONS.jararacas.the).toBe("as Jararacas");
   });
 
   it("rival: avisa uma vez quando o jogador chega a pé", () => {
@@ -204,7 +222,9 @@ describe("facções: regras", () => {
     expect(territory([])).toBeNull();
     expect(territoryLine("Comunidade da Pedra Alta", "carcaras")).toBe("Comunidade da Pedra Alta · área dos Carcarás (rivais)");
     expect(territoryLine("Morro do Sabiá", "tubaroes")).toBe("Morro do Sabiá · área dos Tubarões (aliados)");
-    expect(territoryLine("Comunidade da Pedra Alta", "disputa")).toContain("disputa");
+    expect(territoryLine("Comunidade da Pedra Alta", "disputa")).toBe("Comunidade da Pedra Alta · área em disputa entre os Tubarões e os Carcarás");
+    expect(territoryLine("Morro do Guindaste", "jararacas")).toBe("Morro do Guindaste · área das Jararacas (rivais)");
+    expect(territoryLine("Morro do Guindaste", "disputa", "jararacas")).toBe("Morro do Guindaste · área em disputa entre os Tubarões e as Jararacas");
   });
 
   it("retomada: só depois do tempo, com o jogador longe, e só de ponto que mudou de dono", () => {
@@ -216,18 +236,18 @@ describe("facções: regras", () => {
   });
 
   it("salvamento: aceita só pontos que existem e valores válidos", () => {
-    const ids = ["ponto-1-0", "ponto-1-1"];
+    const ids = ["ponto-1-0", "ponto-1-1", "ponto-2-0"];
     expect(loadFactions(null, ids)).toEqual({ owners: {}, takenAt: {}, times: {}, clock: 0 });
     const s = loadFactions(
       {
-        owners: { "ponto-1-0": "tubaroes", "ponto-1-1": "policia", velho: "tubaroes" },
+        owners: { "ponto-1-0": "tubaroes", "ponto-1-1": "policia", "ponto-2-0": "jararacas", velho: "tubaroes" },
         takenAt: { "ponto-1-0": 5000, "ponto-1-1": -3 },
         times: { "ponto-1-0": 2.7 },
         clock: 1200,
       },
       ids,
     );
-    expect(s.owners).toEqual({ "ponto-1-0": "tubaroes" });
+    expect(s.owners).toEqual({ "ponto-1-0": "tubaroes", "ponto-2-0": "jararacas" });
     // tomado "no futuro" (relógio voltou): fica no relógio salvo
     expect(s.takenAt).toEqual({ "ponto-1-0": 1200 });
     expect(s.times).toEqual({ "ponto-1-0": 2 });

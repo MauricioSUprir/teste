@@ -77,7 +77,7 @@ function tagTexture(scene: Scene, f: (typeof FACTIONS)[FactionId]): DynamicTextu
   g.rotate(-0.06);
   // escorrido de tinta embaixo das letras
   g.fillStyle = f.css;
-  let seed = f.id === "tubaroes" ? 3 : 9;
+  let seed = f.id === "tubaroes" ? 3 : f.id === "carcaras" ? 9 : 17;
   const rnd = () => ((seed = (seed * 16807) % 2147483647) / 2147483647);
   const w = g.measureText(f.tag).width;
   for (let i = 0; i < 9; i++) {
@@ -95,7 +95,7 @@ function tagTexture(scene: Scene, f: (typeof FACTIONS)[FactionId]): DynamicTextu
   g.lineWidth = 3;
   g.strokeText(f.tag, -2, -3);
   g.restore();
-  // símbolo: barbatana (Tubarões) ou garra de três riscos (Carcarás), no canto
+  // símbolo: barbatana (Tubarões), garra de três riscos (Carcarás) ou cobra em S (Jararacas), no canto
   g.save();
   g.translate(W - 46, 40);
   g.fillStyle = "#101010";
@@ -107,6 +107,25 @@ function tagTexture(scene: Scene, f: (typeof FACTIONS)[FactionId]): DynamicTextu
     g.quadraticCurveTo(10, 2, 26, 22);
     g.closePath();
     g.fill();
+  } else if (f.id === "jararacas") {
+    g.lineWidth = 8;
+    g.lineCap = "round";
+    g.beginPath();
+    g.moveTo(-22, 26);
+    g.bezierCurveTo(-34, 4, 20, 8, 8, -10);
+    g.bezierCurveTo(0, -22, -18, -20, -8, -30);
+    g.stroke();
+    // cabeça e língua
+    g.beginPath();
+    g.ellipse(-4, -32, 8, 5.5, -0.5, 0, Math.PI * 2);
+    g.fill();
+    g.lineWidth = 2.5;
+    g.beginPath();
+    g.moveTo(3, -36);
+    g.lineTo(12, -40);
+    g.moveTo(3, -36);
+    g.lineTo(11, -33);
+    g.stroke();
   } else {
     g.lineWidth = 7;
     g.lineCap = "round";

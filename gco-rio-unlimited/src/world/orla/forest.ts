@@ -69,8 +69,8 @@ export function forestSpots(layout: OrlaLayout, fav: FavelaLayout, region: Regio
     const q = region.net.roadAt(x, z, 30);
     if (q && q.d < region.net.roads[q.r]!.hw + region.net.roads[q.r]!.sidewalk + 7) continue;
     // na comunidade só no alto, longe das casas e dos becos (com tronco sólido)
-    const inFavela = fav.inside(x, z);
-    if (inFavela && (Math.abs(x) - ORLA_HALF_LENGTH < 186 || fav.occupied(x, z, 3))) continue;
+    const si = fav.which(x, z);
+    if (si >= 0 && (fav.uOf(si, x) < fav.sides[si]!.spec.u1 - 34 || fav.occupied(x, z, 3))) continue;
     // inclinação aproximada: pouca árvore no paredão de pedra
     const slope = Math.abs(height(x + 4, z) - y) + Math.abs(height(x, z + 4) - y);
     if (slope > 6 && rng.chance(0.75)) continue;
