@@ -10,6 +10,7 @@ import { Constants } from "@babylonjs/core/Engines/constants";
 import { VolumetricLightScatteringPostProcess } from "@babylonjs/core/PostProcesses/volumetricLightScatteringPostProcess";
 import { ImageProcessingConfiguration } from "@babylonjs/core/Materials/imageProcessingConfiguration";
 import { ColorCurves } from "@babylonjs/core/Materials/colorCurves";
+import { BASE_GRADE, type Grade } from "./grading";
 import { Texture } from "@babylonjs/core/Materials/Textures/texture";
 import { PostProcess } from "@babylonjs/core/PostProcesses/postProcess";
 import { Effect } from "@babylonjs/core/Materials/effect";
@@ -34,6 +35,8 @@ export class PostFx {
   private pipeline: DefaultRenderingPipeline | null = null;
   private outdoorExposure = 1;
   private indoor = 0;
+  private cloud = 0;
+  private grade: Grade = { ...BASE_GRADE };
   private ssao: SSAO2RenderingPipeline | null = null;
   private godRays: VolumetricLightScatteringPostProcess | null = null;
   /** Reflexos em tela: só ligados com o chão molhado (poças refletem prédios e luzes). */
@@ -108,12 +111,7 @@ export class PostFx {
     ip.vignetteColor.set(0.05, 0.06, 0.06, 0);
     // gradação de cor: um pouco mais de saturação, luzes quentes e sombras levemente frias
     const curves = new ColorCurves();
-    curves.globalSaturation = 14;
-    curves.highlightsHue = 35;
-    curves.highlightsDensity = 18;
     curves.highlightsSaturation = 10;
-    curves.shadowsHue = 205;
-    curves.shadowsDensity = 14;
     ip.colorCurvesEnabled = true;
     ip.colorCurves = curves;
     if (profile.level === "cinematic" && !simple) {
@@ -127,6 +125,7 @@ export class PostFx {
       p.grain.intensity = 6;
     }
     this.pipeline = p;
+    this.applyCurves();
 
     if (profile.ssao) {
       const ssao = new SSAO2RenderingPipeline("ao", this.scene, { ssaoRatio: 0.5, blurRatio: 0.5 }, [this.camera], true);
@@ -177,15 +176,34 @@ export class PostFx {
     const ip = this.pipeline?.imageProcessing;
     this.outdoorExposure = lerp(1.32, 1, smoothstep(0, 0.45, s.dayFactor));
     if (ip) ip.exposure = lerp(this.outdoorExposure, INDOOR_EXPOSURE, this.indoor);
-    // céu encoberto: cores mais frias e menos saturadas, sem raios de sol
-    const curves = ip?.colorCurves;
-    if (curves) {
-      curves.globalSaturation = 14 - 26 * smoothstep(0.3, 1, cloud);
-      curves.highlightsDensity = 18 * (1 - cloud);
-    }
+    this.cloud = cloud;
+    this.applyCurves();
     if (!this.godRays) return;
     const lowSun = smoothstep(40 * DEG, 4 * DEG, s.elevation) * smoothstep(-4 * DEG, 2 * DEG, s.elevation);
     this.godRays.exposure = (0.06 + lowSun * 0.28) * (1 - smoothstep(0.2, 0.8, cloud));
+  }
+
+  /** Cor do bairro onde a câmera está (passe visual, v0.29.0). */
+  setGrade(g: Grade): void {
+    this.grade = g;
+    this.applyCurves();
+  }
+
+  /**
+   * Gradação de cor: um pouco mais de saturação, luzes quentes e sombras
+   * levemente frias, puxadas pela cor do bairro. Céu encoberto: cores mais
+   * frias e menos saturadas.
+   */
+  private applyCurves(): void {
+    const curves = this.pipeline?.imageProcessing.colorCurves;
+    if (!curves) return;
+    const g = this.grade;
+    const cloud = this.cloud;
+    curves.globalSaturation = 14 + g.saturation - 26 * smoothstep(0.3, 1, cloud);
+    curves.shadowsHue = g.shadowsHue;
+    curves.shadowsDensity = g.shadowsDensity;
+    curves.highlightsHue = g.highlightsHue;
+    curves.highlightsDensity = g.highlightsDensity * (1 - cloud);
   }
 
   /** Chão molhado (0 a 1): liga os reflexos em tela a partir de um pouco de água. */

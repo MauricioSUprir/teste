@@ -298,14 +298,15 @@ await simWait(0.5);
 await gco(() => window.__gco.damageBoat(97));
 await place(-846, -110, -Math.PI / 2);
 await input({ throttle: 1, steer: 0 });
-const sank = await ok(until(() => window.__gco.boats().find((b) => b.home === "marina-0")?.sunk, null, 30_000));
+// tempo real folgado: no CI (SwiftShader) 25 m a toda pode passar de 30 s
+const sank = await ok(until(() => window.__gco.boats().find((b) => b.home === "marina-0")?.sunk, null, 120_000));
 await input(null);
 await simWait(1.5);
 {
   const b = await home("marina-0");
   const p = await player();
   const t = await toast();
-  check("casco zerado: o barco afunda e some; o jogador cai na água ou, junto do píer, fica em pé nele", sank && b.sunk && !b.visible && !b.driven && (p.swimming ? p.y < 0.5 : p.y > deckY - 0.4), `${desc(b)}, jogador y ${f2(p.y)}${p.swimming ? " nadando" : ""}, aviso "${t}"`);
+  check("casco zerado: o barco afunda e some; o jogador cai na água ou, junto do píer, fica em pé nele", sank && b.sunk && !b.visible && !b.driven && (p.swimming ? p.y < 0.5 : p.y > deckY - 0.4), `${desc(b)}${sank ? "" : ", NÃO AFUNDOU A TEMPO"}${b.visible ? ", AINDA VISÍVEL" : ""}${b.driven ? ", AINDA PILOTADO" : ""}, jogador y ${f2(p.y)} (píer ${f2(deckY)})${p.swimming ? " nadando" : ""}, aviso "${t}"`);
 }
 
 // 15. barcos da IA andam ao largo (com o jogador perto)

@@ -3,6 +3,7 @@ import { Texture } from "@babylonjs/core/Materials/Textures/texture";
 import { Color3 } from "@babylonjs/core/Maths/math.color";
 import { Vector3 } from "@babylonjs/core/Maths/math.vector";
 import { addWet } from "../../render/weatherMaterials";
+import { addGrime } from "../../render/grimeMaterials";
 import type { RGBA, V3 } from "../favela/geo";
 import { canvasTexture } from "../orla/textures";
 import { AEROPORTO } from "./aeroporto";
@@ -153,6 +154,7 @@ export function buildApoio(ctx: OesteCtx): { lights: number; stalls: number } {
     const m = textures.surface("asfalto", { tile: 7.5, env: 0.3, tint: new Color3(1.78, 1.77, 1.74), bump: 0.35 });
     m.name = "aeroporto-concreto";
     addWet(m, { puddles: 0.55, darken: 0.65 });
+    addGrime(m, "piso", { amount: 0.5 });
     return m;
   });
   const piso = G(d, conc, false, false);
@@ -210,6 +212,7 @@ export function buildApoio(ctx: OesteCtx): { lights: number; stalls: number } {
   const asf = textures.surface("asfalto", { tile: 6, env: 0.3, tint: new Color3(0.62, 0.62, 0.64), bump: 0.6 });
   asf.name = "aeroporto-estacionamento";
   addWet(asf, { puddles: 0.5, darken: 0.6 });
+  addGrime(asf, "asfalto", { amount: 0.6 });
   const est = G(d, asf, false, false);
   est.quad([P.x0, py, pz0], [P.x1, py, pz0], [P.x1, py, P.z1], [P.x0, py, P.z1], UP, [P.x0, pz0, P.x1, pz0, P.x1, P.z1, P.x0, P.z1]);
   const skirt: Array<[V3, V3, V3]> = [

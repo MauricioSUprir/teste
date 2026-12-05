@@ -268,7 +268,8 @@ function facadeLayout(style: FacadeStyle, size: number, seed: number): FacadeLay
     curtain: rng.chance(0.45) ? rng.int(0, 3) : -1,
     blind: rng.chance(0.3) ? rng.range(0.2, 0.7) : 0,
     lit: rng.chance(0.3),
-    warm: rng.chance(0.8),
+    // 2 em 3 mornas (lâmpada); o resto é a luz fria e azulada da TV ou do LED
+    warm: rng.chance(0.66),
     glow: rng.range(0.35, 1),
   }));
 
@@ -396,7 +397,7 @@ export function facadeTextures(scene: Scene, style: FacadeStyle, size: number, s
     const win = windows[winOf[i]!]!;
     if (!win.lit) return [0, 0, 0];
     const g = win.glow * (win.curtain >= 0 ? 1 : 0.75) * (r === R.hole ? 0.6 : 1);
-    return win.warm ? [255 * g, 196 * g, 128 * g] : [190 * g, 214 * g, 255 * g];
+    return win.warm ? [255 * g, 196 * g, 128 * g] : [130 * g, 176 * g, 255 * g];
   });
   return { albedo, metalRough, normal, emissive };
 }

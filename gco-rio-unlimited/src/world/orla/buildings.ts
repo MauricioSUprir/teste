@@ -13,6 +13,7 @@ import { BUILDING_STYLES, type BuildingSpec, type BuildingStyle, SHOP_SIGN_COUNT
 import { OrlaKit } from "./kit";
 import * as T from "./textures";
 import { addWet } from "../../render/weatherMaterials";
+import { addGrime } from "../../render/grimeMaterials";
 import { LIGHT_COLORS } from "./cityLights";
 import type { PlaceSpec } from "../places/places";
 import { frontSpec, groundPieces } from "../places/structure";
@@ -89,6 +90,7 @@ export function buildBuildings(kit: OrlaKit, places: readonly PlaceSpec[] = [], 
     }
     // chuva: paredes escurecem um pouco (a água escorre)
     addWet(m, { darken: 0.78, vertical: 0.6 });
+    addGrime(m, "parede");
     facadeMats.set(key, m);
     allEmissive.push(m);
     return m;
@@ -107,7 +109,9 @@ export function buildBuildings(kit: OrlaKit, places: readonly PlaceSpec[] = [], 
   const matRoof = textures.surface("concreto", { tile: 3, env: 0.4, tint: new Color3(0.8, 0.79, 0.76) });
   const matColumn = kit.pbr("colunas", new Color3(0.9, 0.89, 0.86), 0.6);
   addWet(matRoof, { puddles: 0.8, darken: 0.6 });
+  addGrime(matRoof, "telhado", { amount: 0.8 });
   addWet(matSlab, { darken: 0.7 });
+  addGrime(matSlab, "piso", { amount: 0.7 });
 
   const byMaterial = new Map<PBRMaterial, Mesh[]>();
   const push = (mat: PBRMaterial, mesh: Mesh) => byMaterial.set(mat, [...(byMaterial.get(mat) ?? []), mesh]);
@@ -120,6 +124,12 @@ export function buildBuildings(kit: OrlaKit, places: readonly PlaceSpec[] = [], 
   const signs: Mesh[] = [];
   const bushes: number[] = [];
   const rng = createRng(layout.seed + 3);
+  // ar-condicionado e cano de descida nas fachadas (v0.29.0): sorteio próprio,
+  // para não mudar o resto da cidade
+  const detailRng = createRng(layout.seed + 57);
+  const acs: number[] = [];
+  const acFans: number[] = [];
+  const pipes: number[] = [];
 
   // jardins na frente dos prédios recuados: grama, mureta com grade, arbustos
   const matGrass = textures.surface("mata", { tile: 2.2, env: 0.3, tint: new Color3(0.62, 0.86, 0.5) });
@@ -127,6 +137,7 @@ export function buildBuildings(kit: OrlaKit, places: readonly PlaceSpec[] = [], 
   const matBush = textures.surface("mata", { tile: 1.2, env: 0.25, tint: new Color3(0.42, 0.66, 0.36), bump: 1.4 });
   const matPath = kit.pbr("caminho-jardim", new Color3(0.82, 0.79, 0.74), 0.8);
   addWet(matPath, { puddles: 0.5, darken: 0.7 });
+  addGrime(matPath, "piso", { amount: 0.7 });
   let matFence: PBRMaterial | null = null;
   const fenceMat = () => {
     if (matFence) return matFence;
@@ -351,6 +362,29 @@ export function buildBuildings(kit: OrlaKit, places: readonly PlaceSpec[] = [], 
       }
     }
 
+    // ---- ar-condicionado nos pilares entre as janelas e cano de descida ----
+    {
+      const bays = Math.max(2, Math.round(w / BAY));
+      const bayW = w / bays;
+      for (let fl = 0; fl < mainFloors; fl++) {
+        const y0 = gH + fl * b.floorHeight;
+        for (let k = 1; k < bays; k++) {
+          if (!detailRng.chance(0.2)) continue;
+          const x = rect.x0 + k * bayW;
+          // com varanda, o aparelho fica no chão dela, encostado na parede
+          const y = b.balconies ? y0 + 0.16 + 0.25 : y0 + detailRng.range(0.95, 1.35);
+          const out = b.balconies ? 0.3 : 0.23;
+          OrlaKit.addMatrix(acs, new Vector3(x, y, facadeZ + front * out), new Vector3(0.74, 0.5, 0.42));
+          OrlaKit.addMatrix(acFans, new Vector3(x + 0.1, y, facadeZ + front * (out + 0.215)), new Vector3(0.38, 0.38, 0.01));
+        }
+      }
+      if (detailRng.chance(0.75)) {
+        const px = detailRng.chance(0.5) ? rect.x1 - 0.2 : rect.x0 + 0.2;
+        const top = gH + mainH;
+        OrlaKit.addMatrix(pipes, new Vector3(px, (top + 0.15) / 2, facadeZ + front * 0.1), new Vector3(0.11, top - 0.15, 0.11));
+      }
+    }
+
     // ---- cobertura: platibanda, casa de máquinas e caixa d'água ----
     const rw = roofRect.x1 - roofRect.x0;
     const rd = roofRect.z1 - roofRect.z0;
@@ -393,6 +427,27 @@ export function buildBuildings(kit: OrlaKit, places: readonly PlaceSpec[] = [], 
     bush.material = matBush;
     kit.register(kit.setThin(bush, bushes), { cast: true });
   } else matBush.dispose();
+  // ar-condicionado (caixa clara com a grade escura do ventilador) e canos
+  if (acs.length) {
+    const matAc = kit.pbr("ar-condicionado", new Color3(0.84, 0.84, 0.81), 0.45);
+    addWet(matAc, { darken: 0.85, vertical: 0.5 });
+    addGrime(matAc, "parede", { amount: 0.5 });
+    // o molde é copiado para cada pedaço e depois descartado
+    const ac = unit("ar-condicionado", matAc);
+    kit.thinCells(ac, "ar-condicionado", acs, null, { cell: 150, pad: 2, far: 260 });
+    ac.dispose();
+    const fan = unit("ar-grade", kit.pbr("ar-grade", new Color3(0.1, 0.1, 0.11), 0.7));
+    kit.thinCells(fan, "ar-grade", acFans, null, { cell: 150, pad: 2, far: 140 });
+    fan.dispose();
+  }
+  if (pipes.length) {
+    const matPipe = kit.pbr("cano", new Color3(0.58, 0.58, 0.56), 0.5);
+    addGrime(matPipe, "parede", { amount: 0.6 });
+    const pipe = CreateCylinder("canos", { height: 1, diameter: 1, tessellation: 6 }, scene);
+    pipe.material = matPipe;
+    kit.thinCells(pipe, "canos", pipes, null, { cell: 150, pad: 2, far: 320 });
+    pipe.dispose();
+  }
   const awn = unit("toldos", kit.pbr("toldo", Color3.White(), 0.8));
   kit.register(kit.setThin(awn, awnings, awningColors), { cast: true });
 

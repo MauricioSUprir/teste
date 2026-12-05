@@ -4,6 +4,7 @@ import { Color3 } from "@babylonjs/core/Maths/math.color";
 import { Vector3 } from "@babylonjs/core/Maths/math.vector";
 import { createRng } from "../../core/math";
 import { addWet, addWind } from "../../render/weatherMaterials";
+import { addGrime } from "../../render/grimeMaterials";
 import { Geo, type RGBA, type V3 } from "../favela/geo";
 import { ROOF_TILE_M, roofTextures } from "../favela/textures";
 import { LIGHT_COLORS } from "../orla/cityLights";
@@ -217,6 +218,7 @@ export function buildBairros(kit: OrlaKit, region: Region, lots: readonly Lot[],
     m.emissiveIntensity = 0;
     m.environmentIntensity = 0.85;
     addWet(m, { darken: 0.78, vertical: 0.6 });
+    addGrime(m, "parede");
     emissive.push(m);
     return m;
   };
@@ -238,33 +240,44 @@ export function buildBairros(kit: OrlaKit, region: Region, lots: readonly Lot[],
   matTelha.invertNormalMapX = true;
   matTelha.environmentIntensity = 0.5;
   addWet(matTelha, { darken: 0.66 });
+  addGrime(matTelha, "telhado");
   const fibro = roofTextures(scene, size, 416);
   const matFibro = kit.pbr("telhado-armazens", Color3.White(), 0.86, fibro.albedo);
   matFibro.bumpTexture = fibro.normal;
   matFibro.invertNormalMapX = true;
   matFibro.environmentIntensity = 0.5;
   addWet(matFibro, { darken: 0.7 });
+  addGrime(matFibro, "telhado");
   const chapa = chapaTextures(scene, kit.high ? 256 : 128, 417);
   const matChapa = kit.pbr("chapa-ondulada", Color3.White(), 0.55, chapa.albedo);
   matChapa.bumpTexture = chapa.normal;
   matChapa.invertNormalMapX = true;
   matChapa.metallic = 0.35;
   addWet(matChapa, { darken: 0.8, vertical: 0.8 });
+  addGrime(matChapa, "telhado", { rust: 0.85 });
   const matPedra = textures.surface("pedra", { tile: 2.4, env: 0.4, tint: new Color3(0.86, 0.82, 0.74) });
   addWet(matPedra, { darken: 0.7, vertical: 0.6 });
+  addGrime(matPedra, "parede", { amount: 0.6 });
   const matCimalha = kit.pbr("cimalha", Color3.White(), 0.7);
   matCimalha.environmentIntensity = 0.7;
   addWet(matCimalha, { darken: 0.8, vertical: 0.6 });
+  addGrime(matCimalha, "parede", { amount: 0.7 });
   const matMadeira = textures.surface("madeira", { tile: 1.4, env: 0.3, tint: new Color3(0.72, 0.6, 0.5) });
   const matCalcada = textures.surface("calcada", { tile: 2, env: 0.3 });
   addWet(matCalcada, { puddles: 0.6, darken: 0.7 });
+  addGrime(matCalcada, "piso");
   // pátio do porto e cais: asfalto gasto (o concreto da biblioteca puxa para o marrom)
   const matConcreto = textures.surface("asfalto", { tile: 9, env: 0.3, tint: new Color3(0.86, 0.86, 0.86) });
   addWet(matConcreto, { puddles: 0.7, darken: 0.65 });
+  addGrime(matConcreto, "piso");
   const matMetal = kit.pbr("metal-porto", Color3.White(), 0.45);
   matMetal.metallic = 0.6;
   addWet(matMetal, { darken: 0.85, vertical: 0.8 });
   const matEscuro = kit.pbr("vaos-escuros", new Color3(0.05, 0.05, 0.06), 0.9);
+  // ar-condicionado nas fachadas (v0.29.0): caixa clara, grade escura do ventilador
+  const matAc = kit.pbr("ar-condicionado-bairros", new Color3(0.84, 0.84, 0.81), 0.45);
+  addWet(matAc, { darken: 0.85, vertical: 0.5 });
+  addGrime(matAc, "parede", { amount: 0.5 });
   const matGradil = kit.pbr("gradil", Color3.White(), 0.5, gradilTexture(scene));
   matGradil.useAlphaFromAlbedoTexture = true;
   matGradil.transparencyMode = PBRMaterial.PBRMATERIAL_ALPHATEST;
@@ -283,6 +296,26 @@ export function buildBairros(kit: OrlaKit, region: Region, lots: readonly Lot[],
 
   const solid = (F: Frame, y0: number, y1: number, w: number, d: number, lx = 0, lz = 0) =>
     collision.addBox(new Vector3(...F.p(lx, (y0 + y1) / 2, lz)), new Vector3(w, y1 - y0, d), F.yaw);
+
+  /**
+   * Aparelhos de ar-condicionado nos pilares entre as janelas da frente
+   * (passe visual, v0.29.0). `floorY(k)` = piso do andar k; sorteio próprio do
+   * lote (não muda o resto do bairro).
+   */
+  const airCon = (l: Lot, F: Frame, hd: number, bays: number, floors: number, floorY: (k: number) => number, chance: number) => {
+    const r = createRng(l.seed + 7919);
+    const bw = l.w / bays;
+    const hw = l.w / 2;
+    for (let k = 1; k < floors; k++) {
+      for (let j = 1; j < bays; j++) {
+        if (!r.chance(chance)) continue;
+        const x = hw - j * bw;
+        const y = floorY(k) + r.range(0.85, 1.25);
+        lbox(G(l.district, matAc, false, false), F, x, y, hd + 0.21, 0.74, 0.5, 0.42);
+        lbox(G(l.district, matEscuro, false), F, x - 0.1, y + 0.06, hd + 0.425, 0.38, 0.38, 0.01);
+      }
+    }
+  };
 
   // ------------------------------------------------------------- sobrados
   const sobrado = (l: Lot) => {
@@ -326,7 +359,9 @@ export function buildBairros(kit: OrlaKit, region: Region, lots: readonly Lot[],
     lbox(G(l.district, matMadeira), F, hw - (door + 0.5) * bw, l.y, hd + 0.06, bw * 0.36 + 0.06, 3.25, 0.1, doorColor);
     lbox(G(l.district, matPedra, false), F, hw - (door + 0.5) * bw, l.y, hd + 0.2, bw * 0.46, 0.16, 0.42);
     // sacadas de ferro nos andares de cima
-    if (l.floors > 1 && r.chance(0.65)) {
+    const sacadas = l.floors > 1 && r.chance(0.65);
+    if (!sacadas) airCon(l, F, hd, nb, l.floors, (k) => l.y + f0 + (k - 1) * fN, 0.25);
+    if (sacadas) {
       const grade = G(l.district, matGradil, false, false);
       const corrida = r.chance(0.3);
       for (let k = 1; k < l.floors; k++) {
@@ -707,6 +742,7 @@ export function buildBairros(kit: OrlaKit, region: Region, lots: readonly Lot[],
     const dx = hw - (door + 0.5) * (l.w / nb);
     lbox(G(d, matMadeira), F, dx, l.y, hd + 0.05, 1.6, 2.5, 0.1, [0.5, 0.4, 0.34, 1]);
     lbox(cim, F, dx, l.y + 2.7, hd + 0.7, 2.8, 0.14, 1.4, trim, { bottom: true });
+    airCon(l, F, hd, nb, l.floors, (k) => l.y + k * fh, 0.22);
     solid(F, base, top + 1, l.w, l.d);
   };
 

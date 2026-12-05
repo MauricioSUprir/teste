@@ -9,6 +9,7 @@ import type { Material } from "@babylonjs/core/Materials/material";
 import type { Mesh } from "@babylonjs/core/Meshes/mesh";
 import { type Rng, createRng, smoothstep } from "../../core/math";
 import { addWet } from "../../render/weatherMaterials";
+import { addGrime } from "../../render/grimeMaterials";
 import type { OrlaKit } from "../orla/kit";
 import { ORLA_HALF_LENGTH } from "../orla/layout";
 import { STREET_LIGHT_INTENSITY } from "../orla/props";
@@ -96,6 +97,7 @@ export function buildFavela(
       m.detailMap.bumpLevel = 0.7;
     }
     addWet(m, { darken: 0.78, vertical: 0.6 });
+    addGrime(m, "parede", { amount: 0.45 });
     houseMats.set(finish, m);
   }
   // telhado de fibrocimento ondulado (UV em metros / ROOF_TILE_M; a cor por vértice dá o desgaste)
@@ -109,12 +111,16 @@ export function buildFavela(
   matRoof.roughness = 0.88;
   matRoof.environmentIntensity = 0.7;
   addWet(matRoof, { darken: 0.7, vertical: 0.2 });
+  addGrime(matRoof, "telhado", { rust: 0.5 });
   const matSlab = textures.surface("concreto", { tile: 3, env: 0.35, tint: new Color3(0.78, 0.77, 0.74) });
   addWet(matSlab, { puddles: 0.6, darken: 0.65 });
+  addGrime(matSlab, "piso");
   const matAsphalt = textures.surface("asfalto", { tile: 7, env: 0.3, tint: new Color3(0.86, 0.85, 0.83) });
   addWet(matAsphalt, { puddles: 1, darken: 0.55 });
+  addGrime(matAsphalt, "asfalto");
   const matConcrete = textures.surface("concreto", { tile: 2.2, env: 0.35, tint: new Color3(0.9, 0.88, 0.85) });
   addWet(matConcrete, { puddles: 0.7, darken: 0.6 });
+  addGrime(matConcrete, "piso");
   const plain = (name: string, roughness: number, metallic = 0) => {
     const m = kit.pbr(name, Color3.White(), roughness);
     m.metallic = metallic;
@@ -946,6 +952,7 @@ function buildPoles(kit: OrlaKit, fav: FavelaLayout, side: FavelaSide, g: Record
           range: 20,
           angle: 2.3,
           inner: 1.2,
+          glow: { halo: 1.1, cone: Math.max(0, arm[1] - 0.25 - (fav.pathAt(arm[0], arm[2])?.h ?? fav.height(arm[0], arm[2])) - 0.2) * 1.03, coneRadius: 2.8 },
         });
         pools.push({ x: arm[0] + ix * 0.4, z: arm[2] + iz * 0.4, light });
         // travessa com os fios

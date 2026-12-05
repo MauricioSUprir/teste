@@ -8,6 +8,7 @@ import { Color3 } from "@babylonjs/core/Maths/math.color";
 import { Vector3, Vector4 } from "@babylonjs/core/Maths/math.vector";
 import type { Scene } from "@babylonjs/core/scene";
 import { addWet } from "../../render/weatherMaterials";
+import { addGrime } from "../../render/grimeMaterials";
 import { LIGHT_COLORS } from "./cityLights";
 import type { OrlaKit } from "./kit";
 import { canvasTexture } from "./textures";
@@ -95,10 +96,13 @@ export function buildPostos(kit: OrlaKit, postos: readonly PostoSpec[]): number 
 
   const matPiso = textures.surface("concreto", { tile: 3, env: 0.4, tint: new Color3(0.9, 0.9, 0.88) });
   addWet(matPiso, { puddles: 0.8, darken: 0.6 });
+  addGrime(matPiso, "piso");
   const matWhite = kit.pbr("posto-branco", new Color3(0.93, 0.93, 0.91), 0.45);
   addWet(matWhite, { darken: 0.85, vertical: 0.8 });
+  addGrime(matWhite, "parede", { amount: 0.4 });
   const matWall = kit.pbr("posto-muro", new Color3(0.84, 0.82, 0.78), 0.85);
   addWet(matWall, { darken: 0.75, vertical: 0.6 });
+  addGrime(matWall, "parede", { amount: 0.7 });
   const matIsland = kit.pbr("posto-ilha", new Color3(0.9, 0.78, 0.26), 0.7);
   const matDark = kit.pbr("posto-escuro", new Color3(0.08, 0.09, 0.1), 0.4);
   const brandMats = BRANDS.map((b, i) => kit.pbr(`posto-bandeira-${i}`, Color3.FromHexString(b.band), 0.5));

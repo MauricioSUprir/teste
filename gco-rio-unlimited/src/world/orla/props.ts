@@ -14,6 +14,10 @@ import { glowTexture } from "./textures";
 import { LIGHT_COLORS } from "./cityLights";
 import type { PolePoint } from "../regiao/postes";
 import { buildCourts } from "./courts";
+import { streetClutter } from "./clutter";
+import { addWet } from "../../render/weatherMaterials";
+import { addGrime } from "../../render/grimeMaterials";
+import { DynamicTexture } from "@babylonjs/core/Materials/Textures/dynamicTexture";
 
 export interface KioskAnchor {
   id: string;
@@ -84,10 +88,13 @@ function buildStreetLights(kit: OrlaKit, roadPoles: readonly PolePoint[]): void 
       range: 26,
       angle: 2.5,
       inner: 1.35,
+      // facho até o chão: desce 7,5 m (inclinado 0,22 para a rua)
+      glow: { halo: 1.5, cone: (p.y + 7.57 - p.ground - 0.2) * 1.024, coneRadius: 4.2 },
     }));
   }
   kit.register(kit.setThin(pole, m), { cast: true });
   kit.register(kit.setThin(lamp, m), { cast: true });
+  buildClutter(kit, all);
   kit.register(kit.setThin(pool, pools), { receive: false });
   pool.isVisible = false;
   // brilho pintado por poste (alfa por instância): some onde já há luz de verdade
@@ -115,6 +122,71 @@ function buildStreetLights(kit: OrlaKit, roadPoles: readonly PolePoint[]): void 
     }
     if (changed) pool.thinInstanceBufferUpdated("color");
   });
+}
+
+/**
+ * Miudezas da calçada junto aos postes (passe visual, v0.29.0): lixeira no
+ * poste, monte de sacos de lixo esperando a coleta e bueiro na sarjeta. São
+ * instâncias finas em pedaços: só se desenham perto da câmera.
+ */
+function buildClutter(kit: OrlaKit, poles: ReadonlyArray<{ x: number; y: number; z: number; ground: number; rotY: number }>): void {
+  const { scene, collision } = kit;
+  const c = streetClutter(poles, kit.layout.seed + 91);
+
+  // lixeira: cesto num pé curto, pintado (verde-escuro ou laranja gasto)
+  const binMat = kit.pbr("lixeira", Color3.White(), 0.55);
+  addWet(binMat, { darken: 0.8, vertical: 0.5 });
+  addGrime(binMat, "parede", { amount: 0.6 });
+  const bin = template("lixeiras", [
+    placed(CreateCylinder("pe", { height: 1.0, diameter: 0.07, tessellation: 6 }, scene), 0, 0.5, -0.24),
+    placed(CreateCylinder("cesto", { height: 0.52, diameterTop: 0.42, diameterBottom: 0.36, tessellation: 10 }, scene), 0, 0.74, 0),
+    placed(CreateCylinder("aro", { height: 0.05, diameter: 0.45, tessellation: 10 }, scene), 0, 1.0, 0),
+  ], binMat);
+  const binM: number[] = [];
+  const binC: number[] = [];
+  for (const b of c.bins) {
+    OrlaKit.addMatrix(binM, new Vector3(b.x, b.y, b.z), Vector3.One(), b.rotY);
+    const col = b.tone < 0.6 ? [0.12, 0.3, 0.2] : [0.78, 0.36, 0.1];
+    binC.push(col[0]!, col[1]!, col[2]!, 1);
+    collision.addCylinder(new Vector3(b.x, b.y, b.z), 1.05, 0.22);
+  }
+  if (binM.length) kit.thinCells(bin, "lixeiras", binM, binC, { cell: 160, pad: 2, far: 170 });
+  bin.dispose();
+
+  // sacos de lixo: plástico brilhante, preto, azul-escuro ou branco
+  const bagMat = kit.pbr("sacos-lixo", Color3.White(), 0.32);
+  addWet(bagMat, { darken: 0.9 });
+  const bag = CreateSphere("sacos-lixo", { diameter: 1, segments: 5 }, scene);
+  bag.material = bagMat;
+  const bagM: number[] = [];
+  const bagC: number[] = [];
+  for (const b of c.bags) {
+    const s = b.scale;
+    OrlaKit.addMatrix(bagM, new Vector3(b.x, b.y + 0.19 * s, b.z), new Vector3(0.56 * s, 0.44 * s, 0.5 * s), b.rotY, (b.tone - 0.5) * 0.4);
+    const col = b.tone < 0.55 ? [0.035, 0.035, 0.04] : b.tone < 0.8 ? [0.05, 0.07, 0.16] : [0.72, 0.72, 0.7];
+    bagC.push(col[0]!, col[1]!, col[2]!, 1);
+  }
+  if (bagM.length) kit.thinCells(bag, "sacos-lixo", bagM, bagC, { cell: 160, pad: 2, far: 130 });
+  bag.dispose();
+
+  // bueiro: grelha de ferro na sarjeta
+  const grate = new DynamicTexture("bueiro", { width: 64, height: 32 }, scene, true);
+  const ctx = grate.getContext();
+  ctx.fillStyle = "#3a3a38";
+  ctx.fillRect(0, 0, 64, 32);
+  ctx.fillStyle = "#080808";
+  for (let x = 5; x < 60; x += 6) ctx.fillRect(x, 5, 3, 22);
+  grate.update(true);
+  const drainMat = kit.pbr("bueiro", new Color3(0.7, 0.68, 0.66), 0.55, grate);
+  drainMat.metallic = 0.5;
+  addWet(drainMat, { puddles: 1, darken: 0.6 });
+  const drain = CreateBox("bueiros", { width: 0.95, height: 0.02, depth: 0.4 }, scene);
+  drain.material = drainMat;
+  const drainM: number[] = [];
+  // a grelha corre ao longo do meio-fio (de lado para o braço do poste)
+  for (const d of c.drains) OrlaKit.addMatrix(drainM, new Vector3(d.x, d.y, d.z), Vector3.One(), d.rotY + Math.PI / 2);
+  if (drainM.length) kit.thinCells(drain, "bueiros", drainM, null, { cell: 160, pad: 2, far: 110, receive: true });
+  drain.dispose();
 }
 
 /** Intensidade de cada poste à noite (unidades de luz do Babylon, queda física com a distância). */

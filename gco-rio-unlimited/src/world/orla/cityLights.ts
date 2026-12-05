@@ -5,6 +5,7 @@ import { Vector3 } from "@babylonjs/core/Maths/math.vector";
 import type { Scene } from "@babylonjs/core/scene";
 import type { QualityLevel } from "../../render/quality";
 import { type LightBudget, cullLights, lightBudget } from "./lightCull";
+import type { GlowPoint } from "../../render/lightGlows";
 
 /** Um ponto de luz da cidade (poste, vitrine...): um facho apontado para o chão. */
 export interface CityLightSpec {
@@ -22,6 +23,11 @@ export interface CityLightSpec {
   inner: number;
   /** Acesa de dia também (luz de dentro das lojas). */
   always?: boolean;
+  /**
+   * Brilho no ar (v0.29.0): halo em volta da lâmpada (raio em m) e o facho
+   * até o chão (comprimento e raio embaixo, em m; 0 sem facho).
+   */
+  glow?: { halo: number; cone: number; coneRadius: number };
 }
 
 /**
@@ -93,6 +99,22 @@ export class CityLights {
    */
   weight(i: number): number {
     return this.current[i] ?? 0;
+  }
+
+  /** Pontos com brilho no ar (halo e facho), para `LightGlows`. */
+  glowPoints(): GlowPoint[] {
+    const out: GlowPoint[] = [];
+    for (const s of this.specs) {
+      if (!s.glow) continue;
+      const d = s.direction.normalizeToNew();
+      out.push({
+        x: s.position.x, y: s.position.y, z: s.position.z,
+        dx: d.x, dy: d.y, dz: d.z,
+        r: s.color.r, g: s.color.g, b: s.color.b,
+        halo: s.glow.halo, cone: s.glow.cone, coneRadius: s.glow.coneRadius,
+      });
+    }
+    return out;
   }
 
   /** Cria as luzes depois que todos os módulos registraram seus pontos. */

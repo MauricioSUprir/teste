@@ -13,6 +13,7 @@ import { MIRANTE_GATE } from "../regiao/plano";
 import { OrlaKit, boxUVsInMeters, displace, scaleUVs } from "./kit";
 import { calcadaoTextures } from "./textures";
 import { addWet } from "../../render/weatherMaterials";
+import { addGrime } from "../../render/grimeMaterials";
 import { PRAIA, SHORE_SHIFT } from "./praia";
 
 export interface GroundMaterials {
@@ -49,10 +50,15 @@ export function buildGround(kit: OrlaKit, openings: ReadonlyArray<{ x: number; z
 
   // chuva: asfalto e calçadas escurecem e formam poças; o resto só escurece
   addWet(asphalt, { puddles: 1, darken: 0.5 });
+  addGrime(asphalt, "asfalto");
   addWet(bike, { puddles: 0.8, darken: 0.55 });
+  addGrime(bike, "asfalto", { amount: 0.5 });
   addWet(sidewalk, { puddles: 0.55, darken: 0.62 });
+  addGrime(sidewalk, "piso");
   addWet(calcadao, { puddles: 0.45, darken: 0.6 });
+  addGrime(calcadao, "piso", { amount: 0.55 });
   addWet(concrete, { darken: 0.68 });
+  addGrime(concrete, "piso");
   addWet(wood, { darken: 0.6 });
 
   // ---- asfalto único sob toda a cidade (sem buracos nas esquinas) ----

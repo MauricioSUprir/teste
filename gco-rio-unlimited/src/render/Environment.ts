@@ -202,7 +202,10 @@ export class Environment {
       this.scene.fogColor.addInPlace(new Color3(0.03, 0.02, 0.008).scale(haze));
     }
     // chuva fecha o horizonte (cortina cinza a algumas centenas de metros)
-    this.scene.fogDensity = this.baseFog + this.rain * 0.0045 + smoothstep(0.5, 1, cloud) * 0.0006;
+    // À noite o ar da cidade tem bruma: as luzes de longe se apagam na névoa
+    // alaranjada e o facho dos postes aparece (passe visual, v0.29.0).
+    const nightHaze = (1 - smoothstep(0, 0.35, s.dayFactor)) * (this.sky.physical ? 0.0011 : 0.0004);
+    this.scene.fogDensity = this.baseFog + nightHaze + this.rain * 0.0045 + smoothstep(0.5, 1, cloud) * 0.0006;
     // sombras somem com o céu encoberto
     if (this.shadows) this.shadows.darkness = smoothstep(0.2, 1, cloud) * 0.8;
     this.scene.clearColor = this.sky.physical

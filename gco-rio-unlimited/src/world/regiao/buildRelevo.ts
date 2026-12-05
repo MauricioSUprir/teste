@@ -2,6 +2,7 @@ import type { PBRMaterial } from "@babylonjs/core/Materials/PBR/pbrMaterial";
 import { Color3 } from "@babylonjs/core/Maths/math.color";
 import { smoothstep } from "../../core/math";
 import { addWet } from "../../render/weatherMaterials";
+import { addGrime } from "../../render/grimeMaterials";
 import type { OrlaKit } from "../orla/kit";
 import { WATER_Y } from "../orla/sea";
 import type { FavelaLayout } from "../favela/layout";
@@ -299,6 +300,7 @@ export function buildRelief(kit: OrlaKit, region: Region, fav: FavelaLayout): Bu
   const rockMat = textures.surface("pedra", { tile: 18, env: 0.3, tint: new Color3(0.82, 0.8, 0.78) });
   const wallMat = textures.surface("concreto", { tile: 4, env: 0.35, tint: new Color3(0.78, 0.76, 0.72) });
   addWet(wallMat, { darken: 0.68, vertical: 1 });
+  addGrime(wallMat, "parede");
   let triangles = 0;
   let meshes = 0;
   let n = 0;

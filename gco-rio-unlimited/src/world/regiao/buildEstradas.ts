@@ -5,6 +5,7 @@ import type { Mesh } from "@babylonjs/core/Meshes/mesh";
 import type { OrlaKit } from "../orla/kit";
 import { ORLA_HALF_LENGTH } from "../orla/layout";
 import { addWet } from "../../render/weatherMaterials";
+import { addGrime } from "../../render/grimeMaterials";
 import { Geo, type RGBA, type V3 } from "../favela/geo";
 import { ROAD_CLASS } from "./plano";
 import { type Frame, roadFramer } from "./rede";
@@ -88,15 +89,19 @@ export function buildEstradas(kit: OrlaKit, region: Region): BuiltRoads {
 
   const asphaltMat = textures.surface("asfalto", { tile: 5, env: 0.35, bump: 0.8 });
   addWet(asphaltMat, { puddles: 1, darken: 0.5 });
+  addGrime(asphaltMat, "asfalto");
   // piso dos cruzamentos: o mesmo asfalto, desenhado por cima onde encosta nas vias
   const patchMat = textures.surface("asfalto", { tile: 5, env: 0.35, bump: 0.8 });
   patchMat.zOffset = -1;
   patchMat.zOffsetUnits = -2;
   addWet(patchMat, { puddles: 1, darken: 0.5 });
+  addGrime(patchMat, "asfalto", { amount: 0.6 });
   const sidewalkMat = textures.surface("calcada", { tile: 2.2, env: 0.45 });
   addWet(sidewalkMat, { puddles: 0.55, darken: 0.62 });
+  addGrime(sidewalkMat, "piso");
   const concreteMat = textures.surface("concreto", { tile: 3, env: 0.45 });
   addWet(concreteMat, { darken: 0.68 });
+  addGrime(concreteMat, "piso");
   const paintMat = kit.pbr("pintura-estrada", Color3.White(), 0.55);
   paintMat.zOffset = -2;
   paintMat.zOffsetUnits = -4;

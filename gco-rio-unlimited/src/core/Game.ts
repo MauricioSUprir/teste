@@ -21,6 +21,9 @@ import { Environment } from "../render/Environment";
 import { PostFx } from "../render/PostFx";
 import { Climate } from "../render/Climate";
 import { WEATHER_UNIFORMS } from "../render/weatherMaterials";
+import { GRIME_STATE, setGrimeGround } from "../render/grimeMaterials";
+import { LightGlows } from "../render/lightGlows";
+import { BASE_GRADE, type Grade, gradeAt, mixGrade } from "../render/grading";
 import { WEATHER_KINDS, type WeatherKind, advanceHour } from "../world/sky-time";
 import { smoothstep } from "./math";
 import { DynamicResolution } from "../render/DynamicResolution";
@@ -149,6 +152,11 @@ export class Game {
   readonly interaction = new InteractionSystem();
   readonly audio = new AmbientAudio();
   readonly frameStats = new FrameStats(600);
+  /** Cor do bairro: a atual, a de onde a câmera está e quando foi medida. */
+  private gradeNow: Grade = { ...BASE_GRADE };
+  private gradeTarget: Grade = { ...BASE_GRADE };
+  private gradeTimer = 0;
+  private readonly gradePos = { x: 0, z: 0 };
   private dynRes!: DynamicResolution;
   private renderScale = 1;
   /** Altura do corpo do jogador, suavizada nos degraus. */
@@ -286,6 +294,9 @@ export class Game {
     this.loadTimer.mark("espera");
     this.orla = buildOrla(scene, this.layout, collision, this.profile, this.textures, this.loadTimer);
     for (const m of this.orla.shadowCasters) this.env.addShadowCaster(m);
+    // sujeira nas paredes: a umidade do rodapé precisa saber onde fica o chão
+    setGrimeGround(scene, (x, z) => this.groundAt(x, z));
+    this.loadTimer.mark("sujeira");
     if (this.env.sky.atmosphere) await this.env.sky.atmosphere.preloadMaterialPluginShaderIncludesAsync();
     this.loadTimer.mark("atmosfera");
 
@@ -646,6 +657,29 @@ export class Game {
     });
   }
 
+  /**
+   * Cor do bairro (v0.29.0): a gradação de cor segue a câmera e muda devagar
+   * ao passar de um bairro para outro; num salto (teleporte, foto) muda na hora.
+   */
+  private updateGrade(dt: number): void {
+    const cam = this.scene.activeCamera?.globalPosition;
+    if (!cam) return;
+    const jump = Math.abs(cam.x - this.gradePos.x) + Math.abs(cam.z - this.gradePos.z) > 80;
+    this.gradeTimer -= dt;
+    if (this.gradeTimer <= 0 || jump) {
+      this.gradeTimer = 0.25;
+      this.gradePos.x = cam.x;
+      this.gradePos.z = cam.z;
+      this.gradeTarget = gradeAt(cam.x, cam.z);
+    }
+    const next = jump ? this.gradeTarget : mixGrade(this.gradeNow, this.gradeTarget, Math.min(1, dt * 1.2));
+    const g = this.gradeNow;
+    const moved = Math.abs(next.saturation - g.saturation) + Math.abs(next.shadowsDensity - g.shadowsDensity) + Math.abs(next.highlightsDensity - g.highlightsDensity) + Math.abs(next.shadowsHue - g.shadowsHue) * 0.1 + Math.abs(next.highlightsHue - g.highlightsHue) * 0.1;
+    if (moved < 0.01) return;
+    this.gradeNow = next;
+    this.post.setGrade(next);
+  }
+
   private lateUpdate(dt: number): void {
     const frameMs = this.engine.getDeltaTime();
     this.frameStats.push(frameMs);
@@ -655,6 +689,7 @@ export class Game {
     const here = this.photo ? this.photo.pos : carNow ? carNow.position : this.player.feet;
     this.orla.places.update(dt, here, carNow ? carNow.position : null);
     this.post.setIndoor(this.orla.places.indoor);
+    this.updateGrade(dt);
     this.aircraft?.update(dt, here);
     this.boats?.update(dt, here);
     if (this.traffic) {
@@ -1971,6 +2006,13 @@ export class Game {
       },
       /** Depuração: pinta a máscara de poças (vermelho) e de molhado (verde). */
       weatherDebug: (on: boolean) => (WEATHER_UNIFORMS.debug = on ? 1 : 0),
+      /** Liga e desliga a sujeira dos materiais (fotos de antes e depois no mesmo jogo). */
+      grime: (on: boolean) => (GRIME_STATE.on = on ? 1 : 0),
+      /** Liga e desliga o brilho no ar dos postes (halo e facho); devolve quantos existem. */
+      glows: (on?: boolean) => {
+        if (on !== undefined) LightGlows.enabled = on;
+        return { on: LightGlows.enabled, ...this.orla.glows.counts };
+      },
       /** Luzes da cidade (postes e vitrines): total, se são de verdade e quantas estão acesas. */
       cityLights: () => ({ count: this.orla.lights.count, real: this.orla.lights.real, active: this.orla.lights.active, indoor: this.orla.lights.activeIndoor }),
       headlight: () => (this.headlight ? { intensity: this.headlight.intensity, x: this.headlight.position.x, z: this.headlight.position.z } : null),

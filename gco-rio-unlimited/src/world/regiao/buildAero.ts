@@ -2,6 +2,7 @@ import { Color3 } from "@babylonjs/core/Maths/math.color";
 import { Vector3 } from "@babylonjs/core/Maths/math.vector";
 import { departureRoute, landingRoute } from "../../air/route";
 import { addWet } from "../../render/weatherMaterials";
+import { addGrime } from "../../render/grimeMaterials";
 import { Geo, type RGBA, type V3 } from "../favela/geo";
 import { Frame } from "./buildBairros";
 import type { OesteCtx } from "./buildOeste";
@@ -37,9 +38,11 @@ export function buildAero(ctx: OesteCtx): { lights: number; triangles: number } 
   // nomes próprios: os acumuladores são por bairro e nome do material
   asfalto.name = "aero-asfalto";
   addWet(asfalto, { puddles: 0.5, darken: 0.6 });
+  addGrime(asfalto, "asfalto", { amount: 0.6 });
   const concreto = textures.surface("asfalto", { tile: 6, env: 0.3, tint: new Color3(0.92, 0.91, 0.88), bump: 0.4 });
   concreto.name = "aero-concreto";
   addWet(concreto, { puddles: 0.6, darken: 0.65 });
+  addGrime(concreto, "piso", { amount: 0.6 });
   const tinta = kit.pbr("pintura-pista", Color3.White(), 0.7);
   tinta.zOffset = -2;
   const lente = (name: string, c: Color3) => {

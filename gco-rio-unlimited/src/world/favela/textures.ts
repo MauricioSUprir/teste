@@ -85,7 +85,7 @@ export function houseTextures(scene: Scene, finish: HouseFinish, size: number, s
     Array.from({ length: COLS }, (_, col): Win => ({
       kind: col === BLANK_COLUMN || (floor === 0 && col === DOOR_COLUMN) ? "nenhuma" : rng.pick(kinds),
       lit: rng.chance(0.38),
-      warm: rng.chance(0.78),
+      warm: rng.chance(0.7),
       glow: rng.range(0.45, 1),
       curtain: rng.chance(0.5) ? rng.int(0, curtainColors.length - 1) : -1,
       shutter: rng.pick(shutterColors),
@@ -385,8 +385,8 @@ export function houseTextures(scene: Scene, finish: HouseFinish, size: number, s
         const w = wins[(wi / COLS) | 0]![wi % COLS]!;
         if (w.lit) {
           const g = w.glow * (r === HOLE ? 0.45 : r === SHUTTER ? ((y % 3) === 0 ? 0.5 : 0) : w.curtain >= 0 ? 1 : 0.8);
-          e0 = (w.warm ? 255 : 190) * g;
-          e1 = (w.warm ? 186 : 214) * g;
+          e0 = (w.warm ? 255 : 136) * g;
+          e1 = (w.warm ? 186 : 180) * g;
           e2 = (w.warm ? 116 : 255) * g;
         }
       }

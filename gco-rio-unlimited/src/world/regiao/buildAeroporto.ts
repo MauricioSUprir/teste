@@ -5,6 +5,7 @@ import { Mesh } from "@babylonjs/core/Meshes/mesh";
 import { VertexData } from "@babylonjs/core/Meshes/mesh.vertexData";
 import { PBRMaterial } from "@babylonjs/core/Materials/PBR/pbrMaterial";
 import { addWet } from "../../render/weatherMaterials";
+import { addGrime } from "../../render/grimeMaterials";
 import type { Geo, RGBA, V3 } from "../favela/geo";
 import { FRAGATA } from "../../air/flight";
 import { AEROPORTO } from "./aeroporto";
@@ -48,13 +49,16 @@ export function buildAeroporto(ctx: OesteCtx): { lights: number } {
   const asfalto = textures.surface("asfalto", { tile: 8, env: 0.3, tint: new Color3(0.5, 0.5, 0.52), bump: 0.6 });
   asfalto.name = "aeroporto-asfalto";
   addWet(asfalto, { puddles: 0.45, darken: 0.6 });
+  addGrime(asfalto, "asfalto", { amount: 0.5 });
   const acost = textures.surface("asfalto", { tile: 8, env: 0.3, tint: new Color3(0.66, 0.65, 0.62), bump: 0.5 });
   acost.name = "aeroporto-acostamento";
   addWet(acost, { puddles: 0.5, darken: 0.65 });
+  addGrime(acost, "asfalto", { amount: 0.5 });
   // concreto do pátio: a textura de asfalto (cinza neutro) clareada, com as juntas das placas pintadas
   const concreto = textures.surface("asfalto", { tile: 7.5, env: 0.3, tint: new Color3(1.78, 1.77, 1.74), bump: 0.35 });
   concreto.name = "aeroporto-concreto";
   addWet(concreto, { puddles: 0.55, darken: 0.65 });
+  addGrime(concreto, "piso", { amount: 0.5 });
   const tinta = kit.pbr("pintura-aeroporto", Color3.White(), 0.7);
   tinta.zOffset = -2;
   const lente = (name: string, c: Color3): PBRMaterial => {

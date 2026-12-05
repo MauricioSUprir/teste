@@ -34,6 +34,8 @@ import { buildPostos } from "./posto";
 import { type PlacesWorld, buildPlaces } from "../places/buildPlaces";
 import { type Counter, createCounters } from "../balcoes/balcoes";
 import { PRAIA } from "./praia";
+import { LightGlows, glowRanges } from "../../render/lightGlows";
+import { WEATHER_UNIFORMS } from "../../render/weatherMaterials";
 
 export type { KioskAnchor };
 
@@ -46,6 +48,8 @@ export interface BuiltOrla {
   stats: { meshes: number; buildings: number; colliders: number };
   /** Luzes da cidade: quantas existem, se são de verdade e quantas estão acesas agora. */
   lights: { readonly count: number; readonly real: boolean; readonly active: number; readonly activeIndoor: number; readonly nightLevel: number; addMoving: CityLights["addMoving"] };
+  /** Brilho no ar dos postes (halo e facho, v0.29.0). */
+  glows: LightGlows;
   /** Comunidades nas laterais (relevo, caminhos e casas). */
   favela: FavelaLayout;
   favelaStats: BuiltFavela;
@@ -119,6 +123,10 @@ export function buildOrla(scene: Scene, layout: OrlaLayout, collision: StaticCol
   const civic = civicSites([...lots, ...cityCivicLots(layout, variety.civic)]);
   const civicStats = t("prédios públicos", () => buildCivico(kit, civic));
   t("luzes", () => kit.cityLights.build());
+  // brilho no ar dos postes (halo e facho), em todos os perfis
+  const glows = t("brilho das luzes", () => new LightGlows(scene, kit.cityLights.glowPoints(), glowRanges(profile.level, profile.viewDistance)));
+  kit.lightingHooks.push((day) => glows.setNight(Math.max(0, 1 - day * 1.8)));
+  kit.updaters.push(() => glows.update(Math.max(WEATHER_UNIFORMS.rain, WEATHER_UNIFORMS.wet * 0.7), scene.fogDensity));
 
   // limites invisíveis da área jogável: só em volta da região inteira. A
   // cidade, as comunidades e o mar se emendam com o relevo e as estradas novas.
@@ -142,6 +150,7 @@ export function buildOrla(scene: Scene, layout: OrlaLayout, collision: StaticCol
     shadowCasters: kit.casters,
     stats: { meshes: kit.statics.length, buildings: variety.buildings.length + variety.lots.length + variety.postos.length + variety.civic.length, colliders: collision.count },
     lights: kit.cityLights,
+    glows,
     favela,
     favelaStats,
     factionPoints,
