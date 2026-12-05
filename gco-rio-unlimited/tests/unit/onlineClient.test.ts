@@ -106,6 +106,9 @@ function harness() {
       joined: (p) => log.push(`entrou:${p.name}`),
       left: (_id, name) => log.push(`saiu:${name}`),
       chat: (_id, name, text) => log.push(`chat:${name}:${text}`),
+      hit: (from, weapon, damage, head) => log.push(`golpe:${from}:${weapon}:${damage}:${head}`),
+      kill: (id, by, weapon) => log.push(`abate:${id}:${by}:${weapon}`),
+      rules: (pvp) => log.push(`regras:${pvp}`),
       frame: (_at, states) => frames.push(states),
       error: (code) => errors.push(code),
     };
@@ -217,5 +220,43 @@ describe("online: cliente", () => {
     expect(tries).toEqual(Array(3).fill("https://gco-rio-online.onrender.com/saude"));
     expect(seen).toEqual(["acordando", "conectando"]);
     expect(sockets).toEqual(["wss://gco-rio-online.onrender.com"]);
+  });
+});
+
+describe("online: cliente no PvP", () => {
+  it("golpe vai para o servidor e chega em quem levou; queda com crédito, placar e tiro desligado pelo dono", async () => {
+    const h = harness();
+    const a = h.make();
+    const b = h.make();
+    a.client.start("Ana", { t: "criar" });
+    await Promise.resolve();
+    h.sockets[0]!.accept();
+    b.client.start("Beto", { t: "entrar", code: a.client.code! });
+    await Promise.resolve();
+    h.sockets[1]!.accept();
+    expect(b.client.pvp).toBe(true);
+    a.client.sendState(st(0, 0));
+    b.client.sendState(st(0, 20));
+    const ib = b.client.you!;
+    const ia = a.client.you!;
+    a.client.hit(ib, "pistola", 33.6, true);
+    expect(b.log).toContain(`golpe:${ia}:pistola:34:true`);
+    a.client.hit(ia, "pistola", 34, false); // em si mesmo: nem manda
+    expect(a.log.filter((l) => l.startsWith("golpe"))).toEqual([]);
+    b.client.down(ia, "pistola");
+    expect(a.log).toContain(`abate:${ib}:${ia}:pistola`);
+    expect(a.client.players.get(ia)).toMatchObject({ abates: 1, quedas: 0 });
+    expect(a.client.players.get(ib)).toMatchObject({ abates: 0, quedas: 1 });
+    // só o dono muda a regra
+    b.client.setPvp(false);
+    expect(b.errors).toContain("so-dono");
+    a.client.setPvp(false);
+    expect(b.log).toContain("regras:false");
+    expect(b.client.pvp).toBe(false);
+    expect(a.client.pvp).toBe(false);
+    // desligado: o cliente nem manda
+    const sent = h.sockets[0]!.sent.length;
+    a.client.hit(ib, "pistola", 34, false);
+    expect(h.sockets[0]!.sent.length).toBe(sent);
   });
 });

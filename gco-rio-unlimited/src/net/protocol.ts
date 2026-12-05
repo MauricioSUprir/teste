@@ -6,8 +6,8 @@
  * namespace) e nenhuma importação.
  */
 
-/** Muda quando o formato das mensagens muda: jogo e servidor precisam da mesma. */
-export const PROTOCOL = 1;
+/** Muda quando o formato das mensagens muda: jogo e servidor precisam da mesma (2: tiro e soco entre jogadores, v0.30.0). */
+export const PROTOCOL = 2;
 /** Jogadores numa sala. */
 export const MAX_PLAYERS = 8;
 /** Quantas vezes por segundo o jogo manda a posição e o servidor manda a de todos. */
@@ -45,6 +45,13 @@ export interface NetVehicle {
   st: number;
 }
 
+/** Armas entre jogadores (v0.30.0): o atropelamento quem vê é quem foi atropelado. */
+export type PvpWeapon = "pistola" | "punhos" | "carro";
+export const PVP_WEAPONS: readonly PvpWeapon[] = ["pistola", "punhos", "carro"];
+/** Armas que quem atira avisa ao servidor. */
+export type HitWeapon = "pistola" | "punhos";
+export const HIT_WEAPONS: readonly HitWeapon[] = ["pistola", "punhos"];
+
 /** Bits de `f` no estado do jogador. */
 export const FLAG = { grounded: 1, crouched: 2, swimming: 4, armed: 8, aiming: 16, dead: 32 } as const;
 
@@ -78,7 +85,13 @@ export interface PlayerInfo {
   slot: number;
   /** Dono da sala (quem criou, ou o mais antigo depois que ele sai): o relógio e o clima são os dele. */
   host: boolean;
+  /** Quantos jogadores derrubou e quantas vezes caiu nesta sala (v0.30.0). */
+  abates: number;
+  quedas: number;
 }
+
+/** Abates e quedas de cada um na sala, pelo número do jogador. */
+export type Placar = Record<string, [number, number]>;
 
 /** Jogo → servidor. */
 export type ClientMessage =
@@ -87,19 +100,33 @@ export type ClientMessage =
   | { t: "entrar"; code: string }
   | { t: "estado"; s: NetState }
   | { t: "chat"; text: string }
+  /** Acertou o jogador `alvo` (tiro ou soco), com o dano já contado (cabeça, distância). */
+  | { t: "golpe"; alvo: number; arma: HitWeapon; dano: number; cabeca: boolean }
+  /** O carro ou a moto do jogador `por` passou por cima deste (quem foi atropelado avisa). */
+  | { t: "atropelado"; por: number }
+  /** Este jogador caiu (foi para o hospital); `por`: quem derrubou, se foi outro jogador. */
+  | { t: "caiu"; por: number | null; arma: PvpWeapon | null }
+  /** Dono da sala liga ou desliga o tiro entre jogadores. */
+  | { t: "pvp"; on: boolean }
   | { t: "sair" };
 
 /** Servidor → jogo. */
 export type ServerMessage =
   | { t: "pronto"; id: number }
-  | { t: "sala"; code: string; you: number; players: PlayerInfo[] }
+  | { t: "sala"; code: string; you: number; players: PlayerInfo[]; pvp: boolean }
   | { t: "entrou"; player: PlayerInfo }
   | { t: "saiu"; id: number; host: number | null }
   | { t: "quadro"; at: number; states: Record<string, NetState> }
   | { t: "chat"; id: number; name: string; text: string }
+  /** Só para quem levou: de quem, a arma, o dano e de onde veio (o último lugar de quem atacou). */
+  | { t: "golpe"; de: number; arma: HitWeapon; dano: number; cabeca: boolean; x: number; y: number; z: number }
+  /** Para a sala: `id` caiu; `por` derrubou (ou null: caiu sozinho). */
+  | { t: "abate"; id: number; por: number | null; arma: PvpWeapon | null; placar: Placar }
+  /** Para a sala: o tiro entre jogadores foi ligado ou desligado (por quem). */
+  | { t: "regras"; pvp: boolean; por: number }
   | { t: "erro"; code: ErrorCode; message: string };
 
-export type ErrorCode = "versao" | "nome" | "sala-nao-existe" | "sala-cheia" | "ja-na-sala" | "fora-da-sala" | "mensagem" | "devagar" | "lotado";
+export type ErrorCode = "versao" | "nome" | "sala-nao-existe" | "sala-cheia" | "ja-na-sala" | "fora-da-sala" | "mensagem" | "devagar" | "lotado" | "so-dono";
 
 /** Mensagens de erro em português (o servidor manda estas). */
 export const ERROR_TEXT: Readonly<Record<ErrorCode, string>> = {
@@ -112,6 +139,7 @@ export const ERROR_TEXT: Readonly<Record<ErrorCode, string>> = {
   mensagem: "Mensagem inválida.",
   devagar: "Mensagens demais: espere um pouco.",
   lotado: "O servidor está cheio agora. Tente de novo daqui a pouco.",
+  "so-dono": "Só quem comanda a sala muda isso.",
 };
 
 // ------------------------------------------------------------ conferências
@@ -231,6 +259,20 @@ export function parseClient(text: string): ClientMessage | null {
     }
     case "chat":
       return { t: "chat", text: typeof o.text === "string" ? o.text : "" };
+    case "golpe": {
+      const arma = HIT_WEAPONS.find((w) => w === o.arma);
+      if (!arma || typeof o.alvo !== "number" || !Number.isInteger(o.alvo) || typeof o.dano !== "number" || !Number.isFinite(o.dano)) return null;
+      return { t: "golpe", alvo: o.alvo, arma, dano: o.dano, cabeca: o.cabeca === true };
+    }
+    case "atropelado":
+      return typeof o.por === "number" && Number.isInteger(o.por) ? { t: "atropelado", por: o.por } : null;
+    case "caiu": {
+      const por = typeof o.por === "number" && Number.isInteger(o.por) ? o.por : null;
+      const arma = por === null ? null : (PVP_WEAPONS.find((w) => w === o.arma) ?? null);
+      return { t: "caiu", por, arma };
+    }
+    case "pvp":
+      return typeof o.on === "boolean" ? { t: "pvp", on: o.on } : null;
     case "sair":
       return { t: "sair" };
     default:

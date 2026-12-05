@@ -1,7 +1,7 @@
 # Online
 
 Modo online do GCO: Rio Unlimited. Começou na v0.28.0 com a fase 1, "cidade
-com amigos".
+com amigos". A fase 2, tiro entre jogadores, entrou na v0.30.0.
 
 ## Fase 1: cidade com amigos (v0.28.0)
 
@@ -47,6 +47,52 @@ com amigos".
 **Selo no canto:** "Online", o código da sala e quantos estão nela (ex.:
 `3/8`).
 
+## Fase 2: tiro entre jogadores (v0.30.0)
+
+**O que o jogador faz:**
+- **Tiro e soco valem nos amigos:** a pistola e o soco acertam o corpo dos
+  outros jogadores como acertam qualquer pessoa da cidade (o mesmo dano, a
+  cabeça vale 3×, a pistola perde força longe, parede no meio segura a
+  bala). Com o controle ou no celular, a ajuda de mira também puxa para
+  eles.
+- **A vida cai no jogo de quem levou:** o colete segura parte do dano, a
+  tela fica vermelha, sai sangue, e quem chega a zero vai para o hospital,
+  como em qualquer queda.
+- **Atropelar:** o carro ou a moto de um amigo que passa por cima de você a
+  pé machuca (a mesma conta dos pedestres: acima de 7 m/s derruba).
+- **Barra de vida embaixo do nome:** cada amigo a pé mostra a vida dele;
+  ela cai quando o tiro acerta.
+- **Quem derrubou quem:** quando alguém cai, a sala inteira recebe o aviso
+  ("Ana derrubou Beto a tiro", "Você derrubou Beto no soco", "Beto caiu").
+- **Placar:** na tela Online, cada um aparece com os abates e as quedas
+  daquela sala. Entrar numa sala nova começa do zero.
+- **Ligar e desligar:** o tiro entre jogadores começa ligado. Quem comanda a
+  sala desliga (e liga de novo) na tela Online; todos recebem o aviso.
+  Desligado, as balas passam pelos amigos e o carro não machuca.
+
+**Como funciona:**
+- **Quem atira acha o alvo no próprio jogo.** O corpo de cada amigo é uma
+  cápsula, como as pessoas da cidade, enquanto ele está a pé, de pé e a até
+  160 m. O dano é contado ali (cabeça, distância) e vai para o servidor
+  (`golpe`).
+- **O servidor confere com o último estado dos dois:** a sala com o tiro
+  ligado, os dois a pé e de pé, a distância (até 95 m para a pistola e 7 m
+  para o soco, com folga para a rede), o dano até o máximo da arma (102 e
+  14) e até 8 golpes por segundo. Só então repassa para quem levou, com o
+  último lugar de quem atacou (de onde o sangue sai).
+- **Quem levou aplica no próprio jogo:** só a pé e de pé, fora das cenas da
+  história. Com o menu aberto o golpe também vale (o online não pausa).
+- **Atropelamento:** quem é atropelado é quem vê. O jogo confere o caminho
+  do carro do amigo desde o quadro anterior (não só onde ele está agora),
+  avisa o servidor (`atropelado`) e aplica o dano. O servidor só guarda o
+  atropelamento se o outro estava num carro ou moto a até 30 m.
+- **Quem cai avisa (`caiu`) e diz quem derrubou.** O servidor só dá o
+  crédito se viu um golpe daquele jogador nele nos últimos 10 s (ou o aviso
+  de atropelamento). Depois manda para a sala o aviso e o placar (`abate`).
+  Quem caiu só pode cair de novo depois de mandar um estado de pé.
+- **Regras puras em `src/net/pvp.ts`** (o servidor roda direto, como as
+  outras), com testes de unidade.
+
 ## Como funciona
 
 ```
@@ -56,7 +102,10 @@ OnlineClient ── ola/criar/entrar ──▶ Lobby (salas, vagas, dono)
              ── estado (10/s)    ──▶ guarda o último de cada um
              ◀── quadro (10/s)  ──  manda o de todos da sala
              ── chat             ──▶ manda para a sala
-RemotePlayers: buffer + interpolação (200 ms atrás) → corpo, veículo, nome
+             ── golpe            ──▶ confere (pvp.ts) ──▶ só para quem levou
+             ── atropelado/caiu  ──▶ crédito + placar ──▶ abate para a sala
+             ── pvp (dono)       ──▶ regras para a sala
+RemotePlayers: buffer + interpolação (200 ms atrás) → corpo, veículo, nome, alvo
 ```
 
 **Quem manda em quê:**
@@ -87,6 +136,8 @@ RemotePlayers: buffer + interpolação (200 ms atrás) → corpo, veículo, nome
 - `src/net/protocol.ts`: as mensagens e as conferências (nome, chat, código,
   estado, limite de mensagens, origens). É puro e não importa nada.
 - `src/net/lobby.ts`: as salas. Também é puro.
+- `src/net/pvp.ts`: as regras do tiro entre jogadores (golpe válido, dano
+  máximo, crédito por derrubar, atropelamento, texto do aviso). Puro.
 - `server/index.mjs`: o servidor (http + WebSocket). Roda os dois arquivos
   acima direto no Node, que apaga os tipos do TypeScript a partir da 22.18.
 - `src/net/interp.ts`: o buffer, a interpolação e o relógio do servidor.
@@ -107,6 +158,9 @@ RemotePlayers: buffer + interpolação (200 ms atrás) → corpo, veículo, nome
     seguidas. Passando disso, a mensagem é recusada. Depois de 300 recusas,
     a conexão cai.
   - O chat aceita 1 mensagem por segundo, com folga para 3.
+  - Golpes em outros jogadores: até 8 por segundo, conferidos com o último
+    estado dos dois (distância, a pé, de pé) e com o dano cortado no máximo
+    da arma.
 - **Limites do servidor:** até 200 conexões e 60 salas ao mesmo tempo.
 - **Sites que podem conectar:** só o site do jogo e as máquinas locais
   (`ALLOWED_ORIGINS`). Outro site recebe 403.
@@ -125,10 +179,20 @@ RemotePlayers: buffer + interpolação (200 ms atrás) → corpo, veículo, nome
   vivem na memória e somem quando ficam vazias ou quando o servidor
   reinicia.
 
-## Limites da fase 1
+## Limites
 
-- **Sem tiro nem soco entre jogadores.** O tiro de um não acerta o outro
-  (fase 2, PvP).
+- **Tiro entre jogadores (fase 2):**
+  - Só a pé contra a pé. Quem está num veículo não leva tiro de amigo (a
+    bala acerta o veículo, que no seu jogo é só imagem) e não atira em
+    amigo.
+  - Explosão (carro, avião) causada por você não machuca os amigos.
+  - Quem acerta é decidido no jogo de quem atira, sobre a posição do amigo
+    como chegou pela rede (cerca de 0,2 s atrás). O servidor confere a
+    distância e o dano, mas não a parede no meio: um jogo alterado
+    conseguiria acertar através de paredes.
+  - Atropelar é decidido no jogo de quem foi atropelado.
+  - Policiais e bandidos do seu jogo não atiram nos amigos, e matar um
+    amigo não dá estrelas (só o barulho do tiro, se alguém vê).
 - **Polícia, pedestres, trânsito e missões são de cada um.** As estrelas de
   um não aparecem para o outro. Não dá para entrar no carro do amigo nem
   fazer missão junto.
@@ -151,8 +215,7 @@ RemotePlayers: buffer + interpolação (200 ms atrás) → corpo, veículo, nome
 
 ## Próximas fases (crime em grupo)
 
-1. **PvP:** tiro e soco entre jogadores, a vida de um caindo no jogo do
-   outro e quem derrubou quem.
+1. **PvP:** feito na v0.30.0 (fase 2, acima).
 2. **Polícia online:** as estrelas de cada um visíveis para os outros (o
    procurado aparece no mapa de todos).
 3. **Entrar no carro do amigo:** de carona, ou dirigindo.

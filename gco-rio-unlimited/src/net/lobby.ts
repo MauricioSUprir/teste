@@ -1,10 +1,13 @@
 /**
  * Salas do online (v0.28.0): quem está em qual sala, a vaga e a cor de cada
- * um, o dono da sala, o último estado de cada jogador e o chat. Não sabe
+ * um, o dono da sala, o último estado de cada jogador e o chat. Na v0.30.0,
+ * tiro e soco entre jogadores (conferidos em pvp.ts), quem derrubou quem e o
+ * placar. Não sabe
  * nada de rede: o servidor entrega o texto que chegou e a função de mandar
  * para cada jogador. Puro (o servidor roda este arquivo direto no Node).
  */
-import { ERROR_TEXT, type ErrorCode, MAX_PLAYERS, PROTOCOL, type NetState, type PlayerInfo, RateLimit, type ServerMessage, cleanChat, cleanName, makeCode, normalizeCode, parseClient } from "./protocol.ts";
+import { ERROR_TEXT, type ErrorCode, FLAG, MAX_PLAYERS, PROTOCOL, type NetState, type Placar, type PlayerInfo, type PvpWeapon, RateLimit, type ServerMessage, cleanChat, cleanName, makeCode, normalizeCode, parseClient } from "./protocol.ts";
+import { HIT_RATE, checkHit, checkRunOver, clampDamage, creditKill } from "./pvp.ts";
 
 export interface LobbyOptions {
   /** Sorteio de 0 a 1 (para os códigos). */
@@ -25,14 +28,23 @@ interface Member {
   state: NetState | null;
   msgs: RateLimit;
   chat: RateLimit;
+  /** Golpes (tiro, soco) por segundo em outros jogadores (v0.30.0). */
+  hits: RateLimit;
   /** Mensagens recusadas por excesso (muitas: a conexão cai). */
   dropped: number;
+  /** PvP (v0.30.0): abates e quedas nesta sala, caído (até um estado de pé chegar) e o último golpe de cada um que acertou. */
+  abates: number;
+  quedas: number;
+  down: boolean;
+  hitBy: Map<number, { at: number; weapon: PvpWeapon }>;
 }
 
 interface Room {
   code: string;
   members: Member[];
   host: Member;
+  /** Tiro, soco e atropelamento entre jogadores (o dono liga e desliga). */
+  pvp: boolean;
 }
 
 /** Mensagens por segundo de cada jogador (o estado vem 10 vezes por segundo). */
@@ -74,7 +86,24 @@ export class Lobby {
       return null;
     }
     const id = this.seq++;
-    this.members.set(id, { id, send, close, name: null, room: null, slot: -1, joinedAt: now, state: null, msgs: new RateLimit(MSG_RATE, MSG_BURST, now), chat: new RateLimit(CHAT_RATE, CHAT_BURST, now), dropped: 0 });
+    this.members.set(id, {
+      id,
+      send,
+      close,
+      name: null,
+      room: null,
+      slot: -1,
+      joinedAt: now,
+      state: null,
+      msgs: new RateLimit(MSG_RATE, MSG_BURST, now),
+      chat: new RateLimit(CHAT_RATE, CHAT_BURST, now),
+      hits: new RateLimit(HIT_RATE, HIT_RATE, now),
+      dropped: 0,
+      abates: 0,
+      quedas: 0,
+      down: false,
+      hitBy: new Map(),
+    });
     return id;
   }
 
@@ -115,7 +144,7 @@ export class Lobby {
         let code = makeCode(this.opts.rand);
         for (let i = 0; i < 50 && this.rooms.has(code); i++) code = makeCode(this.opts.rand);
         if (this.rooms.has(code)) return m.send(this.error("lotado"));
-        const room: Room = { code, members: [], host: m };
+        const room: Room = { code, members: [], host: m, pvp: true };
         this.rooms.set(code, room);
         this.join(m, room, now);
         return;
@@ -138,6 +167,61 @@ export class Lobby {
           delete s.w;
         }
         m.state = s;
+        // de pé de novo (voltou do hospital): pode cair outra vez
+        if (m.down && !(s.f & FLAG.dead) && s.hp > 0) m.down = false;
+        return;
+      }
+      case "golpe": {
+        const room = m.room;
+        if (!room) return m.send(this.error("fora-da-sala"));
+        const t = room.members.find((x) => x.id === msg.alvo);
+        if (!t || t === m || t.down || m.down) return;
+        if (!m.hits.take(now)) return;
+        if (checkHit(room.pvp, m.state, t.state, msg.arma) !== null) return;
+        const dano = clampDamage(msg.arma, msg.dano);
+        if (dano <= 0) return;
+        t.hitBy.set(m.id, { at: now, weapon: msg.arma });
+        const from = m.state!;
+        t.send({ t: "golpe", de: m.id, arma: msg.arma, dano, cabeca: msg.cabeca, x: from.x, y: from.y, z: from.z });
+        return;
+      }
+      case "atropelado": {
+        const room = m.room;
+        if (!room) return m.send(this.error("fora-da-sala"));
+        const k = room.members.find((x) => x.id === msg.por);
+        if (!k || k === m || m.down || !m.hits.take(now)) return;
+        if (checkRunOver(room.pvp, k.state, m.state)) m.hitBy.set(k.id, { at: now, weapon: "carro" });
+        return;
+      }
+      case "caiu": {
+        const room = m.room;
+        if (!room) return m.send(this.error("fora-da-sala"));
+        if (m.down) return;
+        m.down = true;
+        m.quedas++;
+        let por: Member | null = null;
+        let arma: PvpWeapon | null = null;
+        const k = msg.por === null ? undefined : room.members.find((x) => x.id === msg.por);
+        if (k && k !== m && room.pvp) {
+          arma = creditKill(m.hitBy.get(k.id), now);
+          if (arma) {
+            por = k;
+            k.abates++;
+          }
+        }
+        m.hitBy.clear();
+        const placar: Placar = {};
+        for (const x of room.members) placar[x.id] = [x.abates, x.quedas];
+        for (const o of room.members) o.send({ t: "abate", id: m.id, por: por?.id ?? null, arma, placar });
+        return;
+      }
+      case "pvp": {
+        const room = m.room;
+        if (!room) return m.send(this.error("fora-da-sala"));
+        if (room.host !== m) return m.send(this.error("so-dono"));
+        if (room.pvp === msg.on) return;
+        room.pvp = msg.on;
+        for (const o of room.members) o.send({ t: "regras", pvp: room.pvp, por: m.id });
         return;
       }
       case "chat": {
@@ -179,7 +263,7 @@ export class Lobby {
   }
 
   private info(m: Member, room: Room): PlayerInfo {
-    return { id: m.id, name: m.name ?? "?", slot: m.slot, host: room.host === m };
+    return { id: m.id, name: m.name ?? "?", slot: m.slot, host: room.host === m, abates: m.abates, quedas: m.quedas };
   }
 
   private join(m: Member, room: Room, now: number): void {
@@ -190,8 +274,13 @@ export class Lobby {
     m.room = room;
     m.joinedAt = now;
     m.state = null;
+    // placar novo a cada sala
+    m.abates = 0;
+    m.quedas = 0;
+    m.down = false;
+    m.hitBy.clear();
     room.members.push(m);
-    m.send({ t: "sala", code: room.code, you: m.id, players: room.members.map((x) => this.info(x, room)) });
+    m.send({ t: "sala", code: room.code, you: m.id, players: room.members.map((x) => this.info(x, room)), pvp: room.pvp });
     const info = this.info(m, room);
     for (const o of room.members) if (o !== m) o.send({ t: "entrou", player: info });
   }
@@ -203,6 +292,7 @@ export class Lobby {
     m.room = null;
     m.slot = -1;
     m.state = null;
+    for (const o of room.members) o.hitBy.delete(m.id);
     if (!room.members.length) {
       this.rooms.delete(room.code);
       return;

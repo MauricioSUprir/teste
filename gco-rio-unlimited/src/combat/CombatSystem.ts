@@ -9,7 +9,8 @@ import type { AmbientAudio } from "../audio/AmbientAudio";
 import { type WeaponSpec, damageAt, isHeadshot, rayCapsule, spreadDir } from "./ballistics";
 import type { CombatEffects } from "./effects";
 
-export type TargetKind = "pessoa" | "policial" | "jogador";
+/** "amigo": outro jogador do online (v0.30.0). */
+export type TargetKind = "pessoa" | "policial" | "jogador" | "amigo";
 
 /** Algo que pode levar tiro ou soco (pessoa, policial, jogador). */
 export interface Target {

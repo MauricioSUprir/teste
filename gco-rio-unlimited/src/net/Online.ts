@@ -9,7 +9,8 @@ import type { Vector3 } from "@babylonjs/core/Maths/math.vector";
 import { type ClientDeps, type ClientStatus, OnlineClient } from "./OnlineClient.ts";
 import { ServerClock } from "./interp.ts";
 import { type RemoteHost, RemotePlayers } from "./RemotePlayers.ts";
-import { MAX_PLAYERS, type NetState, PLAYER_COLORS, TICK_HZ } from "./protocol.ts";
+import { CREDIT_MS, RUN_OVER_COOLDOWN, carTouches, killText, runOverDamage } from "./pvp.ts";
+import { type HitWeapon, MAX_PLAYERS, type NetState, PLAYER_COLORS, type PvpWeapon, TICK_HZ } from "./protocol.ts";
 
 export interface OnlineHost extends RemoteHost {
   /** Estado deste jogador agora (null: ainda não dá, ex.: carregando). */
@@ -24,6 +25,14 @@ export interface OnlineHost extends RemoteHost {
   /** Algo mudou (status, sala, lista): a tela do online se atualiza. */
   changed(): void;
   chat(line: ChatLine): void;
+  /**
+   * PvP (v0.30.0): outro jogador acertou este (tiro, soco ou carro). O jogo
+   * aplica (colete, vida, sangue) e diz se aplicou (no veículo, caído ou numa
+   * cena, não).
+   */
+  hurt(damage: number, from: { x: number; y: number; z: number }, weapon: PvpWeapon, head: boolean): boolean;
+  /** Pés deste jogador, se está a pé e de pé (para ver se o carro de um amigo passou por cima). */
+  footing(): { x: number; y: number; z: number } | null;
 }
 
 export interface ChatLine {
@@ -39,6 +48,8 @@ export interface RosterEntry {
   color: string;
   host: boolean;
   me: boolean;
+  abates: number;
+  quedas: number;
 }
 
 /** Endereço padrão do servidor (o serviço gratuito no Render). */
@@ -46,6 +57,8 @@ export const DEFAULT_ONLINE_URL = "wss://gco-rio-online.onrender.com";
 
 /** De quanto em quanto (s) a hora e o clima do dono são conferidos. */
 const WORLD_EVERY = 1;
+/** Folga (m) em volta do carro de um amigo para contar o atropelamento (o corpo do jogador é empurrado pelo carro antes de encostar). */
+const RUN_OVER_MARGIN = 0.75;
 
 export class Online {
   readonly client: OnlineClient;
@@ -53,6 +66,12 @@ export class Online {
   readonly chatLog: ChatLine[] = [];
   /** Último erro (a tela mostra). */
   lastError = "";
+  /** Quem derrubou quem (os últimos 20 avisos). */
+  readonly feed: string[] = [];
+  /** Último golpe de outro jogador neste (quem derrubou, se cair logo depois). */
+  lastHit: { id: number; weapon: PvpWeapon; at: number } | null = null;
+  /** Golpes mandados e recebidos (testes e diagnóstico). */
+  readonly hits = { sent: 0, taken: 0 };
   private readonly clock = new ServerClock();
   private sendIn = 0;
   private worldIn = 0;
@@ -63,15 +82,23 @@ export class Online {
     readonly url: string,
     deps?: ClientDeps,
   ) {
-    this.remotes = new RemotePlayers(host);
+    this.remotes = new RemotePlayers({
+      ...host,
+      combat: () => host.combat?.() ?? null,
+      claim: host.claim ? (v) => host.claim!(v) : undefined,
+      hitFriend: (id, weapon, damage, head) => this.hitFriend(id, weapon, damage, head),
+    });
     this.client = new OnlineClient(
       url,
       {
         status: (s) => this.onStatus(s),
         room: (_code, you, players) => {
           this.remotes.clear();
+          this.remotes.pvp = this.client.pvp;
           for (const p of players) if (p.id !== you) this.remotes.add(p);
           this.lastError = "";
+          this.lastHit = null;
+          this.feed.length = 0;
           host.changed();
         },
         joined: (p) => {
@@ -99,6 +126,25 @@ export class Online {
           if (this.chatLog.length > 40) this.chatLog.splice(0, this.chatLog.length - 40);
           host.chat(line);
         },
+        hit: (from, weapon, damage, head, at) => {
+          if (!this.remotes.players.has(from)) return;
+          this.takeHit(from, weapon, () => host.hurt(damage, at, weapon, head));
+        },
+        kill: (id, by, weapon) => {
+          const me = this.client.you;
+          const who = (pid: number) => ({ id: pid, name: this.client.players.get(pid)?.name ?? "?" });
+          const text = killText(who(id), by === null ? null : who(by), weapon, me);
+          this.feed.push(text);
+          if (this.feed.length > 20) this.feed.splice(0, this.feed.length - 20);
+          host.toast(text);
+          host.changed();
+        },
+        rules: (pvp, by) => {
+          this.remotes.pvp = pvp;
+          const name = by === this.client.you ? "Você" : (this.client.players.get(by)?.name ?? "O dono da sala");
+          host.toast(`${name} ${pvp ? "ligou" : "desligou"} o tiro entre jogadores`);
+          host.changed();
+        },
         error: (_code, message) => {
           this.lastError = message;
           host.toast(message);
@@ -125,11 +171,37 @@ export class Online {
     return this.client.isHost;
   }
 
+  /** Tiro, soco e atropelamento entre jogadores ligados na sala. */
+  get pvp(): boolean {
+    return this.client.pvp;
+  }
+
+  /** Dono da sala: liga ou desliga o tiro entre jogadores. */
+  setPvp(on: boolean): void {
+    if (this.isHost) this.client.setPvp(on);
+  }
+
+  /** Este jogador acertou um amigo: o servidor confere e o jogo dele aplica. */
+  private hitFriend(id: number, weapon: HitWeapon, damage: number, head: boolean): void {
+    if (!this.inRoom || !this.pvp) return;
+    this.hits.sent++;
+    this.client.hit(id, weapon, damage, head);
+  }
+
+  /** Este jogador caiu (hospital): avisa a sala, com quem derrubou se outro jogador acertou há pouco. */
+  down(): void {
+    if (!this.inRoom) return;
+    const h = this.lastHit;
+    const by = h && performance.now() - h.at <= CREDIT_MS && this.remotes.players.has(h.id) ? h : null;
+    this.client.down(by?.id ?? null, by?.weapon ?? null);
+    this.lastHit = null;
+  }
+
   /** Quem está na sala, pela vaga (cor). */
   roster(): RosterEntry[] {
     return [...this.client.players.values()]
       .sort((a, b) => a.slot - b.slot)
-      .map((p) => ({ id: p.id, name: p.name, color: PLAYER_COLORS[p.slot % PLAYER_COLORS.length]!, host: p.host, me: p.id === this.client.you }));
+      .map((p) => ({ id: p.id, name: p.name, color: PLAYER_COLORS[p.slot % PLAYER_COLORS.length]!, host: p.host, me: p.id === this.client.you, abates: p.abates ?? 0, quedas: p.quedas ?? 0 }));
   }
 
   get full(): string {
@@ -158,6 +230,7 @@ export class Online {
     if (!this.inRoom) return;
     const now = performance.now();
     this.remotes.update(dt, this.clock.ready ? this.clock.renderTime(now) : Number.NEGATIVE_INFINITY, this.host.eye());
+    this.runOvers();
     this.sendIn -= dt;
     if (this.sendIn <= 0) {
       this.sendIn = Math.max(0, this.sendIn + 1 / TICK_HZ);
@@ -172,6 +245,53 @@ export class Online {
       const s = owner?.buffer.latest?.s;
       if (s && s.h !== undefined && s.w !== undefined) this.host.applyWorld(s.h, s.w);
     }
+  }
+
+  /**
+   * O carro ou a moto de um amigo passou por cima deste jogador (quem foi
+   * atropelado é quem vê). Confere o caminho do carro desde o quadro
+   * anterior, não só onde ele está agora: com o jogo lento (ou o carro
+   * rápido), o carro anda metros de um quadro para o outro.
+   */
+  private runOvers(): void {
+    const feet = this.host.footing();
+    for (const p of this.remotes.players.values()) {
+      const car = p.car;
+      const v = p.shown?.v;
+      const pos = car?.position;
+      const prev = p.carPath;
+      p.carPath = car && pos ? { x: pos.x, y: pos.y, z: pos.z, yaw: car.yaw } : null;
+      if (!feet || !this.pvp || !car || !pos || !v || p.runOverWait > 0) continue;
+      const damage = runOverDamage(v.sp);
+      if (damage <= 0) continue;
+      const box = { halfLength: car.spec.length / 2 + RUN_OVER_MARGIN, halfWidth: car.spec.width / 2 + RUN_OVER_MARGIN };
+      // um salto grande (teleporte) não é caminho: vale só onde está
+      const from = prev && Math.hypot(pos.x - prev.x, pos.z - prev.z) < 60 ? prev : p.carPath!;
+      const steps = Math.min(40, Math.ceil(Math.hypot(pos.x - from.x, pos.z - from.z) / 0.8));
+      let hit = false;
+      for (let i = 0; i <= steps && !hit; i++) {
+        const k = steps ? i / steps : 1;
+        hit = carTouches({ x: from.x + (pos.x - from.x) * k, y: from.y + (pos.y - from.y) * k, z: from.z + (pos.z - from.z) * k, yaw: k < 0.5 ? from.yaw : car.yaw, ...box }, feet);
+      }
+      if (!hit) continue;
+      p.runOverWait = RUN_OVER_COOLDOWN;
+      // avisa antes de aplicar: se cair agora, o servidor já sabe quem foi
+      this.client.runOver(p.info.id);
+      this.takeHit(p.info.id, "carro", () => this.host.hurt(damage, { x: pos.x, y: pos.y, z: pos.z }, "carro", false));
+    }
+  }
+
+  /**
+   * Aplica um golpe de outro jogador. Quem acertou fica guardado antes do
+   * dano: se este golpe derruba, o aviso de queda sai na mesma hora (dentro
+   * do dano) e já leva o nome certo. Não aplicou (no carro, numa cena): volta
+   * o que estava.
+   */
+  private takeHit(from: number, weapon: PvpWeapon, apply: () => boolean): void {
+    const before = this.lastHit;
+    this.lastHit = { id: from, weapon, at: performance.now() };
+    if (apply()) this.hits.taken++;
+    else if (this.lastHit?.id === from) this.lastHit = before;
   }
 
   /** Pilotos de moto: depois da animação do quadro. */

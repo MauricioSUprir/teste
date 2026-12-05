@@ -16,8 +16,10 @@ import { type BoatModel, buildBoat, pilotSeat } from "../sea/boatModel";
 import { type BoatSpec, boatSpecById, floatingState } from "../sea/boat";
 import { type PlaneModel, buildPlane } from "../air/planeModel";
 import { aircraftSpecById, parkedState } from "../air/flight";
+import type { CombatSystem, Target } from "../combat/CombatSystem";
+import type { WeaponSpec } from "../combat/ballistics";
 import { SnapshotBuffer } from "./interp.ts";
-import { FLAG, type NetState, type NetVehicle, PLAYER_COLORS, type PlayerInfo } from "./protocol.ts";
+import { FLAG, type HitWeapon, type NetState, type NetVehicle, PLAYER_COLORS, type PlayerInfo } from "./protocol.ts";
 
 /** Corpo na moto e no barco: o mesmo ajuste do jogador (pés do esqueleto em relação ao banco). */
 const RIDE_OFFSET = new Vector3(0, -1.0, 0.1);
@@ -25,6 +27,8 @@ const RIDE_OFFSET = new Vector3(0, -1.0, 0.1);
 const DRAW_FAR = 450;
 /** Altura do nome acima dos pés (m). */
 const TAG_HEIGHT = 2.15;
+/** Mais longe que isto (m) o corpo do outro não é alvo (a pistola alcança 75 m). */
+const TARGET_FAR = 160;
 
 export interface RemoteHost {
   scene: Scene;
@@ -37,10 +41,52 @@ export interface RemoteHost {
    * não ficarem dois um dentro do outro.
    */
   claim?(v: NetVehicle): void;
+  /** Tiros e socos deste jogo (PvP, v0.30.0): o corpo de cada amigo entra como alvo. Null antes da cidade carregar. */
+  combat?(): CombatSystem | null;
+  /** Este jogador acertou um amigo (o online avisa o servidor). */
+  hitFriend?(id: number, weapon: HitWeapon, damage: number, head: boolean): void;
+}
+
+/**
+ * O corpo de um amigo como alvo dos tiros e socos deste jogo (PvP, v0.30.0).
+ * Só vale a pé, de pé, perto e com o tiro entre jogadores ligado na sala. O
+ * dano não é aplicado aqui: vai para o servidor e o jogo do amigo aplica (a
+ * vida dele volta no estado seguinte).
+ */
+export class RemoteTarget implements Target {
+  readonly id: string;
+  readonly kind = "amigo" as const;
+  readonly feet = new Vector3(0, -500, 0);
+  height = 1.76;
+  readonly radius = 0.32;
+  active = false;
+  onHit: ((weapon: HitWeapon, damage: number, head: boolean) => void) | null = null;
+
+  constructor(readonly playerId: number) {
+    this.id = `online-${playerId}`;
+  }
+
+  get alive(): boolean {
+    return this.active;
+  }
+
+  damage(amount: number, _from: Vector3, info: { head: boolean; byPlayer: boolean; weapon: WeaponSpec["id"] | "carro" | "explosao" }): void {
+    // só os golpes deste jogador; tiro de policial ou de bandido daqui não chega no jogo do outro
+    if (!this.active || !info.byPlayer) return;
+    if (info.weapon !== "pistola" && info.weapon !== "punhos") return;
+    this.onHit?.(info.weapon, amount, info.head);
+  }
 }
 
 export class RemotePlayer {
   readonly buffer = new SnapshotBuffer();
+  readonly target: RemoteTarget;
+  /** Onde o alvo está registrado (a cidade carrega depois do online, às vezes). */
+  private combat: CombatSystem | null = null;
+  /** Depois de atropelar este jogador, o carro do amigo espera um pouco para machucar de novo (s). */
+  runOverWait = 0;
+  /** Onde o carro do amigo estava no quadro anterior (atropelamento pelo caminho). */
+  carPath: { x: number; y: number; z: number; yaw: number } | null = null;
   info: PlayerInfo;
   /** O estado desenhado agora (ou null antes do primeiro). */
   shown: NetState | null = null;
@@ -55,6 +101,12 @@ export class RemotePlayer {
 
   constructor(info: PlayerInfo) {
     this.info = info;
+    this.target = new RemoteTarget(info.id);
+  }
+
+  /** Vida do outro (0 a 100) no estado desenhado. */
+  get health(): number {
+    return this.shown?.hp ?? 100;
   }
 
   get color(): string {
@@ -78,10 +130,12 @@ export class RemotePlayer {
     return s.v ? { x: s.v.x, z: s.v.z } : { x: s.x, z: s.z };
   }
 
-  update(dt: number, t: number, host: RemoteHost, eye: Vector3): void {
+  update(dt: number, t: number, host: RemoteHost, eye: Vector3, pvp: boolean): void {
     this.time += dt;
+    this.runOverWait = Math.max(0, this.runOverWait - dt);
     const s = this.buffer.sample(t);
     this.shown = s;
+    this.updateTarget(host, s, eye, pvp);
     if (!s) return;
     const lib = host.characters();
     if (lib && this.outfit !== s.o) this.dressAs(lib, host, s.o);
@@ -110,6 +164,27 @@ export class RemotePlayer {
     const seated = (s.v.k === "moto" && !!this.car?.moto) || (s.v.k === "barco" && !!this.boat && !!pilotSeat(this.boat.spec));
     a.setVisible(seated);
     if (seated) a.ride(dt);
+  }
+
+  /** O corpo como alvo: a pé, de pé, perto e com o tiro entre jogadores ligado. */
+  private updateTarget(host: RemoteHost, s: NetState | null, eye: Vector3, pvp: boolean): void {
+    const tg = this.target;
+    if (!this.combat) {
+      const c = host.combat?.() ?? null;
+      if (c) {
+        c.add(tg);
+        this.combat = c;
+        tg.onHit = (w, n, head) => host.hitFriend?.(this.info.id, w, n, head);
+      }
+    }
+    const on = !!s && !!this.avatar && pvp && !s.v && !(s.f & FLAG.dead) && s.hp > 0 && Math.hypot(s.x - eye.x, s.z - eye.z) < TARGET_FAR;
+    tg.active = on;
+    if (!s || !on) {
+      tg.feet.set(0, -500, 0);
+      return;
+    }
+    tg.feet.set(s.x, s.y, s.z);
+    tg.height = s.f & FLAG.crouched ? 1.25 : 1.76;
   }
 
   /** Mãos no guidão e pés nas pedaleiras (depois que a animação do quadro foi aplicada). */
@@ -224,6 +299,9 @@ export class RemotePlayer {
   }
 
   dispose(host: RemoteHost): void {
+    this.target.active = false;
+    this.combat?.remove(this.target.id);
+    this.combat = null;
     this.unmount(host);
     this.avatar?.dispose();
     this.avatar = null;
@@ -233,6 +311,8 @@ export class RemotePlayer {
 /** Todos os outros jogadores da sala. */
 export class RemotePlayers {
   readonly players = new Map<number, RemotePlayer>();
+  /** Tiro entre jogadores ligado na sala (os corpos viram alvo). */
+  pvp = true;
 
   constructor(private readonly host: RemoteHost) {}
 
@@ -265,7 +345,7 @@ export class RemotePlayers {
   }
 
   update(dt: number, renderTime: number, eye: Vector3): void {
-    for (const p of this.players.values()) p.update(dt, renderTime, this.host, eye);
+    for (const p of this.players.values()) p.update(dt, renderTime, this.host, eye, this.pvp);
   }
 
   poseRiders(): void {

@@ -4,7 +4,7 @@
  * ligar), abre a conexão, se apresenta, cria ou entra numa sala, manda o
  * estado do jogador e o chat e repassa o que chega. Não sabe nada de 3D.
  */
-import { type ErrorCode, type NetState, type PlayerInfo, PROTOCOL, type ServerMessage, cleanChat, cleanName, normalizeCode, parseServer } from "./protocol.ts";
+import { type ErrorCode, type HitWeapon, type NetState, type Placar, type PlayerInfo, PROTOCOL, type PvpWeapon, type ServerMessage, cleanChat, cleanName, normalizeCode, parseServer } from "./protocol.ts";
 
 /** O pedaço do WebSocket do navegador que o cliente usa (nos testes, um falso). */
 export interface SocketLike {
@@ -27,6 +27,12 @@ export interface OnlineListener {
   left?(id: number, name: string, host: number | null): void;
   frame?(at: number, states: Record<string, NetState>): void;
   chat?(id: number, name: string, text: string): void;
+  /** PvP (v0.30.0): este jogador levou um golpe de outro (de onde veio: o último lugar de quem atacou). */
+  hit?(from: number, weapon: HitWeapon, damage: number, head: boolean, at: { x: number; y: number; z: number }): void;
+  /** Alguém da sala caiu (`by`: quem derrubou, ou null). */
+  kill?(id: number, by: number | null, weapon: PvpWeapon | null): void;
+  /** O tiro entre jogadores foi ligado ou desligado. */
+  rules?(pvp: boolean, by: number): void;
   error?(code: ErrorCode | "rede", message: string): void;
 }
 
@@ -74,6 +80,8 @@ export class OnlineClient {
   you: number | null = null;
   readonly players = new Map<number, PlayerInfo>();
   name = "";
+  /** Tiro, soco e atropelamento entre jogadores ligados na sala. */
+  pvp = true;
   private ws: SocketLike | null = null;
   /** O que fazer quando a conexão ficar pronta. */
   private pending: { t: "criar" } | { t: "entrar"; code: string } | null = null;
@@ -175,6 +183,7 @@ export class OnlineClient {
         this.you = msg.you;
         this.players.clear();
         for (const p of msg.players) this.players.set(p.id, p);
+        this.pvp = msg.pvp !== false;
         this.setStatus("na-sala");
         this.listener.room?.(msg.code, msg.you, msg.players);
         return;
@@ -195,6 +204,17 @@ export class OnlineClient {
       case "chat":
         this.listener.chat?.(msg.id, msg.name, msg.text);
         return;
+      case "golpe":
+        if (this.status === "na-sala") this.listener.hit?.(msg.de, msg.arma, msg.dano, msg.cabeca, { x: msg.x, y: msg.y, z: msg.z });
+        return;
+      case "abate":
+        this.applyScore(msg.placar);
+        this.listener.kill?.(msg.id, msg.por, msg.arma);
+        return;
+      case "regras":
+        this.pvp = msg.pvp;
+        this.listener.rules?.(msg.pvp, msg.por);
+        return;
       case "erro":
         this.listener.error?.(msg.code, msg.message);
         return;
@@ -212,6 +232,36 @@ export class OnlineClient {
   /** Estado do jogador (só dentro de uma sala). */
   sendState(s: NetState): void {
     if (this.status === "na-sala") this.send({ t: "estado", s });
+  }
+
+  /** Abates e quedas que chegaram com o aviso de quem caiu. */
+  private applyScore(placar: Placar): void {
+    for (const [id, [k, d]] of Object.entries(placar)) {
+      const p = this.players.get(Number(id));
+      if (!p) continue;
+      p.abates = k;
+      p.quedas = d;
+    }
+  }
+
+  /** PvP: acertou o jogador `target` (o servidor confere e repassa). */
+  hit(target: number, weapon: HitWeapon, damage: number, head: boolean): void {
+    if (this.status === "na-sala" && this.pvp && target !== this.you) this.send({ t: "golpe", alvo: target, arma: weapon, dano: Math.round(damage), cabeca: head });
+  }
+
+  /** PvP: o carro de `by` passou por cima deste jogador (o servidor guarda para o crédito, se cair). */
+  runOver(by: number): void {
+    if (this.status === "na-sala" && this.pvp && by !== this.you) this.send({ t: "atropelado", por: by });
+  }
+
+  /** Este jogador caiu (`by`: quem derrubou, se foi outro jogador). */
+  down(by: number | null, weapon: PvpWeapon | null): void {
+    if (this.status === "na-sala") this.send({ t: "caiu", por: by, arma: by === null ? null : weapon });
+  }
+
+  /** Dono da sala: liga ou desliga o tiro entre jogadores. */
+  setPvp(on: boolean): void {
+    if (this.status === "na-sala") this.send({ t: "pvp", on });
   }
 
   /** Mensagem no chat; false se não deu para mandar (vazia ou fora da sala). */

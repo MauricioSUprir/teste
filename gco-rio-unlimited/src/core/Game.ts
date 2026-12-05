@@ -918,9 +918,17 @@ export class Game {
         toast: (message) => this.bus.emit("ui:toast", { message }),
         changed: () => this.bus.emit("online:changed", {}),
         chat: (line: ChatLine) => this.bus.emit("online:chat", line),
+        combat: () => this.city?.combat ?? null,
+        // levar tiro de amigo: jogando ou com o menu aberto (o online não pausa), fora das cenas da história
+        hurt: (damage, from, weapon, head) => !!this.city && this.city.friendHurt(damage, new Vector3(from.x, from.y, from.z), weapon, head, (this.state === "playing" || this.state === "paused") && !this.story?.inScene),
+        footing: () => this.city?.footing() ?? null,
       },
       this.onlineUrl(),
     );
+    // caiu (hospital): a sala fica sabendo, com quem derrubou
+    this.bus.on("player:down", ({ reason }) => {
+      if (reason === "hospital") this.online?.down();
+    });
     return this.online;
   }
 
@@ -1945,6 +1953,10 @@ export class Game {
           error: o.lastError,
           roster: o.roster(),
           chat: o.chatLog.map((l) => ({ ...l })),
+          pvp: o.pvp,
+          feed: [...o.feed],
+          hits: { ...o.hits },
+          lastHit: o.lastHit ? { id: o.lastHit.id, weapon: o.lastHit.weapon } : null,
           remotes: [...o.remotes.players.values()].map((p) => {
             const s = p.shown;
             const av = p.avatar;
@@ -1961,6 +1973,8 @@ export class Game {
               boat: p.boat ? { id: p.boat.spec.id, x: p.boat.model.root.position.x, z: p.boat.model.root.position.z, visible: p.boat.model.root.isEnabled() } : null,
               plane: p.plane ? { x: p.plane.root.position.x, y: p.plane.root.position.y, z: p.plane.root.position.z, visible: p.plane.root.isEnabled() } : null,
               buffered: p.buffer.size,
+              hp: p.health,
+              target: { active: p.target.active, x: p.target.feet.x, y: p.target.feet.y, z: p.target.feet.z, registered: this.city?.combat.targets.get(p.target.id) === p.target },
               // hora e clima no último estado que chegou (os de quem comanda a sala)
               hour: p.buffer.latest?.s.h ?? null,
               weather: p.buffer.latest?.s.w ?? null,
@@ -1971,6 +1985,36 @@ export class Game {
       onlineStart: (name: string, code: string | null = null) => this.openOnline().start(name, code),
       onlineSay: (text: string) => this.online?.say(text) ?? false,
       onlineLeave: () => this.online?.leave(),
+      /** PvP: o dono liga ou desliga o tiro entre jogadores. */
+      onlinePvp: (on: boolean) => this.online?.setPvp(on),
+      /** PvP: tiro de pistola do jogador no corpo (ou na cabeça) de um amigo, pelo caminho de sempre (cápsula, parede no meio, dano pela distância). */
+      onlineShoot: (id: number, head = false) => {
+        const p = this.online?.remotes.players.get(id);
+        if (!p || !this.city) return null;
+        const t = p.target;
+        const from = this.player.feet.add(new Vector3(0, 1.45, 0));
+        const to = t.feet.add(new Vector3(0, head ? t.height * 0.93 : t.height * 0.7, 0));
+        const r = this.city.combat.fire(from, to.subtract(from).normalize(), WEAPONS.pistola, { byPlayer: true, shooterId: "jogador", spread: 0, rnd: () => 0.5 });
+        return { hit: r.target?.id ?? null, head: r.head, dist: r.distance, active: t.active };
+      },
+      /** PvP: o jogador encosta no amigo e dá um soco pelo mesmo caminho do botão de ataque. */
+      onlinePunch: (id: number) => {
+        const p = this.online?.remotes.players.get(id);
+        if (!p || !this.city) return null;
+        const t = p.target;
+        const pl = this.player.feet;
+        const dx = t.feet.x - pl.x;
+        const dz = t.feet.z - pl.z;
+        const d = Math.hypot(dx, dz) || 1;
+        const at = new Vector3(t.feet.x - (dx / d) * 0.8, t.feet.y + 0.05, t.feet.z - (dz / d) * 0.8);
+        const yaw = Math.atan2(dx, dz);
+        this.player.teleport(at, yaw);
+        const pc = this.city.playerCombat;
+        pc.feet.copyFrom(at);
+        pc.cooldown = 0;
+        const hit = pc.punch(this.city.combat, yaw);
+        return { hit: hit?.id ?? null, active: t.active };
+      },
       onlineClose: () => this.online?.close(),
       netState: () => this.netState(),
       teleport: (x: number, z: number, yaw: number, y?: number) => {

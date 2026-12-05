@@ -7,7 +7,9 @@
 // carro, moto, barco e avião de um aparecendo para o outro (sem dar para
 // entrar no carro do outro); o chat (T, Enter; as teclas não andam com o
 // personagem; texto que parece HTML aparece como texto); a hora e o clima do
-// dono valendo para a sala; sair da sala; o dono saindo e a sala passando
+// dono valendo para a sala; tiro, soco e atropelamento entre jogadores (a
+// vida cai no jogo de quem levou, a barra embaixo do nome, quem derrubou quem
+// e o placar; o dono desliga o tiro); sair da sala; o dono saindo e a sala passando
 // adiante; código que não existe; o servidor caindo; sem erros no console;
 // e, num terceiro jogo (Caio), o caminho pelo menu inicial: Online, Criar sala e Jogar.
 // Uso: npm run build && node tests/e2e/online.mjs  (precisa de npm ci --prefix server)
@@ -62,7 +64,7 @@ for (let i = 0; i < 50 && !h0; i++) {
   h0 = await health();
   if (!h0) await wait(200);
 }
-check("servidor do online de pé (/saude)", !!h0?.ok && h0.protocolo === 1, JSON.stringify(h0));
+check("servidor do online de pé (/saude)", !!h0?.ok && h0.protocolo === 2, JSON.stringify(h0));
 {
   const require = createRequire(path.join(REPO, "server/package.json"));
   const { WebSocket } = require("ws");
@@ -360,6 +362,118 @@ await wait(1500);
   const ha = await g(A, () => window.__gco.clock());
   const hb = await g(B, () => window.__gco.clock());
   check("quem não comanda a sala não muda a hora da sala (e volta para a hora da sala)", Math.abs(ha - 21) < 0.3 && Math.abs(hb - 21) < 0.3, `Ana ${f1(ha)}, Beto ${f1(hb)}`);
+}
+
+// 9b. tiro e soco entre jogadores (v0.30.0)
+{
+  await g(A, () => window.__gco.setHour(10));
+  await g(A, () => window.__gco.setWeather("limpo"));
+  await g(A, () => window.__gco.teleport(150, 27.6, -Math.PI / 2));
+  await g(B, () => window.__gco.teleport(158, 27.6, -Math.PI / 2));
+  for (const p of [A, B]) await g(p, () => window.__gco.setHealth(100));
+  const roster = (await on(A)).roster;
+  const idA = roster.find((r) => r.name === "Ana").id;
+  const idB = roster.find((r) => r.name === "Beto").id;
+  const remote = (page, id) => g(page, (i) => window.__gco.online()?.remotes.find((r) => r.id === i) ?? null, id);
+  const ready = await until(A, (id) => {
+    const r = window.__gco.online()?.remotes.find((x) => x.id === id);
+    return !!r?.target.active && r.target.registered && Math.hypot(r.x - 158, r.z - 27.6) < 0.6;
+  }, idB, 30_000);
+  const rb0 = await remote(A, idB);
+  check("PvP: o corpo do Beto vira alvo no jogo da Ana (a pé, perto, tiro ligado)", ready && (await on(A)).pvp === true, JSON.stringify(rb0?.target));
+  // tiro no corpo: 34 a 8 m
+  const s1 = await g(A, (id) => window.__gco.onlineShoot(id), idB);
+  const hurt = await until(B, () => window.__gco.playerHealth() < 100, null, 20_000);
+  const hp1 = await g(B, () => window.__gco.playerHealth());
+  check("PvP: o tiro da Ana acerta o Beto e a vida cai no jogo dele (100 → 66)", s1?.hit === `online-${idB}` && hurt && hp1 === 66, `tiro ${JSON.stringify(s1)}, vida do Beto ${hp1}`);
+  const last = await on(B);
+  check("PvP: o jogo do Beto sabe quem acertou (para o crédito, se cair)", last.lastHit?.id === idA && last.lastHit.weapon === "pistola" && last.hits.taken === 1, JSON.stringify({ lastHit: last.lastHit, hits: last.hits }));
+  const seen = await until(A, (id) => (window.__gco.online()?.remotes.find((x) => x.id === id)?.hp ?? 100) === 66, idB, 20_000);
+  const bar = await g(A, () => {
+    const el = [...document.querySelectorAll(".online-tag")].find((t) => t.firstElementChild?.textContent === "Beto");
+    const b = el?.querySelector(".vida");
+    return b ? { hidden: b.classList.contains("hidden"), width: b.firstElementChild.style.width } : null;
+  });
+  check("PvP: a Ana vê a vida do Beto cair (barra embaixo do nome em 66%)", seen && bar && !bar.hidden && bar.width === "66%", JSON.stringify(bar));
+  await shot(A, "9b-tiro");
+  // soco: 14. A Ana chega perto antes (o servidor confere a distância com o último lugar que recebeu de cada um)
+  await g(A, () => window.__gco.teleport(157.2, 27.6, Math.PI / 2));
+  await until(B, (id) => {
+    const r = window.__gco.online()?.remotes.find((x) => x.id === id);
+    return !!r && Math.hypot(r.x - 157.2, r.z - 27.6) < 0.5;
+  }, idA, 20_000);
+  const p1 = await g(A, (id) => window.__gco.onlinePunch(id), idB);
+  const punched = await until(B, () => window.__gco.playerHealth() === 52, null, 20_000);
+  check("PvP: o soco da Ana tira 14 do Beto (66 → 52)", p1?.hit === `online-${idB}` && punched, `soco ${JSON.stringify(p1)}, vida ${await g(B, () => window.__gco.playerHealth())}`);
+  // derrubar: o Beto com 10 de vida leva mais um tiro
+  await g(B, () => window.__gco.setHealth(10));
+  await g(A, () => window.__gco.teleport(150, 27.6, -Math.PI / 2));
+  await until(A, (id) => !!window.__gco.online()?.remotes.find((x) => x.id === id)?.target.active, idB, 20_000);
+  await until(B, (id) => {
+    const r = window.__gco.online()?.remotes.find((x) => x.id === id);
+    return !!r && Math.hypot(r.x - 150, r.z - 27.6) < 0.5;
+  }, idA, 20_000);
+  const s2 = await g(A, (id) => window.__gco.onlineShoot(id), idB);
+  const fedA = await until(A, () => (window.__gco.online()?.feed ?? []).includes("Você derrubou Beto a tiro"), null, 30_000);
+  const fedB = await until(B, () => (window.__gco.online()?.feed ?? []).includes("Ana derrubou você a tiro"), null, 30_000);
+  const ra = (await on(A)).roster;
+  check("PvP: o Beto cai e a sala fica sabendo quem derrubou quem", s2?.hit === `online-${idB}` && fedA && fedB, `Ana: ${JSON.stringify((await on(A)).feed)}; Beto: ${JSON.stringify((await on(B)).feed)}`);
+  check("PvP: placar da sala (Ana 1 abate, Beto 1 queda)", ra.find((r) => r.id === idA)?.abates === 1 && ra.find((r) => r.id === idB)?.quedas === 1, JSON.stringify(ra));
+  // caído: a bala da Ana passa (o corpo não é alvo); o Beto volta do hospital de pé
+  const deadTarget = await until(A, (id) => window.__gco.online()?.remotes.find((x) => x.id === id)?.target.active === false, idB, 20_000);
+  check("PvP: caído, o corpo do Beto deixa de ser alvo", deadTarget);
+  const back = await until(B, () => window.__gco.playerHealth() === 100 && window.__gco.state() === "playing", null, 120_000);
+  check("PvP: o Beto volta do hospital com a vida cheia", back, `vida ${await g(B, () => window.__gco.playerHealth())}, estado ${await g(B, () => window.__gco.state())}`);
+
+  // os tiros da Ana chamaram a polícia no jogo dela: sem alerta, para a polícia não atirar nela no meio do teste
+  await g(A, () => window.__gco.clearWanted());
+  // atropelamento: o Beto vem de carro na direção da Ana, parada na rua
+  await g(A, () => window.__gco.teleport(150, 27.6, -Math.PI / 2));
+  await g(A, () => window.__gco.setHealth(100));
+  await g(B, () => window.__gco.teleport(118, 27.6, Math.PI / 2));
+  await settle(B);
+  await g(B, () => window.__gco.spawnCar(1, 4, true));
+  await B.keyboard.down("KeyW");
+  const runOver = await until(A, () => window.__gco.playerHealth() < 100, null, 90_000);
+  await B.keyboard.up("KeyW");
+  const oA = await on(A);
+  check("PvP: o carro do Beto atropela a Ana (a vida cai no jogo dela)", runOver && oA.lastHit?.id === idB && oA.lastHit.weapon === "carro", `vida ${await g(A, () => window.__gco.playerHealth())}, ${JSON.stringify(oA.lastHit)}, carro do Beto ${JSON.stringify(await g(B, () => window.__gco.car()))}`);
+  if ((await g(A, () => window.__gco.playerHealth())) <= 0) {
+    const fed = await until(B, () => (window.__gco.online()?.feed ?? []).includes("Você derrubou Ana com o carro"), null, 30_000);
+    check("PvP: atropelada e caída, o crédito vai para o Beto (com o carro)", fed, JSON.stringify((await on(B)).feed));
+  }
+  await g(B, () => window.__gco.exitCar());
+  await until(A, () => window.__gco.playerHealth() > 0 && window.__gco.state() === "playing", null, 120_000);
+  // atropelada, a Ana acorda no hospital: volta para a rua
+  await g(A, () => window.__gco.clearWanted());
+  await g(A, () => window.__gco.teleport(150, 27.6, -Math.PI / 2));
+  await settle(A);
+
+  // o dono desliga o tiro entre jogadores pela tela Online
+  await menuOnline(A);
+  const btn = await g(A, () => document.querySelector('#online [data-oact="pvp"]')?.textContent);
+  await A.click('#online [data-oact="pvp"]');
+  const off = await until(B, () => window.__gco.online()?.pvp === false, null, 20_000);
+  const toastOff = await until(B, () => /Ana desligou o tiro entre jogadores/.test(document.querySelector(".toast")?.textContent ?? ""), null, 20_000);
+  const label = await g(A, () => document.querySelector("#online .online-pvp span")?.textContent);
+  check("PvP: a Ana (dona) desliga o tiro pela tela Online e o Beto recebe o aviso", btn === "Desligar" && off && toastOff && /desligado/.test(label), `botão "${btn}", texto "${label}"`);
+  await A.click('#online [data-oact="jogar"]');
+  await until(A, () => window.__gco.state() === "playing", null, 30_000);
+  await g(B, () => window.__gco.teleport(158, 27.6, -Math.PI / 2));
+  await g(B, () => window.__gco.setHealth(100));
+  await until(A, (id) => {
+    const r = window.__gco.online()?.remotes.find((x) => x.id === id);
+    return !!r && !r.vehicle && Math.hypot(r.x - 158, r.z - 27.6) < 0.6;
+  }, idB, 30_000);
+  const s3 = await g(A, (id) => window.__gco.onlineShoot(id), idB);
+  await wait(3000);
+  const hp3 = await g(B, () => window.__gco.playerHealth());
+  const barOff = await g(A, () => [...document.querySelectorAll(".online-tag .vida")].every((b) => b.classList.contains("hidden")));
+  const gap = dist(await me(A), await me(B));
+  check("PvP desligado: a bala passa pelo Beto (a 8 m) e ninguém se machuca; sem barra de vida", gap < 12 && s3?.hit !== `online-${idB}` && !s3?.active && hp3 === 100 && barOff, `tiro ${JSON.stringify(s3)}, vida ${hp3}, distância ${f1(gap)} m`);
+  // liga de novo (o resto do teste começa como uma sala nova)
+  await g(A, () => window.__gco.onlinePvp(true));
+  await until(B, () => window.__gco.online()?.pvp === true, null, 20_000);
 }
 
 // 10. Beto sai da sala pelo menu

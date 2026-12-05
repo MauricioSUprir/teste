@@ -47,6 +47,27 @@ Android e iOS com o mesmo código.
 
 ## Estado atual
 
+**v0.30.0 (05/12/2026), online, fase 2 "tiro entre jogadores":** no
+online, a pistola, o soco e o carro valem nos amigos.
+- **Tiro e soco nos amigos:** o mesmo dano das pessoas da cidade (a cabeça
+  vale 3×, a pistola perde força longe, parede no meio segura a bala). A
+  vida cai no jogo de quem levou, o colete segura parte, e quem chega a zero
+  vai para o hospital.
+- **Atropelar:** o carro ou a moto de um amigo que passa por cima de você a
+  pé machuca e, rápido, derruba.
+- **Barra de vida** embaixo do nome de cada amigo a pé.
+- **Quem derrubou quem:** a sala inteira recebe o aviso ("Ana derrubou Beto
+  a tiro"), e a tela Online mostra os abates e as quedas de cada um.
+- **Ligar e desligar:** começa ligado; quem comanda a sala desliga ou liga
+  na tela Online, e todos recebem o aviso.
+- **O servidor confere cada golpe** (a sala com o tiro ligado, os dois a pé
+  e de pé, a distância, o dano máximo da arma, até 8 por segundo) e só dá o
+  crédito de derrubar a quem acertou nos últimos 10 s.
+- **Limites:** só a pé contra a pé (no veículo, ninguém leva tiro de amigo);
+  explosões não machucam os amigos; o servidor não confere parede no meio.
+  Policiais e bandidos do seu jogo não atiram nos amigos, e derrubar um
+  amigo não dá estrelas. Detalhes em `docs/design/online.md`.
+
 **v0.29.0 (05/12/2026), passe visual no mapa todo:** a cidade inteira
 ganhou as camadas do vídeo de referência do proprietário (forma, textura,
 acabamento, luz e neblina), sem textura nova para baixar e sem pesar no

@@ -122,13 +122,14 @@ describe("online: salas", () => {
     a.say({ t: "criar" });
     const sala = a.last("sala")!;
     expect(sala.code).toMatch(/^[A-Z2-9]{5}$/);
-    expect(sala.players).toEqual([{ id: a.id, name: "Ana", slot: 0, host: true }]);
+    expect(sala.players).toEqual([{ id: a.id, name: "Ana", slot: 0, host: true, abates: 0, quedas: 0 }]);
+    expect(sala.pvp).toBe(true); // tiro entre jogadores começa ligado
     b.say({ t: "entrar", code: sala.code.toLowerCase() });
     expect(b.last("sala")?.players.map((p) => [p.name, p.slot, p.host])).toEqual([
       ["Ana", 0, true],
       ["Beto", 1, false],
     ]);
-    expect(a.last("entrou")?.player).toEqual({ id: b.id, name: "Beto", slot: 1, host: false });
+    expect(a.last("entrou")?.player).toEqual({ id: b.id, name: "Beto", slot: 1, host: false, abates: 0, quedas: 0 });
     expect(lobby.summary()).toEqual([{ code: sala.code, players: ["Ana", "Beto"] }]);
   });
 

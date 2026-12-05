@@ -2,7 +2,8 @@
  * Online (v0.28.0): a tela de salas (nome, criar, entrar pelo código, quem
  * está na sala), o selo no canto com o código, o chat (T abre, Enter manda,
  * Esc fecha; no celular, o botão Chat) e o nome de cada jogador em cima da
- * cabeça. Nomes e mensagens vêm de outras pessoas: entram sempre como texto
+ * cabeça. Na v0.30.0: placar, tiro entre jogadores (o dono liga e desliga)
+ * e a vida de cada um embaixo do nome. Nomes e mensagens vêm de outras pessoas: entram sempre como texto
  * (textContent), nunca como HTML.
  */
 import { Vector3 } from "@babylonjs/core/Maths/math.vector";
@@ -58,6 +59,7 @@ export class OnlineUi {
           <p class="online-sala">Sala <b></b> <button class="btn small" data-oact="copiar">Copiar código</button></p>
           <p class="note">Mande o código para os amigos: eles abrem o jogo, tocam em Online e digitam o código.</p>
           <ul class="online-lista"></ul>
+          <p class="online-pvp"><span></span> <button class="btn small hidden" data-oact="pvp"></button></p>
         </div>
         <p class="online-status" role="status"></p>
         <nav class="menu">
@@ -176,6 +178,9 @@ export class OnlineUi {
         );
         return;
       }
+      case "pvp":
+        o.setPvp(!o.pvp);
+        return;
       case "sair":
         o.leave();
         this.refresh();
@@ -222,11 +227,17 @@ export class OnlineUi {
           const name = document.createElement("span");
           name.textContent = p.name;
           const tag = document.createElement("small");
-          tag.textContent = [p.me ? "você" : "", p.host ? "comanda a sala (a hora e o clima vêm daqui)" : ""].filter(Boolean).join(" · ");
+          const score = p.abates || p.quedas ? `${p.abates} ${p.abates === 1 ? "abate" : "abates"}, ${p.quedas} ${p.quedas === 1 ? "queda" : "quedas"}` : "";
+          tag.textContent = [p.me ? "você" : "", p.host ? "comanda a sala (a hora e o clima vêm daqui)" : "", score].filter(Boolean).join(" · ");
           li.append(dot, name, tag);
           return li;
         }),
       );
+      // tiro entre jogadores: o dono liga e desliga; os outros só veem
+      this.$(".online-pvp span").textContent = o.pvp ? "Tiro entre jogadores: ligado." : "Tiro entre jogadores: desligado.";
+      const pvpBtn = this.$("[data-oact=pvp]");
+      pvpBtn.classList.toggle("hidden", !o.isHost);
+      pvpBtn.textContent = o.pvp ? "Desligar" : "Ligar";
       this.setStatus(`${o.full} jogadores. Vocês se veem na cidade e no mapa.`);
     } else if (o?.lastError && !busy) {
       this.setStatus(o.lastError, true);
@@ -301,11 +312,23 @@ export class OnlineUi {
       if (!el) {
         el = document.createElement("div");
         el.className = "online-tag";
+        const nm = document.createElement("span");
+        // vida do amigo (com o tiro entre jogadores ligado): cai quando o tiro acerta
+        const bar = document.createElement("i");
+        bar.className = "vida";
+        bar.append(document.createElement("b"));
+        el.append(nm, bar);
         this.tags.append(el);
         this.tagEls.set(id, el);
       }
-      if (el.textContent !== p.info.name) el.textContent = p.info.name;
+      const nm = el.firstElementChild as HTMLElement;
+      if (nm.textContent !== p.info.name) nm.textContent = p.info.name;
       el.style.color = p.color;
+      const bar = el.lastElementChild as HTMLElement;
+      bar.classList.toggle("hidden", !o.pvp || !!p.shown?.v);
+      const hp = `${Math.max(0, Math.min(100, p.health))}%`;
+      const fill = bar.firstElementChild as HTMLElement;
+      if (fill.style.width !== hp) fill.style.width = hp;
       const at = p.tagPosition();
       const view = at && show ? Vector3.TransformCoordinates(at, viewM) : null;
       const d = at ? Vector3.Distance(at, cam.position) : Infinity;

@@ -917,6 +917,39 @@ export class CityLife {
     return this.spots[reason];
   }
 
+  // ---- online: tiro entre jogadores (v0.30.0) ----
+
+  /** Pés do jogador, se está a pé e de pé (o carro de um amigo pode passar por cima). */
+  footing(): Vector3 | null {
+    const h = this.host;
+    if (this.downReason || !this.playerCombat.alive || h.vehicles.driven || h.piloting()) return null;
+    return h.player.feet;
+  }
+
+  /**
+   * Outro jogador do online acertou este (tiro, soco ou carro): o dano passa
+   * pelo colete, como qualquer outro, e cair leva ao hospital. Só a pé, de pé
+   * e fora das cenas da história (`open`); devolve se aplicou.
+   */
+  friendHurt(damage: number, from: Vector3, weapon: "pistola" | "punhos" | "carro", head: boolean, open: boolean): boolean {
+    const h = this.host;
+    const pc = this.playerCombat;
+    const feet = this.footing();
+    if (!open || !feet || damage <= 0) return false;
+    const at = feet.add(new Vector3(0, head ? 1.62 : weapon === "punhos" ? 1.55 : 1.2, 0));
+    const dir = at.subtract(from);
+    dir.y = 0;
+    if (dir.lengthSquared() < 1e-4) dir.set(0, 0, 1);
+    dir.normalize();
+    pc.damage(damage);
+    if (weapon === "punhos") {
+      this.effects.blood.punch(at, dir, feet.y);
+      h.audio.punch();
+    } else this.effects.blood.wound(at, dir, feet.y, head ? 1.25 : 1);
+    h.rig.kick(weapon === "carro" ? 0.05 : 0.015);
+    return true;
+  }
+
   // ---- combate do jogador ----
 
   /** O jogador está mirando com a pistola (o jogo deixa o passo mais lento e vira o corpo para a mira). */

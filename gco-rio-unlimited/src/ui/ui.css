@@ -473,7 +473,11 @@ kbd { display: inline-block; min-width: 26px; padding: 3px 7px; border-radius: 6
 .online-chat-btn { position: absolute; top: max(62px, calc(env(safe-area-inset-top) + 56px)); right: max(10px, env(safe-area-inset-right));
   min-width: 46px; height: 34px; padding: 0 10px; border-radius: 10px; border: 2px solid rgba(232, 213, 174, 0.4); background: rgba(16, 21, 18, 0.6);
   color: var(--sand); font: 700 13px/1 var(--font); pointer-events: auto; }
+.online-pvp { margin: 0; display: flex; align-items: center; gap: 10px; flex-wrap: wrap; color: var(--sand); font-size: 14px; }
 .online-tags { position: absolute; inset: 0; pointer-events: none; overflow: hidden; }
+.online-tag { display: flex; flex-direction: column; align-items: center; gap: 3px; }
+.online-tag .vida { display: block; width: 46px; height: 5px; border-radius: 3px; background: rgba(16, 21, 18, 0.7); box-shadow: 0 0 0 1px rgba(0, 0, 0, .6); overflow: hidden; }
+.online-tag .vida b { display: block; height: 100%; width: 100%; background: #e8483a; transition: width .25s; }
 .online-tag { position: absolute; left: 0; top: 0; font: 800 14px/1 var(--font); white-space: nowrap; text-shadow: 0 1px 2px #000, 0 0 4px rgba(0, 0, 0, .8);
   will-change: transform; }
 .em-cena .online-tags, .em-cena .online-chat, .em-cena .online-hud { opacity: 0; }
