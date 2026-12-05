@@ -39,9 +39,10 @@ jobs:
   ponta-a-ponta:
     needs: verificar
     runs-on: ubuntu-latest
-    # 60 min: a suíte da história (v0.14.0) joga as 5 missões do capítulo 1 e
+    # 90 min: a suíte da história (v0.14.0) joga as 5 missões do capítulo 1 e
     # leva uns 20 min numa máquina com 4 núcleos; aqui roda até 2 vezes mais devagar.
-    timeout-minutes: 60
+    # A do capítulo 2 (story2, v0.27.0) passou de 50 min com a perseguição de lancha.
+    timeout-minutes: 90
     strategy:
       fail-fast: false
       matrix:

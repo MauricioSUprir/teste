@@ -290,7 +290,10 @@ try {
     };
     loop();
   });
-  const caught = await ok(until(() => window.__gco.story().kind === "entrar", null, 300_000));
+  // tempo real folgado: no CI (SwiftShader) a perseguição alcança, mas leva mais de 5 min de relógio
+  const tChase = Date.now();
+  const caught = await ok(until(() => window.__gco.story().kind === "entrar", null, 900_000));
+  const chaseS = Math.round((Date.now() - tChase) / 1000);
   await gco(() => {
     window.__chase = false;
     window.__gco.boatInput({ throttle: 0, steer: 0 });
@@ -300,7 +303,7 @@ try {
   check(
     "perseguindo com a lancha (mais rápida a toda), dá para encostar 3 s e alcançar",
     caught && s.step === 4,
-    `fuga a ${f1(fleeSpeed)} m/s · passo ${s.step} ${s.kind} · lancha deles em (${f1(cav?.x)}, ${f1(cav?.z)})`,
+    `fuga a ${f1(fleeSpeed)} m/s · passo ${s.step} ${s.kind} · lancha deles em (${f1(cav?.x)}, ${f1(cav?.z)}) · ${chaseS} s de relógio`,
   );
   await shot("3-lancha");
   const stopped = await ok(until(() => {
