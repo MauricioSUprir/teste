@@ -72,10 +72,23 @@ await gco(() => window.__gco.teleport(-10, 34, Math.PI / 2));
 await until(() => window.__gco.city().people >= 6, null, 240_000).catch(() => null);
 
 /** Começa um crime de rua (espera ter gente perto o bastante). */
-const start = async (kind, cop) => {
+/**
+ * Começa o acontecimento perto do jogador. Com `spots`, se ninguém serve ali
+ * (todo mundo ainda assustado com o acontecimento anterior, no CI lento),
+ * troca de calçada de tempos em tempos (pedestres novos aparecem em volta).
+ */
+const start = async (kind, cop, spots = []) => {
   const t0 = Date.now();
+  let moved = Date.now();
+  let k = 0;
   while (Date.now() - t0 < 240_000) {
     if (await gco((a) => window.__gco.streetStart(a.kind, a.cop), { kind, cop })) return true;
+    if (spots.length && Date.now() - moved > 40_000) {
+      const [x, z, yaw] = spots[k++ % spots.length];
+      await gco(([a, b, y]) => window.__gco.teleport(a, b, y), [x, z, yaw]);
+      moved = Date.now();
+      await simWait(3);
+    }
     await simWait(1.5);
   }
   return false;
@@ -166,7 +179,11 @@ await gco(() => window.__gco.streetClear());
 // ---- 3. briga na calçada ----
 await gco(() => window.__gco.teleport(-10, 34, Math.PI / 2));
 await simWait(3);
-started = await start("briga");
+started = await start("briga", undefined, [
+  [150, 34, Math.PI / 2],
+  [-150, 34, Math.PI / 2],
+  [-10, 34, Math.PI / 2],
+]);
 const f = (await street())?.fight;
 check("briga começa: dois pedestres se estranham", started && !!f, f ? `${f.a} e ${f.b}` : "não começou");
 const t3 = (await street())?.log.at(-1)?.t ?? 0;

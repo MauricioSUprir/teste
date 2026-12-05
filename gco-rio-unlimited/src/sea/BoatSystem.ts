@@ -22,6 +22,8 @@ export class Boat {
   /** Casco (100 = inteiro). Batidas fortes estragam; em 0 o barco afunda e volta para a vaga. */
   hull = 100;
   sunkFor = -1;
+  /** Barco da história que foge (v0.27.0): batida não estraga o casco. */
+  tough = false;
 
   constructor(
     scene: Scene,
@@ -31,7 +33,8 @@ export class Boat {
     x: number,
     z: number,
     yaw: number,
-    readonly route: AiBoatRoute | null = null,
+    /** Volta fixa da IA (não dá para pilotar); null num barco que o jogador pode pegar. */
+    public route: AiBoatRoute | null = null,
   ) {
     this.spec = spec;
     this.state = floatingState(x, z, yaw);
@@ -97,9 +100,14 @@ export class BoatSystem {
   onHit: (b: Boat, speed: number) => void = () => {};
   onSink: (b: Boat) => void = () => {};
   onEvent: (b: Boat, e: BoatEvent) => void = () => {};
+  /** Barco posto ou tirado durante o jogo (os da história): o jogo põe e tira o "Pilotar" e a sombra. */
+  onAdded: (b: Boat) => void = () => {};
+  onRemoved: (b: Boat) => void = () => {};
+  /** Barcos que fogem e já chegaram ao fim do caminho (escaparam). */
+  private readonly escapedSet = new Set<Boat>();
 
   constructor(
-    scene: Scene,
+    private readonly scene: Scene,
     readonly world: BoatWorld,
     spots: readonly BoatSpot[],
     routes: readonly AiBoatRoute[],
@@ -130,6 +138,78 @@ export class BoatSystem {
   enter(b: Boat): void {
     if (b.sunk || b.route) return;
     this.driven = b;
+  }
+
+  /**
+   * Põe um barco na água durante o jogo (v0.27.0, os da história): com
+   * `route`, é da IA (não dá para pilotar); sem, fica solto para o jogador.
+   */
+  add(spec: BoatSpec, hull: [number, number, number], x: number, z: number, yaw: number, route: AiBoatRoute | null = null): Boat {
+    const b = new Boat(this.scene, null, spec, hull, x, z, yaw, route);
+    b.state.y = this.world.surface(x, z);
+    b.sync();
+    if (route) {
+      this.aiBoats.push(b);
+      this.aiTarget.set(b, Math.min(1, route.points.length - 1));
+    } else {
+      this.boats.push(b);
+    }
+    this.onAdded(b);
+    return b;
+  }
+
+  /** Tira um barco do jogo (não o pilotado). */
+  remove(b: Boat): void {
+    if (b === this.driven) return;
+    const drop = (list: Boat[]) => {
+      const i = list.indexOf(b);
+      if (i >= 0) list.splice(i, 1);
+    };
+    drop(this.boats);
+    drop(this.aiBoats);
+    this.aiTarget.delete(b);
+    this.worlds.delete(b);
+    this.escapedSet.delete(b);
+    this.onRemoved(b);
+    b.body.dispose();
+    b.model.dispose();
+  }
+
+  /**
+   * Para um barco da IA (alcançado): ele sai da volta fixa e fica solto na
+   * água, e o jogador pode passar para ele.
+   */
+  halt(b: Boat): void {
+    const i = this.aiBoats.indexOf(b);
+    if (i < 0) return;
+    this.aiBoats.splice(i, 1);
+    this.aiTarget.delete(b);
+    b.route = null;
+    b.input = IDLE;
+    this.boats.push(b);
+  }
+
+  /** O barco que foge chegou ao fim do caminho. */
+  escaped(b: Boat): boolean {
+    return this.escapedSet.has(b);
+  }
+
+  /**
+   * Barco solto parado ao lado deste (casco a casco, até `gap` m), para
+   * passar de um para o outro sem descer na água.
+   */
+  alongside(b: Boat, gap: number): Boat | null {
+    let best: Boat | null = null;
+    let bd = gap;
+    for (const o of this.boats) {
+      if (o === b || o.sunk || o.route || Math.abs(o.state.u) > 3) continue;
+      const d = Math.hypot(o.state.x - b.state.x, o.state.z - b.state.z) - (o.spec.beam + b.spec.beam) / 2;
+      if (d < bd) {
+        bd = d;
+        best = o;
+      }
+    }
+    return best;
   }
 
   exit(): void {
@@ -177,7 +257,7 @@ export class BoatSystem {
       this.onEvent(b, e);
       if (e.kind !== "batida") continue;
       this.onHit(b, e.speed);
-      if (e.speed > DAMAGE_FROM) {
+      if (e.speed > DAMAGE_FROM && !b.tough) {
         b.hull = Math.max(0, b.hull - (e.speed - DAMAGE_FROM) * (b.spec.kind === "pesca" ? 3 : 5));
         if (b.sunk) this.sink(b);
       }
@@ -213,14 +293,17 @@ export class BoatSystem {
       if (Math.hypot(player.x - b.state.x, player.z - b.state.z) > AI_ACTIVE) continue;
       let k = this.aiTarget.get(b) ?? 1;
       const [tx, tz] = r.points[k]!;
-      if (Math.hypot(tx - b.state.x, tz - b.state.z) < AI_ARRIVE) {
-        k = (k + 1) % r.points.length;
+      if (!this.escapedSet.has(b) && Math.hypot(tx - b.state.x, tz - b.state.z) < AI_ARRIVE) {
+        // caminho de ida (quem foge): no último ponto, escapou e para
+        if (r.once && k === r.points.length - 1) this.escapedSet.add(b);
+        else k = (k + 1) % r.points.length;
         this.aiTarget.set(b, k);
       }
       const [ax, az] = r.points[k]!;
-      // devagar ao passar perto do jogador na água (não atropela quem nada)
-      const near = Math.hypot(player.x - b.state.x, player.z - b.state.z) < 25;
-      b.input = { throttle: near ? 0.1 : r.throttle, steer: steerToward(b.state.x, b.state.z, b.state.yaw, ax, az) };
+      // devagar ao passar perto do jogador na água (não atropela quem nada); quem foge não diminui
+      const near = !r.bold && Math.hypot(player.x - b.state.x, player.z - b.state.z) < 25;
+      const throttle = this.escapedSet.has(b) ? 0 : near ? 0.1 : r.throttle;
+      b.input = { throttle, steer: steerToward(b.state.x, b.state.z, b.state.yaw, ax, az) };
       this.stepOne(b, b.input, Math.min(dt, 0.05));
       b.model.update(dt, b.state, this.time);
     }

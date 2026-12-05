@@ -9,7 +9,7 @@ import { ROOF_TILE_M } from "../favela/textures";
 import { LIGHT_COLORS } from "../orla/cityLights";
 import type { OrlaKit } from "../orla/kit";
 import { canvasTexture } from "../orla/textures";
-import { type Lot, setbackOf } from "./bairros";
+import { DEPOSITOS, type Lot, setbackOf, sitioHouse } from "./bairros";
 import { Frame, type TreeSpot, gable, lbox, slope, wall } from "./buildBairros";
 import { DISTRICTS, type DistrictSpec, districtY } from "./plano";
 import type { Region } from "./regiao";
@@ -108,7 +108,6 @@ interface SignStyle {
 }
 /** Nomes fictícios: empresas da zona industrial, depósitos, padaria e borracharia. */
 const INDUSTRIAS = ["Metalúrgica Garça", "Têxtil Alvorada", "Cerâmica Vale do Sol", "Plásticos Estiva", "Fundição Bigorna", "Química Litoral", "Alimentos Serra Azul", "Embalagens Guará"] as const;
-const DEPOSITOS = ["Transportes Cais Velho", "Logística Maré Alta", "Armazéns Gerais Oeste", "Contêineres Estiva"] as const;
 const SIGNS: ReadonlyArray<{ text: string; style: SignStyle }> = [
   ...INDUSTRIAS.map((text, i) => ({
     text,
@@ -506,10 +505,8 @@ export function buildOeste(ctx: OesteCtx, lots: readonly Lot[]): { buildings: nu
     const wood: RGBA = [0.62, 0.48, 0.36, 1];
     // casa com varanda, de frente para a estrada
     const color = c4(SITIO[l.color % SITIO.length]!);
-    const w = r.range(10, 12.5);
-    const dd = r.range(8, 9);
-    const hx = r.range(-hw * 0.25, hw * 0.25);
-    const front = hd - 4.2;
+    // a mesma conta que a história usa para achar a porteira e a varanda
+    const { w, dd, hx, front, gate } = sitioHouse(l, r);
     const hz = front - dd / 2;
     const gy = Math.max(H(hx - w / 2, front), H(hx + w / 2, front), H(hx - w / 2, front - dd), H(hx + w / 2, front - dd));
     const y0 = gy + 0.45;
@@ -577,7 +574,6 @@ export function buildOeste(ctx: OesteCtx, lots: readonly Lot[]): { buildings: nu
       const along = Math.abs(bx - ax) > Math.abs(bz - az);
       solid(F, lo - 0.3, hi + 1.25, along ? L : 0.16, along ? 0.16 : L, (ax + bx) / 2, (az + bz) / 2);
     };
-    const gate = Math.max(-hw + 3, Math.min(hw - 3, hx));
     fence(hw, hd, gate + 2, hd);
     fence(gate - 2, hd, -hw, hd);
     fence(-hw, hd, -hw, -hd);

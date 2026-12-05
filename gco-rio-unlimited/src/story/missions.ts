@@ -70,9 +70,11 @@ export interface GroupDef {
   /**
    * Fugir: sai correndo ao aparecer (o olheiro). Hostil: parte para a briga
    * quando o passo "expulsar" começa. Parado: anda até o lugar e espera ali
-   * (quem conversa com o jogador numa missão).
+   * (quem conversa com o jogador numa missão). Armado (v0.27.0): de pistola,
+   * de guarda no lugar (`to`); abre fogo quando o passo "expulsar" começa ou
+   * quando o jogador ataca um deles, e não foge: expulsar é derrubar todos.
    */
-  behavior: "fugir" | "hostil" | "parado";
+  behavior: "fugir" | "hostil" | "parado" | "armado";
   /**
    * Contato que é esta mesma pessoa: enquanto a turma está em cena, ele some
    * do lugar de sempre (não aparecem dois iguais).
@@ -93,6 +95,17 @@ export interface VehicleDef {
    * num lote, a partir da direção da fachada). Para lugares sem vaga de rua.
    */
   exact?: { yaw: number };
+  /**
+   * Barco (v0.27.0): `spec` é o id do barco (arraia, siri, garoupa), e ele
+   * fica exatamente em `near` (um ponto na água), virado para `exact.yaw`.
+   */
+  boat?: boolean;
+  /**
+   * Barco da IA que foge pelos pontos (não dá para pilotar enquanto foge); no
+   * último ponto, escapou. Um passo com `halt` para o barco, e aí dá para
+   * passar para ele.
+   */
+  flee?: { points: Array<[number, number]>; throttle: number };
 }
 
 interface StepBase {
@@ -109,6 +122,8 @@ interface StepBase {
   alert?: number;
   /** Turmas que vão embora andando quando o passo começa. */
   leave?: string[];
+  /** Barcos que fogem e param quando o passo começa (foram alcançados). */
+  halt?: string[];
 }
 
 export type StepDef = StepBase &
@@ -134,6 +149,11 @@ export type StepDef = StepBase &
     | { kind: "assaltar"; objective: string; target: PlaceRef }
     /** Descer do carro. */
     | { kind: "sair"; objective: string }
+    /**
+     * Alcançar um veículo que foge (v0.27.0): ficar a até `radius` m dele por
+     * `hold` s seguidos. Se ele chega ao fim do caminho, a missão falha.
+     */
+    | { kind: "alcancar"; objective: string; vehicle: string; radius: number; hold: number }
   );
 
 export interface MissionDef {
@@ -188,6 +208,8 @@ export class MissionRun {
   stepTime = 0;
   /** Tempo que falta (passo com limite), ou null. */
   timeLeft: number | null = null;
+  /** Passo "alcançar": há quanto tempo o jogador está colado no alvo (s). */
+  holdTime = 0;
   finished = false;
 
   constructor(
@@ -214,6 +236,7 @@ export class MissionRun {
 
   private enterStep(): void {
     this.stepTime = 0;
+    this.holdTime = 0;
     const s = this.def.steps[this.index];
     this.timeLeft = s?.kind === "levar" && s.limit ? s.limit : null;
   }
@@ -237,6 +260,7 @@ export class MissionRun {
       case "sair":
         return { text: s.objective, target: null };
       case "entrar":
+      case "alcancar":
         return { text: s.objective, target: { kind: "carro", id: s.vehicle } };
       case "ir":
       case "interagir":
@@ -262,6 +286,11 @@ export class MissionRun {
     const s = this.step;
     if ((s.kind === "entrar" || s.kind === "levar") && this.stepTime > 0.5 && w.vehicle !== s.vehicle && !this.where({ kind: "carro", id: s.vehicle })) {
       return `Você perdeu ${this.def.vehicles?.[s.vehicle]?.name ?? "o carro da missão"}`;
+    }
+    // quem foge chegou aonde queria
+    if (s.kind === "alcancar" && this.stepTime > 0.5 && !this.where({ kind: "carro", id: s.vehicle })) {
+      const name = this.def.vehicles?.[s.vehicle]?.name ?? "o alvo";
+      return `${name.charAt(0).toUpperCase()}${name.slice(1)} fugiu`;
     }
     return null;
   }
@@ -291,6 +320,8 @@ export class MissionRun {
         return this.stepTime > 0.3 && w.left(s.group) === 0;
       case "despistar":
         return w.wanted === 0;
+      case "alcancar":
+        return this.holdTime >= s.hold;
     }
   }
 
@@ -303,6 +334,11 @@ export class MissionRun {
     if (reason) {
       this.finished = true;
       return { type: "fail", reason };
+    }
+    const s = this.step;
+    if (s.kind === "alcancar") {
+      const t = this.where({ kind: "carro", id: s.vehicle });
+      this.holdTime = t && dist(w.player, t) <= s.radius ? this.holdTime + dt : 0;
     }
     if (!this.stepDone(w)) return null;
     const next = this.nextIndex(this.index + 1);

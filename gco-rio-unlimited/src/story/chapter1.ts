@@ -71,7 +71,7 @@ const ANIBAL: Look = {
 };
 
 /** O Cação usa sempre a regata vermelha: é por ela que o jogador o reconhece. */
-const CACAO: Look = {
+export const CACAO: Look = {
   body: "m",
   skin: 3,
   hair: "Hair_Buzzed",

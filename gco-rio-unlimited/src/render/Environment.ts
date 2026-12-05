@@ -101,6 +101,11 @@ export class Environment {
     this.shadows?.addShadowCaster(mesh, false);
   }
 
+  removeShadowCaster(mesh: AbstractMesh): void {
+    this.casters.delete(mesh);
+    this.shadows?.removeShadowCaster(mesh, false);
+  }
+
   private baseFog = 0;
 
   /**

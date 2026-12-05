@@ -194,8 +194,135 @@ bate-papos. As que ficam gravadas e mudam alguma coisa:
   polícia ao esconderijo do Vando. A recompensa é fixa (R$ 500).
 - A dívida de R$ 40 mil ainda não tem contador no jogo.
 
+## Capítulo 2: "Cais Velho" (v0.27.0)
+
+O Vando quer o porto, e o protagonista vira a ponta de lança dele contra os
+do Cais, a turma do Moreira (ex-estivador). Abre quando o capítulo 1 termina:
+o Vando e o Cação passam a ter missão (losango), e a faixa do fim do capítulo
+1 anuncia o capítulo 2. Jogos gravados antes da v0.27.0 com o capítulo 1
+feito continuam de onde pararam, já com o capítulo 2 liberado.
+
+### Personagens novos (fictícios)
+
+- **Moreira**: chefe dos do Cais. Grande, camisa xadrez de manga comprida,
+  bota de estivador. Trinta anos carregando o porto nas costas.
+- **Os do Cais**: estivadores, seguranças e vigias de macacão cinza ou
+  verde-oliva, boné e bota. Andam armados.
+- Citados: **Seu Didi** (pescador da Colônia, dono da lancha "emprestada") e
+  **Durval** (irmão da Dona Zélia, já falecido, dono do sítio).
+
+### 6. Carga na serra (Vando, R$ 900)
+
+Libera com o capítulo 1 feito.
+
+1. O Zeca furou o pneu do caminhão baú dos do Cais na balança do Distrito: o
+   caminhão está parado no acostamento da via expressa, na altura do acesso
+   da Lagoa das Garças, com três dos do Cais em volta, armados.
+2. Ir até lá (a uns 40 m do caminhão, a escolta vê o protagonista e abre
+   fogo). Derrubar os três.
+3. Subir no caminhão (um **caminhão baú**, modelo novo: 7,4 m, 6,5 t, lento e
+   pesado, só aparece nesta missão).
+4. O caminhão tem rastreador: a polícia vem atrás (alerta 2). Despistar e
+   levar o caminhão para a frente da Borracharia do Zeca, sem polícia.
+5. O Zeca desmonta o caminhão. Se o protagonista perguntou o que tinha
+   dentro, o Vando conta.
+
+### 7. Maré cheia (Cação, R$ 800)
+
+Libera com o capítulo 1 feito (ao mesmo tempo que a 6).
+
+1. O Cação pegou "emprestada" a lancha do Seu Didi, na Colônia de pescadores
+   (ponta oeste da praia), e espera na areia.
+2. Pilotar a lancha. A lancha do contrabando dos do Cais vem do leste, por
+   fora, para o porto: aparece longe, já em fuga, com o marcador em cima.
+3. **Alcançar**: ficar a até 14 m dela por 3 segundos seguidos. A toda, a
+   lancha do jogador é mais rápida que a deles; afastar zera a conta. Se ela
+   chegar ao fim da rota, fugiu e a missão falha.
+4. Alcançada, os dois desligam o motor e pulam na água. Parar do lado dela e
+   apertar **E** passa de uma lancha para a outra sem descer no mar (vale
+   para qualquer barco parado do lado, fora das missões também).
+5. Levar a lancha com a carga até a Colônia, descer e falar com o Cação na
+   areia. A lancha do Seu Didi fica no mar e some quando o jogador se afasta
+   (o Cação depois conta que os pescadores acharam ela boiando).
+
+### 8. Armazém (Vando, R$ 1.500)
+
+Libera com a 6 e a 7 feitas.
+
+1. O Moreira perdeu um caminhão e uma lancha e juntou tudo no depósito de
+   contêineres **Armazéns Gerais Oeste**, no Distrito Industrial.
+2. Chegando ao portão, seis dos do Cais armados no pátio, entre os
+   contêineres, abrem fogo. Limpar o pátio.
+3. Revistar a guarita perto do portão: um caderno com as contas do Moreira,
+   onde um "Insp. B." aparece toda semana. Quem soube do Brandão no capítulo
+   1 reconhece o nome.
+4. As sirenes: despistar (alerta 2) e levar o caderno ao Vando. Escolha:
+   pedir desconto na dívida (fica gravada) ou perguntar o que ele vai fazer
+   com o Brandão.
+
+### 9. Recado (Dona Zélia, R$ 600)
+
+Libera com a 8 feita.
+
+1. A Zélia traz um recado do Moreira (mais fria se o protagonista quebrou o
+   quiosque da comadre dela no capítulo 1): ele quer conversar a sós, no píer
+   da Lagoa das Garças.
+2. Ir **a pé** até a entrada do píer. O Moreira espera com dois capangas
+   armados, quietos durante a conversa.
+3. O Moreira propõe passar os passos do Vando para ele, em troca do dobro.
+   **Escolha**:
+   - **Entregar o Moreira**: ele vai embora e os capangas abrem fogo.
+     Derrubar os dois e contar ao Vando, que paga caro pela "lealdade".
+   - **Fazer acordo**: o Moreira e os capangas vão embora. Voltar ao Vando
+     como se nada tivesse acontecido.
+
+### 10. Esconderijo (Dona Zélia, R$ 300)
+
+Libera com a 9 feita.
+
+1. Agora tem gente dos dois lados querendo saber onde o protagonista dorme.
+   A Zélia dá a chave do **Sítio do Durval**, nos Sítios do Vale.
+2. Ir até a porteira do sítio e abrir a casa (na varanda).
+3. Fim do capítulo 2.
+
+**O esconderijo**, depois disso:
+
+- **A rede da varanda**: deitar nela passa 8 horas, enche a vida e salva o
+  jogo (como dormir numa casa comprada; não dá com a polícia atrás).
+- **O baú**: guarda munição de reserva e colete, como o armário das casas
+  compradas (o que fica no baú a polícia não leva).
+- O sítio aparece no mapa como esconderijo.
+
+### Escolhas do capítulo 2
+
+| Escolha | O que muda |
+|---|---|
+| Vando, missão 6: "O que tem no caminhão?" | O Vando conta o que havia no baú, no fim da missão |
+| Vando, missão 8: pedir desconto | Fica gravada (a dívida ainda não tem contador) |
+| Moreira, missão 9: entregar ou fazer acordo | Briga com os capangas ou não; o fim da missão com o Vando; a fala da Zélia na missão 10; o bate-papo do Vando |
+
+Escolhas do capítulo 1 que aparecem aqui: "sabe-dos-do-cais" (o Cação, na
+missão 7), "sabe-do-brandao" (o caderno, na missão 8), "quebrou-quiosque" (a
+Zélia, na missão 9) e "avisou-zelia" (a Zélia, na missão 10).
+
+Assuntos novos nos bate-papos: a Zélia (o porto; o sítio do Durval), o Cação
+(a lancha do Seu Didi) e o Vando (o Moreira; o que vem depois do porto, o
+gancho do capítulo 3).
+
+### Diferença em relação ao roteiro aprovado
+
+- O roteiro dizia "perseguição de barco no porto". No jogo, a perseguição é
+  em mar aberto, ao longo da costa sul (a lancha dos do Cais vem do leste
+  para o porto, no oeste), porque é lá que os barcos andam.
+- O tiroteio "num galpão" virou o pátio de um depósito de contêineres no
+  Distrito Industrial (o lugar que o mapa da v0.13.0 já reservava para os do
+  Cais).
+- O esconderijo do sítio guarda munição e colete, e a rede dorme e salva.
+  Guardar carro e dinheiro no sítio ainda não existe.
+
 ## Próximos capítulos
 
-O rumo aprovado está em [roteiro-crime.md](roteiro-crime.md): **Cais Velho**
-(o porto e os do Cais), **Centro Antigo** (a Contadora e o assalto ao Banco Maré
-Alta) e **a serra e o aeroporto** (o final com escolha).
+O rumo aprovado está em [roteiro-crime.md](roteiro-crime.md): **Centro
+Antigo** (a Contadora e o assalto ao Banco Maré Alta) e **a serra e o
+aeroporto** (o final com escolha). A faixa do fim do capítulo 2 avisa que o
+capítulo 3 ainda está sendo escrito.

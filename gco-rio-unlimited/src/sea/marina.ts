@@ -108,6 +108,10 @@ export interface AiBoatRoute {
   hull: [number, number, number];
   points: Array<[number, number]>;
   throttle: number;
+  /** Caminho de ida (v0.27.0, o barco que foge): não volta ao começo; para no último ponto. */
+  once?: boolean;
+  /** Não diminui perto do jogador (quem foge). */
+  bold?: boolean;
 }
 
 export const AI_BOAT_ROUTES: readonly AiBoatRoute[] = [

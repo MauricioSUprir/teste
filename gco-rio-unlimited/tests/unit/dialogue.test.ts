@@ -15,7 +15,7 @@ import {
   twoShot,
   wideShot,
 } from "../../src/story/dialogue";
-import { CONTACTS, MISSIONS } from "../../src/story/chapter1";
+import { CHAPTER_1, CONTACTS, MISSIONS } from "../../src/story/book";
 
 function ctx(money = 0, flags: string[] = []): DialogueContext & { flags: Set<string>; effects: Effect[]; cash: number } {
   const c = {
@@ -141,7 +141,7 @@ describe("diálogos: andamento", () => {
   });
 });
 
-describe("diálogos: capítulo 1", () => {
+describe("diálogos: capítulos 1 e 2", () => {
   const conversations: { name: string; beats: readonly Beat[] }[] = [
     ...MISSIONS.flatMap((m) => m.steps.flatMap((s, i) => (s.kind === "conversa" ? [{ name: `${m.id} passo ${i}`, beats: s.beats }] : []))),
     ...CONTACTS.map((c) => ({ name: `conversa com ${c.name}`, beats: c.talk })),
@@ -171,8 +171,8 @@ describe("diálogos: capítulo 1", () => {
       const first = m.steps[0]!;
       expect(first.kind).toBe("conversa");
       if (first.kind !== "conversa") continue;
-      // a primeira conversa de cada missão abre com narração e tem pelo menos uma escolha
-      expect("narr" in first.beats[0]!, m.id).toBe(true);
+      // a primeira conversa de cada missão tem pelo menos uma escolha; no capítulo 1, abre com narração
+      if (m.chapter === CHAPTER_1) expect("narr" in first.beats[0]!, m.id).toBe(true);
       expect(first.beats.some((b) => "choose" in b), m.id).toBe(true);
     }
   });

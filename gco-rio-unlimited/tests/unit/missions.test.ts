@@ -1,8 +1,10 @@
 import { describe, expect, it } from "vitest";
 import { MissionRun, STORY_VERSION, StoryProgress, type MissionDef, type Point, type TargetRef, type WorldView, formatTimer, lineDuration } from "../../src/story/missions";
-import { CHAPTER_1, CONTACTS, MISSIONS, PROLOGUE } from "../../src/story/chapter1";
+import { CHAPTER_1, CONTACTS, MISSIONS, PROLOGUE } from "../../src/story/book";
+import { MISSIONS as CH1_MISSIONS } from "../../src/story/chapter1";
 import { type Beat, beatTexts, test } from "../../src/story/dialogue";
 import { vehicleSpecById } from "../../src/vehicles/specs";
+import { boatSpecById } from "../../src/sea/boat";
 
 const SPOTS: Record<string, Point> = {
   zelia: { x: 21.8, z: -0.8 },
@@ -46,7 +48,7 @@ function talk(run: MissionRun): ReturnType<MissionRun["update"]> {
 const byId = (id: string) => MISSIONS.find((m) => m.id === id)!;
 const kinds = (run: MissionRun) => run.def.steps.map((s) => s.kind);
 
-describe("missões: dados do capítulo 1", () => {
+describe("missões: dados da história", () => {
   it("todo passo tem o que precisa e os ids batem", () => {
     const contacts = new Set(CONTACTS.map((c) => c.id));
     for (const m of MISSIONS) {
@@ -54,25 +56,26 @@ describe("missões: dados do capítulo 1", () => {
       for (const r of m.requires) expect(MISSIONS.some((x) => x.id === r), `${m.id} requer ${r}`).toBe(true);
       for (const s of m.steps) {
         for (const g of s.spawn ?? []) expect(!!m.groups?.[g] || !!m.vehicles?.[g], `${m.id}: ${g}`).toBe(true);
-        if (s.kind === "expulsar") expect(m.groups?.[s.group]?.behavior).toBe("hostil");
-        if (s.kind === "entrar" || s.kind === "levar") expect(m.vehicles?.[s.vehicle]).toBeTruthy();
+        if (s.kind === "expulsar") expect(["hostil", "armado"]).toContain(m.groups?.[s.group]?.behavior);
+        if (s.kind === "entrar" || s.kind === "levar" || s.kind === "alcancar") expect(m.vehicles?.[s.vehicle], `${m.id}: ${s.vehicle}`).toBeTruthy();
+        for (const id of s.halt ?? []) expect(m.vehicles?.[id], `${m.id}: ${id}`).toBeTruthy();
         if (s.kind === "conversa") expect(s.beats.length).toBeGreaterThan(0);
       }
-      // o modelo existe (carro ou moto): sem isso a moto da missão nascia como outro carro
-      for (const [id, v] of Object.entries(m.vehicles ?? {})) expect(vehicleSpecById(v.spec), `${m.id}: ${id} (${v.spec})`).toBeTruthy();
+      // o modelo existe (carro, moto ou barco): sem isso a moto da missão nascia como outro carro
+      for (const [id, v] of Object.entries(m.vehicles ?? {})) expect(v.boat ? boatSpecById(v.spec) : vehicleSpecById(v.spec), `${m.id}: ${id} (${v.spec})`).toBeTruthy();
       expect(m.reward).toBeGreaterThan(0);
     }
   });
 
   it("capítulo 1 \"Dívida\": cinco missões em ordem, com o Vando, o Cação e a Dona Zélia", () => {
-    expect(MISSIONS.map((m) => m.id)).toEqual(["primeiro-dia", "desmanche", "entrega-no-morro", "taxa-de-protecao", "primeiro-assalto"]);
-    expect(MISSIONS.every((m) => m.chapter === CHAPTER_1)).toBe(true);
+    expect(CH1_MISSIONS.map((m) => m.id)).toEqual(["primeiro-dia", "desmanche", "entrega-no-morro", "taxa-de-protecao", "primeiro-assalto"]);
+    expect(MISSIONS.filter((m) => m.chapter === CHAPTER_1)).toEqual(CH1_MISSIONS);
     expect(CHAPTER_1).toBe("Capítulo 1: Dívida");
     expect(CONTACTS.map((c) => c.id)).toEqual(["zelia", "anibal", "cacao", "vando"]);
     // o Vando fica na borracharia do Distrito Industrial
     expect(CONTACTS.find((c) => c.id === "vando")!.at).toMatchObject({ kind: "lote", name: "Borracharia do Zeca" });
     // cada missão pede a anterior
-    MISSIONS.forEach((m, i) => expect(m.requires).toEqual(i ? [MISSIONS[i - 1]!.id] : []));
+    CH1_MISSIONS.forEach((m, i) => expect(m.requires).toEqual(i ? [CH1_MISSIONS[i - 1]!.id] : []));
   });
 
   it("condições, conversas e lugares dos passos apontam para coisas que existem", () => {
@@ -272,23 +275,23 @@ describe("missões: andamento", () => {
 
 describe("missões: progresso gravado", () => {
   it("libera uma missão por vez, recompensa uma vez e ignora lixo gravado", () => {
-    const p = StoryProgress.load({ v: STORY_VERSION, done: ["primeiro-dia", 7, "inexistente"] }, MISSIONS);
+    const p = StoryProgress.load({ v: STORY_VERSION, done: ["primeiro-dia", 7, "inexistente"] }, CH1_MISSIONS);
     expect([...p.done]).toEqual(["primeiro-dia"]);
-    expect(p.available(MISSIONS).map((m) => m.id)).toEqual(["desmanche"]);
+    expect(p.available(CH1_MISSIONS).map((m) => m.id)).toEqual(["desmanche"]);
     expect(p.complete("desmanche")).toBe(true);
     expect(p.complete("desmanche")).toBe(false);
-    expect(p.available(MISSIONS).map((m) => m.id)).toEqual(["entrega-no-morro"]);
+    expect(p.available(CH1_MISSIONS).map((m) => m.id)).toEqual(["entrega-no-morro"]);
     p.complete("entrega-no-morro");
     // a quarta é do Cação
-    expect(p.available(MISSIONS).map((m) => [m.id, m.giver])).toEqual([["taxa-de-protecao", "cacao"]]);
+    expect(p.available(CH1_MISSIONS).map((m) => [m.id, m.giver])).toEqual([["taxa-de-protecao", "cacao"]]);
     p.complete("taxa-de-protecao");
-    expect(p.chapterDone(MISSIONS, CHAPTER_1)).toBe(false);
+    expect(p.chapterDone(CH1_MISSIONS, CHAPTER_1)).toBe(false);
     p.complete("primeiro-assalto");
-    expect(p.chapterDone(MISSIONS, CHAPTER_1)).toBe(true);
-    expect(p.available(MISSIONS)).toEqual([]);
-    expect(StoryProgress.load(null, MISSIONS).available(MISSIONS).map((m) => m.id)).toEqual(["primeiro-dia"]);
-    expect(StoryProgress.load({ v: STORY_VERSION, done: "x" }, MISSIONS).done.size).toBe(0);
-    const ids = MISSIONS.map((m) => m.id);
+    expect(p.chapterDone(CH1_MISSIONS, CHAPTER_1)).toBe(true);
+    expect(p.available(CH1_MISSIONS)).toEqual([]);
+    expect(StoryProgress.load(null, CH1_MISSIONS).available(CH1_MISSIONS).map((m) => m.id)).toEqual(["primeiro-dia"]);
+    expect(StoryProgress.load({ v: STORY_VERSION, done: "x" }, CH1_MISSIONS).done.size).toBe(0);
+    const ids = CH1_MISSIONS.map((m) => m.id);
     expect(JSON.parse(JSON.stringify(p))).toEqual({ v: STORY_VERSION, done: ids, flags: ids.map((id) => `feito:${id}`), prologue: false });
   });
 

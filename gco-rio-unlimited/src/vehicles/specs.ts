@@ -280,6 +280,33 @@ export const CAR_SPECS: readonly CarSpec[] = [
     },
     pillars: [0.2],
   },
+  {
+    // caminhão baú (v0.27.0): só aparece em missão (não entra no sorteio da rua); baú alto e fechado atrás, cabine curta na frente
+    kind: "car",
+    id: "bau",
+    name: "Baú",
+    body: "van",
+    length: 7.4,
+    width: 2.3,
+    height: 3.3,
+    wheelbase: 4.4,
+    track: 1.9,
+    wheelRadius: 0.5,
+    wheelWidth: 0.3,
+    clearance: 0.32,
+    mass: 6500,
+    power: 190_000,
+    topSpeed: 30,
+    drive: "all",
+    profile: {
+      belt: [[0, 0.95], [0.01, 1.2], [0.72, 1.22], [0.74, 1.4], [0.94, 1.42], [0.985, 1.25], [1, 0.95]],
+      roof: [[0.005, 1.2], [0.012, 3.25], [0.7, 3.3], [0.712, 2.72], [0.86, 2.75], [0.93, 1.45]],
+      roofPanel: [0, 0.865],
+    },
+    tumble: 0.02,
+    windows: { spans: [[0.76, 0.84]], height: 0.85 },
+    cabin: [0.95, -0.01],
+  },
 ];
 
 /** Carros comuns de passeio (os três primeiros): estacionados e no trânsito. A van entra de vez em quando; a ambulância só nos hospitais. */
@@ -289,6 +316,8 @@ export const AMBULANCE = 4;
 export const PICAPE = 5;
 export const ESPORTIVO = 6;
 export const PERUA = 7;
+/** Caminhão baú: só em missão (fora do sorteio da rua e das vagas). */
+export const BAU = 8;
 
 /**
  * Carros de passeio da cidade (índice em CAR_SPECS e peso no sorteio): os

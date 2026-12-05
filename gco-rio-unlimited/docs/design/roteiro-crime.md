@@ -86,6 +86,13 @@ O Vando quer o porto. O protagonista vira a ponta de lança contra os do Cais.
 - Tiroteio no armazém dos do Cais.
 - Escolha: entregar o Moreira ao Vando ou fazer acordo com ele pelas costas.
 
+*No jogo (v0.27.0):* cinco missões ("Carga na serra", "Maré cheia",
+"Armazém", "Recado" e "Esconderijo"), descritas em
+[historia.md](historia.md#capítulo-2-cais-velho-v0270). A perseguição de barco
+é em mar aberto, ao longo da costa sul; o tiroteio é no pátio do depósito
+Armazéns Gerais Oeste; o capítulo termina com a chave do sítio do irmão da
+Dona Zélia, o esconderijo.
+
 ### Capítulo 3: Centro Antigo (o dinheiro)
 
 O protagonista descobre a Contadora e o esquema do banco. Monta o próprio

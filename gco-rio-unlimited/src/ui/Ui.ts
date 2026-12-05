@@ -678,11 +678,12 @@ export class Ui {
       }
     }
     const data = game.city.minimap();
-    // estabelecimentos: bolinha com a letra do tipo (desenhada sem girar, depois)
+    const story = game.story?.minimap() ?? null;
+    // estabelecimentos: bolinha com a letra do tipo (desenhada sem girar, depois); o esconderijo da história também
     const marks: Array<[number, number, string, string]> = [];
     const cy = Math.cos(-yaw);
     const sy = Math.sin(-yaw);
-    for (const p of data.places) {
+    for (const p of story?.hideout ? [...data.places, { ...story.hideout, kind: "esconderijo" }] : data.places) {
       const x = tx(p.x);
       const z = tz(p.z);
       const mx = R + x * cy - z * sy;
@@ -694,7 +695,6 @@ export class Ui {
     g.fillStyle = "rgba(255,255,255,0.65)";
     for (const p of data.cars) g.fillRect(tx(p.x) - 2, tz(p.z) - 2, 4, 4);
     // história: turma a expulsar (vermelho)
-    const story = game.story?.minimap() ?? null;
     g.fillStyle = "#ff4b3a";
     for (const p of story?.enemies ?? []) {
       g.beginPath();

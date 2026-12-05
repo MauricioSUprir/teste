@@ -446,7 +446,9 @@ export class MapScreen {
     const data = game.city.minimap();
     const r = k > 1.2 ? 9 : 7;
     g.font = `800 ${r + 3}px ${FONT_TEXT}`;
-    for (const p of data.places) {
+    // o esconderijo da história (o sítio) entra com o ícone dos esconderijos
+    const hideout = game.story?.minimap().hideout ?? null;
+    for (const p of hideout ? [...data.places, { ...hideout, kind: "esconderijo" }] : data.places) {
       const [letter, color] = PLACE_ICON[p.kind] ?? ["?", "#e8d5ae"];
       const x = sx(p.x);
       const y = sz(p.z);

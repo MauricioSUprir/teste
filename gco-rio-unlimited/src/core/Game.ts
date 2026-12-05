@@ -51,7 +51,7 @@ import { SEA_LIMIT_Z, WATER_Y, seaSurfaceAt, waterDepthAt } from "../world/orla/
 import { MAP_LIMITS, lagoaDepthAt, lagoaSurfaceAt } from "../world/regiao/plano";
 import { type Aircraft, AircraftSystem } from "../air/AircraftSystem";
 import { type Boat, BoatSystem } from "../sea/BoatSystem";
-import { type BoatInput, type BoatWorld, IDLE as BOAT_IDLE, boatSpeed, floatingState } from "../sea/boat";
+import { type BoatInput, type BoatWorld, IDLE as BOAT_IDLE, boatSpecById, boatSpeed, floatingState } from "../sea/boat";
 import { pilotSeat } from "../sea/boatModel";
 import { AI_BOAT_ROUTES, BOAT_SPOTS, pierSolid, seaEscapeBoost } from "../sea/marina";
 import { coastRockAt } from "../world/orla/coastRocks";
@@ -59,7 +59,7 @@ import { AirTraffic, type TrafficPhase, playerNearRunway } from "../air/AirTraff
 import { ALBATROZ, BEMTEVI, FRAGATA, GARCA, type FlightInput, type FlightWorld, parkedState } from "../air/flight";
 import { AEROPORTO, airsideRects } from "../world/regiao/aeroporto";
 import { CityLife, START_MONEY } from "../city/CityLife";
-import { MISSIONS } from "../story/chapter1";
+import { MISSIONS } from "../story/book";
 import { Story } from "../story/Story";
 import { ORLA_HALF_LENGTH, sandHeightAt } from "../world/orla/layout";
 import { pointAtLength } from "../world/regiao/spline";
@@ -339,6 +339,15 @@ export class Game {
     this.boats = new BoatSystem(scene, this.boatWorld(), BOAT_SPOTS(), AI_BOAT_ROUTES);
     for (const m of this.boats.shadowCasters) this.env.addShadowCaster(m);
     for (const b of this.boats.boats) this.registerBoat(b);
+    // barcos da história (v0.27.0): entram e saem durante o jogo
+    this.boats.onAdded = (b) => {
+      for (const m of b.model.meshes) this.env.addShadowCaster(m);
+      this.registerBoat(b);
+    };
+    this.boats.onRemoved = (b) => {
+      for (const m of b.model.meshes) this.env.removeShadowCaster(m);
+      this.interaction.unregister(b.id);
+    };
     this.boats.onHit = (b, speed) => {
       if (b !== this.boats.driven) return;
       this.haptics.play({ kind: "batida", jolt: speed });
@@ -468,6 +477,26 @@ export class Game {
       playerYaw: () => this.rig.yaw,
       groundAt: (x, z) => this.groundAt(x, z),
       lineClear: (a, b) => this.lineClear(a, b),
+      boats: {
+        add: (spec, color, x, z, yaw, flee) => {
+          const sp = boatSpecById(spec);
+          if (!sp) return null;
+          const route = flee ? { id: `historia-${spec}`, spec: sp, hull: color, points: flee.points, throttle: flee.throttle, once: true, bold: true } : null;
+          const b = this.boats.add(sp, color, x, z, yaw, route);
+          // quem foge não afunda com as batidas (senão "fugiria" afundado)
+          if (route) b.tough = true;
+          return b;
+        },
+        remove: (b) => this.boats.remove(b),
+        driven: () => this.boats.driven,
+        halt: (b) => this.boats.halt(b),
+        escaped: (b) => this.boats.escaped(b),
+        alive: (b) => !b.sunk && this.boats.all.includes(b),
+      },
+      hideout: {
+        sleep: () => this.city.commerce.sleepHideout(),
+        stash: (anchor) => this.city.commerce.openHideoutStash(anchor),
+      },
     });
     this.input.sensitivity = this.settings.mouseSensitivity;
     this.input.invertY = this.settings.invertY;
@@ -1092,7 +1121,7 @@ export class Game {
       position: b.position,
       // do píer: o centro do barco fica a meio casco da passarela
       radius: b.spec.length / 2 + 2.2,
-      getPrompt: () => (this.vehicles.driven || this.aircraft.driven || this.boats.driven || b.sunk ? null : `Pilotar ${art} ${b.spec.name}`),
+      getPrompt: () => (this.vehicles.driven || this.aircraft.driven || this.boats.driven || b.sunk || b.route ? null : `Pilotar ${art} ${b.spec.name}`),
       interact: () => {
         if (b.sunk) return "";
         this.enterBoat(b);
@@ -1141,6 +1170,21 @@ export class Game {
     const s = b.state;
     if (!force && Math.abs(boatSpeed(s)) > 6) {
       this.bus.emit("ui:toast", { message: "Diminua a velocidade para sair do barco" });
+      return;
+    }
+    // outro barco parado do lado (casco a casco): passa direto para ele
+    const other = force ? null : this.boats.alongside(b, 3);
+    if (other) {
+      this.boats.exit();
+      const r = this.avatar.root;
+      if (r.parent) {
+        r.parent = null;
+        r.rotation.set(0, this.avatar.yaw, 0);
+      }
+      this.player.setDriving(false);
+      this.enterBoat(other);
+      const art = other.spec.kind === "lancha" ? "a" : "o";
+      this.bus.emit("ui:toast", { message: `Você passou para ${art} ${other.spec.name}` });
       return;
     }
     const spot = this.boatExitSpot(b);

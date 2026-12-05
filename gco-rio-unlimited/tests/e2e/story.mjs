@@ -555,7 +555,8 @@ try {
   check("o Vando fala sobre os do Cais e a escolha fica gravada; assalto concluído: R$ 700", vOpts.length === 3 && s.flags.includes("sabe-dos-do-cais") && s.done.includes("primeiro-assalto") && (await money()) === mA + 700, `${vOpts.join(" | ")} · R$ ${mA} → ${await money()}`);
   await until(() => document.querySelector(".faixa.capitulo:not(.hidden)"), null, 120_000).catch(() => null);
   const cap = await gco(() => document.querySelector(".faixa.capitulo:not(.hidden)")?.textContent ?? "");
-  check("fim do capítulo 1 (Dívida) na tela e nenhuma missão sobrando", /Capítulo 1: Dívida concluído/i.test(cap) && (await st()).available.length === 0, cap);
+  const avail = (await st()).available;
+  check("fim do capítulo 1 (Dívida) na tela, anunciando o capítulo 2, e as duas primeiras missões dele liberadas (Vando e Cação)", /Capítulo 1: Dívida concluído/i.test(cap) && /capítulo 2/i.test(cap) && avail.join() === "carga-na-serra,mare-cheia", `${cap} · ${avail.join(", ")}`);
   await shot("capitulo");
 
   // sem missão: a conversa vira bate-papo (e lembra do mercado)

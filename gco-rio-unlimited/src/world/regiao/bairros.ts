@@ -457,3 +457,49 @@ export function createDistrictLots(net: RegionNetwork, seed: number): Lot[] {
   });
   return lots;
 }
+
+/** Nomes nos portões dos depósitos de contêineres (o letreiro de cada um sai do `seed`). */
+export const DEPOSITOS = ["Transportes Cais Velho", "Logística Maré Alta", "Armazéns Gerais Oeste", "Contêineres Estiva"] as const;
+
+/** Nomes dos sítios do Vale, na ordem dos lotes (v0.27.0: a história acha o sítio pelo nome). */
+export const SITIOS = ["Sítio Boa Vista", "Sítio Três Irmãos", "Sítio Santa Clara", "Sítio do Durval", "Sítio Recanto", "Sítio Pé de Serra", "Sítio Água Limpa", "Sítio Bela Vista"] as const;
+
+/** Nome no portão de um depósito de contêineres. */
+export function depositoName(l: Pick<Lot, "seed">): string {
+  return DEPOSITOS[l.seed % DEPOSITOS.length]!;
+}
+
+/**
+ * Nome de um lote para a história (v0.27.0): o do letreiro dos lugares com
+ * nome, o do portão dos depósitos e o dos sítios (pela ordem dos lotes de
+ * sítio). Os outros lotes não têm nome.
+ */
+export function lotNames(lots: readonly Lot[]): Map<Lot, string> {
+  const out = new Map<Lot, string>();
+  let sitio = 0;
+  for (const l of lots) {
+    if (l.site) out.set(l, l.site.name);
+    else if (l.kind === "deposito") out.set(l, depositoName(l));
+    else if (l.kind === "sitio") {
+      const n = SITIOS[sitio++];
+      if (n) out.set(l, n);
+    }
+  }
+  return out;
+}
+
+/**
+ * Casa do sítio (v0.27.0): largura, fundo e onde fica no lote (`hx` ao longo
+ * da frente; a fachada fica em `front`, medido do centro do lote para a
+ * frente). A montagem 3D e a história usam a mesma conta: `r` é o sorteio
+ * do lote (os três primeiros números dele).
+ */
+export function sitioHouse(l: Pick<Lot, "seed" | "w" | "d">, r = createRng(l.seed)): { w: number; dd: number; hx: number; front: number; gate: number } {
+  const hw = l.w / 2;
+  const w = r.range(10, 12.5);
+  const dd = r.range(8, 9);
+  const hx = r.range(-hw * 0.25, hw * 0.25);
+  const front = l.d / 2 - 4.2;
+  const gate = Math.max(-hw + 3, Math.min(hw - 3, hx));
+  return { w, dd, hx, front, gate };
+}

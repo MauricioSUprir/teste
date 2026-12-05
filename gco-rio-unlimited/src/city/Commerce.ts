@@ -317,8 +317,26 @@ export class Commerce {
     return `Você dormiu ${SLEEP_HOURS} horas. Vida cheia e jogo salvo.`;
   }
 
+  /** Esconderijo da história (v0.27.0, o sítio): dormir e salvar, como na casa comprada. */
+  sleepHideout(): string {
+    const blocked = sleepBlocked(this.host.wanted.level);
+    if (blocked) return blocked;
+    this.host.sleep(SLEEP_HOURS);
+    this.save();
+    return `Você dormiu ${SLEEP_HOURS} horas na rede. Vida cheia e jogo salvo.`;
+  }
+
+  /** O baú do esconderijo da história: o mesmo armário das casas compradas (o que fica lá a polícia não leva). */
+  openHideoutStash(anchor: { x: number; z: number }): string {
+    return this.stashPanel({ id: "esconderijo-sitio", name: "Esconderijo do sítio" }, anchor, "Baú");
+  }
+
   private openStash(p: PlaceSpec, anchor: { x: number; z: number }): string {
     if (!this.homes.has(p.id)) return "";
+    return this.stashPanel({ id: p.id, name: p.name }, anchor, "Armário");
+  }
+
+  private stashPanel(p: { id: string; name: string }, anchor: { x: number; z: number }, what: string): string {
     const pc = this.host.wallet;
     const st = this.stash;
     const keep = (r: Result) => {
@@ -331,7 +349,7 @@ export class Commerce {
       { label: "Guardar o colete", detail: "", dim: () => pc.armor < 1 || st.armor >= 100, run: () => keep(stashArmor(pc, st)) },
       { label: "Vestir o colete guardado", detail: "", dim: () => st.armor <= 0 || pc.armor >= 100, run: () => keep(wearArmor(pc, st)) },
     ];
-    this.openPanel({ id: p.id, name: p.name }, anchor, `Armário · ${p.name}`, options, () => `No armário: ${st.ammo} balas, colete ${st.armor}/100 · Com você: ${pc.reserve} balas, colete ${Math.round(pc.armor)}/100 · o que fica aqui a polícia não leva`);
+    this.openPanel(p, anchor, `${what} · ${p.name}`, options, () => `No ${what.toLowerCase()}: ${st.ammo} balas, colete ${st.armor}/100 · Com você: ${pc.reserve} balas, colete ${Math.round(pc.armor)}/100 · o que fica aqui a polícia não leva`);
     return "";
   }
 
