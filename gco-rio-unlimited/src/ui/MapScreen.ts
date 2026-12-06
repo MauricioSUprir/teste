@@ -9,6 +9,7 @@
  * X tira o destino, B volta ao jogo.
  */
 import type { Game } from "../core/Game";
+import { sirenColor, starsLabel } from "../net/heat";
 import { GUIDE_COLOR, type MapGeometry, PLACE_ICON, PLACE_NAME, mapGeometry } from "./mapData";
 import { FONT_DISPLAY, FONT_TEXT } from "./fonts";
 
@@ -508,9 +509,19 @@ export class MapScreen {
     const friends = game.online?.markers() ?? [];
     if (friends.length) {
       g.font = `800 12px ${FONT_TEXT}`;
+      const siren = performance.now() / 1000;
       for (const p of friends) {
         const x = sx(p.x);
         const y = sz(p.z);
+        // polícia online: anel de sirene e as estrelas ao lado do nome
+        const ring = sirenColor(p.wanted, siren);
+        if (ring) {
+          g.strokeStyle = ring;
+          g.lineWidth = 3.5;
+          g.beginPath();
+          g.arc(x, y, 12, 0, Math.PI * 2);
+          g.stroke();
+        }
         g.fillStyle = p.color;
         g.strokeStyle = "rgba(16,21,18,0.95)";
         g.lineWidth = 2.5;
@@ -518,9 +529,10 @@ export class MapScreen {
         g.arc(x, y, 7, 0, Math.PI * 2);
         g.fill();
         g.stroke();
+        const label = p.wanted > 0 ? `${p.name} ${starsLabel(p.wanted)}` : p.name;
         g.lineWidth = 3;
-        g.strokeText(p.name, x, y - 15);
-        g.fillText(p.name, x, y - 15);
+        g.strokeText(label, x, y - 15);
+        g.fillText(label, x, y - 15);
       }
     }
     // destino marcado: alfinete

@@ -988,7 +988,8 @@ export class Game {
       (p.swimming ? FLAG.swimming : 0) |
       (armed ? FLAG.armed : 0) |
       (aiming ? FLAG.aiming : 0) |
-      (pc && !pc.alive ? FLAG.dead : 0);
+      (pc && !pc.alive ? FLAG.dead : 0) |
+      (this.city?.downState === "preso" ? FLAG.busted : 0);
     let v: NetVehicle | null = null;
     const car = this.vehicles.driven;
     const boat = this.boats.driven;
@@ -1015,6 +1016,8 @@ export class Game {
       o: this.city?.commerce.outfit ?? 0,
       hp: pc ? pc.health : 100,
       v,
+      // polícia online: as estrelas deste jogador aparecem para a sala
+      e: this.city?.wanted.level ?? 0,
       h: this.clockHour,
       w: this.climate.weather.kind,
     };
@@ -1957,6 +1960,7 @@ export class Game {
           feed: [...o.feed],
           hits: { ...o.hits },
           lastHit: o.lastHit ? { id: o.lastHit.id, weapon: o.lastHit.weapon } : null,
+          markers: o.markers(),
           remotes: [...o.remotes.players.values()].map((p) => {
             const s = p.shown;
             const av = p.avatar;
@@ -1974,6 +1978,8 @@ export class Game {
               plane: p.plane ? { x: p.plane.root.position.x, y: p.plane.root.position.y, z: p.plane.root.position.z, visible: p.plane.root.isEnabled() } : null,
               buffered: p.buffer.size,
               hp: p.health,
+              // polícia online: as estrelas que chegaram desse jogador
+              wanted: o.heat.stars(p.info.id),
               target: { active: p.target.active, x: p.target.feet.x, y: p.target.feet.y, z: p.target.feet.z, registered: this.city?.combat.targets.get(p.target.id) === p.target },
               // hora e clima no último estado que chegou (os de quem comanda a sala)
               hour: p.buffer.latest?.s.h ?? null,

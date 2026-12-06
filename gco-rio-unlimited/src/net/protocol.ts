@@ -52,8 +52,8 @@ export const PVP_WEAPONS: readonly PvpWeapon[] = ["pistola", "punhos", "carro"];
 export type HitWeapon = "pistola" | "punhos";
 export const HIT_WEAPONS: readonly HitWeapon[] = ["pistola", "punhos"];
 
-/** Bits de `f` no estado do jogador. */
-export const FLAG = { grounded: 1, crouched: 2, swimming: 4, armed: 8, aiming: 16, dead: 32 } as const;
+/** Bits de `f` no estado do jogador (`busted`: pego pela polícia, indo para a delegacia, v0.31.0). */
+export const FLAG = { grounded: 1, crouched: 2, swimming: 4, armed: 8, aiming: 16, dead: 32, busted: 64 } as const;
 
 /** Estado de um jogador, mandado a cada tique. */
 export interface NetState {
@@ -73,6 +73,8 @@ export interface NetState {
   hp: number;
   /** Veículo, ou null a pé. */
   v: NetVehicle | null;
+  /** Estrelas da polícia deste jogador (0 a 5; v0.31.0). */
+  e?: number;
   /** Hora do dia (0 a 24) e clima de quem manda o relógio da sala (o dono). */
   h?: number;
   w?: string;
@@ -225,11 +227,12 @@ export function cleanState(raw: unknown): NetState | null {
     yaw: r3(angle(s.yaw)),
     sp: r2(num(s.sp, 0, 400)),
     vy: r2(num(s.vy, -100, 100)),
-    f: Math.round(num(s.f, 0, 63)),
+    f: Math.round(num(s.f, 0, 127)),
     o: Math.round(num(s.o, 0, 31)),
     hp: Math.round(num(s.hp, 0, 100, 100)),
     v: cleanVehicle(s.v),
   };
+  if (typeof s.e === "number" && Number.isFinite(s.e)) out.e = Math.round(num(s.e, 0, 5));
   if (typeof s.h === "number" && Number.isFinite(s.h)) out.h = r2(((s.h % 24) + 24) % 24);
   if (typeof s.w === "string" && /^[a-z-]{1,16}$/.test(s.w)) out.w = s.w;
   return out;

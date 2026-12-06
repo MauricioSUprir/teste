@@ -8,6 +8,7 @@
  */
 import { Vector3 } from "@babylonjs/core/Maths/math.vector";
 import type { Game } from "../core/Game";
+import { starsLabel } from "../net/heat";
 import type { ChatLine } from "../net/Online";
 import { CHAT_MAX, NAME_MAX, normalizeCode } from "../net/protocol";
 import { storage } from "../platform/storage";
@@ -228,7 +229,8 @@ export class OnlineUi {
           name.textContent = p.name;
           const tag = document.createElement("small");
           const score = p.abates || p.quedas ? `${p.abates} ${p.abates === 1 ? "abate" : "abates"}, ${p.quedas} ${p.quedas === 1 ? "queda" : "quedas"}` : "";
-          tag.textContent = [p.me ? "você" : "", p.host ? "comanda a sala (a hora e o clima vêm daqui)" : "", score].filter(Boolean).join(" · ");
+          const heat = p.wanted > 0 ? `${starsLabel(p.wanted)} polícia atrás` : "";
+          tag.textContent = [p.me ? "você" : "", p.host ? "comanda a sala (a hora e o clima vêm daqui)" : "", score, heat].filter(Boolean).join(" · ");
           li.append(dot, name, tag);
           return li;
         }),
@@ -313,17 +315,24 @@ export class OnlineUi {
         el = document.createElement("div");
         el.className = "online-tag";
         const nm = document.createElement("span");
+        // estrelas da polícia (polícia online): entre o nome e a vida
+        const stars = document.createElement("em");
+        stars.className = "estrelas hidden";
         // vida do amigo (com o tiro entre jogadores ligado): cai quando o tiro acerta
         const bar = document.createElement("i");
         bar.className = "vida";
         bar.append(document.createElement("b"));
-        el.append(nm, bar);
+        el.append(nm, stars, bar);
         this.tags.append(el);
         this.tagEls.set(id, el);
       }
       const nm = el.firstElementChild as HTMLElement;
       if (nm.textContent !== p.info.name) nm.textContent = p.info.name;
       el.style.color = p.color;
+      const stars = nm.nextElementSibling as HTMLElement;
+      const label = starsLabel(o.heat.stars(id));
+      if (stars.textContent !== label) stars.textContent = label;
+      stars.classList.toggle("hidden", !label);
       const bar = el.lastElementChild as HTMLElement;
       bar.classList.toggle("hidden", !o.pvp || !!p.shown?.v);
       const hp = `${Math.max(0, Math.min(100, p.health))}%`;

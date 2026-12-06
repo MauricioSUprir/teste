@@ -14,6 +14,7 @@ import { controlsHtml, startHint, type HelpDevice } from "./controlsHelp";
 import { Vector3 } from "@babylonjs/core/Maths/math.vector";
 import { GUIDE_COLOR, type MapGeometry, PLACE_ICON, mapGeometry } from "./mapData";
 import { MapScreen, pin } from "./MapScreen";
+import { sirenColor } from "../net/heat";
 import { formatDistance } from "../world/guide";
 import { FONT_TEXT } from "./fonts";
 import { OnlineUi } from "./OnlineUi";
@@ -784,8 +785,18 @@ export class Ui {
       return [R + mx, R + mz, out];
     };
     // online: os outros jogadores da sala, na cor de cada um (longe, presos na borda)
+    // polícia online: quem tem estrelas ganha um anel piscando de sirene
+    const siren = performance.now() / 1000;
     for (const p of game.online?.markers() ?? []) {
       const [mx, mz, out] = toMap(p);
+      const ring = sirenColor(p.wanted, siren);
+      if (ring) {
+        g.strokeStyle = ring;
+        g.lineWidth = 3;
+        g.beginPath();
+        g.arc(mx, mz, (out ? 4 : 5.5) + 4, 0, Math.PI * 2);
+        g.stroke();
+      }
       g.fillStyle = p.color;
       g.strokeStyle = "rgba(16,21,18,0.95)";
       g.lineWidth = 2;

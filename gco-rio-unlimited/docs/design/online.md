@@ -93,6 +93,37 @@ com amigos". A fase 2, tiro entre jogadores, entrou na v0.30.0.
 - **Regras puras em `src/net/pvp.ts`** (o servidor roda direto, como as
   outras), com testes de unidade.
 
+## Fase 3: polícia online (v0.31.0)
+
+**O que o jogador faz:**
+- **Vê as estrelas dos amigos:** quem tem a polícia atrás aparece com as
+  estrelas (★ a ★★★★★) embaixo do nome, em cima da cabeça.
+- **No mapa de todos:** no minimapa e no mapa grande, o ponto do amigo
+  procurado ganha um anel que pisca em vermelho e azul, como sirene (mais
+  rápido com mais estrelas). No mapa grande, as estrelas vão ao lado do
+  nome.
+- **Na lista da sala:** a tela Online mostra as estrelas de cada um,
+  inclusive as suas.
+- **Avisos para a sala inteira:**
+  - "A polícia está atrás de Ana (2 estrelas)" quando a polícia começa;
+  - "Ana agora tem 4 estrelas" quando aperta;
+  - "Ana despistou a polícia" quando as estrelas zeram;
+  - "A polícia pegou Ana" quando ela é levada para a delegacia ou o
+    presídio. Se cair no hospital, o aviso é o da queda (fase 2).
+
+**Como funciona:**
+- **As estrelas vão no estado de cada jogador** (campo `e`, de 0 a 5, 10
+  vezes por segundo, como a posição), e "pego pela polícia" vai num bit novo
+  de `f` (`busted`). O servidor só limpa (inteiro de 0 a 5) e repassa; não
+  mudou o protocolo nem as mensagens.
+- **Cada jogo acompanha as estrelas dos outros** (`HeatWatch` em
+  `src/net/heat.ts`, puro, com testes de unidade): a primeira amostra de
+  cada um não avisa (ele já estava assim quando você entrou), e quem foi
+  pego com estrelas ainda conta como pego quando as estrelas zeram na
+  saída da delegacia.
+- **A polícia continua sendo de cada um:** as estrelas só são mostradas. A
+  polícia do seu jogo não persegue o amigo procurado.
+
 ## Como funciona
 
 ```
@@ -145,8 +176,10 @@ RemotePlayers: buffer + interpolação (200 ms atrás) → corpo, veículo, nome
   cria ou entra na sala, manda o estado e o chat, avisa quando cai.
 - `src/net/RemotePlayers.ts`: os outros jogadores em 3D (corpo, carro, moto,
   barco, avião).
+- `src/net/heat.ts`: a polícia online (aviso quando as estrelas de um amigo
+  mudam, estrelas no nome, pisca de sirene no mapa). Puro; só o jogo usa.
 - `src/net/Online.ts`: junta as partes. Manda o estado, aplica a hora e o
-  clima do dono e cuida do chat e dos pontos no mapa.
+  clima do dono e cuida do chat, dos avisos e dos pontos no mapa.
 - `src/ui/OnlineUi.ts`: a tela de salas, o selo, o chat e os nomes em cima
   das cabeças.
 
@@ -194,8 +227,10 @@ RemotePlayers: buffer + interpolação (200 ms atrás) → corpo, veículo, nome
   - Policiais e bandidos do seu jogo não atiram nos amigos, e matar um
     amigo não dá estrelas (só o barulho do tiro, se alguém vê).
 - **Polícia, pedestres, trânsito e missões são de cada um.** As estrelas de
-  um não aparecem para o outro. Não dá para entrar no carro do amigo nem
-  fazer missão junto.
+  cada um aparecem para os outros (fase 3), mas a polícia do seu jogo só
+  persegue você: ajudar um amigo procurado não dá estrelas, e atirar na
+  polícia do amigo não é possível (ela não existe no seu jogo). Não dá para
+  entrar no carro do amigo nem fazer missão junto.
 - **Conexão que cai não volta sozinha:** é preciso entrar na sala de novo
   pelo menu. Se todos saem, a sala some e o código deixa de valer.
 - **Servidor gratuito:**
@@ -216,8 +251,7 @@ RemotePlayers: buffer + interpolação (200 ms atrás) → corpo, veículo, nome
 ## Próximas fases (crime em grupo)
 
 1. **PvP:** feito na v0.30.0 (fase 2, acima).
-2. **Polícia online:** as estrelas de cada um visíveis para os outros (o
-   procurado aparece no mapa de todos).
+2. **Polícia online:** feito na v0.31.0 (fase 3, acima).
 3. **Entrar no carro do amigo:** de carona, ou dirigindo.
 4. **Crimes e assaltos em grupo:** missões feitas juntos, com o dinheiro
    dividido.

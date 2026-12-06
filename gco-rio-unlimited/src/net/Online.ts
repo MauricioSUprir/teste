@@ -7,10 +7,11 @@
  */
 import type { Vector3 } from "@babylonjs/core/Maths/math.vector";
 import { type ClientDeps, type ClientStatus, OnlineClient } from "./OnlineClient.ts";
+import { HeatWatch } from "./heat.ts";
 import { ServerClock } from "./interp.ts";
 import { type RemoteHost, RemotePlayers } from "./RemotePlayers.ts";
 import { CREDIT_MS, RUN_OVER_COOLDOWN, carTouches, killText, runOverDamage } from "./pvp.ts";
-import { type HitWeapon, MAX_PLAYERS, type NetState, PLAYER_COLORS, type PvpWeapon, TICK_HZ } from "./protocol.ts";
+import { FLAG, type HitWeapon, MAX_PLAYERS, type NetState, PLAYER_COLORS, type PvpWeapon, TICK_HZ } from "./protocol.ts";
 
 export interface OnlineHost extends RemoteHost {
   /** Estado deste jogador agora (null: ainda não dá, ex.: carregando). */
@@ -35,6 +36,16 @@ export interface OnlineHost extends RemoteHost {
   footing(): { x: number; y: number; z: number } | null;
 }
 
+/** Um amigo no mapa. */
+export interface FriendMarker {
+  x: number;
+  z: number;
+  color: string;
+  name: string;
+  /** Estrelas da polícia (0 a 5). */
+  wanted: number;
+}
+
 export interface ChatLine {
   name: string;
   text: string;
@@ -50,6 +61,8 @@ export interface RosterEntry {
   me: boolean;
   abates: number;
   quedas: number;
+  /** Estrelas da polícia (0 a 5). */
+  wanted: number;
 }
 
 /** Endereço padrão do servidor (o serviço gratuito no Render). */
@@ -72,6 +85,8 @@ export class Online {
   lastHit: { id: number; weapon: PvpWeapon; at: number } | null = null;
   /** Golpes mandados e recebidos (testes e diagnóstico). */
   readonly hits = { sent: 0, taken: 0 };
+  /** Estrelas de cada amigo (polícia online, v0.31.0). */
+  readonly heat = new HeatWatch();
   private readonly clock = new ServerClock();
   private sendIn = 0;
   private worldIn = 0;
@@ -94,6 +109,7 @@ export class Online {
         status: (s) => this.onStatus(s),
         room: (_code, you, players) => {
           this.remotes.clear();
+          this.heat.clear();
           this.remotes.pvp = this.client.pvp;
           for (const p of players) if (p.id !== you) this.remotes.add(p);
           this.lastError = "";
@@ -108,6 +124,7 @@ export class Online {
         },
         left: (id, name, hostId) => {
           this.remotes.remove(id);
+          this.heat.forget(id);
           for (const r of this.remotes.players.values()) r.info.host = r.info.id === hostId;
           host.toast(hostId === this.client.you ? `${name} saiu da sala. Agora a sala é sua (a hora e o clima são os seus).` : `${name} saiu da sala`);
           host.changed();
@@ -117,6 +134,7 @@ export class Online {
           const me = this.client.you;
           if (me !== null) delete states[String(me)];
           this.remotes.frame(at, states);
+          this.watchHeat(states);
         },
         chat: (id, name, text) => {
           const mine = id === this.client.you;
@@ -197,11 +215,29 @@ export class Online {
     this.lastHit = null;
   }
 
+  /**
+   * Polícia online: as estrelas de cada amigo chegam no estado dele. Quando a
+   * polícia começa, aperta ou larga alguém, a sala inteira fica sabendo.
+   */
+  private watchHeat(states: Record<string, NetState>): void {
+    for (const [key, s] of Object.entries(states)) {
+      const id = Number(key);
+      const p = this.remotes.players.get(id);
+      if (!p) continue;
+      const text = this.heat.observe(id, p.info.name, s.e ?? 0, { dead: (s.f & FLAG.dead) !== 0 || s.hp <= 0, busted: (s.f & FLAG.busted) !== 0 });
+      if (!text) continue;
+      this.feed.push(text);
+      if (this.feed.length > 20) this.feed.splice(0, this.feed.length - 20);
+      this.host.toast(text);
+      this.host.changed();
+    }
+  }
+
   /** Quem está na sala, pela vaga (cor). */
   roster(): RosterEntry[] {
     return [...this.client.players.values()]
       .sort((a, b) => a.slot - b.slot)
-      .map((p) => ({ id: p.id, name: p.name, color: PLAYER_COLORS[p.slot % PLAYER_COLORS.length]!, host: p.host, me: p.id === this.client.you, abates: p.abates ?? 0, quedas: p.quedas ?? 0 }));
+      .map((p) => ({ id: p.id, name: p.name, color: PLAYER_COLORS[p.slot % PLAYER_COLORS.length]!, host: p.host, me: p.id === this.client.you, abates: p.abates ?? 0, quedas: p.quedas ?? 0, wanted: p.id === this.client.you ? (this.host.netState()?.e ?? 0) : this.heat.stars(p.id) }));
   }
 
   get full(): string {
@@ -299,13 +335,13 @@ export class Online {
     if (this.inRoom) this.remotes.poseRiders();
   }
 
-  /** Pontos dos outros no mapa. */
-  markers(): Array<{ x: number; z: number; color: string; name: string }> {
+  /** Pontos dos outros no mapa (com as estrelas: quem a polícia está caçando pisca). */
+  markers(): FriendMarker[] {
     if (!this.inRoom) return [];
-    const out: Array<{ x: number; z: number; color: string; name: string }> = [];
+    const out: FriendMarker[] = [];
     for (const p of this.remotes.players.values()) {
       const m = p.mapPosition();
-      if (m) out.push({ ...m, color: p.color, name: p.info.name });
+      if (m) out.push({ ...m, color: p.color, name: p.info.name, wanted: this.heat.stars(p.info.id) });
     }
     return out;
   }

@@ -47,6 +47,20 @@ Android e iOS com o mesmo código.
 
 ## Estado atual
 
+**v0.31.0 (05/12/2026), online, fase 3 "polícia online":** as estrelas
+de cada um aparecem para a sala.
+- **Embaixo do nome:** quem tem a polícia atrás mostra as estrelas (★ a
+  ★★★★★) em cima da cabeça.
+- **No mapa de todos:** no minimapa e no mapa grande, o ponto do amigo
+  procurado pisca em vermelho e azul, como sirene (mais rápido com mais
+  estrelas); no mapa grande, as estrelas vão ao lado do nome.
+- **Na lista da sala** (tela Online), as estrelas de cada um, as suas
+  também.
+- **Avisos para a sala:** "A polícia está atrás de Ana (2 estrelas)", "Ana
+  agora tem 4 estrelas", "Ana despistou a polícia" e "A polícia pegou Ana".
+- **Limite:** a polícia continua sendo de cada um; as estrelas só são
+  mostradas, e a polícia do seu jogo não persegue o amigo procurado.
+
 **v0.30.0 (05/12/2026), online, fase 2 "tiro entre jogadores":** no
 online, a pistola, o soco e o carro valem nos amigos.
 - **Tiro e soco nos amigos:** o mesmo dano das pessoas da cidade (a cabeça

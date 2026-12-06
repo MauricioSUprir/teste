@@ -9,7 +9,9 @@
 // personagem; texto que parece HTML aparece como texto); a hora e o clima do
 // dono valendo para a sala; tiro, soco e atropelamento entre jogadores (a
 // vida cai no jogo de quem levou, a barra embaixo do nome, quem derrubou quem
-// e o placar; o dono desliga o tiro); sair da sala; o dono saindo e a sala passando
+// e o placar; o dono desliga o tiro); a polícia online (as estrelas de um
+// aparecem para o outro embaixo do nome, no mapa e na lista, com aviso quando
+// a polícia começa, aperta, larga ou pega alguém); sair da sala; o dono saindo e a sala passando
 // adiante; código que não existe; o servidor caindo; sem erros no console;
 // e, num terceiro jogo (Caio), o caminho pelo menu inicial: Online, Criar sala e Jogar.
 // Uso: npm run build && node tests/e2e/online.mjs  (precisa de npm ci --prefix server)
@@ -437,8 +439,12 @@ await wait(1500);
   const runOver = await until(A, () => window.__gco.playerHealth() < 100, null, 90_000);
   await B.keyboard.up("KeyW");
   const oA = await on(A);
-  check("PvP: o carro do Beto atropela a Ana (a vida cai no jogo dela)", runOver && oA.lastHit?.id === idB && oA.lastHit.weapon === "carro", `vida ${await g(A, () => window.__gco.playerHealth())}, ${JSON.stringify(oA.lastHit)}, carro do Beto ${JSON.stringify(await g(B, () => window.__gco.car()))}`);
-  if ((await g(A, () => window.__gco.playerHealth())) <= 0) {
+  const hpA = await g(A, () => window.__gco.playerHealth());
+  // rápido, o carro derruba na hora: a queda já saiu (e o "quem acertou" foi usado e limpo); devagar, fica guardado
+  const byCar = oA.lastHit?.id === idB && oA.lastHit.weapon === "carro";
+  const downByCar = hpA <= 0 && (await until(A, () => (window.__gco.online()?.feed ?? []).includes("Beto derrubou você com o carro"), null, 30_000));
+  check("PvP: o carro do Beto atropela a Ana (a vida cai no jogo dela)", runOver && (byCar || downByCar), `vida ${hpA}, ${JSON.stringify(oA.lastHit)}, avisos da Ana ${JSON.stringify((await on(A)).feed)}, carro do Beto ${JSON.stringify(await g(B, () => window.__gco.car()))}`);
+  if (hpA <= 0) {
     const fed = await until(B, () => (window.__gco.online()?.feed ?? []).includes("Você derrubou Ana com o carro"), null, 30_000);
     check("PvP: atropelada e caída, o crédito vai para o Beto (com o carro)", fed, JSON.stringify((await on(B)).feed));
   }
@@ -474,6 +480,72 @@ await wait(1500);
   // liga de novo (o resto do teste começa como uma sala nova)
   await g(A, () => window.__gco.onlinePvp(true));
   await until(B, () => window.__gco.online()?.pvp === true, null, 20_000);
+}
+
+// 9c. polícia online (v0.31.0): as estrelas de cada um aparecem para a sala
+{
+  const roster = (await on(A)).roster;
+  const idA = roster.find((r) => r.name === "Ana").id;
+  for (const p of [A, B]) await g(p, () => window.__gco.clearWanted());
+  await g(A, () => window.__gco.teleport(150, 27.6, -Math.PI / 2));
+  await g(B, () => window.__gco.teleport(158, 27.6, -Math.PI / 2));
+  const starsOf = (id) => window.__gco.online()?.remotes.find((r) => r.id === id)?.wanted;
+  await until(B, (id) => window.__gco.online()?.remotes.find((r) => r.id === id)?.wanted === 0, idA, 20_000);
+  // quantas vezes um aviso já apareceu (o mesmo aviso pode ter saído antes, nos tiros do 9b)
+  const count = (page, text) => g(page, (t) => (window.__gco.online()?.feed ?? []).filter((l) => l === t).length, text);
+  const fedAgain = async (text, timeout = 30_000) => {
+    const n = await count(B, text);
+    return () => until(B, ([t, k]) => (window.__gco.online()?.feed ?? []).filter((l) => l === t).length > k, [text, n], timeout);
+  };
+  const tagStars = () => g(B, () => {
+    const el = [...document.querySelectorAll(".online-tag")].find((t) => t.firstElementChild?.textContent === "Ana");
+    const s = el?.querySelector(".estrelas");
+    return s ? { text: s.textContent, hidden: s.classList.contains("hidden") } : null;
+  });
+
+  // a polícia começa a caçar a Ana: 3 estrelas
+  const waitStart = await fedAgain("A polícia está atrás de Ana (3 estrelas)");
+  await g(A, () => window.__gco.setWanted(3));
+  const got = await until(B, (id) => window.__gco.online()?.remotes.find((r) => r.id === id)?.wanted === 3, idA, 20_000);
+  const fedStart = await waitStart();
+  const toastStart = /A polícia está atrás de Ana/.test(await toastOf(B));
+  check("polícia online: as 3 estrelas da Ana chegam no jogo do Beto, com aviso", got && fedStart && toastStart, `estrelas ${await g(B, starsOf, idA)}, aviso ${JSON.stringify((await on(B)).feed.slice(-3))}, toast "${await toastOf(B)}"`);
+  const tagOk = await until(B, () => {
+    const el = [...document.querySelectorAll(".online-tag")].find((t) => t.firstElementChild?.textContent === "Ana");
+    const s = el?.querySelector(".estrelas");
+    return !!s && s.textContent === "★★★" && !s.classList.contains("hidden");
+  }, null, 10_000);
+  const ob = await on(B);
+  const mk = ob.markers.find((m) => m.name === "Ana");
+  const rost = ob.roster.find((r) => r.id === idA);
+  const own = (await on(A)).roster.find((r) => r.id === idA);
+  check("polícia online: ★★★ embaixo do nome da Ana, no mapa e na lista da sala (dos dois lados)", tagOk && mk?.wanted === 3 && rost?.wanted === 3 && own?.wanted === 3, JSON.stringify({ tag: await tagStars(), mapa: mk, lista: rost, listaDaAna: own }));
+  await shot(B, "9c-estrelas");
+  // aperta: 4 estrelas
+  const waitUp = await fedAgain("Ana agora tem 4 estrelas");
+  await g(A, () => window.__gco.setWanted(4));
+  check("polícia online: a Ana sobe para 4 estrelas e o Beto fica sabendo", await waitUp(), JSON.stringify((await on(B)).feed.slice(-3)));
+  // larga: sem estrelas
+  const waitLost = await fedAgain("Ana despistou a polícia");
+  await g(A, () => window.__gco.clearWanted());
+  const lost = await waitLost();
+  const tagGone = await until(B, () => {
+    const el = [...document.querySelectorAll(".online-tag")].find((t) => t.firstElementChild?.textContent === "Ana");
+    return !!el?.querySelector(".estrelas")?.classList.contains("hidden");
+  }, null, 10_000);
+  const mk0 = (await on(B)).markers.find((m) => m.name === "Ana");
+  check("polícia online: a Ana despista a polícia; as estrelas somem do nome e do mapa", lost && tagGone && mk0?.wanted === 0, JSON.stringify({ feed: (await on(B)).feed.slice(-3), tag: await tagStars(), mapa: mk0 }));
+  // pega: 2 estrelas e a polícia leva a Ana para a delegacia
+  await g(A, () => window.__gco.setWanted(2));
+  await until(B, (id) => window.__gco.online()?.remotes.find((r) => r.id === id)?.wanted === 2, idA, 20_000);
+  const waitBusted = await fedAgain("A polícia pegou Ana", 90_000);
+  await g(A, () => window.__gco.arrestPlayer());
+  const busted = await waitBusted();
+  check("polícia online: a polícia pega a Ana e a sala fica sabendo", busted, `${JSON.stringify((await on(B)).feed.slice(-3))}, viagem ${JSON.stringify(await g(A, () => window.__gco.lastTrip()))}`);
+  await until(A, () => window.__gco.state() === "playing" && window.__gco.playerHealth() > 0, null, 60_000);
+  await g(A, () => window.__gco.clearWanted());
+  await g(A, () => window.__gco.teleport(150, 27.6, -Math.PI / 2));
+  await settle(A);
 }
 
 // 10. Beto sai da sala pelo menu
