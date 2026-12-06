@@ -40,9 +40,15 @@ page.on("console", (m) => {
 const until = (fn, arg, timeout = 180_000) => page.waitForFunction(fn, arg, { timeout, polling: 200 });
 const ok = (p) => p.then(() => true, () => false);
 const gco = (fn, arg) => page.evaluate(fn, arg);
+// Espera `s` segundos de jogo. Perto dos membros da facção o CI chega a levar
+// uns 50 s de relógio por segundo de jogo (5 s passaram de 240 s duas vezes),
+// então a espera é longa; se o jogo parar de andar, o erro diz o estado.
 const simWait = async (s) => {
   const t0 = await gco(() => window.__gco.simTime());
-  await until((a) => window.__gco.simTime() > a.t0 + a.s, { t0, s }, 240_000);
+  const w0 = Date.now();
+  if (await ok(until((a) => window.__gco.simTime() > a.t0 + a.s, { t0, s }, 600_000))) return;
+  const i = await gco((t) => ({ state: window.__gco.state(), dt: window.__gco.simTime() - t }), t0);
+  throw new Error(`esperando ${s} s de jogo: em ${Math.round((Date.now() - w0) / 1000)} s de relógio o jogo andou ${i.dt.toFixed(2)} s (estado ${i.state})`);
 };
 const shot = (name) => page.screenshot({ path: path.join(OUT, `faccoes-${name}.png`) });
 const fac = () => gco(() => window.__gco.factions());
@@ -160,8 +166,9 @@ check("a uns 20 m, os Carcarás mandam ir embora, sem atirar", warned && p.warne
 // ---- 4. perto demais por alguns segundos: abrem fogo e acertam
 await gco(() => window.__gco.setHealth(100));
 await goTo(await spotNear(P, 8, 2));
-// tempo real folgado: no CI (SwiftShader) os "uns segundos" de jogo podem levar minutos
-const fired = await ok(until((id) => window.__gco.factions().points.find((q) => q.id === id).aggro, P.id, 180_000));
+// tempo real folgado: no CI (SwiftShader) os "uns segundos" de jogo podem levar
+// minutos (levou 131 s numa rodada e passou dos 180 s em outras três)
+const fired = await ok(until((id) => window.__gco.factions().points.find((q) => q.id === id).aggro, P.id, 480_000));
 const firedToast = fired && (await sawToast(/^Os Carcarás abriram fogo!/, 20_000));
 check("perto demais por uns segundos, abrem fogo (aviso na tela)", fired && firedToast, `a ${f1((await point(P.id)).dist)} m${fired ? "" : ", NÃO ABRIRAM FOGO A TEMPO"}${fired && !firedToast ? ", SEM O AVISO" : ""}`);
 const hit = await ok(until(() => window.__gco.city().health < 100, null, 60_000));
