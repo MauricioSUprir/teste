@@ -1,5 +1,5 @@
 /** Ações abstratas do jogo. Teclado, controle e toque mapeiam para elas. */
-export type Action = "jump" | "sprint" | "crouch" | "walk" | "camera" | "interact" | "pause" | "fire" | "aim" | "reload" | "weapon" | "map";
+export type Action = "jump" | "sprint" | "crouch" | "walk" | "camera" | "interact" | "pause" | "fire" | "aim" | "reload" | "weapon" | "map" | "climb" | "dive";
 
 export interface Vec2 {
   x: number;

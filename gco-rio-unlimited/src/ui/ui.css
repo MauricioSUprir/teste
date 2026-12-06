@@ -257,6 +257,14 @@ kbd { display: inline-block; min-width: 26px; padding: 3px 7px; border-radius: 6
 .minimap { position: absolute; left: 18px; bottom: 18px; width: min(180px, 19vw); height: min(180px, 19vw); border-radius: 50%; }
 .minimap.sob-painel { visibility: hidden; }
 #touch.driving [data-a="fire"], #touch.driving [data-a="weapon"] { display: none; }
+/* avião no celular (v0.33.1): Subir no lugar de Correr, Descer no lugar de Atirar */
+.t-climb, .t-dive { display: none; width: 68px; height: 68px; }
+.t-climb .ic, .t-dive .ic { width: 28px; height: 28px; }
+.t-climb { right: 10px; bottom: 100px; background: rgba(0, 120, 190, 0.6); border-color: rgba(170, 220, 255, 0.65); }
+.t-dive { right: 100px; bottom: 16px; background: rgba(120, 90, 40, 0.6); border-color: rgba(255, 220, 160, 0.6); }
+.t-climb.pressed { background: rgba(40, 160, 240, 0.88); }
+.t-dive.pressed { background: rgba(190, 140, 60, 0.88); }
+#touch.flying .t-climb, #touch.flying .t-dive { display: flex; }
 
 /* ---------- história: objetivo, legendas e faixa ---------- */
 .objetivo { position: absolute; top: 44px; left: max(18px, env(safe-area-inset-left)); max-width: min(380px, 34vw); display: grid; grid-template-columns: 1fr auto;

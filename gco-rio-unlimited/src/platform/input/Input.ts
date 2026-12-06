@@ -209,19 +209,26 @@ export class Input {
   /**
    * Comandos do avião. Teclado: W/S manete, A/D inclina as asas, ↑/↓ nariz
    * (↑ sobe), ←/→ leme. Controle: analógico esquerdo asas e nariz (para cima
-   * sobe), gatilhos manete. Toque: o direcional inclina as asas; para cima e
-   * para baixo é manete no chão e nariz no ar.
+   * sobe), gatilhos manete. Toque: o direcional inclina as asas; para cima
+   * acelera no chão e levanta o nariz (no chão, quando o avião tem velocidade:
+   * decola sozinho); botões Subir (mais motor e nariz para cima) e Descer
+   * (menos motor e nariz para baixo). Subindo pelo toque, vale a ajuda do
+   * celular (`assist`): o avião sobe sem estolar.
    */
-  getFlight(onGround: boolean): { throttle: number; pitch: number; roll: number; yaw: number } {
-    if (!this.enabled) return { throttle: 0, pitch: 0, roll: 0, yaw: 0 };
+  getFlight(onGround: boolean): { throttle: number; pitch: number; roll: number; yaw: number; assist: boolean } {
+    if (!this.enabled) return { throttle: 0, pitch: 0, roll: 0, yaw: 0, assist: false };
     const k = (code: string) => (this.keys.has(code) ? 1 : 0);
     const clamp = (v: number) => Math.max(-1, Math.min(1, v));
     const touchY = this.touchMove.y;
+    const up = this.touchHeld.has("climb") ? 1 : 0;
+    const down = this.touchHeld.has("dive") ? 1 : 0;
+    const touchPitch = touchY + up - down;
     return {
-      throttle: clamp(k("KeyW") - k("KeyS") + this.padTriggers + (onGround ? touchY : 0)),
-      pitch: clamp(k("ArrowUp") - k("ArrowDown") + this.padMove.y + (onGround ? 0 : touchY)),
+      throttle: clamp(k("KeyW") - k("KeyS") + this.padTriggers + (onGround ? touchY : 0) + up - down),
+      pitch: clamp(k("ArrowUp") - k("ArrowDown") + this.padMove.y + touchPitch),
       roll: clamp(k("KeyD") - k("KeyA") + this.padMove.x + this.touchMove.x),
       yaw: clamp(k("ArrowRight") - k("ArrowLeft")),
+      assist: touchPitch > 0.05,
     };
   }
 

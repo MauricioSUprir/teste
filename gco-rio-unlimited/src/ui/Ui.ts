@@ -874,6 +874,7 @@ export class Ui {
     const el = this.$(".speedo");
     el.classList.toggle("hidden", !v.driving);
     this.touch?.setDriving(v.driving);
+    this.touch?.setFlying(v.driving && v.gearText !== undefined && v.boat !== true);
     if (!v.driving) return;
     el.querySelector("b")!.textContent = String(Math.round(v.kmh));
     // avião: sem gasolina e lataria no painel (a marcha vira SOLO, TREM ou VOO);

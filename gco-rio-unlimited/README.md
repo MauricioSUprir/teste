@@ -47,6 +47,16 @@ Android e iOS com o mesmo código.
 
 ## Estado atual
 
+**v0.33.1 (06/12/2026), avião no celular:** decolar e subir ficou fácil.
+- **Antes**, no celular, o analógico para cima no chão só acelerava: o nariz
+  nunca levantava e o avião não decolava. No ar, segurar para cima empinava
+  até perder a sustentação.
+- **Botões Subir e Descer** aparecem dentro do avião. Segurar Subir acelera,
+  decola sozinho quando tem velocidade e sobe sem perder a sustentação (o
+  nariz para num ângulo de subida e desce um pouco se faltar velocidade).
+  Descer tira motor e abaixa o nariz. O analógico para cima faz o mesmo que
+  Subir.
+
 **v0.33.0 (06/12/2026), online, fase 5 "assalto em grupo":** assaltar
 com amigos divide o dinheiro.
 - **A turma:** quem assalta uma loja, banco, lotérica, loja de tiro ou
@@ -890,8 +900,8 @@ de rede (ex.: `http://192.168.0.10:5173`) com o celular no mesmo Wi-Fi.
 | Trocar arma | Q | LB / L1 | Arma |
 | Carro: acelerar / frear e ré | W / S | RT / LT | analógico |
 | Carro: direção / freio de mão | A D / Espaço | analógico / A ✕ | analógico / Freio de mão |
-| Avião: manete | W / S (segurando) | RT / LT | analógico para cima (no chão) |
-| Avião: nariz (↑ sobe) / asas / leme | ↑ ↓ / A D / ← → | analógico esquerdo | analógico (no ar) |
+| Avião: manete | W / S (segurando) | RT / LT | Subir / Descer (ou analógico para cima no chão) |
+| Avião: nariz (↑ sobe) / asas / leme | ↑ ↓ / A D / ← → | analógico esquerdo | Subir / Descer ou analógico |
 | Avião: freio | Espaço | A / ✕ | Freio |
 | Pausar | Esc | Start | botão II |
 

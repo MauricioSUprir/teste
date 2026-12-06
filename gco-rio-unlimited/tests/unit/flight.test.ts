@@ -1,6 +1,8 @@
 import { describe, expect, it } from "vitest";
 import {
   ALBATROZ,
+  FRAGATA,
+  GARCA,
   BEMTEVI,
   type FlightInput,
   type FlightState,
@@ -305,5 +307,59 @@ describe("voo: monomotor Bem-te-vi 4", () => {
     expect(s.onGround).toBe(false);
     expect(s.y).toBeGreaterThan(60);
     expect(s.gear).toBe(1);
+  });
+});
+
+describe("ajuda do celular (v0.33.1): segurar Subir decola e sobe sem estolar", () => {
+  for (const sp of [ALBATROZ, BEMTEVI, GARCA, FRAGATA]) {
+    it(`${sp.name}: da pista parada, segurando Subir, decola e passa de 150 m em 75 s sem estolar`, () => {
+      const s = parkedState(0, 0, 0, 0);
+      let stalled = 0;
+      let lastY = 0;
+      let fell = 0;
+      for (let t = 0; t < 75; t += DT) {
+        stepFlight(s, { ...NO_INPUT, throttle: 1, pitch: 1, assist: true }, sp, flat, DT);
+        if (s.crashed) break;
+        if (isStalled(s, sp)) stalled += DT;
+        if (!s.onGround && s.y < lastY - 0.05) fell += DT;
+        lastY = s.y;
+      }
+      expect(s.crashed).toBeNull();
+      expect(s.onGround).toBe(false);
+      expect(s.y).toBeGreaterThan(150);
+      expect(stalled).toBe(0);
+      // sobe sempre: nunca perde altura enquanto segura Subir
+      expect(fell).toBe(0);
+    });
+  }
+
+  it("sem a ajuda, o mesmo comando estola (nariz até o máximo e perde velocidade)", () => {
+    const s = flying(70, 300);
+    s.throttle = s.engine = 1;
+    let stalled = 0;
+    for (let t = 0; t < 30; t += DT) {
+      stepFlight(s, { ...NO_INPUT, throttle: 1, pitch: 1 }, spec, flat, DT);
+      if (isStalled(s, spec)) stalled += DT;
+    }
+    expect(stalled).toBeGreaterThan(1);
+  });
+
+  it("com a ajuda, no ar e devagar, o nariz desce para ganhar velocidade em vez de estolar", () => {
+    const s = flying(spec.stall * 1.1, 400);
+    s.pitch = 0.25;
+    s.throttle = s.engine = 0.4;
+    run(s, { throttle: 1, pitch: 1, assist: true }, 20);
+    expect(s.crashed).toBeNull();
+    expect(isStalled(s, spec)).toBe(false);
+    expect(s.speed).toBeGreaterThan(spec.stall * 1.15);
+  });
+
+  it("a ajuda não muda o comando para baixo (Descer abaixa o nariz como sempre)", () => {
+    const a = flying(80, 500);
+    const b = flying(80, 500);
+    run(a, { pitch: -1 }, 2);
+    run(b, { pitch: -1, assist: true }, 2);
+    expect(b.pitch).toBeCloseTo(a.pitch, 6);
+    expect(a.pitch).toBeLessThan(-0.3);
   });
 });

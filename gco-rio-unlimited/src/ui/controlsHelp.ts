@@ -154,7 +154,7 @@ export const CONTROLS_HELP: readonly HelpSection[] = [
       { keys: ["←", "→"], text: "leme" },
       { keys: ["Espaço"], text: "freio (no ar, freio aerodinâmico)" },
       { keys: ["Controle"], text: "RT / R2 e LT / L2 no manete, analógico esquerdo inclina e sobe o nariz, A / ✕ freia" },
-      { keys: ["Celular"], text: "no chão, o analógico para cima acelera; no ar, para cima sobe o nariz; para os lados inclina. Freio no botão Freio" },
+      { keys: ["Celular"], text: "segure Subir (ou o analógico para cima): acelera, decola e sobe sem perder a sustentação. Descer: menos motor e nariz para baixo. Para os lados inclina. Freio no botão Freio" },
       { keys: [], text: "Decolar: manete no máximo na pista e, com velocidade, puxe o nariz. Pousar: devagar, asas niveladas, nariz um pouco para cima e descendo suave. Batida, pouso duro ou água destroem o avião." },
     ],
   },

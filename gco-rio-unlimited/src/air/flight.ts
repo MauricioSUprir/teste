@@ -187,6 +187,11 @@ export interface FlightInput {
   yaw: number;
   /** Freio das rodas no chão; no ar, freio aerodinâmico. */
   brake: boolean;
+  /**
+   * Ajuda do celular (v0.33.1): segurando para subir, o nariz para num ângulo
+   * de subida e só sobe enquanto sobra velocidade; o avião sobe sem estolar.
+   */
+  assist?: boolean;
 }
 
 export const NO_INPUT: FlightInput = { throttle: 0, pitch: 0, roll: 0, yaw: 0, brake: false };
@@ -248,6 +253,9 @@ export function drag(v: number, spec: AircraftSpec, gear: number, brake: boolean
 const clamp = (v: number, a: number, b: number) => Math.max(a, Math.min(b, v));
 const MAX_ROLL = 1.3;
 const MAX_PITCH = 1.0;
+/** Ajuda do celular: o maior ângulo de subida (rad, ~17°) e a velocidade mínima, em vezes a de estol. */
+const ASSIST_CLIMB = 0.3;
+const ASSIST_SPEED = 1.2;
 /** Limites para pousar: velocidade vertical, inclinação das asas, nariz para baixo, velocidade. */
 export const LANDING = { vy: -6, roll: 0.35, pitch: -0.12, speed: 2.1 } as const;
 /** Rampa do chão (subida por metro) que o avião não aguenta: bate. */
@@ -348,7 +356,17 @@ function airStep(s: FlightState, input: FlightInput, spec: AircraftSpec, w: Flig
   s.roll = clamp(s.roll, -MAX_ROLL, MAX_ROLL);
 
   // nariz
-  s.pitch += input.pitch * spec.pitchRate * eff * dt;
+  let pitchIn = input.pitch;
+  if (input.assist && pitchIn > 0) {
+    // celular: subir sem estolar. Acima do ângulo de subida o nariz não sobe mais;
+    // com pouca velocidade de sobra o nariz desce um pouco para o avião ganhar velocidade
+    const spare = clamp((s.speed - spec.stall * ASSIST_SPEED) / (spec.stall * 0.2), 0, 1);
+    pitchIn *= spare;
+    if (s.pitch > ASSIST_CLIMB) pitchIn = Math.min(pitchIn, 0);
+    if (spare <= 0 && s.pitch > 0.02) s.pitch -= 0.25 * dt;
+    else if (s.pitch > ASSIST_CLIMB) s.pitch -= Math.min(s.pitch - ASSIST_CLIMB, 0.3 * dt);
+  }
+  s.pitch += pitchIn * spec.pitchRate * eff * dt;
   const stalled = s.speed < spec.stall;
   if (stalled) s.pitch -= ((spec.stall - s.speed) / spec.stall) * 0.9 * dt;
   s.pitch = clamp(s.pitch, -MAX_PITCH, MAX_PITCH);

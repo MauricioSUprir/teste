@@ -4103,6 +4103,56 @@ polícia vai atrás de todos.
 - Só assaltos de loja e balcão dividem; assalto de rua e missões continuam
   de cada um.
 
+### Avião no celular: Subir e Descer (v0.33.1, 06/12/2026)
+
+Pedido do proprietário: "tenho dificuldade em subir o avião para o alto no
+celular".
+
+**A causa (conferida numa simulação dos 4 aviões):** no celular, com o
+avião no chão, o analógico para cima só acelerava. O nariz nunca levantava,
+e o avião corria a pista sem decolar (nenhum dos 4 saiu do chão em 90 s).
+No ar, segurar para cima empinava o nariz até 57° e o avião perdia a
+sustentação.
+
+**O que mudou para o jogador:**
+- **Botões Subir e Descer** dentro do avião, no lugar de Correr e Atirar
+  (que já não aparecem em veículo). Somem fora do avião.
+- **Subir** (segurando): mais motor e nariz para cima. Na pista, acelera e,
+  com velocidade, levanta o nariz e decola sozinho; no ar, sobe sem perder
+  a sustentação: o nariz para num ângulo de subida (~17°) e, se a
+  velocidade cair perto da de estol, desce um pouco para recuperar.
+- **Descer** (segurando): menos motor e nariz para baixo.
+- **O analógico para cima** agora faz o mesmo que Subir (no chão também
+  levanta o nariz).
+- Teclado e controle não mudaram.
+
+**Como foi feito:**
+- `air/flight.ts`: `assist` na entrada de voo (a ajuda do celular). Só
+  muda o comando para cima; o comando para baixo é o de sempre.
+- `platform/input/Input.ts`: ações `climb` e `dive`; o toque liga a ajuda
+  quando está subindo.
+- `ui/TouchControls.ts`, `ui/Ui.ts`, `ui/ui.css`: os dois botões, que
+  aparecem só no avião; tela de Controles e README atualizados.
+
+**Verificação:**
+- Unidade: 7 testes novos em `flight.test.ts` (os 4 aviões, da pista parada
+  segurando Subir, decolam e passam de 150 m em 75 s sem estolar e sem
+  perder altura; sem a ajuda o mesmo comando estola; devagar no ar, o nariz
+  desce para ganhar velocidade; a ajuda não muda o comando para baixo).
+  625 testes no total, tsc limpo.
+- Ponta a ponta, `aviaocel.mjs` (novo, celular deitado emulado, toque de
+  verdade): 8 de 8. A pé os botões não aparecem; no jatinho aparecem Subir
+  e Descer sem cobrir os outros, dentro da tela e com 57 px; segurando
+  Subir, o jatinho decola (66 m/s, 17 m) e sobe a 153 m sem estolar e sem
+  perder altura (menor velocidade no ar 53,2 m/s, estol 52); Descer leva o
+  nariz de 0,30 a −0,28; fora do avião os botões somem; sem erros no
+  console. Entrou no CI.
+
+**Limites:**
+- Conferido no celular emulado, não no aparelho do proprietário.
+- A ajuda vale para o toque; no teclado e no controle o piloto ainda pode
+  estolar, como antes.
+
 ### Próximas entregas: pedidos de 04/12/2026
 
 Pedidos do proprietário em 04/12: guia de missão e mapa interativo (feitos na

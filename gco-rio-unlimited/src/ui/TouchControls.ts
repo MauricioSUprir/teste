@@ -27,6 +27,19 @@ export class TouchControls {
     if (on) this.interactBtn.classList.add("ready");
   }
 
+  private flying = false;
+
+  /** Pilotando um avião: aparecem Subir e Descer (v0.33.1). */
+  setFlying(on: boolean): void {
+    if (on === this.flying) return;
+    this.flying = on;
+    this.el.classList.toggle("flying", on);
+    if (!on) {
+      this.input.setTouchHeld("climb", false);
+      this.input.setTouchHeld("dive", false);
+    }
+  }
+
   constructor(parent: HTMLElement, private readonly input: Input, onPause: () => void) {
     this.el = document.createElement("div");
     this.el.id = "touch";
@@ -48,6 +61,8 @@ export class TouchControls {
         ${b("weapon", "t-weapon", "Arma", ICONS.weapon)}
         ${b("crouch", "t-crouch", "Agachar", ICONS.crouch)}
         ${b("camera", "t-camera", "Câmera", ICONS.camera)}
+        ${b("climb", "t-climb", "Subir", ICONS.climb, "1")}
+        ${b("dive", "t-dive", "Descer", ICONS.dive, "1")}
       </div>`;
     parent.appendChild(this.el);
     this.base = this.el.querySelector(".joy-base")!;
@@ -166,6 +181,8 @@ const ICONS = {
   brake: svg('<circle cx="12" cy="12" r="8.5"/><path d="M10 16.5V7.5h3a2.5 2.5 0 0 1 0 5h-3"/>', "in-car"),
   fire: svg('<circle cx="12" cy="12" r="7"/><circle cx="12" cy="12" r="1.6" fill="currentColor" stroke="none"/><path d="M12 2v4M12 18v4M2 12h4M18 12h4"/>'),
   sprint: svg('<path d="M5 6l6 6-6 6M12 6l6 6-6 6"/>'),
+  climb: svg('<path d="M3 17 10 11l3 3 8-8"/><path d="M15 6h6v6"/>'),
+  dive: svg('<path d="M3 7l7 6 3-3 8 8"/><path d="M15 18h6v-6"/>'),
   use: svg('<path d="M8 13V6.5a1.5 1.5 0 0 1 3 0V12M11 11.5V5a1.5 1.5 0 0 1 3 0v6.5M14 11.5V7a1.5 1.5 0 0 1 3 0v6.5c0 4-2.5 7-6 7-2.4 0-3.8-1-5-3l-2.2-3.7a1.5 1.5 0 0 1 2.5-1.6L8 13"/>', "on-foot"),
   exit: svg('<path d="M14 4H6v16h8M10 12h11M17.5 8.5 21 12l-3.5 3.5"/>', "in-car"),
   weapon: svg('<path d="M3 8.5h15.5l1.5 1.5v2h-6.5l-1 2.2h-2.6L9 19H5.4l1.2-6.5H3z" fill="currentColor" stroke-width="1.2"/>'),
