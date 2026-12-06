@@ -195,11 +195,16 @@ await shoot(1);
 await gco(() => window.__gco.clearWanted());
 dc = await cond(dId);
 const shotFire = dc.state === "fogo";
-// o jogador se afasta antes de explodir
+// o jogador se afasta antes de explodir. Explode com 8 s de jogo pegando fogo;
+// no CI lento isso chega a levar uns 4 min de relógio (a primeira explosão
+// levou 211 s), então a espera é longa e o registro mostra quanto queimou.
 await gco((y) => window.__gco.teleport(95, 27.6, y), W);
-const shotBlew = await ok(until((i) => window.__gco.carCond(i).wrecked, dId, 240_000));
+const tFire = await gco(() => window.__gco.simTime());
+const shotBlew = await ok(until((i) => { const c = window.__gco.carCond(i); return !c || c.wrecked; }, dId, 600_000));
+const dEnd = await cond(dId);
+const burnt = await gco((t) => window.__gco.simTime() - t, tFire);
 const cw = await city();
-check("39 tiros ainda não; 40 tiros: pega fogo e explode (crime do jogador)", at39 !== "fogo" && shotFire && shotBlew, `depois de 39 tiros: ${at39}; de 40: ${dc.state} · alerta ${cw.wanted}`);
+check("39 tiros ainda não; 40 tiros: pega fogo e explode (crime do jogador)", at39 !== "fogo" && shotFire && shotBlew && !!dEnd?.wrecked, `depois de 39 tiros: ${at39}; de 40: ${dc.state} · ${dEnd ? `queimou ${f1(dEnd.burning)} s de jogo, ${dEnd.state}` : "carro sumiu"} (${f1(burnt)} s de jogo esperando) · alerta ${cw.wanted}`);
 await gco(() => window.__gco.clearWanted());
 
 // ---- 7. tanque vazio: o motor morre e o carro anda só no embalo

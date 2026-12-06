@@ -135,10 +135,16 @@ await keepWanted(4);
 const shots0 = h?.shots ?? 0;
 const pHits0 = h?.playerHits ?? 0;
 await gco(() => (window.__heal = true));
-// parado embaixo dele, uns 30% dos tiros acertam: em 15 tiros, errar todos é raro (0,5%)
+// parado embaixo dele, uns 30% dos tiros acertam. Em 15 tiros, errar todos
+// acontece (0,5%: aconteceu uma vez no CI); então, sem nenhum acerto, ele
+// continua atirando até 45 (errar todos: 1 em 10 milhões).
+await gco((b) => (window.__base = b), { shots: shots0, hits: pHits0 });
 const fired = await heliUntil((h) => (h?.shots ?? 0) >= 3);
 check("aviso do atirador", await sawToast(/abriu fogo/, 20_000));
-const fired15 = await heliUntil((h) => (h?.shots ?? 0) >= 15);
+const fired15 = await heliUntil((h) => {
+  const n = (h?.shots ?? 0) - window.__base.shots;
+  return n >= 15 && ((h?.playerHits ?? 0) > window.__base.hits || n >= 45);
+}, 900_000);
 h = await heli();
 await gco(() => (window.__heal = false));
 check("com 4 estrelas, o atirador abre fogo e acerta parte dos tiros", fired && fired15 && h.playerHits - pHits0 >= 1 && h.playerHits - pHits0 < h.shots - shots0, `${h?.shots - shots0} tiros, ${h?.playerHits - pHits0} no jogador`);
