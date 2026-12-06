@@ -3878,6 +3878,115 @@ para isto. Detalhes de cada camada em `docs/design/passe-visual.md`.
 - Só três bairros têm cor própria.
 - O ar-condicionado dos prédios com varanda quase não aparece nas fotos.
 
+### Online, fase 2: tiro entre jogadores (v0.30.0, 05/12/2026)
+
+O pedido "já fez o online?" e "quando terminar o on-line pode dar o pause
+total": terminar as fases do online, uma de cada vez. A fase 2 põe o crime
+entre os próprios jogadores: tiro, soco e atropelamento.
+
+**O que mudou para o jogador:**
+- **Tiro e soco valem nos amigos,** com o mesmo dano das pessoas da cidade
+  (a cabeça vale 3×, a pistola perde força longe, parede no meio segura a
+  bala). A ajuda de mira do controle e do celular também puxa para eles.
+- **A vida cai no jogo de quem levou:** o colete segura parte, a tela fica
+  vermelha, sai sangue, e quem chega a zero vai para o hospital.
+- **Atropelar:** o carro ou a moto de um amigo que passa por cima de quem
+  está a pé machuca (acima de 7 m/s, derruba).
+- **Barra de vida** embaixo do nome de cada amigo a pé.
+- **Quem derrubou quem:** a sala inteira recebe o aviso ("Ana derrubou Beto
+  a tiro", "Você derrubou Beto no soco", "Beto caiu"), e a tela Online
+  mostra os abates e as quedas de cada um naquela sala.
+- **Ligar e desligar:** começa ligado; quem comanda a sala desliga ou liga
+  na tela Online, e todos recebem o aviso. Desligado, as balas passam pelos
+  amigos e o carro não machuca.
+
+**Como foi feito** (detalhes em `docs/design/online.md`):
+- `net/pvp.ts` (novo, puro, o servidor roda direto): golpe válido (sala com
+  o tiro ligado, os dois a pé e de pé, até 95 m para a pistola e 7 m para o
+  soco), dano até o máximo da arma (102 e 14), 8 golpes por segundo,
+  crédito por derrubar só com golpe nos últimos 10 s, atropelamento (carro
+  ou moto a até 30 m), caixa do carro e texto do aviso.
+- `net/protocol.ts`: protocolo 2 (`golpe`, `atropelado`, `caiu`, `pvp` do
+  jogo; `golpe`, `abate`, `regras` do servidor; abates e quedas na lista).
+- `net/lobby.ts`: confere o golpe e repassa só para quem levou; quem caiu
+  só cai de novo depois de um estado de pé; o placar da sala.
+- `net/RemotePlayers.ts`: o corpo de cada amigo vira alvo (`RemoteTarget`,
+  cápsula no `CombatSystem`) a pé, de pé, com o tiro ligado e a até 160 m.
+- `net/Online.ts`: manda o golpe, aplica o que chega, confere o
+  atropelamento pelo caminho do carro do amigo desde o quadro anterior e
+  guarda quem acertou antes de aplicar o dano.
+- `city/CityLife.ts` (`friendHurt`, `footing`), `core/Game.ts` (API de
+  testes `onlinePvp`, `onlineShoot`, `onlinePunch`), `ui/OnlineUi.ts` (barra
+  de vida, placar, botão de ligar e desligar).
+
+**Como foi verificado:**
+- Tipos e unidade: `tsc` sem erros; `pvp.test.ts` (novo) com as regras, as
+  salas e o tempo do crédito; `online.test.ts` e `onlineClient.test.ts`
+  com o placar e o cliente no PvP.
+- Ponta a ponta, `online.mjs` (parte 9b): 13 de 13 verificações do PvP passaram: o corpo do amigo vira alvo, o tiro tira a vida no jogo de quem levou (100 → 66), quem acertou fica guardado, a barra embaixo do nome cai, o soco tira 14 (66 → 52), quem derrubou quem e o placar, caído deixa de ser alvo, a volta do hospital com a vida cheia, o atropelamento e o crédito para o carro, o dono desliga o tiro e, desligado, a bala passa sem machucar. Na rodada com a parte 9c (v0.31.0), a suíte inteira passou: 57 de 57.
+
+**Problemas achados (e corrigidos):**
+- **O soco não acertava no teste:** o servidor ainda tinha a Ana a 8 m (o
+  teste teleportou e socou na mesma hora), mais que os 7 m do soco. O teste
+  agora leva a Ana para perto e espera o Beto ver a Ana lá antes do soco.
+- **Derrubar não dava crédito** ("Beto caiu" em vez de "Você derrubou Beto
+  a tiro", e o mesmo no atropelamento): o dano derrubava e o aviso de queda
+  saía dentro do próprio dano, antes de o jogo guardar quem acertou. Agora
+  quem acertou é guardado antes de aplicar o dano.
+- **Um teste de unidade não conferia nada** (`toBeUndefined` sem os
+  parênteses). Trocado por uma conferência de verdade.
+
+**Limites:**
+- Só a pé contra a pé; explosões não machucam os amigos; o servidor não
+  confere parede no meio (um jogo alterado acertaria através de paredes).
+- Policiais e bandidos de um jogo não atiram nos amigos, e derrubar um
+  amigo não dá estrelas.
+
+### Online, fase 3: polícia online (v0.31.0, 05/12/2026)
+
+As estrelas de cada um aparecem para a sala inteira: quem está sendo caçado
+pela polícia fica marcado para os amigos, que podem ajudar ou ficar longe.
+
+**O que mudou para o jogador:**
+- **Estrelas embaixo do nome** (★ a ★★★★★), em cima da cabeça de quem tem
+  a polícia atrás.
+- **Sirene no mapa:** no minimapa e no mapa grande, o ponto do amigo
+  procurado ganha um anel que pisca em vermelho e azul, mais rápido com
+  mais estrelas. No mapa grande, as estrelas vão ao lado do nome.
+- **Lista da sala** (tela Online): as estrelas de cada um, as suas também.
+- **Avisos para a sala:** "A polícia está atrás de Ana (2 estrelas)",
+  "Ana agora tem 4 estrelas", "Ana despistou a polícia" e "A polícia pegou
+  Ana". Quem cai no hospital tem o aviso da queda (fase 2), não da polícia.
+
+**Como foi feito** (detalhes em `docs/design/online.md`):
+- `net/protocol.ts`: as estrelas vão no estado de cada jogador (`e`, 0 a
+  5, 10 vezes por segundo) e "pego pela polícia" num bit novo de `f`
+  (`busted`). O servidor só limpa e repassa; o protocolo continua o 2.
+- `net/heat.ts` (novo, puro): o texto de cada aviso, as estrelas para o
+  nome, a cor da sirene e o `HeatWatch`, que acompanha as estrelas de cada
+  amigo (a primeira amostra não avisa; quem foi pego com estrelas conta
+  como pego quando elas zeram na saída da delegacia).
+- `net/interp.ts`: as estrelas passam pela interpolação.
+- `net/Online.ts`: confere as estrelas a cada quadro do servidor, avisa a
+  sala e põe as estrelas no mapa e na lista.
+- `core/Game.ts`: manda as próprias estrelas e o bit de pego; a API de
+  testes mostra as estrelas de cada amigo e os pontos do mapa.
+- `ui/OnlineUi.ts`, `ui/Ui.ts`, `ui/MapScreen.ts`, `ui/ui.css`: estrelas
+  no nome e na lista, anel de sirene no minimapa e no mapa grande.
+
+**Como foi verificado:**
+- Tipos e unidade: `tsc` sem erros; `heat.test.ts` (novo, 7 testes): os
+  avisos, as estrelas no nome, a sirene piscando mais rápido com mais
+  estrelas, o `HeatWatch` (primeira amostra, pego, caído, cada um com o
+  seu, quem sai) e o protocolo (estrelas e o bit de pego passando pelo
+  servidor e pela interpolação).
+- Ponta a ponta, `online.mjs` (parte 9c): 5 de 5 verificações passaram: as 3 estrelas chegam no jogo do amigo com aviso; ★★★ embaixo do nome, no mapa e na lista dos dois lados; a subida para 4 estrelas; o "despistou" apagando as estrelas do nome e do mapa; e a polícia pegando a Ana com aviso para a sala. A suíte inteira passou: 57 de 57 (b41).
+
+**Limites:**
+- A polícia continua sendo de cada um: as estrelas só são mostradas. A
+  polícia do seu jogo não persegue o amigo procurado, e ajudar um amigo
+  procurado não dá estrelas.
+
 ### Próximas entregas: pedidos de 04/12/2026
 
 Pedidos do proprietário em 04/12: guia de missão e mapa interativo (feitos na
