@@ -12,6 +12,12 @@ on:
 permissions:
   contents: read
 
+# Um envio novo no mesmo branch cancela a rodada anterior (já superada):
+# o CI fica livre para a versão mais recente.
+concurrency:
+  group: gco-ci-${{ github.ref }}
+  cancel-in-progress: true
+
 jobs:
   verificar:
     runs-on: ubuntu-latest
