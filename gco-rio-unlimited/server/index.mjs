@@ -52,14 +52,25 @@ wss.on("connection", (ws) => {
   ws.on("pong", () => (ws.alive = true));
   ws.on("message", (data, isBinary) => {
     if (isBinary) return;
-    lobby.receive(id, data.toString(), Date.now());
+    // uma mensagem que dê erro não derruba o servidor (e a sala de todo mundo): fica no registro
+    try {
+      lobby.receive(id, data.toString(), Date.now());
+    } catch (err) {
+      console.error("GCO online: erro numa mensagem", err);
+    }
   });
   ws.on("close", () => lobby.disconnect(id));
   ws.on("error", () => lobby.disconnect(id));
 });
 
 // posição de todos, 10 vezes por segundo
-setInterval(() => lobby.tick(Date.now()), 1000 / TICK_HZ);
+setInterval(() => {
+  try {
+    lobby.tick(Date.now());
+  } catch (err) {
+    console.error("GCO online: erro no tique", err);
+  }
+}, 1000 / TICK_HZ);
 // conexões que pararam de responder caem (o navegador fechou sem avisar)
 setInterval(() => {
   for (const ws of wss.clients) {

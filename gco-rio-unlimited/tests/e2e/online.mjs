@@ -54,6 +54,12 @@ const startServer = () => {
   return p;
 };
 let srv = startServer();
+// o registro do servidor fica salvo mesmo se o teste parar no meio
+process.on("exit", () => {
+  try {
+    fs.writeFileSync(path.join(OUT, "online-servidor.log"), srvLog);
+  } catch {}
+});
 const health = async () => {
   try {
     const r = await fetch(`http://localhost:${WS_PORT}/saude`);
@@ -329,19 +335,26 @@ await wait(1500);
   await A.keyboard.type("bora pro píer wasd", { delay: 40 });
   await wait(600);
   const during = await me(A);
+  const typed = await g(A, () => document.querySelector(".online-digitar input")?.value ?? null);
   await A.keyboard.press("Enter");
   const t1 = Date.now();
   const got = await until(B, () => [...document.querySelectorAll(".online-chat li")].some((li) => li.textContent === "Ana: bora pro píer wasd"), null, 30_000);
   const tGot = Date.now() - t1;
   const closed = await until(A, () => document.querySelector(".online-digitar").classList.contains("hidden"), null, 10_000);
   check("chat: T abre, Enter manda, o Beto recebe e o campo fecha", opened && got && closed, `abriu ${!!opened} em ${(tOpen / 1000).toFixed(1)} s, chegou ${!!got} em ${(tGot / 1000).toFixed(1)} s, fechou ${!!closed}`);
+  if (!got) {
+    // diagnóstico (o CI lento já falhou aqui): o que foi digitado, a situação de cada um e o fim do registro do servidor
+    const sit = (P) => g(P, () => { const o = window.__gco.online(); return { status: o?.status, erro: o?.error, chat: o?.chat?.slice(-3), toast: document.querySelector(".toast")?.textContent ?? null }; });
+    console.log("  chat, diagnóstico:", JSON.stringify({ digitado: typed, ana: await sit(A), beto: await sit(B), saude: await health() }));
+    console.log("  servidor (fim):", srvLog.slice(-1500));
+  }
   check("digitando no chat, o personagem não anda (W, A, S, D vão para o texto)", dist(before, during) < 0.2, `moveu ${dist(before, during).toFixed(2)} m`);
   const mine = await g(A, () => document.querySelector(".online-chat li:last-child")?.classList.contains("meu"));
   check("a própria mensagem aparece para a Ana também", mine === true);
   await shot(B, "7-chat");
   await g(A, () => window.__gco.onlineSay('<img src=x onerror="window.__xss=1">oi'));
   await until(B, () => (document.querySelector(".online-chat li:last-child")?.textContent ?? "").includes("oi"), null, 5000);
-  const xss = await g(B, () => ({ text: document.querySelector(".online-chat li:last-child").textContent, img: !!document.querySelector(".online-chat img"), flag: window.__xss ?? null }));
+  const xss = await g(B, () => ({ text: document.querySelector(".online-chat li:last-child")?.textContent ?? "", img: !!document.querySelector(".online-chat img"), flag: window.__xss ?? null }));
   check("texto que parece HTML aparece como texto (sem virar imagem nem rodar nada)", xss.text.includes("<img") && !xss.img && xss.flag === null, JSON.stringify(xss));
 }
 
@@ -449,7 +462,14 @@ await wait(1500);
     const fed = await until(B, () => (window.__gco.online()?.feed ?? []).includes("Você derrubou Ana com o carro"), null, 30_000);
     check("PvP: atropelada e caída, o crédito vai para o Beto (com o carro)", fed, JSON.stringify((await on(B)).feed));
   }
+  // freia antes de descer: a mais de 6 m/s o jogo não deixa sair do carro (o Beto ficava dirigindo
+  // um carro que andava sozinho até parar, e não pegava carona no 9d)
+  await B.keyboard.down("Space");
+  await until(B, () => Math.abs(window.__gco.car()?.speed ?? 0) < 1, null, 30_000);
+  await B.keyboard.up("Space");
   await g(B, () => window.__gco.exitCar());
+  const onFoot = await until(B, () => window.__gco.car() === null && !window.__gco.netState()?.v, null, 10_000);
+  check("PvP: o Beto freia e desce do carro", onFoot, JSON.stringify(await g(B, () => window.__gco.car())));
   await until(A, () => window.__gco.playerHealth() > 0 && window.__gco.state() === "playing", null, 120_000);
   // atropelada, a Ana acorda no hospital: volta para a rua
   await g(A, () => window.__gco.clearWanted());
@@ -543,7 +563,8 @@ await wait(1500);
   await g(A, () => window.__gco.arrestPlayer());
   const busted = await waitBusted();
   check("polícia online: a polícia pega a Ana e a sala fica sabendo", busted, `${JSON.stringify((await on(B)).feed.slice(-3))}, viagem ${JSON.stringify(await g(A, () => window.__gco.lastTrip()))}`);
-  await until(A, () => window.__gco.state() === "playing" && window.__gco.playerHealth() > 0, null, 60_000);
+  // a ida para a delegacia termina depois (a tela escurece e a Ana aparece lá): espera ela sair presa
+  await until(A, () => window.__gco.state() === "playing" && window.__gco.playerHealth() > 0 && ((window.__gco.netState()?.f ?? 64) & 64) === 0, null, 120_000);
   await g(A, () => window.__gco.clearWanted());
   await g(A, () => window.__gco.teleport(150, 27.6, -Math.PI / 2));
   await settle(A);
