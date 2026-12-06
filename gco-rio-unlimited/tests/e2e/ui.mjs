@@ -106,8 +106,13 @@ try {
   await pi.waitForSelector("#intro .gate", { timeout: T });
   await pi.screenshot({ path: path.join(OUT, "25-abertura-botao.png") });
   await pi.click("#intro .gate");
-  await pi.waitForFunction(() => (document.querySelector("#intro video")?.currentTime ?? 0) > 1.5, null, { timeout: T });
-  const src = await pi.evaluate(() => document.querySelector("#intro video").currentSrc.split("/").pop());
+  // lê o arquivo no mesmo instante em que vê o vídeo tocando: no CI lento a abertura pode acabar
+  // (e tirar o <video> da página) entre a espera e uma leitura separada
+  const srcHandle = await pi.waitForFunction(() => {
+    const v = document.querySelector("#intro video");
+    return v && v.currentTime > 1.5 ? (v.currentSrc || "?").split("/").pop() : false;
+  }, null, { timeout: T });
+  const src = await srcHandle.jsonValue();
   check("abertura: vídeo toca depois do toque", true, src);
   await pi.screenshot({ path: path.join(OUT, "26-abertura-video.png") });
   await visible(pi, "#title");
