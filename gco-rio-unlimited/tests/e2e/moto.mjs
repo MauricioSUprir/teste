@@ -192,11 +192,19 @@ if (tm) {
       const t = window.__gco.trafficCars().find((t) => t.id === i);
       const a = window.__gco.trafficAhead(i, 20);
       return !!t && !t.turning && !!a && a.along >= 12;
-    }, tid, 30_000));
+    }, tid, 120_000));
     const ahead = await gco((i) => window.__gco.trafficAhead(i, 20), tid);
     console.log(`  tentativa ${tries}: jogador ${ahead ? f2(ahead.along) : "?"} m à frente da moto, na faixa`);
     if (ahead) await gco((a) => window.__gco.teleport(a.x, a.z, a.yaw + Math.PI), ahead);
-    stopped = await ok(until((i) => { const t = window.__gco.trafficCars().find((t) => t.id === i); return !!t && t.speed < 0.5; }, tid, 50_000));
+    // até 15 s de jogo para ela chegar e frear (a 5,5 m/s, 20 m levam uns 4 s). Antes era
+    // 50 s de relógio: no CI lento isso dava 1 ou 2 s de jogo, ela nem chegava, e as 4
+    // tentativas recomeçavam do zero
+    const t0 = await gco(() => window.__gco.simTime());
+    await ok(until((a) => {
+      const t = window.__gco.trafficCars().find((t) => t.id === a.i);
+      return !t || t.speed < 0.5 || window.__gco.simTime() > a.t0 + 15;
+    }, { i: tid, t0 }, 600_000));
+    stopped = await gco((i) => { const t = window.__gco.trafficCars().find((t) => t.id === i); return !!t && t.speed < 0.5; }, tid);
   }
   console.log(`  moto parou na frente do jogador: ${stopped} (tentativa ${tries})`);
   const s = await veh(tid);
@@ -209,7 +217,7 @@ if (tm) {
   console.log(`  antes de apertar E: foco ${pre.focus}, moto a ${f2(pre.t?.speed)} m/s`);
   const people0 = await gco(() => window.__gco.city().people);
   await page.keyboard.press("KeyE");
-  await ok(until(() => !!window.__gco.car(), null, 20_000));
+  await ok(until(() => !!window.__gco.car(), null, 120_000));
   await simWait(0.6);
   const after = await gco((i) => ({ car: window.__gco.car(), v: window.__gco.vehicle(i), people: window.__gco.city().people, r: window.__gco.rider() }), tid);
   jack = `parou ${stopped} (tentativa ${tries}), dirigindo ${after.car?.id ?? "nada"}, piloto do trânsito ${after.v.rider}, pessoas ${people0} → ${after.people}`;
