@@ -520,7 +520,7 @@ await wait(1500);
   await until(B, (id) => window.__gco.online()?.remotes.find((r) => r.id === id)?.wanted === 0, idA, 20_000);
   // quantas vezes um aviso já apareceu (o mesmo aviso pode ter saído antes, nos tiros do 9b)
   const count = (page, text) => g(page, (t) => (window.__gco.online()?.feed ?? []).filter((l) => l === t).length, text);
-  const fedAgain = async (text, timeout = 30_000) => {
+  const fedAgain = async (text, timeout = 120_000) => {
     const n = await count(B, text);
     return () => until(B, ([t, k]) => (window.__gco.online()?.feed ?? []).filter((l) => l === t).length > k, [text, n], timeout);
   };
@@ -533,7 +533,7 @@ await wait(1500);
   // a polícia começa a caçar a Ana: 3 estrelas
   const waitStart = await fedAgain("A polícia está atrás de Ana (3 estrelas)");
   await g(A, () => window.__gco.setWanted(3));
-  const got = await until(B, (id) => window.__gco.online()?.remotes.find((r) => r.id === id)?.wanted === 3, idA, 20_000);
+  const got = await until(B, (id) => window.__gco.online()?.remotes.find((r) => r.id === id)?.wanted === 3, idA, 120_000);
   const fedStart = await waitStart();
   const toastStart = /A polícia está atrás de Ana/.test(await toastOf(B));
   check("polícia online: as 3 estrelas da Ana chegam no jogo do Beto, com aviso", got && fedStart && toastStart, `estrelas ${await g(B, starsOf, idA)}, aviso ${JSON.stringify((await on(B)).feed.slice(-3))}, toast "${await toastOf(B)}"`);
@@ -541,7 +541,7 @@ await wait(1500);
     const el = [...document.querySelectorAll(".online-tag")].find((t) => t.firstElementChild?.textContent === "Ana");
     const s = el?.querySelector(".estrelas");
     return !!s && s.textContent === "★★★" && !s.classList.contains("hidden");
-  }, null, 10_000);
+  }, null, 120_000);
   const ob = await on(B);
   const mk = ob.markers.find((m) => m.name === "Ana");
   const rost = ob.roster.find((r) => r.id === idA);
@@ -559,13 +559,14 @@ await wait(1500);
   const tagGone = await until(B, () => {
     const el = [...document.querySelectorAll(".online-tag")].find((t) => t.firstElementChild?.textContent === "Ana");
     return !!el?.querySelector(".estrelas")?.classList.contains("hidden");
-  }, null, 10_000);
+  }, null, 120_000);
   const mk0 = (await on(B)).markers.find((m) => m.name === "Ana");
   check("polícia online: a Ana despista a polícia; as estrelas somem do nome e do mapa", lost && tagGone && mk0?.wanted === 0, JSON.stringify({ feed: (await on(B)).feed.slice(-3), tag: await tagStars(), mapa: mk0 }));
-  // pega: 2 estrelas e a polícia leva a Ana para a delegacia
+  // pega: 2 estrelas e a polícia leva a Ana para a delegacia (no CI lento, o aviso chegou
+  // logo depois de 90 s de relógio; espera até 5 min)
   await g(A, () => window.__gco.setWanted(2));
-  await until(B, (id) => window.__gco.online()?.remotes.find((r) => r.id === id)?.wanted === 2, idA, 20_000);
-  const waitBusted = await fedAgain("A polícia pegou Ana", 90_000);
+  await until(B, (id) => window.__gco.online()?.remotes.find((r) => r.id === id)?.wanted === 2, idA, 120_000);
+  const waitBusted = await fedAgain("A polícia pegou Ana", 300_000);
   await g(A, () => window.__gco.arrestPlayer());
   const busted = await waitBusted();
   check("polícia online: a polícia pega a Ana e a sala fica sabendo", busted, `${JSON.stringify((await on(B)).feed.slice(-3))}, viagem ${JSON.stringify(await g(A, () => window.__gco.lastTrip()))}`);
