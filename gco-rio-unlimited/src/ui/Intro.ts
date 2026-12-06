@@ -89,21 +89,23 @@ export class Intro {
    */
   private watchStall(): void {
     let last = -1;
-    let still = 0;
+    // conta pelo relógio, não por batidas: com o jogo carregando junto, o
+    // aparelho lento atrasa cada batida e "8 batidas" viravam 40 s ou mais
+    let movedAt = performance.now();
     const id = window.setInterval(() => {
       if (!this.finish) return window.clearInterval(id);
       const t = this.video.currentTime;
+      const now = performance.now();
       if (t > last + 0.05) {
         last = t;
-        still = 0;
+        movedAt = now;
         return;
       }
-      still++;
-      if (still >= STALL_SKIP_S) {
+      if (now - movedAt >= STALL_SKIP_S * 1000) {
         window.clearInterval(id);
         this.close();
       }
-    }, 1000);
+    }, 500);
   }
 
   /** Alguns ambientes recusam vídeo por endereço direto; tenta de novo pelo conteúdo baixado. */
