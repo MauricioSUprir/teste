@@ -1,0 +1,16 @@
+{
+  "name": "gco-rio-online",
+  "private": true,
+  "version": "0.28.0",
+  "description": "GCO: Rio Unlimited - servidor do modo online (salas, posições e chat)",
+  "type": "module",
+  "engines": {
+    "node": ">=22.18"
+  },
+  "scripts": {
+    "start": "node index.mjs"
+  },
+  "dependencies": {
+    "ws": "8.23.1"
+  }
+}
