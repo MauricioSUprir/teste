@@ -2564,6 +2564,18 @@ export class Game {
         }
         return best;
       },
+      /**
+       * Trânsito de rua nos testes: liga ou desliga o surgimento de carros e
+       * tira os civis a até `r` m do jogador (um carro do trânsito parado na
+       * frente travava o teste da carona). Devolve quantos tirou.
+       */
+      streetTraffic: (on: boolean, r = 0) => {
+        const t = this.city.traffic;
+        if (!t) return 0;
+        t.enabled = on;
+        const f = this.player.feet;
+        return r > 0 ? t.clearNear(f.x, f.z, r) : 0;
+      },
       /** Carros do trânsito: posição, altura do chão embaixo, via e velocidade (testes da região). */
       trafficCars: () =>
         (this.city.traffic?.cars ?? []).map((c) => ({

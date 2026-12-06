@@ -616,6 +616,18 @@ export class TrafficSystem {
     }
   }
 
+  /** Testes: tira os carros civis a até `r` m de (x, z) (as viaturas ficam); quantos tirou. */
+  clearNear(x: number, z: number, r: number): number {
+    let n = 0;
+    for (let i = this.cars.length - 1; i >= 0; i--) {
+      const c = this.cars[i]!;
+      if (c.chase || Math.hypot(c.v.position.x - x, c.v.position.z - z) >= r) continue;
+      this.dropCar(i);
+      n++;
+    }
+    return n;
+  }
+
   private dropCar(i: number): void {
     const c = this.cars[i]!;
     if (c.lock >= 0 && this.locks.get(c.lock) === c.v) this.locks.delete(c.lock);

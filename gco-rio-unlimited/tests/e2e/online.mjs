@@ -610,7 +610,9 @@ await wait(1500);
   const s1 = await g(A, (id) => window.__gco.onlineShoot(id), idB);
   await wait(1500);
   check("carona: o tiro da Ana não acerta quem está de carona", s1?.hit !== `online-${idB}` && (await g(B, () => window.__gco.playerHealth())) === 100, JSON.stringify(s1));
-  // a Ana anda: o Beto vai junto (posição e câmera)
+  // a Ana anda: o Beto vai junto (posição e câmera). Sem trânsito na frente:
+  // uma van do trânsito parada à frente já travou o carro da Ana aqui (6,8 m em 5 min)
+  const cleared = await g(A, () => window.__gco.streetTraffic(false, 150));
   const b0 = await me(B);
   await A.keyboard.down("KeyW");
   const moved = await until(B, ([x0, z0]) => {
@@ -622,13 +624,14 @@ await wait(1500);
   await A.keyboard.down("KeyS");
   await until(A, () => Math.abs(window.__gco.car()?.speed ?? 0) < 1.5, null, 120_000);
   await A.keyboard.up("KeyS");
+  await g(A, () => window.__gco.streetTraffic(true));
   const carB = (await remote(B, idA))?.car;
   const pB = await me(B);
   const camB = await g(B, () => window.__gco.cameraPose());
   const along = carB ? Math.hypot(pB.x - carB.x, pB.z - carB.z) : null;
   const camGap = carB ? Math.hypot(camB.x - carB.x, camB.z - carB.z) : null;
   const sentB = await g(B, () => window.__gco.netState?.() ?? null);
-  check("carona: a Ana dirige e o Beto vai junto (o jogador e a câmera seguem o carro)", moved && along !== null && along < 3 && camGap !== null && camGap < 16, `andou ${f1(dist(pB, b0))} m, jogador a ${f1(along)} m do carro, câmera a ${f1(camGap)} m, estado ${JSON.stringify(sentB && { c: sentB.c, v: sentB.v })}`);
+  check("carona: a Ana dirige e o Beto vai junto (o jogador e a câmera seguem o carro)", moved && along !== null && along < 3 && camGap !== null && camGap < 16, `andou ${f1(dist(pB, b0))} m, jogador a ${f1(along)} m do carro, câmera a ${f1(camGap)} m, estado ${JSON.stringify(sentB && { c: sentB.c, v: sentB.v })}, ${cleared} carros do trânsito tirados da frente`);
   await shot(B, "9d-carona");
   // desce com E, do lado do passageiro
   await settle(B);
