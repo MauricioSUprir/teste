@@ -46,11 +46,13 @@ wss.on("connection", (ws) => {
   const send = (msg) => {
     if (ws.readyState === ws.OPEN) ws.send(JSON.stringify(msg));
   };
-  const id = lobby.connect(send, () => ws.close(1008, "servidor"), Date.now());
+  const id = lobby.connect(send, () => ((ws.dropReason = "fechada pela sala (lotado ou mensagens demais)"), ws.close(1008, "servidor")), Date.now());
   if (id === null) return;
   ws.alive = true;
   ws.on("pong", () => (ws.alive = true));
   ws.on("message", (data, isBinary) => {
+    // quem está mandando mensagem está vivo, mesmo que o pong atrase
+    ws.alive = true;
     if (isBinary) return;
     // uma mensagem que dê erro não derruba o servidor (e a sala de todo mundo): fica no registro
     try {
@@ -59,7 +61,12 @@ wss.on("connection", (ws) => {
       console.error("GCO online: erro numa mensagem", err);
     }
   });
-  ws.on("close", () => lobby.disconnect(id));
+  // toda conexão que fecha fica no registro, com o código (1000/1001: o jogo saiu; 1006: caiu sem aviso;
+  // 1008: o servidor fechou; 1009: mensagem grande demais) e o motivo, quando foi o servidor
+  ws.on("close", (code) => {
+    lobby.disconnect(id);
+    console.log(`GCO online: conexão ${id} fechou (código ${code}${ws.dropReason ? `, ${ws.dropReason}` : ""})`);
+  });
   ws.on("error", () => lobby.disconnect(id));
 });
 
@@ -75,6 +82,7 @@ setInterval(() => {
 setInterval(() => {
   for (const ws of wss.clients) {
     if (!ws.alive) {
+      ws.dropReason = "sem resposta ao ping em 20 s";
       ws.terminate();
       continue;
     }

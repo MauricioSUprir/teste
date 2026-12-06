@@ -285,7 +285,9 @@ RemotePlayers: buffer + interpolação (200 ms atrás) → corpo, veículo, nome
     para uma máquina local.
   - No site, vale o endereço do Render (ou `VITE_ONLINE_URL` no build).
 - **Conexões que pararam de responder** caem: o servidor manda um ping a
-  cada 20 s.
+  cada 20 s; quem não respondeu ao anterior nem mandou nenhuma mensagem
+  desde então cai. Toda conexão que fecha fica no registro do servidor, com
+  o código e, quando foi o servidor, o motivo.
 - **Sem conta e sem senha:** o servidor não guarda nada em disco. As salas
   vivem na memória e somem quando ficam vazias ou quando o servidor
   reinicia.
