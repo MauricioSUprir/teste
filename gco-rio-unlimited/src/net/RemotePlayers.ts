@@ -19,6 +19,7 @@ import { aircraftSpecById, parkedState } from "../air/flight";
 import type { CombatSystem, Target } from "../combat/CombatSystem";
 import type { WeaponSpec } from "../combat/ballistics";
 import { SnapshotBuffer } from "./interp.ts";
+import { rideHolds } from "./ride.ts";
 import { FLAG, type HitWeapon, type NetState, type NetVehicle, PLAYER_COLORS, type PlayerInfo } from "./protocol.ts";
 
 /** Corpo na moto e no barco: o mesmo ajuste do jogador (pés do esqueleto em relação ao banco). */
@@ -45,6 +46,8 @@ export interface RemoteHost {
   combat?(): CombatSystem | null;
   /** Este jogador acertou um amigo (o online avisa o servidor). */
   hitFriend?(id: number, weapon: HitWeapon, damage: number, head: boolean): void;
+  /** Carona (v0.32.0): onde está agora o carro de quem dirige (este jogador ou um amigo), ou null. */
+  rideCar?(driver: number): { x: number; z: number } | null;
 }
 
 /**
@@ -90,6 +93,8 @@ export class RemotePlayer {
   info: PlayerInfo;
   /** O estado desenhado agora (ou null antes do primeiro). */
   shown: NetState | null = null;
+  /** De carona no carro de alguém (e o carro está mesmo ali): corpo e nome escondidos, não é alvo. */
+  riding = false;
   avatar: PlayerAvatar | null = null;
   private outfit = -1;
   car: Vehicle | null = null;
@@ -116,7 +121,7 @@ export class RemotePlayer {
   /** Onde fica o nome (acima da cabeça, ou do veículo). */
   tagPosition(): Vector3 | null {
     const s = this.shown;
-    if (!s) return null;
+    if (!s || this.riding) return null;
     const v = s.v;
     if (!v) return new Vector3(s.x, s.y + TAG_HEIGHT, s.z);
     const lift = v.k === "carro" ? 2.4 : v.k === "moto" ? 2.3 : v.k === "barco" ? 3.6 : 5.5;
@@ -135,6 +140,7 @@ export class RemotePlayer {
     this.runOverWait = Math.max(0, this.runOverWait - dt);
     const s = this.buffer.sample(t);
     this.shown = s;
+    this.riding = !!s && s.c !== undefined && rideHolds(s, host.rideCar?.(s.c) ?? null);
     this.updateTarget(host, s, eye, pvp);
     if (!s) return;
     const lib = host.characters();
@@ -154,6 +160,11 @@ export class RemotePlayer {
     if (!dead && a.dead) a.revive();
     a.armed = (s.f & FLAG.armed) !== 0 && !s.v;
     a.aiming = (s.f & FLAG.aiming) !== 0 && a.armed;
+    if (!s.v && this.riding) {
+      // de carona: no carro do amigo, escondido como quem dirige
+      a.setVisible(false);
+      return;
+    }
     if (!s.v) {
       a.setVisible(true);
       a.root.position.set(s.x, s.y, s.z);
@@ -177,7 +188,7 @@ export class RemotePlayer {
         tg.onHit = (w, n, head) => host.hitFriend?.(this.info.id, w, n, head);
       }
     }
-    const on = !!s && !!this.avatar && pvp && !s.v && !(s.f & FLAG.dead) && s.hp > 0 && Math.hypot(s.x - eye.x, s.z - eye.z) < TARGET_FAR;
+    const on = !!s && !!this.avatar && pvp && !s.v && !this.riding && !(s.f & FLAG.dead) && s.hp > 0 && Math.hypot(s.x - eye.x, s.z - eye.z) < TARGET_FAR;
     tg.active = on;
     if (!s || !on) {
       tg.feet.set(0, -500, 0);

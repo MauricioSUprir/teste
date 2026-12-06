@@ -75,6 +75,8 @@ export interface NetState {
   v: NetVehicle | null;
   /** Estrelas da polícia deste jogador (0 a 5; v0.31.0). */
   e?: number;
+  /** De carona no carro deste jogador (número dele na sala; v0.32.0). */
+  c?: number;
   /** Hora do dia (0 a 24) e clima de quem manda o relógio da sala (o dono). */
   h?: number;
   w?: string;
@@ -233,6 +235,7 @@ export function cleanState(raw: unknown): NetState | null {
     v: cleanVehicle(s.v),
   };
   if (typeof s.e === "number" && Number.isFinite(s.e)) out.e = Math.round(num(s.e, 0, 5));
+  if (typeof s.c === "number" && Number.isInteger(s.c) && s.c > 0 && s.c < 2 ** 31) out.c = s.c;
   if (typeof s.h === "number" && Number.isFinite(s.h)) out.h = r2(((s.h % 24) + 24) % 24);
   if (typeof s.w === "string" && /^[a-z-]{1,16}$/.test(s.w)) out.w = s.w;
   return out;

@@ -47,6 +47,19 @@ Android e iOS com o mesmo código.
 
 ## Estado atual
 
+**v0.32.0 (06/12/2026), online, fase 4 "carona":** pegar carona no
+carro de um amigo.
+- **Subir:** a pé, perto do carro parado de um amigo, aparece "Pegar carona
+  com Ana"; E (no celular, Usar) sobe. Cabem três de carona.
+- **Ir junto:** quem dirige continua dirigindo; quem vai de carona tem a
+  câmera atrás do carro e anda com ele pela cidade.
+- **Descer:** E desce do lado do passageiro (com o carro devagar). Se quem
+  dirige sai do carro ou da sala, quem está de carona desce junto.
+- **Avisos** de quem subiu e desceu; a lista da sala mostra quem vai de
+  carona com quem. De carona, ninguém leva tiro de amigo.
+- **Limites:** só no carro (moto, barco e avião não); de carona não dá para
+  atirar de dentro do carro.
+
 **v0.31.0 (05/12/2026), online, fase 3 "polícia online":** as estrelas
 de cada um aparecem para a sala.
 - **Embaixo do nome:** quem tem a polícia atrás mostra as estrelas (★ a

@@ -11,7 +11,8 @@
 // vida cai no jogo de quem levou, a barra embaixo do nome, quem derrubou quem
 // e o placar; o dono desliga o tiro); a polícia online (as estrelas de um
 // aparecem para o outro embaixo do nome, no mapa e na lista, com aviso quando
-// a polícia começa, aperta, larga ou pega alguém); sair da sala; o dono saindo e a sala passando
+// a polícia começa, aperta, larga ou pega alguém); a carona (E no carro do
+// amigo, ir junto, descer, e descer junto quando o amigo sai do carro); sair da sala; o dono saindo e a sala passando
 // adiante; código que não existe; o servidor caindo; sem erros no console;
 // e, num terceiro jogo (Caio), o caminho pelo menu inicial: Online, Criar sala e Jogar.
 // Uso: npm run build && node tests/e2e/online.mjs  (precisa de npm ci --prefix server)
@@ -546,6 +547,83 @@ await wait(1500);
   await g(A, () => window.__gco.clearWanted());
   await g(A, () => window.__gco.teleport(150, 27.6, -Math.PI / 2));
   await settle(A);
+}
+
+// 9d. carona (v0.32.0): o Beto sobe no carro da Ana (E), vai junto e desce
+{
+  const roster = (await on(A)).roster;
+  const idA = roster.find((r) => r.name === "Ana").id;
+  const idB = roster.find((r) => r.name === "Beto").id;
+  const remote = (page, id) => g(page, (i) => window.__gco.online()?.remotes.find((r) => r.id === i) ?? null, id);
+  for (const p of [A, B]) {
+    await g(p, () => window.__gco.clearWanted());
+    await g(p, () => window.__gco.setHealth(100));
+  }
+  await g(A, () => window.__gco.teleport(150, 27.6, Math.PI / 2));
+  await settle(A);
+  await g(A, () => window.__gco.spawnCar(1, 4, true));
+  const c0 = await g(A, () => window.__gco.car());
+  // o Beto chega do lado do carro, olhando para ele
+  await g(B, ([x, z]) => window.__gco.teleport(x, z - 2.6, 0), [c0.x, c0.z]);
+  await settle(B);
+  const offered = await until(B, (id) => window.__gco.online()?.rideOffer?.id === id && /Pegar carona com Ana/.test(document.querySelector(".prompt span")?.textContent ?? ""), idA, 30_000);
+  check("carona: perto do carro da Ana, o Beto vê o aviso \"Pegar carona com Ana\"", offered, JSON.stringify({ oferta: (await on(B)).rideOffer, aviso: await g(B, () => document.querySelector(".prompt span")?.textContent) }));
+  await B.keyboard.press("KeyE");
+  const rode = await until(B, (id) => window.__gco.online()?.ride?.id === id && window.__gco.online().ride.car, idA, 20_000);
+  const told = await until(A, () => (window.__gco.online()?.feed ?? []).includes("Beto pegou carona com você"), null, 20_000);
+  check("carona: E sobe no carro da Ana e a Ana recebe o aviso", rode && told, JSON.stringify({ beto: (await on(B)).ride, ana: (await on(A)).feed.slice(-2) }));
+  const hidden = await until(A, (id) => {
+    const r = window.__gco.online()?.remotes.find((x) => x.id === id);
+    const tag = [...document.querySelectorAll(".online-tag")].find((t) => t.firstElementChild?.textContent === "Beto");
+    return !!r && r.riding && r.rideWith !== null && !r.target.active && r.avatar && !r.avatar.visible && (!tag || tag.classList.contains("hidden"));
+  }, idB, 20_000);
+  const listA = (await on(A)).roster.find((r) => r.id === idB);
+  const listB = (await on(B)).roster.find((r) => r.id === idB);
+  check("carona: no jogo da Ana, o Beto vai dentro do carro (corpo e nome escondidos, não é alvo) e a lista mostra a carona", hidden && listA?.ride === "você" && listB?.ride === "Ana", JSON.stringify({ remoto: await remote(A, idB), listaDaAna: listA, listaDoBeto: listB }));
+  // de carona não leva tiro
+  const s1 = await g(A, (id) => window.__gco.onlineShoot(id), idB);
+  await wait(1500);
+  check("carona: o tiro da Ana não acerta quem está de carona", s1?.hit !== `online-${idB}` && (await g(B, () => window.__gco.playerHealth())) === 100, JSON.stringify(s1));
+  // a Ana anda: o Beto vai junto (posição e câmera)
+  const b0 = await me(B);
+  await A.keyboard.down("KeyW");
+  const moved = await until(B, ([x0, z0]) => {
+    const p = window.__gco.player();
+    return Math.hypot(p.x - x0, p.z - z0) > 20;
+  }, [b0.x, b0.z], 60_000);
+  await A.keyboard.up("KeyW");
+  await A.keyboard.down("Space");
+  await until(A, () => Math.abs(window.__gco.car()?.speed ?? 0) < 0.5, null, 30_000);
+  await A.keyboard.up("Space");
+  const carB = (await remote(B, idA))?.car;
+  const pB = await me(B);
+  const camB = await g(B, () => window.__gco.cameraPose());
+  const along = carB ? Math.hypot(pB.x - carB.x, pB.z - carB.z) : null;
+  const camGap = carB ? Math.hypot(camB.x - carB.x, camB.z - carB.z) : null;
+  const sentB = await g(B, () => window.__gco.netState?.() ?? null);
+  check("carona: a Ana dirige e o Beto vai junto (o jogador e a câmera seguem o carro)", moved && along !== null && along < 3 && camGap !== null && camGap < 16, `andou ${f1(dist(pB, b0))} m, jogador a ${f1(along)} m do carro, câmera a ${f1(camGap)} m, estado ${JSON.stringify(sentB && { c: sentB.c, v: sentB.v })}`);
+  await shot(B, "9d-carona");
+  // desce com E, do lado do passageiro
+  await settle(B);
+  await B.keyboard.press("KeyE");
+  const off = await until(B, () => window.__gco.online()?.ride === null, null, 20_000);
+  const pOff = await me(B);
+  const carNow = (await remote(B, idA))?.car;
+  const toldOff = await until(A, () => (window.__gco.online()?.feed ?? []).includes("Beto desceu do seu carro"), null, 20_000);
+  const back = await until(A, (id) => {
+    const r = window.__gco.online()?.remotes.find((x) => x.id === id);
+    return !!r && !r.riding && r.avatar?.visible;
+  }, idB, 20_000);
+  const gapOff = carNow ? Math.hypot(pOff.x - carNow.x, pOff.z - carNow.z) : null;
+  check("carona: E desce ao lado do carro, a Ana recebe o aviso e o Beto volta a aparecer a pé", off && gapOff !== null && gapOff > 0.8 && gapOff < 4.5 && toldOff && back, `a ${f1(gapOff)} m do carro, ${JSON.stringify((await on(A)).feed.slice(-2))}`);
+  // a Ana sai do carro com o Beto dentro: o Beto desce junto
+  const again = await g(B, (id) => window.__gco.onlineRide(id), idA);
+  await until(B, () => !!window.__gco.online()?.ride, null, 10_000);
+  await until(A, (id) => !!window.__gco.online()?.remotes.find((x) => x.id === id)?.riding, idB, 20_000);
+  await g(A, () => window.__gco.exitCar());
+  const dropped = await until(B, () => window.__gco.online()?.ride === null && /Ana saiu do carro/.test(document.querySelector(".toast")?.textContent ?? ""), null, 30_000);
+  const pDrop = await me(B);
+  check("carona: a Ana sai do carro e o Beto desce junto, a pé, com aviso", /De carona com Ana/.test(again) && dropped && pDrop.y > -1, `"${again}", Beto em ${f1(pDrop.x)}, ${f1(pDrop.y)}, ${f1(pDrop.z)}, toast "${await toastOf(B)}"`);
 }
 
 // 10. Beto sai da sala pelo menu

@@ -124,6 +124,38 @@ com amigos". A fase 2, tiro entre jogadores, entrou na v0.30.0.
 - **A polícia continua sendo de cada um:** as estrelas só são mostradas. A
   polícia do seu jogo não persegue o amigo procurado.
 
+## Fase 4: carona (v0.32.0)
+
+**O que o jogador faz:**
+- **Pega carona no carro de um amigo:** a pé, perto do carro dele (até
+  4,2 m do meio do carro) e com o carro parado ou quase, aparece "Pegar
+  carona com Ana"; E (no celular, Usar) sobe. Cabem três de carona.
+- **Vai junto:** quem dirige continua dirigindo; quem vai de carona tem a
+  câmera atrás do carro (gira com o mouse ou o dedo) e anda com ele pela
+  cidade (o mapa, o minimapa e o carregamento dos bairros seguem o carro).
+- **Desce com E,** do lado do passageiro (com o carro devagar; rápido, o
+  aviso pede para o amigo parar). Se quem dirige sai do carro ou da sala,
+  quem está de carona desce junto, com aviso.
+- **Avisos:** "Beto pegou carona com você", "Beto desceu do seu carro"
+  (para os outros: "Beto pegou carona com Ana"). A lista da sala mostra
+  "de carona com Ana".
+- **De carona não leva tiro de amigo nem é atropelado,** como quem está
+  dentro de um veículo.
+
+**Como funciona:**
+- **Quem vai de carona segue o carro do amigo como ele chega pela rede** (o
+  mesmo carro desenhado no seu jogo) e manda no estado o número de quem
+  dirige (`c`), no lugar do carro, sem veículo próprio.
+- **Os outros escondem o corpo e o nome** de quem está de carona (como o de
+  quem dirige), mas só se o carro de quem dirige está a até 40 m de onde
+  quem vai de carona diz estar. Sem isso, um jogo alterado ficaria
+  invisível dizendo que está de carona.
+- **O servidor** só limpa o número (inteiro positivo) e recusa tiro de e em
+  quem está de carona, e atropelamento de quem está de carona. O protocolo
+  continua o 2.
+- **Regras puras em `src/net/ride.ts`** (pode subir, a carona vale, avisos
+  `RideWatch`), com testes de unidade.
+
 ## Como funciona
 
 ```
@@ -176,6 +208,7 @@ RemotePlayers: buffer + interpolação (200 ms atrás) → corpo, veículo, nome
   cria ou entra na sala, manda o estado e o chat, avisa quando cai.
 - `src/net/RemotePlayers.ts`: os outros jogadores em 3D (corpo, carro, moto,
   barco, avião).
+- `src/net/ride.ts`: a carona (pode subir, a carona vale, avisos). Puro.
 - `src/net/heat.ts`: a polícia online (aviso quando as estrelas de um amigo
   mudam, estrelas no nome, pisca de sirene no mapa). Puro; só o jogo usa.
 - `src/net/Online.ts`: junta as partes. Manda o estado, aplica a hora e o
@@ -230,7 +263,13 @@ RemotePlayers: buffer + interpolação (200 ms atrás) → corpo, veículo, nome
   cada um aparecem para os outros (fase 3), mas a polícia do seu jogo só
   persegue você: ajudar um amigo procurado não dá estrelas, e atirar na
   polícia do amigo não é possível (ela não existe no seu jogo). Não dá para
-  entrar no carro do amigo nem fazer missão junto.
+  fazer missão da história junto.
+- **Carona (fase 4):**
+  - Só no carro. Na moto, no barco e no avião do amigo não dá.
+  - Quem vai de carona não atira de dentro do carro.
+  - Quem vai de carona vê o carro do amigo com o atraso da rede (uns 0,2 s
+    mais a demora até o servidor); numa batida, o carro pode dar um pulo.
+  - Dois pedindo carona ao mesmo tempo no último lugar podem subir os dois.
 - **Conexão que cai não volta sozinha:** é preciso entrar na sala de novo
   pelo menu. Se todos saem, a sala some e o código deixa de valer.
 - **Servidor gratuito:**
@@ -252,7 +291,8 @@ RemotePlayers: buffer + interpolação (200 ms atrás) → corpo, veículo, nome
 
 1. **PvP:** feito na v0.30.0 (fase 2, acima).
 2. **Polícia online:** feito na v0.31.0 (fase 3, acima).
-3. **Entrar no carro do amigo:** de carona, ou dirigindo.
+3. **Entrar no carro do amigo:** carona feita na v0.32.0 (fase 4, acima).
+   Dirigir o carro do amigo não foi feito.
 4. **Crimes e assaltos em grupo:** missões feitas juntos, com o dinheiro
    dividido.
 

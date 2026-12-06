@@ -75,6 +75,7 @@ import type { PlayerAvatar } from "../player/PlayerAvatar";
 import { poseRider } from "../player/riderPose";
 import { type ChatLine, DEFAULT_ONLINE_URL, Online } from "../net/Online";
 import { FLAG, type NetState, type NetVehicle } from "../net/protocol";
+import { RIDE_MAX_SPEED, RIDE_REACH } from "../net/ride";
 import type { Character, CharacterLibrary } from "../characters/CharacterLibrary";
 import { PRAIA } from "../world/orla/praia";
 
@@ -145,6 +146,27 @@ export class Game {
   characters: CharacterLibrary | null = null;
   /** Online (v0.28.0): criado quando o jogador abre o menu Online. */
   online: Online | null = null;
+  /**
+   * Carona (v0.32.0): o aviso "Pegar carona com …" no carro de amigo mais
+   * perto. Um só, que vai para o carro da vez a cada quadro a pé.
+   */
+  private readonly rideOffer: {
+    id: string;
+    radius: number;
+    priority: number;
+    position: { x: number; y: number; z: number };
+    target: { id: number; name: string } | null;
+    getPrompt(): string | null;
+    interact(): string;
+  } = {
+    id: "carona",
+    radius: RIDE_REACH,
+    priority: 1,
+    position: { x: 0, y: -999, z: 0 },
+    target: null,
+    getPrompt: () => (this.rideOffer.target ? `Pegar carona com ${this.rideOffer.target.name}` : null),
+    interact: () => this.startRide(),
+  };
   private charactersPromise: Promise<CharacterLibrary | null> = Promise.resolve(null);
   /** Pessoas montadas pela vitrine dos testes. */
   private readonly vitrine: Character[] = [];
@@ -449,10 +471,12 @@ export class Game {
       hour: () => this.clockHour,
       setHour: (h) => this.setHour(h),
       haptic: (e) => this.haptics.play(e),
-      piloting: () => !!this.aircraft.driven || !!this.boats.driven,
+      // de carona no carro de um amigo conta como pilotando (nem a pé, nem dirigindo)
+      piloting: () => !!this.aircraft.driven || !!this.boats.driven || !!this.online?.ride,
       exitPiloted: (force) => {
         this.exitAircraft(force);
         this.exitBoat(force);
+        this.exitRide(true);
       },
       seaEscape: (seen) => {
         const b = this.boats.driven;
@@ -636,6 +660,13 @@ export class Game {
       this.vehicles.fixedStep(dt, this.player.feet);
       return;
     }
+    if (this.online?.ride) {
+      // de carona: o jogador vai junto com o carro do amigo (cidade, mapa e carregamento por pedaços seguem o carro)
+      const rc = this.online.rideCar();
+      if (rc) this.player.teleport(rc.position);
+      this.vehicles.fixedStep(dt, this.player.feet);
+      return;
+    }
     this.vehicles.fixedStep(dt, this.player.feet);
     // a pé (o carro pode ter sumido sem passar pela saída: garagem, prisão)
     this.player.setDriving(false);
@@ -749,6 +780,11 @@ export class Game {
       if (this.settings.dynamicResolution && this.dynRes.update(frameMs, dt)) this.applyRenderScale();
       return;
     }
+    if (this.online?.ride) {
+      this.rideUpdate(dt, look, playing);
+      if (this.settings.dynamicResolution && this.dynRes.update(frameMs, dt)) this.applyRenderScale();
+      return;
+    }
     const feet = this.player.feet;
     this.rig.update(dt, look, {
       feet,
@@ -797,6 +833,8 @@ export class Game {
       } else {
         const wasPanel = this.panelPrompt !== null;
         this.panelPrompt = null;
+        // carona: o aviso vai para o carro de amigo mais perto
+        this.placeRideOffer(feet);
         // o texto do aviso pode mudar sem mudar o alvo (ex.: carro chegou ao elevador da oficina)
         this.interaction.update(feet, fwd);
         const text = this.interaction.focused?.getPrompt() ?? null;
@@ -922,9 +960,14 @@ export class Game {
         // levar tiro de amigo: jogando ou com o menu aberto (o online não pausa), fora das cenas da história
         hurt: (damage, from, weapon, head) => !!this.city && this.city.friendHurt(damage, new Vector3(from.x, from.y, from.z), weapon, head, (this.state === "playing" || this.state === "paused") && !this.story?.inScene),
         footing: () => this.city?.footing() ?? null,
+        drivenCar: () => {
+          const c = this.vehicles.driven;
+          return c && !c.isMoto ? { x: c.position.x, z: c.position.z } : null;
+        },
       },
       this.onlineUrl(),
     );
+    this.interaction.register(this.rideOffer);
     // caiu (hospital): a sala fica sabendo, com quem derrubou
     this.bus.on("player:down", ({ reason }) => {
       if (reason === "hospital") this.online?.down();
@@ -1004,6 +1047,27 @@ export class Game {
     } else if (plane) {
       const s = plane.state;
       v = { k: "aviao", id: plane.spec.id, c: [1, 1, 1], x: s.x, y: s.y, z: s.z, yaw: s.yaw, pitch: s.pitch, roll: s.roll, sp: s.speed, st: s.gear };
+    }
+    // de carona: no lugar do carro do amigo, sem veículo próprio, com o número de quem dirige
+    const ride = this.online?.ride ?? null;
+    const rc = ride ? this.online!.rideCar() : null;
+    if (ride && rc) {
+      return {
+        x: rc.position.x,
+        y: rc.position.y,
+        z: rc.position.z,
+        yaw: rc.yaw,
+        sp: 0,
+        vy: 0,
+        f: f & (FLAG.dead | FLAG.busted),
+        o: this.city?.commerce.outfit ?? 0,
+        hp: pc ? pc.health : 100,
+        v: null,
+        c: ride.id,
+        e: this.city?.wanted.level ?? 0,
+        h: this.clockHour,
+        w: this.climate.weather.kind,
+      };
     }
     return {
       x: feet.x,
@@ -1513,12 +1577,28 @@ export class Game {
     this.player.setDriving(false);
     if (v.isMoto) this.unseatRider();
     if (this.headlight) this.headlight.intensity = 0;
+    const spot = this.exitSpot(v, thrown, false);
+    this.player.teleport(new Vector3(spot.x, Math.max(0.15, v.position.y + 0.1), spot.z), v.yaw);
+    this.rig.leaveVehicle();
+    this.rig.yaw = v.yaw;
+    this.avatar.yaw = v.yaw;
+    this.bus.emit("vehicle:state", { driving: false });
+    this.audio.updateEngine(false, 0, 0);
+  }
+
+  /**
+   * Onde descer do carro: do lado do motorista (esquerdo) ou, de carona, do
+   * passageiro (direito); bloqueado, do outro lado ou atrás. `thrown` (m):
+   * jogado da moto para a frente.
+   */
+  private exitSpot(v: Vehicle, thrown: number, passenger: boolean): Vector3 {
     const q = v.root.rotationQuaternion!;
     const right = new Vector3(1, 0, 0).applyRotationQuaternionInPlace(q);
     right.y = 0;
     right.normalize();
     const side = v.spec.width / 2 + 0.75;
-    const candidates = [right.scale(-side), right.scale(side), new Vector3(0, 0, 1).applyRotationQuaternionInPlace(q).scale(-(v.spec.length / 2 + 1))];
+    const back = new Vector3(0, 0, 1).applyRotationQuaternionInPlace(q).scale(-(v.spec.length / 2 + 1));
+    const candidates = passenger ? [right.scale(side), right.scale(-side), back] : [right.scale(-side), right.scale(side), back];
     if (thrown > 0) {
       // jogado da moto: para a frente, na direção em que ia
       const fwd = new Vector3(0, 0, 1).applyRotationQuaternionInPlace(q);
@@ -1538,12 +1618,90 @@ export class Game {
         break;
       }
     }
-    this.player.teleport(new Vector3(spot.x, Math.max(0.15, v.position.y + 0.1), spot.z), v.yaw);
+    return spot;
+  }
+
+  // ---- carona no carro de um amigo (online, v0.32.0) ----
+
+  /** O aviso de carona vai para o carro de amigo mais perto (ou some). */
+  private placeRideOffer(feet: Vector3): void {
+    const o = this.online;
+    const n = o && !this.city?.downState ? o.rideOffer(feet) : null;
+    const r = this.rideOffer;
+    r.target = n ? { id: n.id, name: n.name } : null;
+    if (n) {
+      r.position.x = n.x;
+      r.position.y = feet.y;
+      r.position.z = n.z;
+    } else r.position.y = -999;
+  }
+
+  /** Sobe no carro do amigo do aviso (ou do número dado, nos testes). Devolve a mensagem para a tela. */
+  private startRide(id?: number): string {
+    const o = this.online;
+    const target = id !== undefined ? (o?.remotes.players.get(id)?.info ?? null) : this.rideOffer.target;
+    if (!o || !target || o.ride || this.vehicles.driven || this.boats.driven || this.aircraft.driven || this.city?.downState || !this.city?.playerCombat.alive) return "";
+    const why = o.askRide(target.id, this.player.feet);
+    if (why) return why;
+    this.player.setDriving(true);
+    this.avatar.setVisible(false);
+    this.rideOffer.target = null;
+    this.interaction.update({ x: 0, y: -999, z: 0 }, { x: 0, z: 1 });
+    // o aviso fica "Descer do carro" (no celular, o botão Usar fica aceso para descer)
+    this.lastPrompt = null;
+    this.bus.emit("interaction:focus", { prompt: "Descer do carro" });
+    return `De carona com ${target.name}: E desce do carro`;
+  }
+
+  /**
+   * Desce do carro do amigo, do lado do passageiro. Com o carro andando
+   * rápido, só se for forçado (o amigo saiu da sala, foi pego, caiu).
+   */
+  exitRide(force = false): void {
+    const o = this.online;
+    if (!o?.ride) return;
+    const car = o.rideCar();
+    if (car && Math.abs(car.speed) > RIDE_MAX_SPEED + 2 && !force) {
+      this.bus.emit("ui:toast", { message: `Peça para ${o.ride.name} parar o carro` });
+      return;
+    }
+    o.endRide();
+    this.player.setDriving(false);
+    const yaw = car ? car.yaw : this.rig.yaw;
+    const spot = car ? this.exitSpot(car, 0, true) : this.player.feet.clone();
+    this.player.teleport(new Vector3(spot.x, Math.max(0.15, (car ? car.position.y : spot.y) + 0.1), spot.z), yaw);
     this.rig.leaveVehicle();
-    this.rig.yaw = v.yaw;
-    this.avatar.yaw = v.yaw;
-    this.bus.emit("vehicle:state", { driving: false });
+    this.rig.yaw = yaw;
+    this.avatar.yaw = yaw;
+    this.avatar.setVisible(true);
     this.audio.updateEngine(false, 0, 0);
+    this.lastPrompt = null;
+    this.bus.emit("interaction:focus", { prompt: null });
+  }
+
+  /** Quadro de carona: a câmera vai atrás do carro do amigo; E desce. Sem o carro (o amigo saiu dele ou da sala), desce na hora. */
+  private rideUpdate(dt: number, look: { x: number; y: number }, playing: boolean): void {
+    const o = this.online!;
+    const car = o.rideCar();
+    if (!car) {
+      const name = o.ride?.name ?? "";
+      this.exitRide(true);
+      this.bus.emit("ui:toast", { message: `${name} saiu do carro: você desceu` });
+      return;
+    }
+    const s = car.spec;
+    this.rig.updateVehicle(dt, look, { position: car.position, yaw: car.yaw, speed: car.speed, length: s.length, height: s.height });
+    this.sceneCamera(dt);
+    this.avatar.setVisible(false);
+    if (playing && this.story.talking) this.story.menuInput(this.input.takeMenu());
+    if (playing && this.input.consumePressed("interact") && !this.story.skipLine()) this.exitRide();
+    if (playing && this.input.consumePressed("camera")) this.bus.emit("ui:toast", { message: "De carona, a câmera fica atrás do carro" });
+    const cam = this.rig.camera.position;
+    this.audio.setListener(cam.x, cam.z, this.rig.yaw);
+    this.audio.update(dt, Math.max(0, car.position.z - this.layout.strips.waterEdge), 1);
+    // o motor do carro do amigo, mais baixo (quem acelera é o amigo)
+    this.audio.updateEngine(playing, 850 + Math.abs(car.speed) * 70, 0.25, car.speed, 0);
+    if (playing) this.natureAudio(car.position.z);
   }
 
   private handleGlobalInput(): void {
@@ -1961,6 +2119,8 @@ export class Game {
           hits: { ...o.hits },
           lastHit: o.lastHit ? { id: o.lastHit.id, weapon: o.lastHit.weapon } : null,
           markers: o.markers(),
+          ride: o.ride ? { id: o.ride.id, name: o.ride.name, car: !!o.rideCar() } : null,
+          rideOffer: this.rideOffer.target ? { ...this.rideOffer.target } : null,
           remotes: [...o.remotes.players.values()].map((p) => {
             const s = p.shown;
             const av = p.avatar;
@@ -1980,6 +2140,9 @@ export class Game {
               hp: p.health,
               // polícia online: as estrelas que chegaram desse jogador
               wanted: o.heat.stars(p.info.id),
+              // carona: de carona com alguém (validado) e com quem
+              riding: p.riding,
+              rideWith: p.shown?.c ?? null,
               target: { active: p.target.active, x: p.target.feet.x, y: p.target.feet.y, z: p.target.feet.z, registered: this.city?.combat.targets.get(p.target.id) === p.target },
               // hora e clima no último estado que chegou (os de quem comanda a sala)
               hour: p.buffer.latest?.s.h ?? null,
@@ -1991,6 +2154,10 @@ export class Game {
       onlineStart: (name: string, code: string | null = null) => this.openOnline().start(name, code),
       onlineSay: (text: string) => this.online?.say(text) ?? false,
       onlineLeave: () => this.online?.leave(),
+      /** Carona: sobe no carro do amigo (pelo número); devolve a mensagem da tela (ou o motivo de não dar). */
+      onlineRide: (id: number) => this.startRide(id),
+      /** Carona: desce do carro do amigo (forçado: mesmo andando). */
+      onlineRideExit: (force = false) => this.exitRide(force),
       /** PvP: o dono liga ou desliga o tiro entre jogadores. */
       onlinePvp: (on: boolean) => this.online?.setPvp(on),
       /** PvP: tiro de pistola do jogador no corpo (ou na cabeça) de um amigo, pelo caminho de sempre (cápsula, parede no meio, dano pela distância). */

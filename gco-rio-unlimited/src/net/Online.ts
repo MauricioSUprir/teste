@@ -6,11 +6,13 @@
  * polícia, pedestres e trânsito são de cada um).
  */
 import type { Vector3 } from "@babylonjs/core/Maths/math.vector";
+import type { Vehicle } from "../vehicles/Vehicle";
 import { type ClientDeps, type ClientStatus, OnlineClient } from "./OnlineClient.ts";
 import { HeatWatch } from "./heat.ts";
 import { ServerClock } from "./interp.ts";
 import { type RemoteHost, RemotePlayers } from "./RemotePlayers.ts";
 import { CREDIT_MS, RUN_OVER_COOLDOWN, carTouches, killText, runOverDamage } from "./pvp.ts";
+import { RIDE_REACH, RIDE_REFUSAL_TEXT, RideWatch, canRide, rideHolds } from "./ride.ts";
 import { FLAG, type HitWeapon, MAX_PLAYERS, type NetState, PLAYER_COLORS, type PvpWeapon, TICK_HZ } from "./protocol.ts";
 
 export interface OnlineHost extends RemoteHost {
@@ -34,6 +36,8 @@ export interface OnlineHost extends RemoteHost {
   hurt(damage: number, from: { x: number; y: number; z: number }, weapon: PvpWeapon, head: boolean): boolean;
   /** Pés deste jogador, se está a pé e de pé (para ver se o carro de um amigo passou por cima). */
   footing(): { x: number; y: number; z: number } | null;
+  /** Carona (v0.32.0): o carro que este jogador dirige agora (não a moto), ou null. */
+  drivenCar(): { x: number; z: number } | null;
 }
 
 /** Um amigo no mapa. */
@@ -63,6 +67,8 @@ export interface RosterEntry {
   quedas: number;
   /** Estrelas da polícia (0 a 5). */
   wanted: number;
+  /** De carona com quem (nome), ou null. */
+  ride: string | null;
 }
 
 /** Endereço padrão do servidor (o serviço gratuito no Render). */
@@ -87,6 +93,10 @@ export class Online {
   readonly hits = { sent: 0, taken: 0 };
   /** Estrelas de cada amigo (polícia online, v0.31.0). */
   readonly heat = new HeatWatch();
+  /** Quem vai de carona com quem (v0.32.0). */
+  readonly rides = new RideWatch();
+  /** Este jogador de carona: no carro de quem. */
+  ride: { id: number; name: string } | null = null;
   private readonly clock = new ServerClock();
   private sendIn = 0;
   private worldIn = 0;
@@ -102,6 +112,7 @@ export class Online {
       combat: () => host.combat?.() ?? null,
       claim: host.claim ? (v) => host.claim!(v) : undefined,
       hitFriend: (id, weapon, damage, head) => this.hitFriend(id, weapon, damage, head),
+      rideCar: (id) => this.carOf(id),
     });
     this.client = new OnlineClient(
       url,
@@ -110,6 +121,7 @@ export class Online {
         room: (_code, you, players) => {
           this.remotes.clear();
           this.heat.clear();
+          this.rides.clear();
           this.remotes.pvp = this.client.pvp;
           for (const p of players) if (p.id !== you) this.remotes.add(p);
           this.lastError = "";
@@ -125,6 +137,7 @@ export class Online {
         left: (id, name, hostId) => {
           this.remotes.remove(id);
           this.heat.forget(id);
+          this.rides.forget(id);
           for (const r of this.remotes.players.values()) r.info.host = r.info.id === hostId;
           host.toast(hostId === this.client.you ? `${name} saiu da sala. Agora a sala é sua (a hora e o clima são os seus).` : `${name} saiu da sala`);
           host.changed();
@@ -135,6 +148,7 @@ export class Online {
           if (me !== null) delete states[String(me)];
           this.remotes.frame(at, states);
           this.watchHeat(states);
+          this.watchRides(states);
         },
         chat: (id, name, text) => {
           const mine = id === this.client.you;
@@ -233,11 +247,92 @@ export class Online {
     }
   }
 
+  /**
+   * Carona: quem subiu e quem desceu de qual carro. Vale só com o carro de
+   * quem dirige perto de onde quem vai de carona diz estar.
+   */
+  private watchRides(states: Record<string, NetState>): void {
+    const me = this.client.you;
+    for (const [key, s] of Object.entries(states)) {
+      const id = Number(key);
+      const p = this.remotes.players.get(id);
+      if (!p) continue;
+      let driver: { id: number; name: string } | null = null;
+      if (s.c !== undefined) {
+        const d = states[String(s.c)]?.v;
+        const car = s.c === me ? this.host.drivenCar() : d && d.k === "carro" ? d : this.carOf(s.c);
+        if (rideHolds(s, car)) driver = { id: s.c, name: this.client.players.get(s.c)?.name ?? "?" };
+      }
+      const text = this.rides.observe({ id, name: p.info.name }, driver, me);
+      if (!text) continue;
+      this.feed.push(text);
+      if (this.feed.length > 20) this.feed.splice(0, this.feed.length - 20);
+      this.host.toast(text);
+      this.host.changed();
+    }
+  }
+
+  /** Onde está agora o carro de um jogador da sala (este ou um amigo), ou null. */
+  private carOf(id: number): { x: number; z: number } | null {
+    if (id === this.client.you) return this.host.drivenCar();
+    const v = this.remotes.players.get(id)?.shown?.v;
+    return v && v.k === "carro" ? { x: v.x, z: v.z } : null;
+  }
+
+  /** O carro de amigo mais perto dos pés (para pedir carona), ou null. */
+  rideOffer(feet: { x: number; y: number; z: number }): { id: number; name: string; x: number; y: number; z: number } | null {
+    if (!this.inRoom || this.ride) return null;
+    let best: { id: number; name: string; x: number; y: number; z: number } | null = null;
+    let bd = RIDE_REACH;
+    for (const p of this.remotes.players.values()) {
+      const car = p.car;
+      if (!car || car.isMoto || p.shown?.v?.k !== "carro") continue;
+      const pos = car.position;
+      const d = Math.hypot(pos.x - feet.x, pos.z - feet.z);
+      if (d <= bd) {
+        bd = d;
+        best = { id: p.info.id, name: p.info.name, x: pos.x, y: pos.y, z: pos.z };
+      }
+    }
+    return best;
+  }
+
+  /** Pede carona no carro de um amigo: null se subiu, ou o motivo de não dar. */
+  askRide(id: number, feet: { x: number; z: number }): string | null {
+    if (!this.inRoom) return RIDE_REFUSAL_TEXT.ocupado;
+    const p = this.remotes.players.get(id);
+    const me = this.client.you;
+    const others = this.rides.riders(id).filter((r) => r !== me).length;
+    const why = canRide(p?.shown ?? null, feet, others);
+    if (why) return RIDE_REFUSAL_TEXT[why];
+    this.ride = { id, name: p!.info.name };
+    return null;
+  }
+
+  /** O carro em que este jogador vai de carona (como chega aqui), ou null (desceu, o amigo saiu do carro ou da sala). */
+  rideCar(): Vehicle | null {
+    if (!this.ride || !this.inRoom) return null;
+    const p = this.remotes.players.get(this.ride.id);
+    const car = p?.car;
+    return car && !car.isMoto && p.shown?.v?.k === "carro" ? car : null;
+  }
+
+  endRide(): void {
+    this.ride = null;
+  }
+
+  /** De carona com quem (nome), para a lista da sala. */
+  private rideName(id: number): string | null {
+    if (id === this.client.you) return this.ride?.name ?? null;
+    const d = this.rides.driverOf(id);
+    return d === null ? null : d === this.client.you ? "você" : (this.client.players.get(d)?.name ?? null);
+  }
+
   /** Quem está na sala, pela vaga (cor). */
   roster(): RosterEntry[] {
     return [...this.client.players.values()]
       .sort((a, b) => a.slot - b.slot)
-      .map((p) => ({ id: p.id, name: p.name, color: PLAYER_COLORS[p.slot % PLAYER_COLORS.length]!, host: p.host, me: p.id === this.client.you, abates: p.abates ?? 0, quedas: p.quedas ?? 0, wanted: p.id === this.client.you ? (this.host.netState()?.e ?? 0) : this.heat.stars(p.id) }));
+      .map((p) => ({ id: p.id, name: p.name, color: PLAYER_COLORS[p.slot % PLAYER_COLORS.length]!, host: p.host, me: p.id === this.client.you, abates: p.abates ?? 0, quedas: p.quedas ?? 0, wanted: p.id === this.client.you ? (this.host.netState()?.e ?? 0) : this.heat.stars(p.id), ride: this.rideName(p.id) }));
   }
 
   get full(): string {

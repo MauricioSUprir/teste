@@ -45,8 +45,9 @@ export function checkHit(pvp: boolean, attacker: NetState | null, victim: NetSta
   if (!pvp) return "desligado";
   if (!attacker || !victim) return "sem-estado";
   if (attacker.f & DEAD || victim.f & DEAD || attacker.hp <= 0 || victim.hp <= 0) return "caido";
-  // a pé contra a pé: no veículo, as balas acertam o veículo (e o carro do outro aqui é só imagem)
-  if (attacker.v || victim.v) return "veiculo";
+  // a pé contra a pé: no veículo, as balas acertam o veículo (e o carro do outro aqui é só imagem);
+  // de carona (v0.32.0) também conta como no veículo
+  if (attacker.v || victim.v || attacker.c !== undefined || victim.c !== undefined) return "veiculo";
   const d = Math.hypot(attacker.x - victim.x, attacker.y - victim.y, attacker.z - victim.z);
   if (d > PVP_RULES[weapon].reach) return "longe";
   return null;
@@ -72,7 +73,7 @@ export function creditKill(lastHit: { at: number; weapon: PvpWeapon } | undefine
 /** Atropelamento avisado por quem foi atropelado: vale se o outro estava num carro ou moto perto. */
 export function checkRunOver(pvp: boolean, driver: NetState | null, victim: NetState | null): boolean {
   const v = driver?.v;
-  if (!pvp || !v || (v.k !== "carro" && v.k !== "moto") || !victim || victim.v) return false;
+  if (!pvp || !v || (v.k !== "carro" && v.k !== "moto") || !victim || victim.v || victim.c !== undefined) return false;
   return Math.hypot(v.x - victim.x, v.z - victim.z) <= PVP_RULES.carro.reach;
 }
 

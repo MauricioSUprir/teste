@@ -230,7 +230,8 @@ export class OnlineUi {
           const tag = document.createElement("small");
           const score = p.abates || p.quedas ? `${p.abates} ${p.abates === 1 ? "abate" : "abates"}, ${p.quedas} ${p.quedas === 1 ? "queda" : "quedas"}` : "";
           const heat = p.wanted > 0 ? `${starsLabel(p.wanted)} polícia atrás` : "";
-          tag.textContent = [p.me ? "você" : "", p.host ? "comanda a sala (a hora e o clima vêm daqui)" : "", score, heat].filter(Boolean).join(" · ");
+          const ride = p.ride ? `de carona com ${p.ride}` : "";
+          tag.textContent = [p.me ? "você" : "", p.host ? "comanda a sala (a hora e o clima vêm daqui)" : "", score, heat, ride].filter(Boolean).join(" · ");
           li.append(dot, name, tag);
           return li;
         }),

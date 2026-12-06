@@ -60,6 +60,7 @@ export function lerpState(a: NetState, b: NetState, k: number): NetState {
     hp: b.hp,
     v: lerpVehicle(a.v, b.v, k),
     ...(b.e !== undefined ? { e: b.e } : {}),
+    ...(b.c !== undefined ? { c: b.c } : {}),
     ...(b.h !== undefined ? { h: b.h } : {}),
     ...(b.w !== undefined ? { w: b.w } : {}),
   };
