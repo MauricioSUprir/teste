@@ -4,7 +4,7 @@
  * ligar), abre a conexão, se apresenta, cria ou entra numa sala, manda o
  * estado do jogador e o chat e repassa o que chega. Não sabe nada de 3D.
  */
-import { type ErrorCode, type HitWeapon, type NetState, type Placar, type PlayerInfo, PROTOCOL, type PvpWeapon, type ServerMessage, cleanChat, cleanName, normalizeCode, parseServer } from "./protocol.ts";
+import { type ErrorCode, type HeistKind, type HitWeapon, type NetState, type Placar, type PlayerInfo, PROTOCOL, type PvpWeapon, type ServerMessage, cleanChat, cleanName, normalizeCode, parseServer } from "./protocol.ts";
 
 /** O pedaço do WebSocket do navegador que o cliente usa (nos testes, um falso). */
 export interface SocketLike {
@@ -33,6 +33,8 @@ export interface OnlineListener {
   kill?(id: number, by: number | null, weapon: PvpWeapon | null): void;
   /** O tiro entre jogadores foi ligado ou desligado. */
   rules?(pvp: boolean, by: number): void;
+  /** Assalto em grupo (v0.33.0): a divisão do dinheiro (quem divide e a parte de cada amigo). */
+  split?(by: number, place: string, kind: HeistKind, total: number, each: number, ids: number[]): void;
   error?(code: ErrorCode | "rede", message: string): void;
 }
 
@@ -215,6 +217,9 @@ export class OnlineClient {
         this.pvp = msg.pvp;
         this.listener.rules?.(msg.pvp, msg.por);
         return;
+      case "divisao":
+        if (this.status === "na-sala" && Array.isArray(msg.ids)) this.listener.split?.(msg.por, msg.lugar, msg.tipo, msg.total, msg.cada, msg.ids);
+        return;
       case "erro":
         this.listener.error?.(msg.code, msg.message);
         return;
@@ -257,6 +262,13 @@ export class OnlineClient {
   /** Este jogador caiu (`by`: quem derrubou, se foi outro jogador). */
   down(by: number | null, weapon: PvpWeapon | null): void {
     if (this.status === "na-sala") this.send({ t: "caiu", por: by, arma: by === null ? null : weapon });
+  }
+
+  /** Assalto em grupo: este jogador assaltou um lugar com amigos perto (o servidor confere e divide); false se não deu para mandar. */
+  heist(place: string, kind: HeistKind, value: number, partners: number[]): boolean {
+    if (this.status !== "na-sala" || !partners.length) return false;
+    this.send({ t: "assalto", lugar: place, tipo: kind, valor: Math.round(value), parceiros: partners });
+    return true;
   }
 
   /** Dono da sala: liga ou desliga o tiro entre jogadores. */

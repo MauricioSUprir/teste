@@ -56,6 +56,8 @@ export interface CommerceHost {
   onFoot(): boolean;
   setOutfit(index: number): void;
   dropMoney(at: Vector3, amount: number): void;
+  /** Online (v0.33.0): assalto com amigos por perto, o servidor divide (true: o dinheiro não cai no balcão). */
+  shareLoot?(loot: number, kind: string, place: string): boolean;
   /** O lugar onde o jogador está (sala da loja), ou null. */
   currentPlace(): PlaceSpec | null;
   /** Dorme `hours` horas: o relógio anda e a vida enche (v0.20.0). */
@@ -655,30 +657,78 @@ export class Commerce {
       }
     }
     if (cur.progress >= ROBBERY_TIME) {
-      const id = cur.place.id;
-      const place = this.placeById(id);
-      const counter = this.counterById(id);
-      const kind = place?.kind ?? counter?.kind ?? "";
-      const loot = robberyLoot(kind, () => this.rng.next());
+      this.robbing = null;
+      this.finishRobbery(cur.place);
+    } else if (cur.progress <= 0 && !target) {
+      this.robbing = null;
+    }
+  }
+
+  /** O caixa entregou: o dinheiro cai no balcão (ou é dividido com os amigos do online), a polícia é chamada e a loja fecha. */
+  private finishRobbery(desk: Desk): { kind: string; loot: number; shared: boolean } {
+    const h = this.host;
+    const id = desk.id;
+    const place = this.placeById(id);
+    const counter = this.counterById(id);
+    const kind = place?.kind ?? counter?.kind ?? "";
+    const loot = robberyLoot(kind, () => this.rng.next());
+    // com amigos do online por perto, o servidor divide: cada um põe a parte na carteira
+    const shared = h.shareLoot?.(loot, kind, desk.name) ?? false;
+    if (!shared) {
       // o dinheiro do caixa cai no balcão, do lado do cliente
       let at: Vector3;
       if (place) {
-        const spot = place.service ?? place.clerk!;
-        const [x, z] = toWorld(place, spot.u, spot.v);
+        const spot = place.service ?? place.clerk;
+        const [x, z] = spot ? toWorld(place, spot.u, spot.v) : toWorld(place, 0, 0);
         at = new Vector3(x, FLOOR_Y, z);
       } else at = new Vector3(counter!.x, counter!.y, counter!.z);
       const half = Math.round(loot / 2);
       h.dropMoney(at, half);
       h.dropMoney(at.clone(), loot - half);
-      h.wanted.crime(kind === "banco" ? "assalto_banco" : "assalto", true);
-      this.closedUntil.set(id, this.time + ROBBERY_CLOSED);
-      if (staff?.clerk) staff.clerk.cower = 30;
-      this.robbing = null;
-      h.bus.emit("ui:toast", { message: `${kind === "ambulante" ? "O ambulante" : "O atendente"} entregou ${brl(loot)}! A polícia foi chamada` });
-      h.bus.emit("commerce:robbed", { id, name: cur.place.name, kind, loot });
-    } else if (cur.progress <= 0 && !target) {
-      this.robbing = null;
     }
+    h.wanted.crime(kind === "banco" ? "assalto_banco" : "assalto", true);
+    this.closedUntil.set(id, this.time + ROBBERY_CLOSED);
+    const staff = this.staff.get(id);
+    if (staff?.clerk) staff.clerk.cower = 30;
+    const who = kind === "ambulante" ? "O ambulante" : "O atendente";
+    h.bus.emit("ui:toast", { message: shared ? `${who} entregou ${brl(loot)}! Dividindo com a turma. A polícia foi chamada` : `${who} entregou ${brl(loot)}! A polícia foi chamada` });
+    h.bus.emit("commerce:robbed", { id, name: desk.name, kind, loot });
+    return { kind, loot, shared };
+  }
+
+  /**
+   * Testes: termina na hora o assalto de uma loja ou balcão (`id`, ou o
+   * aberto mais perto do jogador), como se a mira tivesse ficado o tempo todo.
+   */
+  debugRob(id?: string): { id: string; name: string; kind: string; loot: number; shared: boolean } | null {
+    let desk: Desk | undefined = id ? this.deskById(id) : undefined;
+    if (!id) {
+      // a loja ou o balcão aberto mais perto, com atendente; sem atendente aberto por perto
+      // (o único foi assaltado e fechou, ou não há gente carregada): o aberto mais perto
+      const feet = this.host.playerFeet();
+      const nearest = (pool: Desk[]): Desk | undefined => {
+        let best: Desk | undefined;
+        let bd = Number.POSITIVE_INFINITY;
+        for (const d of pool) {
+          if ((this.closedUntil.get(d.id) ?? 0) > this.time) continue;
+          const c = this.counterById(d.id);
+          const p = this.placeById(d.id);
+          const [x, z] = c ? [c.x, c.z] : p ? toWorld(p, 0, 0) : [Number.NaN, Number.NaN];
+          const dist = Math.hypot(x - feet.x, z - feet.z);
+          if (dist < bd) {
+            bd = dist;
+            best = d;
+          }
+        }
+        return best;
+      };
+      const staffed = [...this.staff.keys()].map((k) => this.deskById(k)).filter((d): d is Desk => !!d);
+      // só onde há atendente (caixa eletrônico, hospital e garagem não têm quem entregue o dinheiro)
+      desk = nearest(staffed) ?? nearest([...this.host.places, ...this.host.counters].filter((d) => !!d.clerk));
+    }
+    if (!desk || (this.closedUntil.get(desk.id) ?? 0) > this.time) return null;
+    this.robbing = null;
+    return { id: desk.id, name: desk.name, ...this.finishRobbery(desk) };
   }
 
   private placeById(id: string): PlaceSpec | undefined {

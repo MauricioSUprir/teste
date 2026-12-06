@@ -8,12 +8,13 @@
 import type { Vector3 } from "@babylonjs/core/Maths/math.vector";
 import type { Vehicle } from "../vehicles/Vehicle";
 import { type ClientDeps, type ClientStatus, OnlineClient } from "./OnlineClient.ts";
+import { HEIST_WAIT_MS, type HeistSplit, crewNear, heistKind, heistNews } from "./heist.ts";
 import { HeatWatch } from "./heat.ts";
 import { ServerClock } from "./interp.ts";
 import { type RemoteHost, RemotePlayers } from "./RemotePlayers.ts";
 import { CREDIT_MS, RUN_OVER_COOLDOWN, carTouches, killText, runOverDamage } from "./pvp.ts";
 import { RIDE_REACH, RIDE_REFUSAL_TEXT, RideWatch, canRide, rideHolds } from "./ride.ts";
-import { FLAG, type HitWeapon, MAX_PLAYERS, type NetState, PLAYER_COLORS, type PvpWeapon, TICK_HZ } from "./protocol.ts";
+import { FLAG, type HeistKind, type HitWeapon, MAX_PLAYERS, type NetState, PLAYER_COLORS, type PvpWeapon, TICK_HZ } from "./protocol.ts";
 
 export interface OnlineHost extends RemoteHost {
   /** Estado deste jogador agora (null: ainda não dá, ex.: carregando). */
@@ -38,6 +39,10 @@ export interface OnlineHost extends RemoteHost {
   footing(): { x: number; y: number; z: number } | null;
   /** Carona (v0.32.0): o carro que este jogador dirige agora (não a moto), ou null. */
   drivenCar(): { x: number; z: number } | null;
+  /** Assalto em grupo (v0.33.0): põe dinheiro na carteira deste jogador. */
+  addMoney(amount: number): void;
+  /** Assalto em grupo: este jogador estava na turma de um assalto (a polícia vem atrás). */
+  joinCrime(kind: HeistKind): void;
 }
 
 /** Um amigo no mapa. */
@@ -97,6 +102,10 @@ export class Online {
   readonly rides = new RideWatch();
   /** Este jogador de carona: no carro de quem. */
   ride: { id: number; name: string } | null = null;
+  /** Assalto em grupo (v0.33.0): o que este jogador levou, esperando a divisão do servidor. */
+  private heistWait: { total: number; at: number } | null = null;
+  /** Última divisão que chegou (testes e diagnóstico): quanto entrou na carteira deste jogador. */
+  lastSplit: (HeistSplit & { gain: number; text: string }) | null = null;
   private readonly clock = new ServerClock();
   private sendIn = 0;
   private worldIn = 0;
@@ -171,6 +180,7 @@ export class Online {
           host.toast(text);
           host.changed();
         },
+        split: (by, place, kind, total, each, ids) => this.onSplit({ by, place, kind, total, each, ids }),
         rules: (pvp, by) => {
           this.remotes.pvp = pvp;
           const name = by === this.client.you ? "Você" : (this.client.players.get(by)?.name ?? "O dono da sala");
@@ -360,6 +370,7 @@ export class Online {
   update(dt: number): void {
     if (!this.inRoom) return;
     const now = performance.now();
+    if (this.heistWait && now - this.heistWait.at > HEIST_WAIT_MS) this.settleHeist("A divisão não chegou: o dinheiro do assalto ficou todo com você");
     this.remotes.update(dt, this.clock.ready ? this.clock.renderTime(now) : Number.NEGATIVE_INFINITY, this.host.eye());
     this.runOvers();
     this.sendIn -= dt;
@@ -425,6 +436,50 @@ export class Online {
     else if (this.lastHit?.id === from) this.lastHit = before;
   }
 
+  /**
+   * Assalto em grupo: este jogador assaltou um lugar e levou `loot`. Com
+   * amigos de pé a até 60 m (a pé ou num veículo), o servidor divide e cada
+   * um põe a sua parte na carteira (true: o dinheiro não cai no balcão).
+   * Sozinho, fora da sala ou com outra divisão no meio: false.
+   */
+  shareLoot(loot: number, kind: string, place: string): boolean {
+    if (!this.inRoom || this.heistWait || loot <= 0) return false;
+    const me = this.host.netState();
+    if (!me) return false;
+    const friends = [...this.remotes.players.values()].map((p) => ({ id: p.info.id, s: p.buffer.latest?.s ?? null }));
+    const crew = crewNear(me, friends);
+    if (!crew.length || !this.client.heist(place, heistKind(kind), loot, crew)) return false;
+    this.heistWait = { total: loot, at: performance.now() };
+    return true;
+  }
+
+  /** A divisão chegou: cada um põe a sua parte na carteira; a turma ganha a polícia atrás. */
+  private onSplit(split: HeistSplit): void {
+    const me = this.client.you;
+    const nameOf = (id: number) => (id === me ? "você" : (this.client.players.get(id)?.name ?? "?"));
+    const news = heistNews(split, me, nameOf);
+    if (split.by === me) {
+      // a resposta do servidor a este assalto (o valor é o que ele aceitou)
+      if (!this.heistWait) return;
+      this.heistWait = null;
+    } else if (news.crew) this.host.joinCrime(split.kind);
+    if (news.gain > 0) this.host.addMoney(news.gain);
+    this.lastSplit = { ...split, gain: news.gain, text: news.text };
+    this.feed.push(news.text);
+    if (this.feed.length > 20) this.feed.splice(0, this.feed.length - 20);
+    this.host.toast(news.text);
+    this.host.changed();
+  }
+
+  /** Sem resposta do servidor (ou saiu da sala): quem assaltou fica com tudo. */
+  private settleHeist(why: string): void {
+    const w = this.heistWait;
+    if (!w) return;
+    this.heistWait = null;
+    this.host.addMoney(w.total);
+    this.host.toast(why);
+  }
+
   /** Pilotos de moto: depois da animação do quadro. */
   poseRiders(): void {
     if (this.inRoom) this.remotes.poseRiders();
@@ -444,6 +499,7 @@ export class Online {
   private onStatus(s: ClientStatus): void {
     if (s !== "na-sala" && this.wasInRoom) {
       // saiu da sala (ou a conexão caiu): os outros somem e o clima volta
+      this.settleHeist("Fora da sala: o dinheiro do assalto ficou todo com você");
       this.remotes.clear();
       this.host.restoreWorld();
     }

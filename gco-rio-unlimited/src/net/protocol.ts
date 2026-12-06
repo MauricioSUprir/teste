@@ -6,8 +6,8 @@
  * namespace) e nenhuma importação.
  */
 
-/** Muda quando o formato das mensagens muda: jogo e servidor precisam da mesma (2: tiro e soco entre jogadores, v0.30.0). */
-export const PROTOCOL = 2;
+/** Muda quando o formato das mensagens muda: jogo e servidor precisam da mesma (2: tiro e soco entre jogadores, v0.30.0; 3: assalto em grupo, v0.33.0). */
+export const PROTOCOL = 3;
 /** Jogadores numa sala. */
 export const MAX_PLAYERS = 8;
 /** Quantas vezes por segundo o jogo manda a posição e o servidor manda a de todos. */
@@ -23,6 +23,10 @@ export const CODE_LENGTH = 5;
 export const WORLD_HALF = 6000;
 /** Cores dos jogadores na sala (nome em cima e ponto no mapa), pela vaga. */
 export const PLAYER_COLORS = ["#ffcf3a", "#3ad1ff", "#ff5f8a", "#7dff6a", "#c08bff", "#ff9a3a", "#5affd2", "#ffffff"] as const;
+
+/** Tipos de lugar de um assalto em grupo (v0.33.0): o máximo do caixa muda com o tipo (ver heist.ts). */
+export type HeistKind = "banco" | "loterica" | "tiro" | "ambulante" | "loja";
+export const HEIST_KINDS: readonly HeistKind[] = ["banco", "loterica", "tiro", "ambulante", "loja"];
 
 export type VehicleKind = "carro" | "moto" | "barco" | "aviao";
 export const VEHICLE_KINDS: readonly VehicleKind[] = ["carro", "moto", "barco", "aviao"];
@@ -112,6 +116,8 @@ export type ClientMessage =
   | { t: "caiu"; por: number | null; arma: PvpWeapon | null }
   /** Dono da sala liga ou desliga o tiro entre jogadores. */
   | { t: "pvp"; on: boolean }
+  /** Assalto em grupo (v0.33.0): este jogador assaltou `lugar` e levou `valor`; `parceiros`, os amigos perto (no jogo dele). */
+  | { t: "assalto"; lugar: string; tipo: HeistKind; valor: number; parceiros: number[] }
   | { t: "sair" };
 
 /** Servidor → jogo. */
@@ -128,6 +134,13 @@ export type ServerMessage =
   | { t: "abate"; id: number; por: number | null; arma: PvpWeapon | null; placar: Placar }
   /** Para a sala: o tiro entre jogadores foi ligado ou desligado (por quem). */
   | { t: "regras"; pvp: boolean; por: number }
+  /**
+   * Assalto em grupo (v0.33.0), para a sala (ou só para quem assaltou, se
+   * ninguém da turma valeu): `por` assaltou `lugar`; `ids`, quem divide (quem
+   * assaltou primeiro); `cada`, a parte de cada amigo (quem assaltou fica com
+   * o que sobra de `total`).
+   */
+  | { t: "divisao"; por: number; lugar: string; tipo: HeistKind; total: number; cada: number; ids: number[] }
   | { t: "erro"; code: ErrorCode; message: string };
 
 export type ErrorCode = "versao" | "nome" | "sala-nao-existe" | "sala-cheia" | "ja-na-sala" | "fora-da-sala" | "mensagem" | "devagar" | "lotado" | "so-dono";
@@ -279,6 +292,13 @@ export function parseClient(text: string): ClientMessage | null {
     }
     case "pvp":
       return typeof o.on === "boolean" ? { t: "pvp", on: o.on } : null;
+    case "assalto": {
+      const tipo = HEIST_KINDS.find((k) => k === o.tipo);
+      if (!tipo || typeof o.lugar !== "string" || typeof o.valor !== "number" || !Number.isFinite(o.valor) || !Array.isArray(o.parceiros) || o.parceiros.length > MAX_PLAYERS) return null;
+      const parceiros = o.parceiros.filter((x): x is number => typeof x === "number" && Number.isInteger(x));
+      if (parceiros.length !== o.parceiros.length) return null;
+      return { t: "assalto", lugar: o.lugar, tipo, valor: o.valor, parceiros: [...new Set(parceiros)] };
+    }
     case "sair":
       return { t: "sair" };
     default:

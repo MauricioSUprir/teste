@@ -7,6 +7,7 @@
  * para cada jogador. Puro (o servidor roda este arquivo direto no Node).
  */
 import { ERROR_TEXT, type ErrorCode, FLAG, MAX_PLAYERS, PROTOCOL, type NetState, type Placar, type PlayerInfo, type PvpWeapon, RateLimit, type ServerMessage, cleanChat, cleanName, makeCode, normalizeCode, parseClient } from "./protocol.ts";
+import { HEIST_COOLDOWN_MS, clampLoot, cleanPlace, inCrew, splitLoot } from "./heist.ts";
 import { HIT_RATE, checkHit, checkRunOver, clampDamage, creditKill } from "./pvp.ts";
 
 export interface LobbyOptions {
@@ -37,6 +38,8 @@ interface Member {
   quedas: number;
   down: boolean;
   hitBy: Map<number, { at: number; weapon: PvpWeapon }>;
+  /** Último assalto em grupo aceito (v0.33.0). */
+  heistAt: number;
 }
 
 interface Room {
@@ -103,6 +106,7 @@ export class Lobby {
       quedas: 0,
       down: false,
       hitBy: new Map(),
+      heistAt: Number.NEGATIVE_INFINITY,
     });
     return id;
   }
@@ -222,6 +226,22 @@ export class Lobby {
         if (room.pvp === msg.on) return;
         room.pvp = msg.on;
         for (const o of room.members) o.send({ t: "regras", pvp: room.pvp, por: m.id });
+        return;
+      }
+      case "assalto": {
+        const room = m.room;
+        if (!room) return m.send(this.error("fora-da-sala"));
+        const total = clampLoot(msg.tipo, msg.valor);
+        if (total <= 0) return;
+        const lugar = cleanPlace(msg.lugar) ?? "um lugar";
+        // um assalto em grupo a cada tanto; fora disso (ou caído), quem assaltou fica com tudo
+        const ok = !m.down && now - m.heistAt >= HEIST_COOLDOWN_MS;
+        const crew = ok ? room.members.filter((x) => x !== m && !x.down && msg.parceiros.includes(x.id) && inCrew(m.state, x.state)) : [];
+        if (crew.length) m.heistAt = now;
+        const ids = [m.id, ...crew.map((x) => x.id)];
+        const out: ServerMessage = { t: "divisao", por: m.id, lugar, tipo: msg.tipo, total, cada: splitLoot(total, ids.length).each, ids };
+        if (!crew.length) return m.send(out);
+        for (const o of room.members) o.send(out);
         return;
       }
       case "chat": {

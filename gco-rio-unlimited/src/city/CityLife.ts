@@ -98,6 +98,11 @@ export interface CityHost {
   haptic(e: HapticEvent): void;
   /** Pilotando um avião (v0.15.0) ou um barco (v0.24.0): conta como dentro de um veículo. */
   piloting(): boolean;
+  /**
+   * Online (v0.33.0): assalto com amigos por perto, o dinheiro é dividido pelo
+   * servidor (true: não cai no balcão).
+   */
+  shareLoot?(loot: number, kind: string, place: string): boolean;
   /** Sai do avião ou do barco (forçado: preso, morto). */
   exitPiloted(force?: boolean): void;
   /** Fuga pelo mar (v0.24.0): fator do alerta sumir, sem a polícia ver (1 = normal). */
@@ -245,6 +250,7 @@ export class CityLife {
       onFoot: () => !host.vehicles.driven && !host.piloting() && !this.downReason && host.isPlaying() && this.playerCombat.alive,
       setOutfit: (i) => this.setOutfit(i),
       dropMoney: (at, amount) => this.dropMoney(at, amount),
+      shareLoot: (loot, kind, place) => host.shareLoot?.(loot, kind, place) ?? false,
       currentPlace: () => host.places.current,
       sleep: (hours) => {
         host.setHour(wakeHour(host.hour(), hours));

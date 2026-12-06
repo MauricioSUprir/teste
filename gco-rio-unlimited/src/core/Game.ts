@@ -473,6 +473,7 @@ export class Game {
       haptic: (e) => this.haptics.play(e),
       // de carona no carro de um amigo conta como pilotando (nem a pé, nem dirigindo)
       piloting: () => !!this.aircraft.driven || !!this.boats.driven || !!this.online?.ride,
+      shareLoot: (loot, kind, place) => this.online?.shareLoot(loot, kind, place) ?? false,
       exitPiloted: (force) => {
         this.exitAircraft(force);
         this.exitBoat(force);
@@ -964,6 +965,11 @@ export class Game {
           const c = this.vehicles.driven;
           return c && !c.isMoto ? { x: c.position.x, z: c.position.z } : null;
         },
+        addMoney: (n) => {
+          if (this.city) this.city.playerCombat.money += Math.max(0, Math.round(n));
+        },
+        // na turma de um assalto: a polícia vem atrás deste jogador também
+        joinCrime: (kind) => this.city?.wanted.crime(kind === "banco" ? "assalto_banco" : "assalto", true),
       },
       this.onlineUrl(),
     );
@@ -2121,6 +2127,7 @@ export class Game {
           markers: o.markers(),
           ride: o.ride ? { id: o.ride.id, name: o.ride.name, car: !!o.rideCar() } : null,
           rideOffer: this.rideOffer.target ? { ...this.rideOffer.target } : null,
+          heist: o.lastSplit ? { ...o.lastSplit, ids: [...o.lastSplit.ids] } : null,
           remotes: [...o.remotes.players.values()].map((p) => {
             const s = p.shown;
             const av = p.avatar;
@@ -2158,6 +2165,12 @@ export class Game {
       onlineRide: (id: number) => this.startRide(id),
       /** Carona: desce do carro do amigo (forçado: mesmo andando). */
       onlineRideExit: (force = false) => this.exitRide(force),
+      /**
+       * Assalto (v0.33.0): termina na hora o assalto da loja ou balcão `id` (ou
+       * do aberto mais perto), como se a mira tivesse ficado o tempo todo; no
+       * online, com amigos perto, o dinheiro é dividido.
+       */
+      robNow: (id?: string) => this.city.commerce.debugRob(id),
       /** PvP: o dono liga ou desliga o tiro entre jogadores. */
       onlinePvp: (on: boolean) => this.online?.setPvp(on),
       /** PvP: tiro de pistola do jogador no corpo (ou na cabeça) de um amigo, pelo caminho de sempre (cápsula, parede no meio, dano pela distância). */

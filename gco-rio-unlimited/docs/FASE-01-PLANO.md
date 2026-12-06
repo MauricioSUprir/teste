@@ -4042,6 +4042,63 @@ quem vai de carona anda junto pela cidade.
   pode dar um pulo.
 - Dois pedindo carona ao mesmo tempo no último lugar podem subir os dois.
 
+### Online, fase 5: assalto em grupo (v0.33.0, 06/12/2026)
+
+Assaltar com amigos da sala por perto divide o dinheiro entre todos, e a
+polícia vai atrás de todos.
+
+**O que mudou para o jogador:**
+- **A turma:** quem assalta uma loja, um banco, uma lotérica, uma loja de
+  tiro ou um ambulante (a mira no atendente, como sempre) com amigos a até
+  60 m divide o dinheiro com eles. Conta quem está a pé e quem espera num
+  veículo (o carro da fuga); quem está caído ou preso não conta.
+- **Direto na carteira:** partes iguais, em dezenas de reais; quem assaltou
+  fica com a dele mais o que sobra da conta. Sozinho, o dinheiro cai no
+  balcão, como antes.
+- **A polícia vai atrás de todos:** cada amigo da turma ganha as estrelas do
+  assalto no próprio jogo.
+- **Avisos:** para quem assaltou ("Assalto em grupo com Beto: R$ 1.000
+  divididos por 2. Sua parte: R$ 500"), para a turma ("Ana assaltou
+  Lotérica Sorte Grande com você. Sua parte: R$ 500. A polícia está atrás
+  de você também") e para quem não estava ("Ana e Beto assaltaram Lotérica
+  Sorte Grande").
+
+**Como foi feito** (detalhes em `docs/design/online.md`):
+- `net/heist.ts` (novo, puro, usado também pelo servidor): o tipo do
+  lugar, o máximo de cada um (o maior valor que o caixa entrega), a conta
+  da divisão, a turma (no jogo e no servidor) e os avisos.
+- `net/protocol.ts`: protocolo 3, com `assalto` (jogo → servidor: lugar,
+  tipo, valor, turma) e `divisao` (servidor → sala).
+- `net/lobby.ts`: o servidor corta o valor no máximo do lugar, confere cada
+  amigo (na sala, de pé, a até 90 m no último estado) e aceita um assalto
+  em grupo a cada 10 s por jogador; sem turma, a resposta vai só para quem
+  assaltou, com o dinheiro todo.
+- `net/OnlineClient.ts` e `net/Online.ts`: manda o assalto, aplica a
+  divisão (carteira, estrelas, aviso) e, sem resposta em 6 s ou saindo da
+  sala, dá o dinheiro todo para quem assaltou.
+- `city/Commerce.ts`: o fim do assalto foi separado (`finishRobbery`); com
+  a turma, o dinheiro não cai no balcão. `debugRob` termina um assalto na
+  hora (testes). `city/CityLife.ts` e `core/Game.ts` ligam as partes; a API
+  de testes ganhou `robNow` e a última divisão em `online().heist`.
+
+**Como foi verificado:**
+- Tipos e unidade: `tsc` sem erros; `heist.test.ts` (novo, 8 testes): o
+  máximo de cada lugar cobre o que o caixa entrega, a divisão (a soma
+  fecha, quem assaltou nunca fica com menos), a turma (perto, no carro,
+  longe, caído, preso), os avisos, a mensagem conferida e o servidor
+  (divide e avisa a sala, corta o valor, um a cada 10 s, sem turma só quem
+  assaltou fica sabendo, caído não divide). 618 testes no total.
+- Ponta a ponta, `online.mjs` (parte 9e): 3 de 3. Com o Beto a 25 m, a Ana assalta o Dogão do Calçadão (R$ 130): a divisão chega aos dois (Ana R$ 70, Beto R$ 60, direto na carteira) e a polícia vai atrás dos dois (2 estrelas em cada jogo), cada um com o aviso da sua parte; com o Beto a 300 m, a Ana assalta a Moda Areia Fina sozinha: sem divisão, o dinheiro (R$ 300) cai no balcão e ninguém ganha na carteira. A suíte inteira, junto com a carona, deu 67 de 68 na primeira rodada; a que falhou era o caso sozinho, corrigido como abaixo, e a parte 9e rodou de novo: 3 de 3.
+- Achado no caminho: no caso sozinho, o atalho de teste `robNow` não achava lugar (o único com atendente perto tinha acabado de ser assaltado e fechou); passou a pegar o aberto mais perto com atendente. Ao fazer isso apareceu um erro no fim do assalto: um lugar sem ponto de balcão quebrava a conta de onde o dinheiro cai. Agora cai no meio do lugar.
+
+**Limites:**
+- O assalto é decidido no jogo de quem assalta; o servidor confere o valor,
+  a distância e o tempo entre assaltos, não o assalto em si.
+- A polícia de cada um vem atrás no próprio jogo: as viaturas da Ana não
+  perseguem o Beto.
+- Só assaltos de loja e balcão dividem; assalto de rua e missões continuam
+  de cada um.
+
 ### Próximas entregas: pedidos de 04/12/2026
 
 Pedidos do proprietário em 04/12: guia de missão e mapa interativo (feitos na

@@ -12,7 +12,9 @@
 // e o placar; o dono desliga o tiro); a polícia online (as estrelas de um
 // aparecem para o outro embaixo do nome, no mapa e na lista, com aviso quando
 // a polícia começa, aperta, larga ou pega alguém); a carona (E no carro do
-// amigo, ir junto, descer, e descer junto quando o amigo sai do carro); sair da sala; o dono saindo e a sala passando
+// amigo, ir junto, descer, e descer junto quando o amigo sai do carro); o
+// assalto em grupo (com o amigo perto, o dinheiro dividido direto na carteira
+// e a polícia atrás dos dois; com o amigo longe, sem divisão); sair da sala; o dono saindo e a sala passando
 // adiante; código que não existe; o servidor caindo; sem erros no console;
 // e, num terceiro jogo (Caio), o caminho pelo menu inicial: Online, Criar sala e Jogar.
 // Uso: npm run build && node tests/e2e/online.mjs  (precisa de npm ci --prefix server)
@@ -73,7 +75,7 @@ for (let i = 0; i < 50 && !h0; i++) {
   h0 = await health();
   if (!h0) await wait(200);
 }
-check("servidor do online de pé (/saude)", !!h0?.ok && h0.protocolo === 2, JSON.stringify(h0));
+check("servidor do online de pé (/saude)", !!h0?.ok && h0.protocolo === 3, JSON.stringify(h0));
 {
   const require = createRequire(path.join(REPO, "server/package.json"));
   const { WebSocket } = require("ws");
@@ -647,6 +649,61 @@ await wait(1500);
   const dropped = await until(B, () => window.__gco.online()?.ride === null && /Ana saiu do carro/.test(document.querySelector(".toast")?.textContent ?? ""), null, 30_000);
   const pDrop = await me(B);
   check("carona: a Ana sai do carro e o Beto desce junto, a pé, com aviso", /De carona com Ana/.test(again) && dropped && pDrop.y > -1, `"${again}", Beto em ${f1(pDrop.x)}, ${f1(pDrop.y)}, ${f1(pDrop.z)}, toast "${await toastOf(B)}"`);
+}
+
+// 9e. assalto em grupo (v0.33.0): a Ana assalta com o Beto perto; o dinheiro é
+// dividido entre os dois e a polícia vai atrás dos dois. Com o Beto longe, não divide.
+{
+  const roster = (await on(A)).roster;
+  const idA = roster.find((r) => r.name === "Ana").id;
+  const idB = roster.find((r) => r.name === "Beto").id;
+  const money = (page) => g(page, () => window.__gco.city().money);
+  const seen = (page, id, x, z) => until(page, ([i, px, pz]) => {
+    const r = window.__gco.online()?.remotes.find((q) => q.id === i);
+    return !!r && r.x !== null && Math.hypot(r.x - px, r.z - pz) < 6;
+  }, [id, x, z], 30_000);
+  for (const p of [A, B]) {
+    await g(p, () => window.__gco.clearWanted());
+    await g(p, () => window.__gco.setHealth(100));
+  }
+  await g(A, () => window.__gco.teleport(150, 27.6, -Math.PI / 2));
+  await g(B, () => window.__gco.teleport(175, 27.6, -Math.PI / 2));
+  await settle(A);
+  await settle(B);
+  const near = (await seen(A, idB, 175, 27.6)) && (await seen(B, idA, 150, 27.6));
+  for (const p of [A, B]) await g(p, () => window.__gco.setMoney(1000));
+  const rob = await g(A, () => window.__gco.robNow());
+  const gotA = await until(A, () => !!window.__gco.online()?.heist, null, 20_000);
+  const gotB = await until(B, () => !!window.__gco.online()?.heist, null, 20_000);
+  const hA = (await on(A)).heist;
+  const hB = (await on(B)).heist;
+  const [mA, mB] = [await money(A), await money(B)];
+  check(
+    "assalto em grupo: a Ana assalta com o Beto a 25 m e o dinheiro é dividido entre os dois (direto na carteira)",
+    near && !!rob?.shared && gotA && gotB && hA.total === rob.loot && hA.by === idA && JSON.stringify(hA.ids) === JSON.stringify([idA, idB]) && hA.gain + hB.gain === rob.loot && hA.gain >= hB.gain && hB.gain > 0 && mA === 1000 + hA.gain && mB === 1000 + hB.gain,
+    `perto ${near}, assalto ${JSON.stringify(rob)}, Ana ${JSON.stringify(hA && { gain: hA.gain, ids: hA.ids })} R$ ${mA}, Beto ${JSON.stringify(hB && { gain: hB.gain })} R$ ${mB}`,
+  );
+  const wA = await g(A, () => window.__gco.city().wanted);
+  const wB = await until(B, () => window.__gco.city().wanted > 0, null, 10_000);
+  const toldB = ((await on(B)).feed ?? []).some((l) => l.startsWith(`Ana assaltou ${rob?.name} com você. Sua parte: `));
+  const toldA = ((await on(A)).feed ?? []).some((l) => l.startsWith("Assalto em grupo com Beto: "));
+  check("assalto em grupo: a polícia vai atrás dos dois, e cada um recebe o aviso da sua parte", wA > 0 && wB && toldA && toldB, `estrelas Ana ${wA}, Beto ${await g(B, () => window.__gco.city().wanted)}; Ana ${JSON.stringify((await on(A)).feed.slice(-1))}; Beto ${JSON.stringify((await on(B)).feed.slice(-1))}`);
+  await shot(B, "9e-assalto");
+  // o Beto longe (300 m): a Ana assalta sozinha, o dinheiro cai no balcão e o Beto não ganha nada
+  for (const p of [A, B]) await g(p, () => window.__gco.clearWanted());
+  await g(B, () => window.__gco.teleport(450, 27.6, -Math.PI / 2));
+  await settle(B);
+  const far = await seen(A, idB, 450, 27.6);
+  for (const p of [A, B]) await g(p, () => window.__gco.setMoney(1000));
+  const before = JSON.stringify((await on(B)).heist);
+  const rob2 = await g(A, () => window.__gco.robNow());
+  await wait(3000);
+  const [mA2, mB2] = [await money(A), await money(B)];
+  const after = JSON.stringify((await on(B)).heist);
+  check("assalto sozinho (o Beto a 300 m): sem divisão, o dinheiro cai no balcão e o Beto não ganha nada", far && !!rob2 && rob2.shared === false && mA2 === 1000 && mB2 === 1000 && before === after, `longe ${far}, assalto ${JSON.stringify(rob2)}, Ana R$ ${mA2}, Beto R$ ${mB2}`);
+  for (const p of [A, B]) await g(p, () => window.__gco.clearWanted());
+  await g(B, () => window.__gco.teleport(158, 27.6, -Math.PI / 2));
+  await settle(B);
 }
 
 // 10. Beto sai da sala pelo menu

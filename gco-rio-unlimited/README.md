@@ -47,6 +47,19 @@ Android e iOS com o mesmo código.
 
 ## Estado atual
 
+**v0.33.0 (06/12/2026), online, fase 5 "assalto em grupo":** assaltar
+com amigos divide o dinheiro.
+- **A turma:** quem assalta uma loja, banco, lotérica, loja de tiro ou
+  ambulante com amigos da sala a até 60 m (a pé ou esperando no carro da
+  fuga) divide o dinheiro com eles.
+- **Direto na carteira:** partes iguais (em dezenas de reais); quem
+  assaltou fica com o que sobra da conta. Sozinho, o dinheiro cai no
+  balcão, como antes.
+- **A polícia vai atrás de todos:** cada amigo da turma ganha as estrelas
+  do assalto. Avisos para quem assaltou, para a turma e para a sala.
+- **O servidor confere** o valor (até o máximo de cada lugar), quem estava
+  perto e o tempo entre assaltos (um a cada 10 s). Protocolo 3.
+
 **v0.32.0 (06/12/2026), online, fase 4 "carona":** pegar carona no
 carro de um amigo.
 - **Subir:** a pé, perto do carro parado de um amigo, aparece "Pegar carona

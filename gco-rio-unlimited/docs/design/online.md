@@ -156,6 +156,47 @@ com amigos". A fase 2, tiro entre jogadores, entrou na v0.30.0.
 - **Regras puras em `src/net/ride.ts`** (pode subir, a carona vale, avisos
   `RideWatch`), com testes de unidade.
 
+## Fase 5: assalto em grupo (v0.33.0)
+
+**O que o jogador faz:**
+- **Assalta com a turma:** quem assalta uma loja, um banco, uma lotérica,
+  uma loja de tiro ou um ambulante (a mira no atendente, como sempre) com
+  amigos da sala a até 60 m divide o dinheiro com eles. Conta quem está a
+  pé e quem espera num veículo (o carro da fuga). Quem está caído ou preso
+  não conta.
+- **O dinheiro vai direto para a carteira de cada um:** a parte de cada
+  amigo é igual (em dezenas de reais) e quem assaltou fica com a dele mais
+  o que sobra da conta. Sem ninguém perto, o dinheiro cai no balcão, como
+  antes.
+- **A polícia vai atrás de todos:** cada amigo da turma ganha as estrelas
+  do assalto no próprio jogo (as do banco, num banco), além de quem
+  assaltou.
+- **Avisos:** quem assaltou vê "Assalto em grupo com Beto: R$ 1.000
+  divididos por 2. Sua parte: R$ 500"; a turma vê "Ana assaltou Lotérica
+  Sorte Grande com você. Sua parte: R$ 500. A polícia está atrás de você
+  também"; quem não estava vê "Ana e Beto assaltaram Lotérica Sorte
+  Grande".
+
+**Como funciona:**
+- **Quem assalta acha a turma no próprio jogo** (os amigos a até 60 m no
+  último estado que chegou) e manda ao servidor o lugar, o tipo, o valor e
+  a turma (`assalto`). O dinheiro não cai no balcão.
+- **O servidor confere:** o valor é cortado no máximo do tipo de lugar (o
+  maior que o caixa entrega: banco R$ 2.600, lotérica R$ 1.200, loja de
+  tiro R$ 650, ambulante R$ 150, outras lojas R$ 380); cada amigo da lista
+  precisa estar na sala, de pé e a até 90 m de quem assaltou no último
+  estado que o servidor tem; um assalto em grupo a cada 10 s por jogador.
+  Depois manda a divisão (`divisao`) para a sala inteira (ou só para quem
+  assaltou, se ninguém da turma valeu: aí o dinheiro é todo dele).
+- **Sem resposta em 6 s** (ou saindo da sala antes), quem assaltou fica com
+  o dinheiro todo.
+- **Protocolo 3:** as duas mensagens novas mudam o formato; jogo e servidor
+  precisam ser da mesma versão (a versão antiga recebe o aviso de
+  atualizar).
+- **Regras puras em `src/net/heist.ts`** (o tipo do lugar, o máximo, a
+  conta da divisão, a turma, os avisos), com testes de unidade e do
+  servidor.
+
 ## Como funciona
 
 ```
@@ -209,6 +250,8 @@ RemotePlayers: buffer + interpolação (200 ms atrás) → corpo, veículo, nome
 - `src/net/RemotePlayers.ts`: os outros jogadores em 3D (corpo, carro, moto,
   barco, avião).
 - `src/net/ride.ts`: a carona (pode subir, a carona vale, avisos). Puro.
+- `src/net/heist.ts`: o assalto em grupo (a turma, o máximo de cada
+  lugar, a divisão, os avisos). Puro: o servidor também usa.
 - `src/net/heat.ts`: a polícia online (aviso quando as estrelas de um amigo
   mudam, estrelas no nome, pisca de sirene no mapa). Puro; só o jogo usa.
 - `src/net/Online.ts`: junta as partes. Manda o estado, aplica a hora e o
@@ -227,6 +270,8 @@ RemotePlayers: buffer + interpolação (200 ms atrás) → corpo, veículo, nome
   - Golpes em outros jogadores: até 8 por segundo, conferidos com o último
     estado dos dois (distância, a pé, de pé) e com o dano cortado no máximo
     da arma.
+  - Assalto em grupo: um a cada 10 s por jogador, com o valor cortado no
+    máximo do lugar e cada amigo conferido (na sala, de pé, perto).
 - **Limites do servidor:** até 200 conexões e 60 salas ao mesmo tempo.
 - **Sites que podem conectar:** só o site do jogo e as máquinas locais
   (`ALLOWED_ORIGINS`). Outro site recebe 403.
@@ -270,6 +315,15 @@ RemotePlayers: buffer + interpolação (200 ms atrás) → corpo, veículo, nome
   - Quem vai de carona vê o carro do amigo com o atraso da rede (uns 0,2 s
     mais a demora até o servidor); numa batida, o carro pode dar um pulo.
   - Dois pedindo carona ao mesmo tempo no último lugar podem subir os dois.
+- **Assalto em grupo (fase 5):**
+  - O assalto é decidido no jogo de quem assalta: o servidor só confere o
+    valor (até o máximo do lugar), a distância e o tempo entre assaltos. Um
+    jogo alterado poderia mandar assaltos falsos, mas no máximo um a cada
+    10 s e dentro do máximo do lugar.
+  - A polícia de cada um vem atrás no próprio jogo: as viaturas da polícia
+    da Ana não perseguem o Beto (cada um tem as suas).
+  - Só os assaltos de loja e balcão dividem. O assalto de rua (ladrão que
+    rouba alguém) e as missões da história continuam de cada um.
 - **Conexão que cai não volta sozinha:** é preciso entrar na sala de novo
   pelo menu. Se todos saem, a sala some e o código deixa de valer.
 - **Servidor gratuito:**
@@ -293,8 +347,8 @@ RemotePlayers: buffer + interpolação (200 ms atrás) → corpo, veículo, nome
 2. **Polícia online:** feito na v0.31.0 (fase 3, acima).
 3. **Entrar no carro do amigo:** carona feita na v0.32.0 (fase 4, acima).
    Dirigir o carro do amigo não foi feito.
-4. **Crimes e assaltos em grupo:** missões feitas juntos, com o dinheiro
-   dividido.
+4. **Crimes e assaltos em grupo:** assalto em grupo feito na v0.33.0
+   (fase 5, acima). Missões da história feitas juntos não foram feitas.
 
 ## Rodar na máquina
 
