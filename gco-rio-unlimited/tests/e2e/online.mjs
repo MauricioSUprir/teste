@@ -369,9 +369,10 @@ await wait(1500);
   const arrived = await until(B, () => {
     const r = window.__gco.online()?.remotes[0];
     return !!r && r.hour !== null && Math.abs(r.hour - 21) < 0.3 && r.weather === "chuva";
-  }, null, 20_000);
+  }, null, 60_000);
   const tArrive = ((Date.now() - t0) / 1000).toFixed(1);
-  const ok = arrived && (await until(B, () => Math.abs(window.__gco.clock() - 21) < 0.3 && window.__gco.weather().kind === "chuva", null, 20_000));
+  // no CI, com os dois jogos na mesma máquina lenta, aplicar levou 26 s (passou dos 20 de antes)
+  const ok = arrived && (await until(B, () => Math.abs(window.__gco.clock() - 21) < 0.3 && window.__gco.weather().kind === "chuva", null, 90_000));
   const took = `chegou em ${tArrive} s, aplicado em ${((Date.now() - t0) / 1000).toFixed(1)} s`;
   check("Beto segue a hora e o clima da Ana (quem comanda a sala)", ok, `hora ${f1(await g(B, () => window.__gco.clock()))}, clima ${await g(B, () => window.__gco.weather().kind)}, ${took}`);
   await g(B, () => window.__gco.setHour(5));
@@ -452,7 +453,8 @@ await wait(1500);
   await settle(B);
   await g(B, () => window.__gco.spawnCar(1, 4, true));
   await B.keyboard.down("KeyW");
-  const runOver = await until(A, () => window.__gco.playerHealth() < 100, null, 90_000);
+  // no CI lento, em 90 s o carro andou só uns 15 m dos 28 até a Ana: espera folgada
+  const runOver = await until(A, () => window.__gco.playerHealth() < 100, null, 360_000);
   await B.keyboard.up("KeyW");
   const oA = await on(A);
   const hpA = await g(A, () => window.__gco.playerHealth());
@@ -614,11 +616,11 @@ await wait(1500);
   const moved = await until(B, ([x0, z0]) => {
     const p = window.__gco.player();
     return Math.hypot(p.x - x0, p.z - z0) > 20;
-  }, [b0.x, b0.z], 60_000);
+  }, [b0.x, b0.z], 300_000); // no CI lento, em 60 s o carro andou só 11 m
   await A.keyboard.up("KeyW");
   // S freia (parado, S daria ré: solta logo abaixo de 1,5 m/s)
   await A.keyboard.down("KeyS");
-  await until(A, () => Math.abs(window.__gco.car()?.speed ?? 0) < 1.5, null, 30_000);
+  await until(A, () => Math.abs(window.__gco.car()?.speed ?? 0) < 1.5, null, 120_000);
   await A.keyboard.up("KeyS");
   const carB = (await remote(B, idA))?.car;
   const pB = await me(B);
