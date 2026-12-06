@@ -464,9 +464,10 @@ await wait(1500);
   }
   // freia antes de descer: a mais de 6 m/s o jogo não deixa sair do carro (o Beto ficava dirigindo
   // um carro que andava sozinho até parar, e não pegava carona no 9d)
-  await B.keyboard.down("Space");
-  await until(B, () => Math.abs(window.__gco.car()?.speed ?? 0) < 1, null, 30_000);
-  await B.keyboard.up("Space");
+  // S é o freio (o Espaço é o freio de mão, que só trava as rodas de trás)
+  await B.keyboard.down("KeyS");
+  await until(B, () => Math.abs(window.__gco.car()?.speed ?? 0) < 2, null, 30_000);
+  await B.keyboard.up("KeyS");
   await g(B, () => window.__gco.exitCar());
   const onFoot = await until(B, () => window.__gco.car() === null && !window.__gco.netState()?.v, null, 10_000);
   check("PvP: o Beto freia e desce do carro", onFoot, JSON.stringify(await g(B, () => window.__gco.car())));
@@ -613,9 +614,10 @@ await wait(1500);
     return Math.hypot(p.x - x0, p.z - z0) > 20;
   }, [b0.x, b0.z], 60_000);
   await A.keyboard.up("KeyW");
-  await A.keyboard.down("Space");
-  await until(A, () => Math.abs(window.__gco.car()?.speed ?? 0) < 0.5, null, 30_000);
-  await A.keyboard.up("Space");
+  // S freia (parado, S daria ré: solta logo abaixo de 1,5 m/s)
+  await A.keyboard.down("KeyS");
+  await until(A, () => Math.abs(window.__gco.car()?.speed ?? 0) < 1.5, null, 30_000);
+  await A.keyboard.up("KeyS");
   const carB = (await remote(B, idA))?.car;
   const pB = await me(B);
   const camB = await g(B, () => window.__gco.cameraPose());
