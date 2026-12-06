@@ -3987,6 +3987,61 @@ pela polícia fica marcado para os amigos, que podem ajudar ou ficar longe.
   polícia do seu jogo não persegue o amigo procurado, e ajudar um amigo
   procurado não dá estrelas.
 
+### Online, fase 4: carona (v0.32.0, 06/12/2026)
+
+Dá para pegar carona no carro de um amigo: quem dirige continua dirigindo e
+quem vai de carona anda junto pela cidade.
+
+**O que mudou para o jogador:**
+- **Pegar carona:** a pé, perto do carro parado (ou quase) de um amigo,
+  aparece "Pegar carona com Ana"; E (no celular, Usar) sobe. Cabem três de
+  carona.
+- **Ir junto:** a câmera fica atrás do carro (gira com o mouse ou o dedo);
+  o mapa, o minimapa e o carregamento dos bairros seguem o carro.
+- **Descer:** E desce do lado do passageiro, com o carro devagar (rápido,
+  o aviso pede para o amigo parar). Se quem dirige sai do carro ou da sala,
+  quem vai de carona desce junto, com aviso.
+- **Avisos:** "Beto pegou carona com você", "Beto desceu do seu carro" (os
+  outros veem "Beto pegou carona com Ana"). A lista da sala mostra "de
+  carona com Ana".
+- **De carona ninguém leva tiro de amigo nem é atropelado,** como quem
+  está dentro de um veículo.
+
+**Como foi feito** (detalhes em `docs/design/online.md`):
+- `net/ride.ts` (novo, puro): pode subir (carro, perto, devagar, lugar
+  livre), a carona vale (o carro está a até 40 m de onde quem vai de
+  carona diz estar) e o `RideWatch`, que acompanha quem subiu e desceu e
+  escreve os avisos.
+- `net/protocol.ts` e `net/interp.ts`: o número de quem dirige vai no
+  estado de quem vai de carona (`c`). O servidor só limpa (inteiro
+  positivo); o protocolo continua o 2.
+- `net/pvp.ts`: o servidor recusa tiro de e em quem vai de carona, e
+  atropelamento de quem vai de carona.
+- `net/RemotePlayers.ts`: esconde o corpo, o nome e o alvo de quem vai de
+  carona (só se a carona vale).
+- `net/Online.ts`: o carro de cada amigo, a oferta de carona, subir,
+  descer e os avisos.
+- `core/Game.ts`: a oferta "Pegar carona com X" no sistema de interação;
+  de carona, o jogador segue o carro do amigo a cada passo da física, a
+  câmera de carro, o som do motor, descer com E e descer à força quando o
+  carro some; a API de testes (`onlineRide`, `onlineRideExit`).
+- `ui/OnlineUi.ts`: "de carona com X" na lista da sala.
+
+**Como foi verificado:**
+- Tipos e unidade: `tsc` sem erros; `ride.test.ts` (novo, 5 testes): pode
+  subir (sem carro, moto, longe, rápido, cheio), a carona vale, os avisos
+  do `RideWatch` e o protocolo (o número passa pelo servidor e pela
+  interpolação; tiro e atropelamento recusados).
+- Ponta a ponta, `online.mjs` (parte 9d): 7 de 7. Perto do carro parado da Ana, o Beto vê "Pegar carona com Ana"; E sobe e a Ana recebe o aviso; no jogo da Ana, o Beto vai dentro do carro (corpo e nome escondidos, fora da mira) e as duas listas mostram a carona; o tiro da Ana não acerta o Beto de carona; a Ana anda 35 m e o Beto vai junto (jogador a 0,0 m do carro, câmera a 6,7 m); E desce a 1,6 m do carro, com aviso para a Ana; a Ana sai do carro e o Beto desce junto, com aviso. A suíte inteira rodou junto com a fase 5: 67 de 68 (a que falhou é do assalto, na seção da v0.33.0).
+- Achado no caminho (no teste, não no jogo): no atropelamento do PvP, o Beto tentava sair do carro a 15 m/s; o jogo recusa ("Diminua a velocidade para sair do carro") e o Beto ficava dirigindo um carro que andava sozinho até parar, então no 9d não podia pegar carona. O teste agora freia com S (o Espaço é o freio de mão) e confere que o Beto desceu.
+
+**Limites:**
+- Só no carro: moto, barco e avião do amigo não.
+- De carona não dá para atirar de dentro do carro.
+- Quem vai de carona vê o carro com o atraso da rede; numa batida, o carro
+  pode dar um pulo.
+- Dois pedindo carona ao mesmo tempo no último lugar podem subir os dois.
+
 ### Próximas entregas: pedidos de 04/12/2026
 
 Pedidos do proprietário em 04/12: guia de missão e mapa interativo (feitos na
