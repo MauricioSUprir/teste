@@ -1,12 +1,13 @@
 {
- "_leia": "SKUs de marcas que ficam fora da listagem de e-commerce do Hub (Bradeco e grupo). A listagem /produtos não traz, mas a ficha /produtos/{sku} sim: o servidor busca cada uma e junta no catálogo. Lista tirada do estoque do Hub em 18/10/2026 (Ruby Rose: as 80 com mais estoque). Quando o Hub liberar a marca no e-commerce, ela passa a vir pela listagem e o SKU repetido é ignorado.",
+ "_leia": "SKUs de marcas que ficam fora da listagem de e-commerce do Hub (Bradeco e grupo). A listagem /produtos não traz, mas a ficha /produtos/{sku} sim: o servidor busca cada uma e junta no catálogo. Lista tirada do estoque do Hub em 18/10/2026 (Ruby Rose: as 80 com mais estoque). Quando o Hub liberar a marca no e-commerce, ela passa a vir pela listagem e o SKU repetido é ignorado. Urban Men (Farmaervas): 4 SKUs pedidos pelo Mauricio em 07/12/2026 (shampoo antiqueda, shampoo antioleosidade, sabonete facial esfoliante, tônico antiqueda).",
  "marcas": {
   "Sallve": 33,
   "Bioderma": 14,
   "Moroccanoil": 1,
   "Ricca": 16,
   "Kess": 12,
-  "Ruby Rose": 80
+  "Ruby Rose": 80,
+  "Urban Men": 4
  },
  "skus": [
   "SLV00001",
@@ -164,6 +165,10 @@
   "8429",
   "8880",
   "8883",
-  "8878"
+  "8878",
+  "URB-SHANTQ",
+  "URB-SHANTIOL",
+  "URB-SABFACIAL",
+  "URB-TONICO"
  ]
 }
