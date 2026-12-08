@@ -103,6 +103,7 @@ export const copy = {
     },
   },
   nav: {
+    combos: "Combos",
     inicio: "Início",
     categorias: "Categorias",
     marcas: "Marcas",
@@ -232,6 +233,8 @@ export const copy = {
     ouNoCartao: (preco: string) => `ou ${preco} no cartão`,
     nota: (nota: string) => `Nota ${nota} de 5`,
     lancamento: "Lançamento",
+    combo: "Combo",
+    promocao: "Promoção",
   },
   plp: {
     filtros: "Filtros",
@@ -261,8 +264,8 @@ export const copy = {
     },
   },
   kits: {
-    categoria: "Kits e combos",
-    categoriaDescricao: "Produtos que funcionam juntos, por menos do que comprando separado.",
+    categoria: "Combos",
+    categoriaDescricao: "Kits com desconto: produtos que funcionam juntos, por menos do que comprando separado.",
     selo: "Kit",
     itensTitulo: "O que vem no kit",
     economia: (valor: string) => `Você economiza ${valor} em relação aos avulsos`,

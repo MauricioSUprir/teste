@@ -61,6 +61,9 @@ export function CardProduto({
     variante.precoDe && variante.precoDe > variante.precoPor
       ? percentualDesconto(variante.precoDe, variante.precoPor)
       : null;
+  // combo (kit) e promoção (preço "de/por") ganham selo e contorno próprios
+  const ehCombo = Boolean(produto.kit);
+  const ehPromocao = !ehCombo && desconto !== null && disponivel;
   const parcela = parcelamento(variante.precoPor);
   const alt = `${marca?.nome ?? ""} ${produto.titulo} ${variante.tituloVariacao}`.trim();
   const url = urlProduto(produto);
@@ -68,7 +71,13 @@ export function CardProduto({
 
   return (
     <article
-      className={`revelar group relative flex flex-col rounded-[8px] border border-roxo/25 bg-white transition-colors hover:border-roxo/60 ${deitado ? "p-3" : "p-4"}`}
+      className={`revelar group relative flex flex-col rounded-[8px] border bg-white transition-colors ${
+        ehCombo
+          ? "border-roxo ring-1 ring-roxo hover:border-roxo-escuro hover:ring-roxo-escuro"
+          : ehPromocao
+            ? "border-erro/70 hover:border-erro"
+            : "border-roxo/25 hover:border-roxo/60"
+      } ${deitado ? "p-3" : "p-4"}`}
     >
       <div className="absolute right-3 top-3 z-10">
         <BotaoFavorito slug={produto.slug} />
@@ -77,6 +86,16 @@ export function CardProduto({
       <Link href={url} className={`flex grow rounded-[4px] ${deitado ? "flex-row gap-3" : "flex-col"}`}>
         <div className={deitado ? "relative w-[92px] shrink-0" : "relative"}>
           <div className="absolute left-0 top-0 z-10 flex flex-col items-start gap-1">
+            {ehCombo && (
+              <span className="rounded-[4px] bg-roxo px-1.5 py-0.5 text-[0.6875rem] font-bold uppercase leading-none tracking-wide text-white">
+                {copy.card.combo}
+              </span>
+            )}
+            {ehPromocao && (
+              <span className="rounded-[4px] bg-erro px-1.5 py-0.5 text-[0.6875rem] font-bold uppercase leading-none tracking-wide text-white">
+                {copy.card.promocao}
+              </span>
+            )}
             {desconto !== null && disponivel && (
               <span className="rounded-[4px] bg-selo px-1 py-0.5 text-[0.6875rem] font-medium leading-none text-tinta num">
                 -{desconto}%

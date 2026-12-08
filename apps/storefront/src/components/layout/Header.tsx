@@ -6,7 +6,8 @@ import { copy } from "@/lib/copy";
 import { LOJA, LOJA_ID } from "@/lib/loja";
 import { AlternarVersao, Atalho3D, LinkVersaoMenu } from "./AlternarVersao";
 import { comBase } from "@/lib/caminho";
-import { categorias, marcas, necessidades } from "@/lib/catalogo/consultas";
+import { categorias as todasCategorias, marcas, necessidades } from "@/lib/catalogo/consultas";
+import { CATEGORIA_KITS } from "@/lib/catalogo/kits";
 import { useCarrinho } from "@/lib/carrinho/contexto";
 import { useConta } from "@/lib/conta/contexto";
 import { useFavoritos } from "@/lib/favoritos/contexto";
@@ -15,6 +16,10 @@ import { Logo } from "./Logo";
 import { BuscaHeader } from "./BuscaHeader";
 import { FaixaVantagens } from "./FaixaVantagens";
 import { FaixaCnpjMarca } from "@/components/b2b/FaixaCnpjMarca";
+
+// combos têm aba própria no topo (ao lado de Marcas); a categoria "kits" sai das listas
+const categorias = todasCategorias.filter((c) => c.slug !== CATEGORIA_KITS);
+const temCombos = todasCategorias.some((c) => c.slug === CATEGORIA_KITS);
 
 const atalhos = copy.header.atalhos;
 /** motoboy em 1 dia útil é só no Rio — a Bradeco atende SP */
@@ -258,6 +263,16 @@ export function Header() {
             </MegaPainel>
           </div>
 
+          {temCombos && (
+            <Link
+              href={`/categoria/${CATEGORIA_KITS}`}
+              className="flex h-12 items-center gap-1.5 whitespace-nowrap px-3 text-[1rem] font-semibold text-roxo hover:text-roxo-escuro"
+            >
+              <IconeCombo />
+              {copy.nav.combos}
+            </Link>
+          )}
+
           {necessidades.length > 0 && (
           <div className="group relative">
             <button
@@ -388,6 +403,16 @@ export function Header() {
             >
               {copy.nav.inicio}
             </Link>
+            {temCombos && (
+              <Link
+                href={`/categoria/${CATEGORIA_KITS}`}
+                onClick={() => setMenuMobileAberto(false)}
+                className="flex items-center gap-2 rounded-[8px] bg-roxo-claro px-3 py-2.5 text-[0.9375rem] font-semibold text-roxo"
+              >
+                <IconeCombo />
+                {copy.nav.combos}
+              </Link>
+            )}
             <div>
               <p className="pb-1 text-[0.75rem] font-semibold uppercase tracking-wide text-cinza">
                 {copy.nav.categorias}
@@ -507,5 +532,21 @@ function MegaPainel({ children }: { children: React.ReactNode }) {
     <div className="invisible absolute left-0 top-full z-50 w-max min-w-[520px] max-w-[720px] rounded-b-[8px] border border-t-0 border-linha bg-white p-4 opacity-0 shadow-card transition-opacity duration-150 group-focus-within:visible group-focus-within:opacity-100 group-hover:visible group-hover:opacity-100">
       {children}
     </div>
+  );
+}
+
+/** etiqueta de preço: marca a aba de combos */
+function IconeCombo() {
+  return (
+    <svg width="16" height="16" viewBox="0 0 16 16" aria-hidden="true">
+      <path
+        d="M8.6 1.5h5.4v5.4l-7 7-5.4-5.4z"
+        fill="none"
+        stroke="currentColor"
+        strokeWidth="1.5"
+        strokeLinejoin="round"
+      />
+      <circle cx="11.2" cy="4.3" r="1.1" fill="currentColor" />
+    </svg>
   );
 }

@@ -1,6 +1,6 @@
 {
-  "_leia": "Combos (kits virtuais): cada um junta SKUs que já estão no catálogo do Hub. Preço = soma dos avulsos da loja menos descontoPct; estoque = o do componente que acabar primeiro. No pedido, o combo vira os produtos de dentro, com o desconto dividido entre eles (Hub e Bling recebem item a item). Kits da Rituária seguindo os do site da marca (pedido do Mauricio no grupo, 08/12/2026). Kit com componente fora do catálogo ou sem preço não aparece. Fica desligado (ativo: false) até a loja aprovar o desconto e mandar publicar.",
-  "ativo": false,
+  "_leia": "Combos (kits virtuais): cada um junta SKUs que já estão no catálogo do Hub. Preço = soma dos avulsos da loja menos descontoPct; estoque = o do componente que acabar primeiro. No pedido, o combo vira os produtos de dentro, com o desconto dividido entre eles (Hub e Bling recebem item a item). Kits da Rituária seguindo os do site da marca (pedido do Mauricio no grupo, 08/12/2026). Kit com componente fora do catálogo ou sem preço não aparece. Ligado em 08/12 com 15%, para anunciar aos afiliados.",
+  "ativo": true,
   "lojas": [
     "beautynow"
   ],

@@ -132,6 +132,11 @@ export default async function PaginaProduto({
               {marca.nome}
             </Link>
           )}
+          {produto.kit && (
+            <span className="ml-2 inline-block rounded-[4px] bg-roxo px-1.5 py-0.5 align-middle text-[0.6875rem] font-bold uppercase leading-none tracking-wide text-white">
+              {copy.card.combo}
+            </span>
+          )}
           <h1 className="font-titulo mt-1 text-[clamp(1.375rem,2.5vw,1.75rem)] font-semibold leading-tight">
             {produto.titulo}
           </h1>
