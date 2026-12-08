@@ -13,6 +13,7 @@
  * servidor responder.
  */
 import type { Produto } from "./tipos";
+import { estoqueDoKit } from "./kits";
 
 const CHAVE = "bn:estoque-vivo:v1";
 /** retrato mais velho que isto não vale (o servidor parou de atualizar) */
@@ -76,6 +77,13 @@ function estoqueDoRetrato(mapa: Record<string, number>, sku: string): number | u
 export function comEstoqueVivo(produto: Produto): Produto {
   const mapa = porSku;
   if (!mapa) return produto;
+  // kit: o estoque é o dos componentes no retrato (o SKU do kit não existe no Hub)
+  if (produto.kit) {
+    const n = estoqueDoKit(produto.kit.itens, (sku) => estoqueDoRetrato(mapa, sku));
+    const v = produto.variantes[0];
+    if (n === undefined || !v || n === v.estoque) return produto;
+    return { ...produto, variantes: [{ ...v, estoque: n }, ...produto.variantes.slice(1)] };
+  }
   let mudou = false;
   const variantes = produto.variantes.map((v) => {
     const n = estoqueDoRetrato(mapa, v.sku);

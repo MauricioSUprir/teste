@@ -1,0 +1,386 @@
+{
+  "_leia": "Combos (kits virtuais): cada um junta SKUs que já estão no catálogo do Hub. Preço = soma dos avulsos da loja menos descontoPct; estoque = o do componente que acabar primeiro. No pedido, o combo vira os produtos de dentro, com o desconto dividido entre eles (Hub e Bling recebem item a item). Kits da Rituária seguindo os do site da marca (pedido do Mauricio no grupo, 08/12/2026). Kit com componente fora do catálogo ou sem preço não aparece. Fica desligado (ativo: false) até a loja aprovar o desconto e mandar publicar.",
+  "ativo": false,
+  "lojas": [
+    "beautynow"
+  ],
+  "descontoPadraoPct": 15,
+  "kits": [
+    {
+      "slug": "trio-de-queridinhos-rituaria",
+      "titulo": "Trio de Queridinhos Rituária (4 Mag + NAC + Picolinato Boost)",
+      "descricao": "Os três mais pedidos da Rituária juntos: magnésio para o dia a dia, NAC antioxidante e o Picolinato Boost.",
+      "itens": [
+        {
+          "sku": "RIT437",
+          "quantidade": 1
+        },
+        {
+          "sku": "RIT436",
+          "quantidade": 1
+        },
+        {
+          "sku": "RIT435",
+          "quantidade": 1
+        }
+      ],
+      "imagem": "/kits/trio-de-queridinhos-rituaria.webp"
+    },
+    {
+      "slug": "trio-essencial-rituaria",
+      "titulo": "Trio Essencial Rituária (4 Mag + Prebiótica + NAC)",
+      "descricao": "O básico bem feito: magnésio, fibras prebióticas para o intestino e NAC antioxidante.",
+      "itens": [
+        {
+          "sku": "RIT437",
+          "quantidade": 1
+        },
+        {
+          "sku": "RIT444",
+          "quantidade": 1
+        },
+        {
+          "sku": "RIT436",
+          "quantidade": 1
+        }
+      ],
+      "imagem": "/kits/trio-essencial-rituaria.webp"
+    },
+    {
+      "slug": "kit-energia-e-foco-feminino-rituaria",
+      "titulo": "Kit Energia & Foco Feminino Rituária (Complexo B + 4 Mag)",
+      "descricao": "Complexo B e magnésio para a rotina puxada.",
+      "itens": [
+        {
+          "sku": "RIT434",
+          "quantidade": 1
+        },
+        {
+          "sku": "RIT437",
+          "quantidade": 1
+        }
+      ],
+      "imagem": "/kits/kit-energia-e-foco-feminino-rituaria.webp"
+    },
+    {
+      "slug": "femme-nutri-4-mag-rituaria",
+      "titulo": "Femme Nutri + 4 Mag Rituária (Bem-estar e Relaxamento)",
+      "descricao": "Fórmula Femme Nutri com o magnésio 4 Mag.",
+      "itens": [
+        {
+          "sku": "RIT438",
+          "quantidade": 1
+        },
+        {
+          "sku": "RIT437",
+          "quantidade": 1
+        }
+      ],
+      "imagem": "/kits/femme-nutri-4-mag-rituaria.webp"
+    },
+    {
+      "slug": "ritual-desperta-e-desacelera-rituaria",
+      "titulo": "Ritual Desperta & Desacelera Rituária (Coenzima Q10 + 4 Mag)",
+      "descricao": "Coenzima Q10 para o começo do dia e magnésio 4 Mag para desacelerar.",
+      "itens": [
+        {
+          "sku": "RIT439",
+          "quantidade": 1
+        },
+        {
+          "sku": "RIT437",
+          "quantidade": 1
+        }
+      ],
+      "imagem": "/kits/ritual-desperta-e-desacelera-rituaria.webp"
+    },
+    {
+      "slug": "ritual-detox-rituaria",
+      "titulo": "Ritual Detox Rituária (NAC + Antioxi Nutri)",
+      "descricao": "Dupla antioxidante: NAC com Antioxi Nutri 30 cápsulas.",
+      "itens": [
+        {
+          "sku": "RIT436",
+          "quantidade": 1
+        },
+        {
+          "sku": "RIT442",
+          "quantidade": 1
+        }
+      ],
+      "imagem": "/kits/ritual-detox-rituaria.webp"
+    },
+    {
+      "slug": "combo-capsulas-da-beleza-rituaria",
+      "titulo": "Combo Cápsulas da Beleza Rituária (Antioxi Nutri + Fabulosa)",
+      "descricao": "Antioxi Nutri 30 cápsulas com a Fórmula Fabulosa, para cabelo, pele e unhas.",
+      "itens": [
+        {
+          "sku": "RIT442",
+          "quantidade": 1
+        },
+        {
+          "sku": "RIT440",
+          "quantidade": 1
+        }
+      ],
+      "imagem": "/kits/combo-capsulas-da-beleza-rituaria.webp"
+    },
+    {
+      "slug": "femme-nutri-coenzima-q10-rituaria",
+      "titulo": "Femme Nutri + Coenzima Q10 Rituária (Energia e Disposição)",
+      "descricao": "Fórmula Femme Nutri com Coenzima Q10.",
+      "itens": [
+        {
+          "sku": "RIT438",
+          "quantidade": 1
+        },
+        {
+          "sku": "RIT439",
+          "quantidade": 1
+        }
+      ],
+      "imagem": "/kits/femme-nutri-coenzima-q10-rituaria.webp"
+    },
+    {
+      "slug": "femme-nutri-prebiotica-rituaria",
+      "titulo": "Femme Nutri + Prebiótica Rituária (Intestino Saudável)",
+      "descricao": "Fórmula Femme Nutri com as fibras da Prebiótica.",
+      "itens": [
+        {
+          "sku": "RIT438",
+          "quantidade": 1
+        },
+        {
+          "sku": "RIT444",
+          "quantidade": 1
+        }
+      ],
+      "imagem": "/kits/femme-nutri-prebiotica-rituaria.webp"
+    },
+    {
+      "slug": "ritual-beleza-com-forca-rituaria",
+      "titulo": "Ritual Beleza com Força Rituária (Fabulosa + Coenzima Q10)",
+      "descricao": "Fórmula Fabulosa com Coenzima Q10.",
+      "itens": [
+        {
+          "sku": "RIT440",
+          "quantidade": 1
+        },
+        {
+          "sku": "RIT439",
+          "quantidade": 1
+        }
+      ],
+      "imagem": "/kits/ritual-beleza-com-forca-rituaria.webp"
+    },
+    {
+      "slug": "ritual-pele-blindada-rituaria",
+      "titulo": "Ritual Pele Blindada Rituária (Antioxi Nutri + Coenzima Q10)",
+      "descricao": "Antioxi Nutri 30 cápsulas com Coenzima Q10, por 30 dias.",
+      "itens": [
+        {
+          "sku": "RIT442",
+          "quantidade": 1
+        },
+        {
+          "sku": "RIT439",
+          "quantidade": 1
+        }
+      ],
+      "imagem": "/kits/ritual-pele-blindada-rituaria.webp"
+    },
+    {
+      "slug": "desinflamacao-dose-dupla-rituaria",
+      "titulo": "Desinflamação em Dose Dupla Rituária (Imunidade + Antioxi Nutri)",
+      "descricao": "Fórmula da Imunidade com Antioxi Nutri 30 cápsulas.",
+      "itens": [
+        {
+          "sku": "RIT446",
+          "quantidade": 1
+        },
+        {
+          "sku": "RIT442",
+          "quantidade": 1
+        }
+      ],
+      "imagem": "/kits/desinflamacao-dose-dupla-rituaria.webp"
+    },
+    {
+      "slug": "ritual-imunidade-e-saude-intestinal-rituaria",
+      "titulo": "Ritual da Imunidade e Saúde Intestinal Rituária (Imunidade + Prebiótica)",
+      "descricao": "Fórmula da Imunidade com a Prebiótica, o shot do dia a dia.",
+      "itens": [
+        {
+          "sku": "RIT446",
+          "quantidade": 1
+        },
+        {
+          "sku": "RIT444",
+          "quantidade": 1
+        }
+      ],
+      "imagem": "/kits/ritual-imunidade-e-saude-intestinal-rituaria.webp"
+    },
+    {
+      "slug": "2-prebioticas-2-imunidades-rituaria",
+      "titulo": "2 Prebióticas + 2 Imunidades Rituária",
+      "descricao": "O shot da imunidade e do intestino em dobro: duas Prebióticas e duas Fórmulas da Imunidade.",
+      "itens": [
+        {
+          "sku": "RIT444",
+          "quantidade": 2
+        },
+        {
+          "sku": "RIT446",
+          "quantidade": 2
+        }
+      ],
+      "imagem": "/kits/2-prebioticas-2-imunidades-rituaria.webp"
+    },
+    {
+      "slug": "2-formulas-4-mag-60-dias-rituaria",
+      "titulo": "2 Fórmulas 4 Mag Rituária (60 dias)",
+      "descricao": "Dois potes do magnésio 4 Mag de 60 cápsulas.",
+      "itens": [
+        {
+          "sku": "RIT437",
+          "quantidade": 2
+        }
+      ],
+      "imagem": "/kits/2-formulas-4-mag-60-dias-rituaria.webp"
+    },
+    {
+      "slug": "3-formulas-4-mag-90-dias-rituaria",
+      "titulo": "3 Fórmulas 4 Mag Rituária (90 dias)",
+      "descricao": "Três potes do magnésio 4 Mag de 60 cápsulas.",
+      "itens": [
+        {
+          "sku": "RIT437",
+          "quantidade": 3
+        }
+      ],
+      "imagem": "/kits/3-formulas-4-mag-90-dias-rituaria.webp"
+    },
+    {
+      "slug": "2-formulas-nac-60-dias-rituaria",
+      "titulo": "2 Fórmulas NAC Rituária (60 dias)",
+      "descricao": "Dois potes de NAC + Molibdênio + Selênio.",
+      "itens": [
+        {
+          "sku": "RIT436",
+          "quantidade": 2
+        }
+      ],
+      "imagem": "/kits/2-formulas-nac-60-dias-rituaria.webp"
+    },
+    {
+      "slug": "3-formulas-nac-90-dias-rituaria",
+      "titulo": "3 Fórmulas NAC Rituária (90 dias)",
+      "descricao": "Três potes de NAC + Molibdênio + Selênio.",
+      "itens": [
+        {
+          "sku": "RIT436",
+          "quantidade": 3
+        }
+      ],
+      "imagem": "/kits/3-formulas-nac-90-dias-rituaria.webp"
+    },
+    {
+      "slug": "2-formulas-coenzima-q10-60-dias-rituaria",
+      "titulo": "2 Fórmulas Coenzima Q10 Rituária (60 dias)",
+      "descricao": "Dois potes de Coenzima Q10 150 mg.",
+      "itens": [
+        {
+          "sku": "RIT439",
+          "quantidade": 2
+        }
+      ],
+      "imagem": "/kits/2-formulas-coenzima-q10-60-dias-rituaria.webp"
+    },
+    {
+      "slug": "3-formulas-coenzima-q10-90-dias-rituaria",
+      "titulo": "3 Fórmulas Coenzima Q10 Rituária (90 dias)",
+      "descricao": "Três potes de Coenzima Q10 150 mg.",
+      "itens": [
+        {
+          "sku": "RIT439",
+          "quantidade": 3
+        }
+      ],
+      "imagem": "/kits/3-formulas-coenzima-q10-90-dias-rituaria.webp"
+    },
+    {
+      "slug": "2-formulas-complexo-b-60-dias-rituaria",
+      "titulo": "2 Fórmulas Complexo B Rituária (60 dias)",
+      "descricao": "Dois potes de Complexo B.",
+      "itens": [
+        {
+          "sku": "RIT434",
+          "quantidade": 2
+        }
+      ],
+      "imagem": "/kits/2-formulas-complexo-b-60-dias-rituaria.webp"
+    },
+    {
+      "slug": "3-prebioticas-rituaria",
+      "titulo": "3 Prebióticas Rituária (Ritual do Intestino Saudável)",
+      "descricao": "Três potes da Prebiótica Fibras 200 g: intestino em dia por três meses.",
+      "itens": [
+        {
+          "sku": "RIT444",
+          "quantidade": 3
+        }
+      ],
+      "imagem": "/kits/3-prebioticas-rituaria.webp"
+    },
+    {
+      "slug": "4-prebioticas-rituaria",
+      "titulo": "4 Prebióticas Rituária",
+      "descricao": "Quatro potes da Prebiótica Fibras 200 g.",
+      "itens": [
+        {
+          "sku": "RIT444",
+          "quantidade": 4
+        }
+      ],
+      "imagem": "/kits/4-prebioticas-rituaria.webp"
+    },
+    {
+      "slug": "3-antioxi-nutri-30-capsulas-rituaria",
+      "titulo": "3 Antioxi Nutri 30 Cápsulas Rituária (3 meses)",
+      "descricao": "Três potes de Antioxi Nutri 30 cápsulas.",
+      "itens": [
+        {
+          "sku": "RIT442",
+          "quantidade": 3
+        }
+      ],
+      "imagem": "/kits/3-antioxi-nutri-30-capsulas-rituaria.webp"
+    },
+    {
+      "slug": "2-formulas-fabulosas-rituaria",
+      "titulo": "2 Fórmulas Fabulosas Rituária (Cabelo, Pele e Unhas)",
+      "descricao": "Dois potes da Fórmula Fabulosa.",
+      "itens": [
+        {
+          "sku": "RIT440",
+          "quantidade": 2
+        }
+      ],
+      "imagem": "/kits/2-formulas-fabulosas-rituaria.webp"
+    },
+    {
+      "slug": "3-formulas-fabulosas-rituaria",
+      "titulo": "3 Fórmulas Fabulosas Rituária (Cabelo, Pele e Unhas)",
+      "descricao": "Três potes da Fórmula Fabulosa.",
+      "itens": [
+        {
+          "sku": "RIT440",
+          "quantidade": 3
+        }
+      ],
+      "imagem": "/kits/3-formulas-fabulosas-rituaria.webp"
+    }
+  ]
+}

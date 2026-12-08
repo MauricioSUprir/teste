@@ -21,6 +21,7 @@ import { CardProduto } from "@/components/produto/CardProduto";
 import { ColunaCompra } from "@/components/produto/ColunaCompra";
 import { CompreJunto } from "@/components/produto/CompreJunto";
 import { GaleriaPDP } from "@/components/produto/GaleriaPDP";
+import { ItensDoKit } from "@/components/produto/ItensDoKit";
 import { NotaEstrelas } from "@/components/produto/NotaEstrelas";
 
 export function generateStaticParams() {
@@ -155,6 +156,7 @@ export default async function PaginaProduto({
       {/* abaixo da dobra — ordem fixa de docs/03 §5 */}
       <div className="mt-12 grid gap-10 lg:grid-cols-[3fr_2fr]">
         <div>
+          <ItensDoKit produto={produto} />
           {temSobre && (
           <Acordeao titulo={copy.pdp.sobre} abertoPorPadrao>
             {produto.descricao.trim() && <p>{produto.descricao}</p>}

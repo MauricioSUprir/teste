@@ -71,6 +71,15 @@ export interface Avaliacao {
   compraVerificada: boolean;
 }
 
+/** um produto de dentro de um kit, com o preço avulso da loja (centavos, por unidade) */
+export interface ComponenteKit {
+  slug: string;
+  sku: string;
+  titulo: string;
+  quantidade: number;
+  precoCentavos: number;
+}
+
 export interface Produto {
   slug: string;
   titulo: string;
@@ -93,6 +102,8 @@ export interface Produto {
   imagens?: string[];
   /** produto criado manualmente no painel admin (vive no navegador) */
   local?: boolean;
+  /** combo (lib/catalogo/kits.ts): os produtos de dentro; no pedido o kit vira esses itens */
+  kit?: { itens: ComponenteKit[] };
   /** semente visual do placeholder — usada quando não há foto real */
   visual: { corA: string; corB: string; forma: "frasco" | "pote" | "tubo" | "spray" | "ampola" };
 }

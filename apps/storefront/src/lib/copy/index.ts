@@ -260,6 +260,14 @@ export const copy = {
       melhorAvaliados: "Melhor avaliados",
     },
   },
+  kits: {
+    categoria: "Kits e combos",
+    categoriaDescricao: "Produtos que funcionam juntos, por menos do que comprando separado.",
+    selo: "Kit",
+    itensTitulo: "O que vem no kit",
+    economia: (valor: string) => `Você economiza ${valor} em relação aos avulsos`,
+    verProduto: "Ver produto",
+  },
   pdp: {
     adicionarSacola: "Adicionar à sacola",
     adicionado: "Adicionado à sacola",

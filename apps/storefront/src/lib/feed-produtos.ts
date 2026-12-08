@@ -44,7 +44,8 @@ const MARCAS_FORA_DO_FEED = new Set(["joico"]);
 export function feedProdutosXml(comPrecoFechado = false): string {
   const itens = LOJA.precoFechado && !comPrecoFechado
     ? []
-    : produtos.filter((p) => !MARCAS_FORA_DO_FEED.has(p.marca)).flatMap((p) => {
+    : // kit não tem GTIN nem SKU no Hub: fica fora dos feeds (Google e Meta)
+      produtos.filter((p) => !p.kit && !MARCAS_FORA_DO_FEED.has(p.marca)).flatMap((p) => {
         const marca = obterMarca(p.marca)?.nome ?? p.marca;
         const categoria = obterCategoria(p.categorias[0])?.nome;
         const ean = p.especificacoes?.EAN;

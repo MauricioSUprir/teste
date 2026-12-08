@@ -15,6 +15,9 @@ import dadosHub from "./dados-hub.json";
 import { aplicarAjustesProduto, lerAjustes, obterProdutoLocal } from "./ajustes";
 import { registrarSkusDoHub } from "./estoque-vivo";
 import { ehCategoriaML, normalizarCategorias } from "./categorias-ml";
+import { CATEGORIA_KITS, montarKits, type ConfigKits } from "./kits";
+import configKits from "./kits.json";
+import { copy } from "@/lib/copy";
 import { normalizar as normalizarBusca, pesquisar, type FonteBusca, type ResultadoBusca } from "./busca";
 import { LOJA, ajustarPrecoLoja } from "@/lib/loja";
 import { comBase } from "@/lib/caminho";
@@ -133,8 +136,12 @@ const marcas: Marca[] = (usaHub ? hub.marcas : marcasDemo).map((m) => ({
     "Produtos $1 originais, direto do fabricante."
   ),
 }));
-const produtos: Produto[] = usaHub ? hub.produtos : produtosDemo;
-// o estoque ao vivo zera o produto do Hub que saiu da lista do Hub (esgotou)
+// combos (kits.json): montados em cima dos produtos já com o preço desta loja
+const kits: Produto[] = usaHub ? montarKits(configKits as ConfigKits, hub.produtos, LOJA.id, comBase) : [];
+if (kits.length) categorias.unshift({ slug: CATEGORIA_KITS, nome: copy.kits.categoria, descricao: copy.kits.categoriaDescricao });
+const produtos: Produto[] = usaHub ? [...hub.produtos, ...kits] : produtosDemo;
+// o estoque ao vivo zera o produto do Hub que saiu da lista do Hub (esgotou);
+// o SKU do kit não é do Hub: o estoque dele sai dos componentes (estoque-vivo.ts)
 if (usaHub) registrarSkusDoHub(hub.produtos.flatMap((p) => p.variantes.map((v) => v.sku)));
 // necessidades são curadoria editorial — o Hub não as fornece
 const necessidades: Necessidade[] = usaHub ? [] : necessidadesDemo;

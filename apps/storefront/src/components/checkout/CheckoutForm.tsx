@@ -10,6 +10,7 @@ import { useEffect, useMemo, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { copy } from "@/lib/copy";
+import { expandirKit } from "@/lib/catalogo/kits";
 import { useCarrinho } from "@/lib/carrinho/contexto";
 import { useConta } from "@/lib/conta/contexto";
 import { calcularFrete, validarCep, type OpcaoFrete } from "@/lib/frete";
@@ -192,12 +193,16 @@ export function CheckoutForm() {
         data: new Date().toISOString(),
         clienteNome: nome,
         clienteEmail: email,
-        itens: carrinho.itens.map((i) => ({
-          sku: i.sku,
-          titulo: i.produto.titulo,
-          quantidade: i.quantidade,
-          precoCentavos: i.variante.precoPor,
-        })),
+        // kit vira os produtos de dentro, com o desconto dividido (Hub, Bling e MP só veem SKU real)
+        itens: carrinho.itens.flatMap((i) => {
+          const linha = {
+            sku: i.sku,
+            titulo: i.produto.titulo,
+            quantidade: i.quantidade,
+            precoCentavos: i.variante.precoPor,
+          };
+          return i.produto.kit ? expandirKit(linha, i.produto.kit.itens) : [linha];
+        }),
         totalCentavos: totalFinal,
         meio,
         freteNome: frete.nome,
