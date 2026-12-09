@@ -124,6 +124,8 @@ export interface StoryDrive {
   halt(v: Vehicle): void;
   /** Tira o motorista da IA: vira um carro parado qualquer (dá para entrar). */
   park(v: Vehicle): void;
+  /** Testes: põe o carro na rua perto do destino (o fim do caminho e a freada são de verdade). */
+  warp?(v: Vehicle): boolean;
 }
 
 /** O que a história faz com os barcos (v0.27.0). */
@@ -1098,7 +1100,11 @@ export class Story {
     const to = dd && this.where(dd.to);
     const drive = this.host.drive;
     if (!v || !to || !drive || this.host.vehicles.driven === v || !this.host.vehicles.vehicles.includes(v)) return;
-    if (!drive.start(v, to, dd.speed ?? 1)) return;
+    if (!drive.start(v, to, dd.speed ?? 1)) {
+      // sem rua perto da vaga ou do destino o passo ficaria parado para sempre: avisa (os testes pegam)
+      console.error(`história: ${id} não achou rua para sair até o destino`);
+      return;
+    }
     this.driving.set(id, v);
   }
 
@@ -1451,7 +1457,15 @@ export class Story {
         left: this.groupLeft(id),
         members: g.members.map((m, i) => ({ id: m.person.id, name: g.def.members[i]?.name ?? "", alive: m.person.alive, state: m.person.state, hostile: m.person.hostile, armed: !!m.person.faction?.armed, aggro: !!m.person.faction?.aggro, gone: m.gone, x: m.person.feet.x, z: m.person.feet.z, health: m.person.health })),
       })),
-      cars: [...this.cars.entries()].map(([id, v]) => ({ id, car: v.id, x: v.position.x, z: v.position.z, driven: this.host.vehicles.driven === v })),
+      cars: [...this.cars.entries()].map(([id, v]) => ({
+        id,
+        car: v.id,
+        x: v.position.x,
+        z: v.position.z,
+        driven: this.host.vehicles.driven === v,
+        speed: v.speed,
+        drive: this.driving.has(id) ? "indo" : this.arrivedCars.has(id) ? "chegou" : this.stoppedCars.has(id) ? "parou" : null,
+      })),
       boats: [...this.boats.entries()].map(([id, b]) => ({ id, boat: b.id, x: b.position.x, z: b.position.z, speed: b.state.u, ai: !!b.route, escaped: this.host.boats?.escaped(b) ?? false, driven: this.host.boats?.driven() === b })),
       leftoverBoats: this.leftoverBoats.length,
       hold: run?.holdTime ?? 0,
@@ -1525,6 +1539,12 @@ export class Story {
     if (!m || this.run) return false;
     this.start(m);
     return true;
+  }
+
+  /** Testes: o carro com motorista pula para perto do destino (o seguir no CI levaria horas). */
+  warpDrive(id: string): boolean {
+    const v = this.driving.get(id);
+    return !!v && !!this.host.drive?.warp?.(v);
   }
 
   /** Testes: marca missões como feitas (ou zera com []). */

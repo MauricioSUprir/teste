@@ -6,6 +6,8 @@ import { buildRoadGraph, type RoadGraph } from "../../src/world/roads";
 import { TrafficSystem, laneSegment, sample } from "../../src/traffic/Traffic";
 import type { Vehicle } from "../../src/vehicles/Vehicle";
 import type { VehicleSystem } from "../../src/vehicles/VehicleSystem";
+import { MISSIONS } from "../../src/story/book";
+import type { TargetRef } from "../../src/story/missions";
 
 /** Carro de mentira: só o que o trânsito usa (posição, direção e a pose que ele recebe). */
 function fakeCar(x: number, y: number, z: number, yaw: number) {
@@ -111,5 +113,78 @@ describe("carro da história com destino (v0.34.0)", () => {
     expect(Math.hypot(car.position.x - still.x, car.position.z - still.z)).toBeLessThan(0.05);
     t.release(v);
     expect(t.driveState(v)).toBe("parou");
+  });
+  it("capítulo 3: o sedã da Contadora chega à padaria e o do gerente chega em casa, pelas ruas", () => {
+    const { g, t } = traffic({ x: 1e5, y: 0, z: 1e5 });
+    // altura da rua mais perto (na horizontal) de um ponto
+    const groundY = (x: number, z: number) => {
+      let best = Infinity;
+      let y = 0;
+      for (const e of g.edges) {
+        const seg = laneSegment(g, e, 0);
+        for (let s = 0; s <= seg.len; s += 4) {
+          const q = sample(seg.path, s);
+          const d = Math.hypot(q.x - x, q.z - z);
+          if (d < best) [best, y] = [d, q.y];
+        }
+      }
+      return y;
+    };
+    const pt = (r: TargetRef) => (r.kind === "ponto" ? r : null)!;
+    for (const [mission, id] of [["a-contadora", "neide"], ["a-planta", "otavio"]] as const) {
+      const def = MISSIONS.find((m) => m.id === mission)!.vehicles![id]!;
+      const from = pt(def.near);
+      const to = pt(def.drive!.to);
+      const car = fakeCar(from.x, groundY(from.x, from.z), from.z, def.exact!.yaw);
+      const v = car as unknown as Vehicle;
+      expect(t.drive(v, { x: to.x, y: groundY(to.x, to.z), z: to.z }), id).not.toBeNull();
+      let steps = 0;
+      let path = 0;
+      let last = { ...car.position };
+      while (t.driveState(v) === "indo" && steps < 12000) {
+        t.update(0.1);
+        path += Math.hypot(car.position.x - last.x, car.position.z - last.z);
+        last = { ...car.position };
+        steps++;
+      }
+      expect(t.driveState(v), `${id}: ainda indo depois de ${steps / 10} s`).toBe("chegou");
+      expect(Math.hypot(car.position.x - to.x, car.position.z - to.z), id).toBeLessThan(30);
+      // foi pelas ruas (caminho maior que a reta), em tempo de jogo razoável (menos de 5 min)
+      expect(path, id).toBeGreaterThan(Math.hypot(to.x - from.x, to.z - from.z));
+      expect(steps / 10, id).toBeLessThan(300);
+      t.release(v);
+    }
+  });
+  it("atalho dos testes: o carro pula para perto do destino e chega lá freando, como sempre", () => {
+    const { g, t } = traffic({ x: 1e5, y: 0, z: 1e5 });
+    const groundY = (x: number, z: number) => {
+      let bd = Infinity;
+      let y = 0;
+      for (const e of g.edges) {
+        const seg = laneSegment(g, e, 0);
+        for (let k = 0; k <= seg.len; k += 4) {
+          const p = sample(seg.path, k);
+          const d = Math.hypot(p.x - x, p.z - z);
+          if (d < bd) [bd, y] = [d, p.y];
+        }
+      }
+      return y;
+    };
+    const def = MISSIONS.find((m) => m.id === "a-contadora")!.vehicles!.neide!;
+    const from = def.near.kind === "ponto" ? def.near : { x: 0, z: 0 };
+    const to = def.drive!.to.kind === "ponto" ? def.drive!.to : { x: 0, z: 0 };
+    const car = fakeCar(from.x, groundY(from.x, from.z), from.z, def.exact!.yaw);
+    const v = car as unknown as Vehicle;
+    expect(t.drive(v, { x: to.x, y: groundY(to.x, to.z), z: to.z })).not.toBeNull();
+    for (let k = 0; k < 30; k++) t.update(0.1);
+    expect(Math.hypot(car.position.x - to.x, car.position.z - to.z)).toBeGreaterThan(500);
+    expect(t.warpDrive(v)).toBe(true);
+    let k = 0;
+    while (t.driveState(v) === "indo" && k++ < 400) t.update(0.1);
+    expect(t.driveState(v)).toBe("chegou");
+    expect(Math.hypot(car.position.x - to.x, car.position.z - to.z)).toBeLessThan(30);
+    // sem destino não há atalho
+    t.release(v);
+    expect(t.warpDrive(v)).toBe(false);
   });
 });

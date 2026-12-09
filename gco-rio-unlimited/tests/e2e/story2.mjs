@@ -461,7 +461,7 @@ try {
   const cap = await gco(() => document.querySelector(".faixa.capitulo:not(.hidden)")?.textContent ?? "");
   s = await st();
   check("Esconderijo concluído: R$ 300 e a faixa do fim do capítulo 2", ok10 && (await money()) === m4 + 300 && /Capítulo 2: Cais Velho concluído/i.test(cap) && /capítulo 3/i.test(cap), `R$ ${m4} → ${await money()} · ${cap}`);
-  check("capítulo 2 inteiro feito, sem missão sobrando", CH2.every((id) => s.done.includes(id)) && s.available.length === 0, s.done.join(", "));
+  check("capítulo 2 inteiro feito; o capítulo 3 abre com a Dona Zélia (A Contadora)", CH2.every((id) => s.done.includes(id)) && s.available.join() === "a-contadora", `${s.done.join(", ")} · liberadas: ${s.available.join(", ")}`);
 
   // ---------- o esconderijo: rede e baú
   check("o esconderijo fica marcado (rede e baú na varanda)", !!s.hideout && !!s.hideoutBau && dist(s.hideout, porteira) < 15, s.hideout ? `rede (${f1(s.hideout.x)}, ${f1(s.hideout.z)})` : "sem esconderijo");

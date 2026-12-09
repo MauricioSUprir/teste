@@ -553,6 +553,35 @@ export class TrafficSystem {
     if (c?.goal) c.goal.halt = true;
   }
 
+  /**
+   * Testes: leva o carro da história para uma faixa a uns `back` metros do
+   * destino, virada para ele. O resto do caminho e a freada são os de sempre.
+   */
+  warpDrive(v: Vehicle, back = 40): boolean {
+    const c = this.cars.find((t) => t.v === v);
+    if (!c?.goal) return false;
+    const g = c.goal.at;
+    let best: LaneSpot | null = null;
+    let bs = Infinity;
+    for (const q of this.spots()) {
+      const d = Math.hypot(q.x - g.x, q.z - g.z);
+      if (Math.abs(q.y - (g.y ?? q.y)) > OTHER_LEVEL || d < back * 0.6 || d > back * 1.6) continue;
+      const score = Math.abs(d - back) - 20 * Math.cos(q.yaw - Math.atan2(g.x - q.x, g.z - q.z));
+      if (score < bs) [bs, best] = [score, q];
+    }
+    if (!best) return false;
+    if (c.lock >= 0 && this.locks.get(c.lock) === v) this.locks.delete(c.lock);
+    c.lock = -1;
+    c.edge = best.edge;
+    c.lane = best.lane;
+    c.path = laneSegment(this.graph, best.edge, best.lane).path;
+    c.s = best.s;
+    c.speed = Math.min(c.speed, 6);
+    c.turning = false;
+    c.goal.best = Infinity;
+    return true;
+  }
+
   /** Carro da história: "indo", "chegou" (parado no destino) ou "parou" (largou o volante: batida, roubo). */
   driveState(v: Vehicle): "indo" | "chegou" | "parou" {
     const c = this.cars.find((t) => t.v === v);

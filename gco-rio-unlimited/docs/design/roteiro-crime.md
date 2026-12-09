@@ -104,6 +104,14 @@ golpe: **o assalto ao Banco Maré Alta**, em missões de preparo:
 - escolher o jeito: **silencioso** (entra de noite, com hora para sair) ou
   **na marra** (entra de dia, perseguição grande).
 
+No jogo (v0.34.0): cinco missões ("A Contadora", "A planta", "Carro-forte",
+"A equipe" e "Maré Alta"), descritas em
+[historia.md](historia.md#capítulo-3-centro-antigo-v0340). Seguir o sedã da
+Contadora até a Padaria Aurora; tomar a pasta do gerente; o carro-forte do
+depósito Logística Maré Alta; a equipe (o Cação, o Russo dos do Cais ou
+ninguém) e o jeito; e o assalto, em silêncio de madrugada ou na marra de dia.
+O nome novo é o Dedé Fechadura, o chaveiro que abre o cofre.
+
 ### Capítulo 4: A serra e o aeroporto (final)
 
 A polícia do Brandão e o Vando descobrem o golpe. Fuga pela estrada da serra

@@ -320,9 +320,147 @@ gancho do capítulo 3).
 - O esconderijo do sítio guarda munição e colete, e a rede dorme e salva.
   Guardar carro e dinheiro no sítio ainda não existe.
 
+## Capítulo 3: "Centro Antigo" (v0.34.0)
+
+O protagonista descobre onde dorme o dinheiro do Vando (com a Contadora, no
+cofre do Banco Maré Alta) e monta o próprio golpe: o assalto ao banco, em
+missões de preparo. Abre quando o capítulo 2 termina: a Dona Zélia passa a
+ter missão, e a faixa do fim do capítulo 2 anuncia o capítulo 3.
+
+### Personagens novos (fictícios)
+
+- **Neide Ferraz, a Contadora**: ex-caixa de banco, hoje cuida do dinheiro
+  do Vando. Blusa vinho de manga comprida, saia escura, coque e óculos. Tem
+  um escritório em cima da Lotérica Trevo da Sorte, no Centro Antigo, e anda
+  num sedã cinza.
+- **Seu Abílio**: dono da Padaria Aurora, na Vila Aurora. Avental, boné,
+  camiseta branca. A padaria lava o dinheiro miúdo.
+- **Otávio**: gerente do Banco Maré Alta. Camisa social azul-clara, óculos,
+  sedã preto. Assina o que a Contadora manda e mora no Jardim do Alto.
+- **Dedé Fechadura**: chaveiro do Centro Antigo, trinta anos abrindo porta,
+  nunca abriu um cofre de banco. Colete de bolsos, chapéu, barba grisalha.
+  Atende na calçada da Lanchonete Matriz e vira contato (losango de missão e
+  bate-papo).
+- **Russo**: dos do Cais, motorista. Loiro, largo, regata. Só aparece se o
+  protagonista fez o acordo com o Moreira no capítulo 2.
+- **Vigilantes** do carro-forte: camisa cinza-azulada, colete preto, boné
+  azul-marinho. Andam armados.
+
+### 11. A Contadora (Dona Zélia, R$ 700)
+
+Libera com o capítulo 2 feito.
+
+1. A Zélia conta da Contadora e do sedã cinza.
+2. Ir ao Centro Antigo e esperar na frente da Lotérica Trevo da Sorte.
+3. **Seguir** o sedã (um passo novo): o carro sai pelas ruas de verdade, no
+   ritmo do trânsito, até a Padaria Aurora (uns 2,4 km, uns 4 minutos). O
+   objetivo avisa "chegue mais perto" quando o jogador fica para trás e
+   "perto demais: afaste-se" quando cola. Falha se ficar a mais de 120 m
+   ("perdeu de vista"), se ficar colado a menos de 16 m por 5 segundos
+   ("viu você na cola"), ou se o carro parar no caminho (batida, motorista
+   tirado: "percebeu você").
+4. A Contadora estaciona e desce. Chegar **a pé** perto da padaria: ela
+   conversa com o Seu Abílio na porta.
+5. Rente à parede, "Ouvir a conversa": o depósito de sexta no carro-forte, o
+   gerente Otávio que assina tudo e leva a planta do cofre novo para casa, e
+   o dinheiro do Vando dormindo no cofre do Maré Alta.
+
+### 12. A planta (Cação, R$ 1.200)
+
+Libera com a 11 feita.
+
+1. O Cação, que foi olheiro na esquina do banco, sabe tudo do gerente.
+2. Ir de carro até a frente do Banco Maré Alta, na avenida da praia.
+3. O sedã preto do gerente sai para casa, no Jardim do Alto. **Alcançar**:
+   ficar a até 9 m dele por 2 segundos. Se ele chegar em casa, fugiu.
+4. Alcançado, o gerente freia, pula do carro e foge a pé (alerta 2). Pegar a
+   pasta no banco do sedã: a planta do cofre.
+5. Despistar a polícia e levar a planta ao Dedé Fechadura, a pé, na calçada
+   da Lanchonete Matriz.
+
+### 13. Carro-forte (Dedé, R$ 2.000)
+
+Libera com a 12 feita.
+
+1. Os carros-fortes do banco dormem no depósito **Logística Maré Alta**, no
+   Distrito Industrial, com quatro vigilantes armados no pátio.
+2. Derrubar os vigilantes, pegar os uniformes no contêiner perto do portão.
+3. Subir no **carro-forte** (modelo novo: 6,1 m, 5,6 t, caixa blindada,
+   tração nas quatro rodas, só aparece em missão). O rastreador chama a
+   polícia (alerta 2).
+4. Despistar e levar o carro-forte à porteira do Sítio do Durval. Ele fica
+   guardado no galpão.
+
+### 14. A equipe (Dedé, R$ 300)
+
+Libera com a 13 feita.
+
+1. **Escolha da equipe**: o Cação, o Russo (só com o acordo do Moreira) ou
+   ninguém ("só nós dois").
+2. **Escolha do jeito**: **silencioso** (de madrugada, de uniforme e
+   carro-forte) ou **na marra** (de dia, com o banco aberto).
+3. Chamar quem vai junto (o Cação no Pé na Areia; o Russo no píer da Lagoa).
+4. Encontrar o Dedé na varanda do sítio e abrir a planta na mesa: o plano
+   muda com o jeito e com a equipe.
+
+### 15. Maré Alta (Dedé, R$ 15.000)
+
+Libera com a 14 feita.
+
+**Em silêncio:**
+
+1. Pegar o carro-forte no sítio, de uniforme, e parar na frente do banco.
+2. Entrar pela porta da frente **só de madrugada, entre 0h e 5h** (um passo
+   novo com horário: fora dele o objetivo avisa "só das 0h às 5h"). A rede do
+   sítio passa 8 horas.
+3. **Ficar de vigia** (um passo novo) do lado do Dedé, atrás do balcão, por
+   40 segundos, enquanto ele abre o cofre. Sair de perto pausa o relógio.
+4. Pegar os malotes: o alarme silencioso chama a polícia (alerta 2).
+5. Voltar ao carro-forte e levar os malotes ao sítio, sem polícia atrás.
+
+**Na marra:**
+
+1. O Dedé entra primeiro, como cliente; o carro-forte da fuga fica na porta.
+2. Entrar no banco e **render o caixa** com a pistola (como no assalto do
+   capítulo 1).
+3. Segurar o banco por 30 segundos, com a polícia em peso (alerta 4).
+4. Pegar os malotes e fugir no carro-forte até o sítio, sem polícia atrás.
+
+**Nos dois:** descer na porteira e encontrar o Dedé na varanda. A partilha
+(um terço para o Dedé, se o protagonista perguntou quanto ele queria), e o
+aviso: o Vando vai saber até amanhã, e o Brandão vai querer a parte dele.
+Longe, na serra, um avião pequeno corta o céu na direção do aeroporto. Fim
+do capítulo 3.
+
+### Escolhas do capítulo 3
+
+| Escolha | O que muda |
+|---|---|
+| Zélia, missão 11: "A senhora conhece essa Contadora?" | Uma fala a mais depois da conversa na padaria |
+| Cação, missão 12: "Você vai contar pro Vando?" | O Cação já sabe do golpe e fala disso quando é chamado na missão 14 |
+| Dedé, missão 12: "Quanto você quer?" | A partilha no fim da missão 15 (um terço para o Dedé) |
+| Dedé, missão 14: a equipe | Quem é chamado, o plano na mesa e as falas da missão 15 |
+| Dedé, missão 14: o jeito | Os passos da missão 15 (silencioso ou na marra) |
+
+Escolha do capítulo 2 que aparece aqui: "acordo-moreira" (o Russo, dos do
+Cais, só é opção de equipe com o acordo).
+
+Assuntos novos nos bate-papos: a Zélia (a padaria; o Maré Alta), o Cação (o
+gerente que "perdeu" a pasta), o Vando (a pasta roubada do gerente do banco
+dele; o cofre limpo) e o Dedé (as portas; o cofre; o que vem depois).
+
+### Diferença em relação ao roteiro aprovado
+
+- O roteiro dizia "silencioso: entra de noite, com hora para sair". No jogo,
+  o horário é para entrar (só entre 0h e 5h); depois de abrir o cofre não há
+  contagem para sair, só a polícia do alarme.
+- "Alguém dos do Cais" na equipe é o Russo, e só com o acordo do Moreira no
+  capítulo 2. O "nome novo" é o Dedé, que vai nos dois jeitos.
+- Os uniformes ainda não mudam a roupa do protagonista: ficam na história
+  (falas e objetivo).
+
 ## Próximos capítulos
 
-O rumo aprovado está em [roteiro-crime.md](roteiro-crime.md): **Centro
-Antigo** (a Contadora e o assalto ao Banco Maré Alta) e **a serra e o
-aeroporto** (o final com escolha). A faixa do fim do capítulo 2 avisa que o
-capítulo 3 ainda está sendo escrito.
+O rumo aprovado está em [roteiro-crime.md](roteiro-crime.md): **a serra e o
+aeroporto** (o final com escolha). A faixa do fim do capítulo 3 avisa que o
+capítulo 4 ainda está sendo escrito.

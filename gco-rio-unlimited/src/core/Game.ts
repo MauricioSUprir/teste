@@ -546,6 +546,7 @@ export class Game {
           this.city.traffic?.release(v);
           v.setDynamic(true);
         },
+        warp: (v) => !!this.city.traffic?.warpDrive(v),
       },
       hour: () => this.clockHour,
     });
@@ -2279,7 +2280,7 @@ export class Game {
           const door = doorWorld(p, 1.2);
           const sv = serviceWorld(p);
           const [cx, cz] = toWorld(p, (p.room.u0 + p.room.u1) / 2, (p.room.v0 + p.room.v1) / 2);
-          return { id: p.id, kind: p.kind, name: p.name, facing: p.facing, door, service: sv, center: { x: cx, z: cz }, doorOpen: this.orla.places.doorOpen(p.id), carSpot: p.carSpot ? (([x, z]) => ({ x, z }))(toWorld(p, p.carSpot.u, p.carSpot.v)) : null, height: p.room.h };
+          return { id: p.id, kind: p.kind, name: p.name, row: p.row, facing: p.facing, door, service: sv, center: { x: cx, z: cz }, doorOpen: this.orla.places.doorOpen(p.id), carSpot: p.carSpot ? (([x, z]) => ({ x, z }))(toWorld(p, p.carSpot.u, p.carSpot.v)) : null, height: p.room.h };
         }),
       placeState: () => ({ current: this.orla.places.current?.id ?? null, indoor: this.orla.places.indoor, furnished: this.orla.places.furnished }),
       load: () => ({ total: this.loadTimer.totalMs, phases: this.loadTimer.phases }),
@@ -2538,6 +2539,8 @@ export class Game {
       storyStart: (id: string) => this.story.startById(id),
       storyDone: (ids: string[]) => this.story.setDone(ids),
       storyAbort: () => this.story.abort(),
+      /** O carro com motorista da missão pula para perto do destino (o seguir inteiro no CI levaria horas). */
+      storyWarpDrive: (id: string) => this.story.warpDrive(id),
       charactersReady: () => !!this.characters,
       cityReady: () => this.city.started,
       /** Recebe cada aviso na hora em que sai (dois no mesmo quadro não se perdem, como olhando a tela). */
