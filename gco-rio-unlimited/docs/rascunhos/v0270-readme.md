@@ -28,5 +28,10 @@ parou, com o capítulo 2 liberado). São cinco missões novas:
   o sítio não guarda carro nem dinheiro; se a lancha do contrabando chegar
   ao fim da rota, a missão falha e é preciso começar de novo.
 
-IMAGENS27
+![O caminhão baú parado na via expressa da serra, com a escolta armada correndo em volta](docs/imagens/v0270-1-escolta.jpg)
+![O caminhão entregue na frente da Borracharia do Zeca](docs/imagens/v0270-2-entrega.jpg)
+![Em mar aberto: a lancha do contrabando à frente, com o marcador da missão](docs/imagens/v0270-3-lancha.jpg)
+![O pátio de contêineres dos Armazéns Gerais Oeste, no Distrito Industrial](docs/imagens/v0270-4-patio.jpg)
+![O Moreira no píer da Lagoa, com a escolha: fazer acordo ou contar tudo ao Vando](docs/imagens/v0270-5-moreira.jpg)
+![O Sítio do Durval, o esconderijo do fim do capítulo 2](docs/imagens/v0270-6-sitio.jpg)
 

@@ -142,6 +142,18 @@ const leaveCar = async () => {
   await press("KeyE");
   await until(() => !window.__gco.car(), null, 20_000).catch(() => null);
 };
+/**
+ * Do carro-forte entregue até a conversa na varanda. A varanda fica a uns 4,7 m da
+ * porteira e o passo conta a 4 m: descendo do carro pelo lado certo, o jogador já
+ * está perto e a conversa começa sozinha (o passo "ir" passa direto).
+ */
+const toVaranda = async () => {
+  await ok(until(() => window.__gco.story().active === "mare-alta" && window.__gco.story().step >= 17, null, 120_000));
+  await groupUp("dede-sitio", 1);
+  const s = await st();
+  if (s.step === 17 && s.target) await tp(s.target.x, s.target.z + 1.5, Math.PI);
+  await step("mare-alta", 18);
+};
 /** Entra no carro da missão pela porta (E perto dele). */
 const board = async (id) => {
   for (const a of [Math.PI / 2, -Math.PI / 2, 0, Math.PI]) {
@@ -558,11 +570,7 @@ async function silencioso() {
   await gco(([x, z]) => window.__gco.moveCar(x, z, 0), [s.target.x, s.target.z]);
   await step("mare-alta", 16);
   await leaveCar();
-  await step("mare-alta", 17);
-  await groupUp("dede-sitio", 1);
-  s = await st();
-  await tp(s.target.x, s.target.z + 1.5, Math.PI);
-  await step("mare-alta", 18);
+  await toVaranda();
   s = await st();
   check("na varanda, a conversa final é com o Dedé", s.talk?.partner === "Dedé" || /Dedé|malotes/.test(s.talk?.view.text ?? s.talk?.view.who ?? ""), `${s.talk?.view.who ?? ""}: ${(s.talk?.view.text ?? "").slice(0, 50)}`);
   await skipTalk();
@@ -645,11 +653,7 @@ async function marra() {
   await gco(([x, z]) => window.__gco.moveCar(x, z, 0), [s.target.x, s.target.z]);
   await step("mare-alta", 16);
   await leaveCar();
-  await step("mare-alta", 17);
-  await groupUp("dede-sitio", 1);
-  s = await st();
-  await tp(s.target.x, s.target.z + 1.5, Math.PI);
-  await step("mare-alta", 18);
+  await toVaranda();
   await skipTalk();
   const okM = await done("mare-alta");
   check("Maré Alta na marra concluída: R$ 15.000", okM && (await money()) === m0 + 15000, `R$ ${m0} → ${await money()}`);

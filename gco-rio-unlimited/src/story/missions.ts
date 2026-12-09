@@ -85,6 +85,12 @@ export interface GroupDef {
    * do lugar de sempre (não aparecem dois iguais).
    */
   replaces?: string;
+  /**
+   * Quem desce do carro de `at` (v0.35.0): só aparece quando o carro termina
+   * de frear, e `from`/`to` contam no sentido do carro (x para a direita, z
+   * para a frente), do lado da porta. Sem isto os pontos são nos eixos do mundo.
+   */
+  fromCar?: boolean;
 }
 
 export interface VehicleDef {

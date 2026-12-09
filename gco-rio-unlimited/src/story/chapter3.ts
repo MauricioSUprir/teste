@@ -424,7 +424,9 @@ const CONVERSA_PADARIA: GroupDef = {
 const OTAVIO_FOGE: GroupDef = {
   at: { kind: "carro", id: "otavio" },
   behavior: "fugir",
-  members: [{ name: OTA, look: OTAVIO, from: { x: 1.6, z: 0 }, to: { x: 1.6, z: 0 } }],
+  // desce pela porta do motorista (lado esquerdo) quando o sedã para
+  fromCar: true,
+  members: [{ name: OTA, look: OTAVIO, from: { x: -1.7, z: 0.3 }, to: { x: -1.7, z: 0.3 } }],
 };
 
 /** Quatro vigilantes no pátio do depósito (relativo ao meio do portão; o lote olha para +z). */

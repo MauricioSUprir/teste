@@ -84,6 +84,21 @@ const simWait = async (s) => {
   const t0 = await simTime();
   await until((a) => window.__gco.simTime() > a.t0 + a.s, { t0, s }, 600_000);
 };
+/**
+ * Espera um tiro acertar o jogador por até `s` segundos de jogo (não de relógio: no CI
+ * cada segundo de jogo leva dezenas de segundos). Devolve se acertou e o tempo de jogo.
+ */
+const shotWithin = async (gid, s = 40) => {
+  await gco(() => window.__gco.setHealth(100));
+  const t0 = await simTime();
+  await until((a) => window.__gco.city().health < 100 || window.__gco.simTime() > a.t0 + a.s, { t0, s }, 900_000).catch(() => null);
+  const t = (await simTime()) - t0;
+  const hp = await health();
+  const p = await gco(() => window.__gco.player());
+  const g = (await st()).groups.find((x) => x.id === gid);
+  const near = (g?.members ?? []).filter((m) => m.alive).map((m) => `${m.name} a ${Math.hypot(m.x - p.x, m.z - p.z).toFixed(1)} m${m.aggro ? "" : " (calmo)"}`).join(", ");
+  return { hit: hp < 100, detail: `vida ${hp} depois de ${t.toFixed(1)} s de jogo · ${near || "ninguém vivo"}` };
+};
 const press = async (key) => {
   await page.keyboard.press(key);
   await page.waitForTimeout(150);
@@ -230,6 +245,8 @@ const storyPlane = async (id) => {
   const a = await gco((pid) => window.__gco.planes().find((q) => q.id === pid) ?? null, p.plane);
   return a ? { ...a, story: p } : null;
 };
+/** O avião do jogo pelo id (depois da missão ele sai da lista da história, mas segue voando). */
+const planeNow = (pid) => gco((id) => window.__gco.planes().find((q) => q.id === id) ?? null, pid);
 /** Embarca no avião da missão como o jogador: de pé do lado dele, espera o aviso "Pilotar" e aperta E. */
 const boardPlane = async (id) => {
   for (const [dx, dz] of [[-3, 0], [3, 0], [0, -4], [0, 4]]) {
@@ -429,9 +446,8 @@ async function capitulo() {
     escUp && !!v2 && Math.abs(v2.speed) < 1.5 && esc.members.length === 2 && esc.members.every((m) => m.armed && m.aggro) && w17 >= 3,
     `${f1(v2?.speed)} m/s · ${esc?.members.map((m) => `${m.name} ${m.armed}/${m.aggro}`).join(" · ")} · alerta ${w17}`,
   );
-  await gco(() => window.__gco.setHealth(100));
-  const hit = await ok(until(() => window.__gco.city().health < 100, null, 90_000));
-  check("os policiais da escolta atiram no jogador (a vida cai)", hit, `vida ${await health()}`);
+  const hit = await shotWithin("escolta");
+  check("os policiais da escolta atiram no jogador (a vida cai)", hit.hit, hit.detail);
   await gco(() => window.__gco.setHealth(100));
   await killGroup("escolta");
   await step("transferencia", 4);
@@ -497,9 +513,8 @@ async function serra() {
     cUp && cerco.members.length === 5 && cerco.members.every((m) => m.armed && m.aggro && dist(m, porteira) < 20),
     cerco?.members.map((m) => `${m.name} ${m.armed}/${m.aggro} a ${f1(dist(m, porteira))} m`).join(" · "),
   );
-  await gco(() => window.__gco.setHealth(100));
-  const hit = await ok(until(() => window.__gco.city().health < 100, null, 90_000));
-  check("os homens do Vando atiram no jogador (a vida cai)", hit, `vida ${await health()}`);
+  const hit = await shotWithin("cerco");
+  check("os homens do Vando atiram no jogador (a vida cai)", hit.hit, hit.detail);
   await gco(() => window.__gco.setHealth(100));
   await shot("5-cerco");
   await killGroup("cerco");
@@ -553,10 +568,12 @@ async function serra() {
     bz.every((c) => !!c && c.model === "Sereno" && c.upY > 0.95 && dist(c, BLITZ) < 4.5 && angle(c.yaw - BLITZ_YAW) > 1.0),
     bz.map((c) => (c ? `${c.model} a ${f1(dist(c, BLITZ))} m do meio, ${f1(angle(c.yaw - BLITZ_YAW))} rad da pista` : "sem viatura")).join(" · "),
   );
-  // chega pela pista, 25 m antes da blitz, de frente para ela
+  // chega pela faixa da direita de quem desce, 25 m antes da blitz, de frente
+  // para ela (no eixo da via tem a mureta do meio: o carro posto em cima dela
+  // é jogado para o alto e pega fogo)
   const fx = Math.sin(BLITZ_YAW);
   const fz = Math.cos(BLITZ_YAW);
-  await gco(([x, z, y]) => window.__gco.moveCar(x, z, y), [BLITZ.x + fx * 25, BLITZ.z + fz * 25, BLITZ_YAW + Math.PI]);
+  await gco(([x, z, y]) => window.__gco.moveCar(x, z, y), [BLITZ.x + fx * 25 - fz * 5, BLITZ.z + fz * 25 + fx * 5, BLITZ_YAW + Math.PI]);
   await step("a-serra", 3);
   const bUp = await groupUp("blitz", 4);
   const bl = await group("blitz");
@@ -670,7 +687,7 @@ async function voo() {
   const a1 = await storyPlane("garca");
   check("o Garça corre na pista e decola", up && !!a1 && !a1.onGround && !a1.crashed, `${await phase()} · altura ${f1(a1?.alt)} m, ${f1(a1?.speed)} m/s`);
   const okV = await done("o-voo", 1_500_000);
-  const a2 = await storyPlane("garca");
+  const a2 = await planeNow(a1?.id ?? park.id);
   const ground = a2 ? await gco(([x, z]) => window.__gco.flightGround(x, z), [a2.x, a2.z]) : null;
   check(
     "voou para o sul, por cima do mar, acima de 80 m: O voo concluído com R$ 40.000",
@@ -709,7 +726,7 @@ async function voo() {
   );
   await shot("8-orla");
   const okD = await done("o-voo", 1_500_000);
-  const a4 = await storyPlane("garca");
+  const a4 = a3 ? await planeNow(a3.id) : null;
   s = await st();
   check(
     "dividir: voou para o mar na frente da orla; O voo concluído com R$ 40.000",
@@ -732,7 +749,10 @@ async function ficar() {
     opts.length === 3 && s.flags.includes("final-ficar") && /Borracharia do Zeca/.test(s.objective ?? "") && !!s.target && !!vando,
     `passo ${s.step} · ${s.objective}`,
   );
-  await tp(s.target.x + 6, s.target.z + 14, Math.PI);
+  // na rua, na frente da borracharia (como quem chega de carro); 14 m adiante fica o
+  // terreno do outro lado, mais alto e atrás de um barranco, de onde os seguranças
+  // não enxergam o jogador (proteção de verdade: o tiro não passa)
+  await tp(s.target.x + 8, s.target.z + 3, Math.PI);
   await step("o-voo", 7);
   const gUp = await groupUp("guardas", 4);
   const vUp = await groupUp("vando-final", 1);
@@ -743,9 +763,8 @@ async function ficar() {
     gUp && vUp && gd.members.every((m) => m.armed && m.aggro) && !vAway.person,
     `${gd?.members.map((m) => `${m.name} ${m.armed}/${m.aggro}`).join(" · ")} · contato do Vando no lugar de sempre: ${!!vAway.person}`,
   );
-  await gco(() => window.__gco.setHealth(100));
-  const hit = await ok(until(() => window.__gco.city().health < 100, null, 90_000));
-  check("os seguranças atiram no jogador (a vida cai)", hit, `vida ${await health()}`);
+  const hit = await shotWithin("guardas");
+  check("os seguranças atiram no jogador (a vida cai)", hit.hit, hit.detail);
   await gco(() => window.__gco.setHealth(100));
   await shot("9-borracharia");
   await killGroup("guardas");

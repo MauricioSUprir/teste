@@ -1048,15 +1048,33 @@ export class Story {
   private fillGroup(g: GroupRt, people: PeopleSystem): void {
     if (!g.waiting) return;
     const here = this.here();
-    const { anchor, def } = g;
+    const { def } = g;
+    // quem desce do carro espera ele parar (não sai no meio da freada, na frente das rodas)
+    let rot = 0;
+    if (def.fromCar && def.at.kind === "carro") {
+      const v = this.cars.get(def.at.id);
+      if (v) {
+        if (this.braking.includes(v) || Math.abs(v.speed) > 1) return;
+        const at = this.where(def.at);
+        if (at) g.anchor = at;
+        rot = v.yaw;
+      }
+    }
+    const { anchor } = g;
     if (Math.hypot(here.x - anchor.x, here.z - anchor.z) > GROUP_NEAR) return;
     g.waiting = false;
     const n = Math.max(0, def.members.length - g.skip);
+    // no sentido do carro: x para a direita, z para a frente
+    const c = Math.cos(rot);
+    const sn = Math.sin(rot);
+    const off = (o: { x: number; z: number }) => (def.fromCar ? { x: o.x * c + o.z * sn, z: -o.x * sn + o.z * c } : o);
     for (const m of def.members.slice(0, n)) {
-      const x = anchor.x + m.from.x;
-      const z = anchor.z + m.from.z;
-      const tx = anchor.x + m.to.x;
-      const tz = anchor.z + m.to.z;
+      const f = off(m.from);
+      const t = off(m.to);
+      const x = anchor.x + f.x;
+      const z = anchor.z + f.z;
+      const tx = anchor.x + t.x;
+      const tz = anchor.z + t.z;
       if (def.behavior === "armado") {
         // de guarda, virado para o lugar da turma (por onde o jogador chega)
         const p = this.spawnArmed(people, x, z, tx, tz, Math.atan2(anchor.x - tx, anchor.z - tz), m.look);

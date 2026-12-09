@@ -208,7 +208,14 @@ check("39 tiros ainda não; 40 tiros: pega fogo e explode (crime do jogador)", a
 await gco(() => window.__gco.clearWanted());
 
 // ---- 7. tanque vazio: o motor morre e o carro anda só no embalo
-await gco((y) => window.__gco.teleport(132, 27.6, y), W);
+// num trecho da rua sem carro parado na frente: os carros das partes 1 a 4
+// (o amassado e a carcaça) ficam onde pararam, perto de x = 122–127 (v0.35.0:
+// carro estacionado não desliza mais; antes eles saíam do caminho sozinhos)
+const x7 = await gco((xs) => {
+  const cars = window.__gco.cars();
+  return xs.find((x) => !cars.some((c) => c.x > x - 36 && c.x < x + 3 && Math.abs(c.z - 27.6) < 4)) ?? xs[0];
+}, [200, 230, 260, 132]);
+await gco(([x, y]) => window.__gco.teleport(x, 27.6, y), [x7, W]);
 await simWait(0.5);
 const eId = await gco(() => window.__gco.spawnCar(1, 6, true));
 await simWait(0.6);
@@ -224,7 +231,7 @@ h = await hud();
 check(
   "tanque vazio: avisa, o motor morre (acelerando, o carro não ganha velocidade)",
   empty && /Acabou a gasolina/.test(t) && Math.abs(kmhEmpty) <= Math.abs(kmhAt) + 1 && h.gas === "0%" && h.low,
-  `"${t}" · ${f1(kmhAt)} → ${f1(kmhEmpty)} km/h com o pé no acelerador · painel ${h.gas}${h.low ? " (piscando)" : ""}`,
+  `"${t}" · ${f1(kmhAt)} → ${f1(kmhEmpty)} km/h com o pé no acelerador · painel ${h.gas}${h.low ? " (piscando)" : ""} · rua em x = ${x7}`,
 );
 
 // ---- 8. posto: parado embaixo da cobertura, enche o tanque e cobra
