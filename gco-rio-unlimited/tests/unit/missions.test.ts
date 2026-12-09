@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { MissionRun, STORY_VERSION, StoryProgress, type MissionDef, type Point, type TargetRef, type WorldView, formatTimer, lineDuration } from "../../src/story/missions";
+import { MissionRun, STORY_VERSION, StoryProgress, type MissionDef, type Point, type TargetRef, type WorldView, formatTimer, inHours, lineDuration } from "../../src/story/missions";
 import { CHAPTER_1, CONTACTS, MISSIONS, PROLOGUE } from "../../src/story/book";
 import { MISSIONS as CH1_MISSIONS } from "../../src/story/chapter1";
 import { type Beat, beatTexts, test } from "../../src/story/dialogue";
@@ -36,7 +36,7 @@ const where = (t: TargetRef): Point | null => {
 const flags = (...f: string[]) => (c: string | readonly string[]) => test(c, { flags: new Set(f), money: () => 0 });
 
 function view(over: Partial<WorldView> = {}): WorldView {
-  return { player: { x: 0, z: 0 }, vehicle: null, speed: 0, wanted: 0, down: null, talking: false, interacted: false, dead: [], robbed: null, left: () => 0, ...over };
+  return { player: { x: 0, z: 0 }, vehicle: null, speed: 0, wanted: 0, down: null, talking: false, interacted: false, dead: [], robbed: null, left: () => 0, arrived: [], stopped: [], hour: 12, ...over };
 }
 
 /** Termina a conversa do passo atual. */
@@ -57,8 +57,11 @@ describe("missões: dados da história", () => {
       for (const s of m.steps) {
         for (const g of s.spawn ?? []) expect(!!m.groups?.[g] || !!m.vehicles?.[g], `${m.id}: ${g}`).toBe(true);
         if (s.kind === "expulsar") expect(["hostil", "armado"]).toContain(m.groups?.[s.group]?.behavior);
-        if (s.kind === "entrar" || s.kind === "levar" || s.kind === "alcancar") expect(m.vehicles?.[s.vehicle], `${m.id}: ${s.vehicle}`).toBeTruthy();
+        if (s.kind === "entrar" || s.kind === "levar" || s.kind === "alcancar" || s.kind === "seguir") expect(m.vehicles?.[s.vehicle], `${m.id}: ${s.vehicle}`).toBeTruthy();
         for (const id of s.halt ?? []) expect(m.vehicles?.[id], `${m.id}: ${id}`).toBeTruthy();
+        // carro que sai para um destino precisa ter motorista (drive) e já estar em cena
+        for (const id of s.go ?? []) expect(m.vehicles?.[id]?.drive, `${m.id}: go ${id}`).toBeTruthy();
+        if (s.kind === "seguir") expect(m.vehicles?.[s.vehicle]?.drive, `${m.id}: seguir ${s.vehicle}`).toBeTruthy();
         if (s.kind === "conversa") expect(s.beats.length).toBeGreaterThan(0);
       }
       // o modelo existe (carro, moto ou barco): sem isso a moto da missão nascia como outro carro
@@ -270,6 +273,96 @@ describe("missões: andamento", () => {
   it("um passo 'ir' sem lugar conhecido ainda não termina", () => {
     const def: MissionDef = { id: "x", title: "x", chapter: "c", giver: "zelia", reward: 1, requires: [], protect: [], steps: [{ kind: "ir", objective: "o", target: { kind: "contato", id: "ninguem" }, radius: 99 }] };
     expect(new MissionRun(def, where).update(1, view())).toBeNull();
+  });
+});
+
+describe("missões: motor do capítulo 3 (v0.34.0)", () => {
+  /** O carro com motorista anda: `at` muda e o `where` de "carro" acompanha. */
+  function moving(steps: MissionDef["steps"]) {
+    const at = { x: 0, z: 0 };
+    const def: MissionDef = {
+      id: "x",
+      title: "x",
+      chapter: "c",
+      giver: "zelia",
+      reward: 1,
+      requires: [],
+      protect: [],
+      vehicles: { neide: { name: "o sedã preto", spec: "brisa", color: [0, 0, 0], near: { kind: "ponto", x: 0, z: 0 }, drive: { to: { kind: "ponto", x: 500, z: 0 }, driver: "a contadora" } } },
+      steps,
+    };
+    const run = new MissionRun(def, (t) => (t.kind === "carro" ? (t.id === "neide" ? at : null) : where(t)));
+    return { run, at };
+  }
+  const seguir = { kind: "seguir" as const, objective: "Siga o sedã sem ser visto", vehicle: "neide", near: 15, far: 90, notice: 4 };
+
+  it("seguir: termina quando o carro chega; a dica muda com a distância", () => {
+    const { run, at } = moving([{ ...seguir, go: ["neide"] }]);
+    expect(run.step.go).toEqual(["neide"]);
+    at.x = 100;
+    expect(run.objective(view({ player: { x: 20, z: 0 } })).text).toBe("Siga o sedã sem ser visto (chegue mais perto)");
+    expect(run.objective(view({ player: { x: 60, z: 0 } })).text).toBe("Siga o sedã sem ser visto");
+    expect(run.objective(view({ player: { x: 95, z: 0 } })).text).toBe("Siga o sedã sem ser visto (perto demais: afaste-se)");
+    expect(run.update(1, view({ player: { x: 60, z: 0 } }))).toBeNull();
+    at.x = 500;
+    // chegou: mesmo longe (o carro parou), o passo termina
+    expect(run.update(0.1, view({ player: { x: 380, z: 0 }, arrived: ["neide"] }))).toEqual({ type: "done" });
+  });
+
+  it("seguir: longe demais perde de vista; colado por 4 s ela percebe; parar o carro ou tomar o volante também", () => {
+    const a = moving([seguir]);
+    a.at.x = 100;
+    expect(a.run.update(1, view({ player: { x: 9, z: 0 } }))).toEqual({ type: "fail", reason: "Você perdeu o sedã preto de vista" });
+
+    const b = moving([seguir]);
+    b.at.x = 100;
+    for (let i = 0; i < 3; i++) expect(b.run.update(1, view({ player: { x: 90, z: 0 } }))).toBeNull();
+    // afastou um pouco: o tempo colado zera
+    expect(b.run.update(1, view({ player: { x: 70, z: 0 } }))).toBeNull();
+    for (let i = 0; i < 4; i++) expect(b.run.update(1, view({ player: { x: 90, z: 0 } }))).toBeNull();
+    expect(b.run.update(0.1, view({ player: { x: 90, z: 0 } }))).toEqual({ type: "fail", reason: "A contadora viu você na cola" });
+
+    const c = moving([seguir]);
+    expect(c.run.update(1, view({ player: { x: 40, z: 0 }, stopped: ["neide"] }))).toEqual({ type: "fail", reason: "A contadora percebeu você" });
+    const d = moving([seguir]);
+    expect(d.run.update(1, view({ player: { x: 0, z: 0 }, vehicle: "neide" }))).toEqual({ type: "fail", reason: "A contadora percebeu você" });
+    const e = moving([seguir]);
+    e.run.update(1, view({ player: { x: 40, z: 0 } }));
+    // sumiu de vez (fora da cidade): perdeu
+    const gone = new MissionRun({ ...e.run.def }, () => null);
+    expect(gone.update(1, view())).toEqual({ type: "fail", reason: "Você perdeu o sedã preto" });
+  });
+
+  it("alcançar um carro com motorista: se ele chega aonde ia, fugiu", () => {
+    const { run, at } = moving([{ kind: "alcancar", objective: "Alcance o gerente", vehicle: "neide", radius: 8, hold: 2 }]);
+    at.x = 50;
+    expect(run.update(1, view({ player: { x: 0, z: 0 } }))).toBeNull();
+    expect(run.update(1, view({ player: { x: 0, z: 0 }, arrived: ["neide"] }))).toEqual({ type: "fail", reason: "O sedã preto fugiu" });
+  });
+
+  it("ficar: conta só dentro do raio, pausa fora (não zera) e mostra os segundos que faltam", () => {
+    const { run } = moving([{ kind: "ficar", objective: "Segure a porta do cofre", target: { kind: "ponto", x: 10, z: 0 }, radius: 4, hold: 20 }]);
+    expect(run.objective(view()).text).toBe("Segure a porta do cofre: 20 s");
+    expect(run.update(8, view({ player: { x: 9, z: 0 } }))).toBeNull();
+    expect(run.objective(view()).text).toBe("Segure a porta do cofre: 12 s");
+    // saiu do raio: o tempo para, mas o que já passou fica
+    expect(run.update(30, view({ player: { x: 30, z: 0 } }))).toBeNull();
+    expect(run.objective(view()).text).toBe("Segure a porta do cofre: 12 s");
+    expect(run.update(11.9, view({ player: { x: 10, z: 1 } }))).toBeNull();
+    expect(run.update(0.2, view({ player: { x: 10, z: 1 } }))).toEqual({ type: "done" });
+  });
+
+  it("ir com horário: só vale chegando no horário (que pode passar da meia-noite)", () => {
+    expect(inHours(1, [0, 4])).toBe(true);
+    expect(inHours(4, [0, 4])).toBe(false);
+    expect(inHours(23.5, [22, 3])).toBe(true);
+    expect(inHours(2.9, [22, 3])).toBe(true);
+    expect(inHours(12, [22, 3])).toBe(false);
+    const { run } = moving([{ kind: "ir", objective: "Chegue ao banco de madrugada", target: { kind: "ponto", x: 0, z: 0 }, radius: 10, hours: [0, 4] }]);
+    expect(run.objective(view({ hour: 15 })).text).toBe("Chegue ao banco de madrugada (só das 0h às 4h)");
+    expect(run.objective(view({ hour: 2 })).text).toBe("Chegue ao banco de madrugada");
+    expect(run.update(1, view({ hour: 15 }))).toBeNull();
+    expect(run.update(1, view({ hour: 0.5 }))).toEqual({ type: "done" });
   });
 });
 

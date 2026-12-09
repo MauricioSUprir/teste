@@ -537,6 +537,17 @@ export class Game {
         sleep: () => this.city.commerce.sleepHideout(),
         stash: (anchor) => this.city.commerce.openHideoutStash(anchor),
       },
+      drive: {
+        start: (v, goal, speed) => !!this.city.traffic?.drive(v, { x: goal.x, y: this.groundAt(goal.x, goal.z), z: goal.z }, speed),
+        state: (v) => this.city.traffic?.driveState(v) ?? "parou",
+        halt: (v) => this.city.traffic?.haltDrive(v),
+        park: (v) => {
+          // quem dirigia some com o carro parado: vira um carro qualquer (dá para entrar)
+          this.city.traffic?.release(v);
+          v.setDynamic(true);
+        },
+      },
+      hour: () => this.clockHour,
     });
     this.input.sensitivity = this.settings.mouseSensitivity;
     this.input.invertY = this.settings.invertY;
@@ -1547,7 +1558,8 @@ export class Game {
       position: v.position,
       radius: 3.2,
       // carro queimado é só cenário
-      getPrompt: () => (this.vehicles.driven || v.cond.wrecked ? null : v.isMoto ? `Subir na moto ${v.spec.name}` : `Entrar no ${v.spec.name}`),
+      // carro com motorista da IA (o da história, andando): não dá para entrar (tirar o motorista é outro aviso)
+      getPrompt: () => (this.vehicles.driven || v.cond.wrecked || v.ai ? null : v.isMoto ? `Subir na moto ${v.spec.name}` : `Entrar no ${v.spec.name}`),
       interact: () => {
         if (v.cond.wrecked) return "";
         this.enterVehicle(v);

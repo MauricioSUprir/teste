@@ -108,6 +108,22 @@ export interface StoryHost {
   boats?: StoryBoats;
   /** Esconderijo do sítio (v0.27.0): dormir e salvar, e o baú (o mesmo armário das casas compradas). */
   hideout?: { sleep(): string; stash(anchor: { x: number; z: number }): string };
+  /** Carros da história com motorista (v0.34.0). */
+  drive?: StoryDrive;
+  /** Hora do relógio do jogo (0 a 24). */
+  hour?(): number;
+}
+
+/** O que a história faz com os carros que têm motorista (v0.34.0). */
+export interface StoryDrive {
+  /** O carro parado sai pelas ruas até `goal`, no ritmo do trânsito (vezes `speed`). False se não há rua perto. */
+  start(v: Vehicle, goal: { x: number; z: number }, speed: number): boolean;
+  /** "indo"; "chegou" (parou no destino ou freou a pedido); "parou" (largou o volante: batida, motorista tirado). */
+  state(v: Vehicle): "indo" | "chegou" | "parou";
+  /** Freia até parar ali mesmo. */
+  halt(v: Vehicle): void;
+  /** Tira o motorista da IA: vira um carro parado qualquer (dá para entrar). */
+  park(v: Vehicle): void;
 }
 
 /** O que a história faz com os barcos (v0.27.0). */
@@ -214,6 +230,11 @@ export class Story {
   /** Barcos das missões (v0.27.0) e os que sobraram de missões passadas (saem quando o jogador está longe). */
   private readonly boats = new Map<string, Boat>();
   private leftoverBoats: Boat[] = [];
+  /** Carros com motorista a caminho do destino, os que chegaram, os que pararam antes e os que estão freando. */
+  private readonly driving = new Map<string, Vehicle>();
+  private readonly arrivedCars = new Set<string>();
+  private readonly stoppedCars = new Set<string>();
+  private braking: Vehicle[] = [];
   /** Nomes dos lotes (letreiro, portão do depósito, sítio). */
   private readonly lotName: Map<Lot, string>;
   /** Gente de uma tentativa anterior que ainda está por perto. */
@@ -939,11 +960,13 @@ export class Story {
     for (const id of s.halt ?? []) {
       const b = this.boats.get(id);
       if (b) this.host.boats?.halt(b);
+      this.haltCar(id);
     }
     for (const id of s.spawn ?? []) {
       if (run.def.groups?.[id]) this.spawnGroup(id, run.def.groups[id]);
       else if (run.def.vehicles?.[id]) this.spawnCar(id, run.def);
     }
+    for (const id of s.go ?? []) this.goCar(id, run.def);
     if (s.kind === "conversa") this.startTalk(s.beats, this.partnerFor(s.with));
     if (s.kind === "expulsar") {
       // quem já fugiu (ex.: com um tiro durante a conversa) não volta para a briga
@@ -1068,6 +1091,57 @@ export class Story {
     this.cars.set(id, v);
   }
 
+  /** Carro com motorista sai para o destino (v0.34.0); quem embarca nele (`rides`) sai de cena. */
+  private goCar(id: string, def: MissionDef): void {
+    const v = this.cars.get(id);
+    const dd = def.vehicles?.[id]?.drive;
+    const to = dd && this.where(dd.to);
+    const drive = this.host.drive;
+    if (!v || !to || !drive || this.host.vehicles.driven === v || !this.host.vehicles.vehicles.includes(v)) return;
+    if (!drive.start(v, to, dd.speed ?? 1)) return;
+    this.driving.set(id, v);
+    const people = this.host.people();
+    for (const g of this.groups.values()) {
+      if (g.def.rides !== id) continue;
+      g.waiting = false;
+      for (const m of g.members) {
+        if (people && this.present(m.person, people)) people.despawn(m.person);
+        m.gone = true;
+      }
+    }
+  }
+
+  /** Carro com motorista freia e para onde está (passo com `halt`, ou fim da missão). */
+  private haltCar(id: string): void {
+    const v = this.driving.get(id);
+    if (!v) return;
+    this.driving.delete(id);
+    this.host.drive?.halt(v);
+    this.braking.push(v);
+  }
+
+  /** Confere os carros com motorista: quem chegou, quem parou no caminho, quem terminou de frear. */
+  private updateDrives(): void {
+    const drive = this.host.drive;
+    if (!drive) return;
+    for (const [id, v] of this.driving) {
+      const st = drive.state(v);
+      if (st === "indo") continue;
+      this.driving.delete(id);
+      if (st === "chegou") {
+        this.arrivedCars.add(id);
+        drive.park(v);
+      } else this.stoppedCars.add(id);
+    }
+    if (this.braking.length) {
+      this.braking = this.braking.filter((v) => {
+        if (drive.state(v) === "indo") return true;
+        drive.park(v);
+        return false;
+      });
+    }
+  }
+
   /** Barco da missão (v0.27.0): na água, no ponto exato; o que foge sai andando pelo caminho dele. */
   private spawnBoat(id: string, def: MissionDef): void {
     const vd = def.vehicles![id]!;
@@ -1110,6 +1184,9 @@ export class Story {
       interacted: this.interacted,
       dead,
       robbed: this.robbedName,
+      arrived: [...this.arrivedCars],
+      stopped: [...this.stoppedCars],
+      hour: this.host.hour?.() ?? 12,
       left: (g) => this.groupLeft(g),
     };
   }
@@ -1144,6 +1221,10 @@ export class Story {
     const driven = this.host.boats?.driven();
     for (const b of this.boats.values()) if (b !== driven) this.leftoverBoats.push(b);
     this.boats.clear();
+    // carros com motorista ainda a caminho: freiam e param onde estão
+    for (const id of [...this.driving.keys()]) this.haltCar(id);
+    this.arrivedCars.clear();
+    this.stoppedCars.clear();
     this.host.bus.emit("story:objective", null);
     this.objectiveKey = "";
     if (!ok) {
@@ -1301,6 +1382,7 @@ export class Story {
     this.updateGroups(people);
     this.updateLines(dt);
     this.updateTalk(dt);
+    this.updateDrives();
     if (this.run) {
       const e = this.run.update(dt, this.view());
       if (e) this.onEvent(e);

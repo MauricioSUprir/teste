@@ -80,6 +80,11 @@ export interface GroupDef {
    * do lugar de sempre (não aparecem dois iguais).
    */
   replaces?: string;
+  /**
+   * Quem entra neste carro da missão quando ele sai (`go`): some de cena,
+   * como quem embarcou (v0.34.0).
+   */
+  rides?: string;
 }
 
 export interface VehicleDef {
@@ -106,6 +111,13 @@ export interface VehicleDef {
    * passar para ele.
    */
   flee?: { points: Array<[number, number]>; throttle: number };
+  /**
+   * Carro com motorista da história (v0.34.0): fica parado na vaga até um
+   * passo mandar sair (`go`); aí vai pelas ruas, como o trânsito, até `to`, e
+   * para lá ("chegou"). `speed` multiplica a velocidade do trânsito;
+   * `driver`: quem dirige, com artigo ("a Contadora"), para os avisos.
+   */
+  drive?: { to: TargetRef; speed?: number; driver?: string };
 }
 
 interface StepBase {
@@ -122,15 +134,22 @@ interface StepBase {
   alert?: number;
   /** Turmas que vão embora andando quando o passo começa. */
   leave?: string[];
-  /** Barcos que fogem e param quando o passo começa (foram alcançados). */
+  /** Barcos que fogem e carros com motorista que param quando o passo começa (foram alcançados). */
   halt?: string[];
+  /** Carros com motorista (`drive`) que saem para o destino quando o passo começa (v0.34.0). */
+  go?: string[];
 }
 
 export type StepDef = StepBase &
   (
     /** Conversa; `with`: com quem (nome de um contato ou de um membro de turma em cena; padrão: o contato mais perto). */
     | { kind: "conversa"; beats: readonly Beat[]; with?: string }
-    | { kind: "ir"; objective: string; target: TargetRef; radius: number; onFoot?: boolean }
+    /**
+     * `hours` (v0.34.0): só vale chegando nesse horário do relógio do jogo
+     * ([das, até], pode passar da meia-noite: [23, 4]); fora dele, o objetivo
+     * diz para esperar.
+     */
+    | { kind: "ir"; objective: string; target: TargetRef; radius: number; onFoot?: boolean; hours?: [number, number] }
     | { kind: "interagir"; objective: string; target: TargetRef; prompt: string }
     | { kind: "entrar"; objective: string; vehicle: string }
     | {
@@ -154,6 +173,18 @@ export type StepDef = StepBase &
      * `hold` s seguidos. Se ele chega ao fim do caminho, a missão falha.
      */
     | { kind: "alcancar"; objective: string; vehicle: string; radius: number; hold: number }
+    /**
+     * Seguir um carro com motorista sem ser visto (v0.34.0): o passo termina
+     * quando ele chega aonde ia. Mais longe que `far` m, perdeu de vista;
+     * mais perto que `near` m por `notice` s seguidos, quem dirige percebe.
+     * As duas coisas fazem a missão falhar.
+     */
+    | { kind: "seguir"; objective: string; vehicle: string; near: number; far: number; notice: number }
+    /**
+     * Ficar perto de um lugar por `hold` s (v0.34.0): de vigia enquanto alguém
+     * trabalha. Sair de perto pausa a conta (não zera).
+     */
+    | { kind: "ficar"; objective: string; target: TargetRef; radius: number; hold: number }
   );
 
 export interface MissionDef {
@@ -192,11 +223,27 @@ export interface WorldView {
   robbed: string | null;
   /** Quantos de uma turma ainda não foram expulsos. */
   left(group: string): number;
+  /** Carros com motorista da missão que já chegaram aonde iam (v0.34.0). */
+  arrived: readonly string[];
+  /** Carros com motorista que pararam antes de chegar (batida, motorista tirado do carro). */
+  stopped: readonly string[];
+  /** Hora do relógio do jogo (0 a 24). */
+  hour: number;
 }
+
+/** A hora `h` está no intervalo [das, até] (que pode passar da meia-noite). */
+export function inHours(h: number, [from, to]: readonly [number, number]): boolean {
+  return from <= to ? h >= from && h < to : h >= from || h < to;
+}
+
+const hh = (h: number): string => `${Math.round(h) % 24}h`;
 
 export type RunEvent = { type: "step"; index: number } | { type: "done" } | { type: "fail"; reason: string };
 
 export const dist = (a: Point, b: Point): number => Math.hypot(a.x - b.x, a.z - b.z);
+
+/** Primeira letra maiúscula ("o carro" → "O carro"). */
+const cap = (t: string): string => `${t.charAt(0).toUpperCase()}${t.slice(1)}`;
 
 /**
  * Uma missão em andamento. `where` acha a posição de um lugar (o jogo
@@ -208,8 +255,10 @@ export class MissionRun {
   stepTime = 0;
   /** Tempo que falta (passo com limite), ou null. */
   timeLeft: number | null = null;
-  /** Passo "alcançar": há quanto tempo o jogador está colado no alvo (s). */
+  /** Passos "alcançar" e "ficar": há quanto tempo o jogador está perto (s). */
   holdTime = 0;
+  /** Passo "seguir": há quanto tempo o jogador está perto demais (s). */
+  closeTime = 0;
   finished = false;
 
   constructor(
@@ -237,12 +286,13 @@ export class MissionRun {
   private enterStep(): void {
     this.stepTime = 0;
     this.holdTime = 0;
+    this.closeTime = 0;
     const s = this.def.steps[this.index];
     this.timeLeft = s?.kind === "levar" && s.limit ? s.limit : null;
   }
 
   /** Objetivo na tela e o lugar do marcador. */
-  objective(w: Pick<WorldView, "vehicle" | "wanted">): { text: string; target: TargetRef | null } {
+  objective(w: Pick<WorldView, "vehicle" | "wanted"> & Partial<Pick<WorldView, "player" | "hour">>): { text: string; target: TargetRef | null } {
     const s = this.step;
     switch (s.kind) {
       case "conversa":
@@ -262,7 +312,20 @@ export class MissionRun {
       case "entrar":
       case "alcancar":
         return { text: s.objective, target: { kind: "carro", id: s.vehicle } };
+      case "seguir": {
+        // a dica muda com a distância: chegar mais perto ou se afastar
+        const t = this.where({ kind: "carro", id: s.vehicle });
+        const d = t && w.player ? dist(w.player, t) : null;
+        const hint = d === null ? "" : d > s.far * 0.75 ? " (chegue mais perto)" : d < s.near ? " (perto demais: afaste-se)" : "";
+        return { text: `${s.objective}${hint}`, target: { kind: "carro", id: s.vehicle } };
+      }
+      case "ficar":
+        return { text: `${s.objective}: ${Math.max(0, Math.ceil(s.hold - this.holdTime))} s`, target: s.target };
       case "ir":
+        if (s.hours && w.hour !== undefined && !inHours(w.hour, s.hours)) {
+          return { text: `${s.objective} (só das ${hh(s.hours[0])} às ${hh(s.hours[1])})`, target: s.target };
+        }
+        return { text: s.objective, target: s.target };
       case "interagir":
         return { text: s.objective, target: s.target };
       case "expulsar":
@@ -288,9 +351,18 @@ export class MissionRun {
       return `Você perdeu ${this.def.vehicles?.[s.vehicle]?.name ?? "o carro da missão"}`;
     }
     // quem foge chegou aonde queria
-    if (s.kind === "alcancar" && this.stepTime > 0.5 && !this.where({ kind: "carro", id: s.vehicle })) {
-      const name = this.def.vehicles?.[s.vehicle]?.name ?? "o alvo";
-      return `${name.charAt(0).toUpperCase()}${name.slice(1)} fugiu`;
+    if (s.kind === "alcancar" && this.stepTime > 0.5 && (!this.where({ kind: "carro", id: s.vehicle }) || w.arrived.includes(s.vehicle))) {
+      return `${cap(this.def.vehicles?.[s.vehicle]?.name ?? "o alvo")} fugiu`;
+    }
+    if (s.kind === "seguir" && this.stepTime > 0.5) {
+      const name = this.def.vehicles?.[s.vehicle]?.name ?? "o carro";
+      const t = this.where({ kind: "carro", id: s.vehicle });
+      const who = cap(this.def.vehicles?.[s.vehicle]?.drive?.driver ?? name);
+      if (!t) return `Você perdeu ${name}`;
+      // bateu no carro ou tirou quem dirigia: a perseguição deixou de ser segredo
+      if (w.stopped.includes(s.vehicle) || w.vehicle === s.vehicle) return `${who} percebeu você`;
+      if (!w.arrived.includes(s.vehicle) && dist(w.player, t) > s.far) return `Você perdeu ${name} de vista`;
+      if (this.closeTime >= s.notice) return `${who} viu você na cola`;
     }
     return null;
   }
@@ -302,7 +374,7 @@ export class MissionRun {
         return this.stepTime > 0.2 && !w.talking;
       case "ir": {
         const t = this.where(s.target);
-        return !!t && dist(w.player, t) <= s.radius && (!s.onFoot || w.vehicle === null);
+        return !!t && dist(w.player, t) <= s.radius && (!s.onFoot || w.vehicle === null) && (!s.hours || inHours(w.hour, s.hours));
       }
       case "interagir":
         return w.interacted;
@@ -322,6 +394,10 @@ export class MissionRun {
         return w.wanted === 0;
       case "alcancar":
         return this.holdTime >= s.hold;
+      case "seguir":
+        return w.arrived.includes(s.vehicle);
+      case "ficar":
+        return this.holdTime >= s.hold;
     }
   }
 
@@ -339,6 +415,14 @@ export class MissionRun {
     if (s.kind === "alcancar") {
       const t = this.where({ kind: "carro", id: s.vehicle });
       this.holdTime = t && dist(w.player, t) <= s.radius ? this.holdTime + dt : 0;
+    }
+    if (s.kind === "ficar") {
+      const t = this.where(s.target);
+      if (t && dist(w.player, t) <= s.radius) this.holdTime += dt;
+    }
+    if (s.kind === "seguir") {
+      const t = this.where({ kind: "carro", id: s.vehicle });
+      this.closeTime = t && !w.arrived.includes(s.vehicle) && dist(w.player, t) < s.near ? this.closeTime + dt : 0;
     }
     if (!this.stepDone(w)) return null;
     const next = this.nextIndex(this.index + 1);

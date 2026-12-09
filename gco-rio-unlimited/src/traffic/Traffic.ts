@@ -25,6 +25,9 @@ const ACCEL = 2.4;
 const BRAKE = 6.5;
 /** Velocidade nas curvas dos cruzamentos (m/s). */
 const TURN_SPEED = 5.5;
+/** Carro da história: para a esta distância do destino e começa a frear a esta. */
+const GOAL_STOP = 7;
+const GOAL_NEAR = 30;
 /** Diferença de altura acima da qual o que está à frente está noutro nível (viaduto, cotovelo de cima). */
 const OTHER_LEVEL = 2.2;
 
@@ -194,6 +197,20 @@ export interface TrafficCar {
   speedMul: number;
   /** Velocidade mínima de cruzeiro (m/s): a viatura acompanha o jogador em fuga. */
   minCruise: number;
+  /** Carro da história com destino (v0.34.0): vai pelas ruas até lá e para (não some longe do jogador). */
+  goal?: DriveGoal;
+}
+
+/** Destino de um carro da história: o caminho pelas ruas é calculado uma vez. */
+export interface DriveGoal {
+  at: XZ;
+  dist: Float64Array | null;
+  direct: Map<number, number>;
+  /** Menor distância até o destino até agora (passou do ponto mais perto: para). */
+  best: number;
+  /** Pediram para parar onde está (freia; chega quando parar). */
+  halt: boolean;
+  arrived: boolean;
 }
 
 /** Ponto de uma faixa (para encaixar um carro de volta na rua ou montar um bloqueio). */
@@ -461,6 +478,11 @@ export class TrafficSystem {
       const dist = this.chaseField(c.chase());
       return chooseChaseEdge(out, dist, this.lens!, this.chaseDirect) ?? out[0]!;
     }
+    if (c.goal) {
+      // carro da história: o caminho mais curto até o destino (fixo, calculado uma vez)
+      c.goal.dist ??= this.fieldTo(c.goal.at, c.goal.direct);
+      return chooseChaseEdge(out, c.goal.dist, this.lens!, c.goal.direct) ?? out[0]!;
+    }
     // segue na mesma via (ou reto, na cidade) com mais frequência que vira
     const same = c.edge.road !== undefined ? out.find((e) => e.road === c.edge.road) : undefined;
     const straight = same ?? out.find((e) => {
@@ -475,33 +497,67 @@ export class TrafficSystem {
 
   /** Distância de cada cruzamento até o alvo das viaturas, refeita a cada meio segundo. */
   private chaseField(target: XZ): Float64Array {
+    if (!this.chaseDist || this.chaseTimer <= 0) {
+      this.chaseDist = this.fieldTo(target, this.chaseDirect);
+      this.chaseTimer = 0.5;
+    }
+    return this.chaseDist;
+  }
+
+  /** Distância de cada cruzamento até `target` pelas ruas; `direct` recebe as ruas onde o alvo está. */
+  private fieldTo(target: XZ, direct: Map<number, number>): Float64Array {
     if (!this.lens) {
       this.lens = Float64Array.from(this.graph.edges, (e) => laneSegment(this.graph, e, 0).len);
       this.incoming = incomingEdges(this.graph);
     }
-    if (!this.chaseDist || this.chaseTimer <= 0) {
-      // alvo numa rua: as viaturas vão até ele por ela, nos dois sentidos (não
-      // até o cruzamento mais perto, que pode ser de uma rua paralela)
-      this.chaseDirect.clear();
-      const on = this.nearestLane(target.x, target.y ?? 0, target.z, null, 14);
-      let start: Array<[number, number]> | undefined;
-      if (on) {
-        const e = on.edge;
-        const f = on.s / laneSegment(this.graph, e, on.lane).len;
-        const along = f * this.lens[e.id]!;
-        start = [[along, e.from]];
-        this.chaseDirect.set(e.id, along);
-        const rev = this.graph.outgoing[e.to]!.map((i) => this.graph.edges[i]!).find((r) => r.to === e.from && r.road === e.road);
-        if (rev) {
-          const back = (1 - f) * this.lens[rev.id]!;
-          start.push([back, rev.from]);
-          this.chaseDirect.set(rev.id, back);
-        }
+    // alvo numa rua: vai até ele por ela, nos dois sentidos (não até o
+    // cruzamento mais perto, que pode ser de uma rua paralela)
+    direct.clear();
+    const on = this.nearestLane(target.x, target.y ?? 0, target.z, null, 14);
+    let start: Array<[number, number]> | undefined;
+    if (on) {
+      const e = on.edge;
+      const f = on.s / laneSegment(this.graph, e, on.lane).len;
+      const along = f * this.lens[e.id]!;
+      start = [[along, e.from]];
+      direct.set(e.id, along);
+      const rev = this.graph.outgoing[e.to]!.map((i) => this.graph.edges[i]!).find((r) => r.to === e.from && r.road === e.road);
+      if (rev) {
+        const back = (1 - f) * this.lens[rev.id]!;
+        start.push([back, rev.from]);
+        direct.set(rev.id, back);
       }
-      this.chaseDist = distanceField(this.graph, this.incoming!, this.lens, target, 4, start);
-      this.chaseTimer = 0.5;
     }
-    return this.chaseDist;
+    return distanceField(this.graph, this.incoming!, this.lens, target, 4, start);
+  }
+
+  /**
+   * Carro da história (v0.34.0): o carro parado `v` entra na rua mais perto e
+   * vai até `goal` pelo caminho mais curto, no ritmo do trânsito; lá ele freia
+   * e para. Null se não há rua a até 30 m do carro ou a até 40 m do destino.
+   */
+  drive(v: Vehicle, goal: XZ, speedMul = 1): TrafficCar | null {
+    const p = v.position;
+    const spot = this.nearestLane(p.x, p.y, p.z, v.yaw, 30) ?? this.nearestLane(p.x, p.y, p.z, null, 30);
+    // o destino vai para a rua mais perto dele, na mesma altura (`y`: o chão ali); sem rua a até 40 m, não sai
+    const end = this.nearestLane(goal.x, goal.y ?? 0, goal.z, null, 40);
+    if (!spot || !end) return null;
+    const c = this.adopt(v, spot, null, speedMul);
+    c.goal = { at: { x: end.x, y: end.y, z: end.z }, dist: null, direct: new Map(), best: Infinity, halt: false, arrived: false };
+    return c;
+  }
+
+  /** Carro da história: freia e para onde está (conta como "chegou" quando parar). */
+  haltDrive(v: Vehicle): void {
+    const c = this.cars.find((t) => t.v === v);
+    if (c?.goal) c.goal.halt = true;
+  }
+
+  /** Carro da história: "indo", "chegou" (parado no destino) ou "parou" (largou o volante: batida, roubo). */
+  driveState(v: Vehicle): "indo" | "chegou" | "parou" {
+    const c = this.cars.find((t) => t.v === v);
+    if (!c?.goal) return "parou";
+    return c.goal.arrived ? "chegou" : "indo";
   }
 
   update(dt: number): void {
@@ -511,7 +567,7 @@ export class TrafficSystem {
     for (let i = this.cars.length - 1; i >= 0; i--) {
       const c = this.cars[i]!;
       const pos = c.v.position;
-      const far = Vector3.Distance(pos, player) > (c.chase ? 260 : 190);
+      const far = !c.goal && Vector3.Distance(pos, player) > (c.chase ? 260 : 190);
       if (far) {
         this.dropCar(i);
         continue;
@@ -548,6 +604,16 @@ export class TrafficSystem {
         }
       }
       let target = cruise;
+      if (c.goal) {
+        // chegando: freia até parar perto do destino (ou logo depois do ponto mais perto dele)
+        const g = c.goal;
+        const d = Math.hypot(pos.x - g.at.x, pos.z - g.at.z);
+        g.best = Math.min(g.best, d);
+        if (g.arrived || g.halt || d < GOAL_STOP || (d < GOAL_NEAR && d > g.best + 1.5)) {
+          target = 0;
+          if (c.speed < 0.3) g.arrived = true;
+        } else if (d < GOAL_NEAR) target = Math.min(target, Math.max(2.5, Math.sqrt(2 * BRAKE * 0.5 * (d - GOAL_STOP))));
+      }
       if (gap < Infinity) target = Math.min(target, Math.sqrt(Math.max(0, 2 * BRAKE * 0.6 * Math.max(0, gap - 0.5))));
       if (gap < 0.6) target = 0;
       c.speed += Math.max(-BRAKE * dt, Math.min((c.chase ? ACCEL * 2.2 : ACCEL) * dt, target - c.speed));
@@ -574,7 +640,12 @@ export class TrafficSystem {
           const node = this.graph.nodes[c.edge.to]!;
           const next = this.nextEdge(c);
           if (!next || node.kind === "borda") {
-            this.dropCar(i);
+            if (c.goal) {
+              // carro da história não some: para ali mesmo (sem caminho até o destino)
+              c.goal.arrived = true;
+              c.s = c.path.len - 0.01;
+              c.speed = 0;
+            } else this.dropCar(i);
             continue;
           }
           const from = laneSegment(this.graph, c.edge, c.lane);

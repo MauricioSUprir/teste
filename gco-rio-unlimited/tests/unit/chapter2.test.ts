@@ -14,7 +14,7 @@ const byId = (id: string) => MISSIONS.find((m) => m.id === id)!;
 const kinds = (id: string) => byId(id).steps.map((s) => s.kind);
 
 function view(over: Partial<WorldView> = {}): WorldView {
-  return { player: { x: 0, z: 0 }, vehicle: null, speed: 0, wanted: 0, down: null, talking: false, interacted: false, dead: [], robbed: null, left: () => 0, ...over };
+  return { player: { x: 0, z: 0 }, vehicle: null, speed: 0, wanted: 0, down: null, talking: false, interacted: false, dead: [], robbed: null, left: () => 0, arrived: [], stopped: [], hour: 12, ...over };
 }
 
 /** Termina a conversa do passo atual. */
