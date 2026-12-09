@@ -1,7 +1,8 @@
 import { describe, expect, it } from "vitest";
-import { CHAPTER_1, CHAPTER_2, CHAPTERS, CONTACTS, HIDEOUT, MISSIONS, withTopics } from "../../src/story/book";
+import { CHAPTER_1, CHAPTER_2, CHAPTER_3, CHAPTERS, CONTACTS, HIDEOUT, MISSIONS, withTopics } from "../../src/story/book";
 import { CONTACTS as CH1_CONTACTS, MISSIONS as CH1_MISSIONS } from "../../src/story/chapter1";
 import { CH2_MISSIONS, CH2_TOPICS } from "../../src/story/chapter2";
+import { CH3_MISSIONS } from "../../src/story/chapter3";
 import { type Beat, DialogueRun, beatTexts, test } from "../../src/story/dialogue";
 import { MissionRun, STORY_VERSION, StoryProgress, type Point, type TargetRef, type WorldView } from "../../src/story/missions";
 import { boatSpecById } from "../../src/sea/boat";
@@ -49,15 +50,17 @@ function world() {
 }
 
 describe("história: capítulos juntos", () => {
-  it("dois capítulos em ordem; as missões do 1 vêm antes das do 2", () => {
-    expect(CHAPTERS.map((c) => c.title)).toEqual([CHAPTER_1, CHAPTER_2]);
+  it("capítulos em ordem; as missões do 1 vêm antes das do 2, e as do 2 antes das do 3", () => {
+    expect(CHAPTERS.map((c) => c.title)).toEqual([CHAPTER_1, CHAPTER_2, CHAPTER_3]);
     expect(CHAPTER_2).toBe("Capítulo 2: Cais Velho");
     expect(MISSIONS.slice(0, CH1_MISSIONS.length)).toEqual(CH1_MISSIONS);
-    expect(MISSIONS.slice(CH1_MISSIONS.length)).toEqual(CH2_MISSIONS);
+    expect(MISSIONS.slice(CH1_MISSIONS.length, CH1_MISSIONS.length + CH2_MISSIONS.length)).toEqual(CH2_MISSIONS);
+    expect(MISSIONS.slice(CH1_MISSIONS.length + CH2_MISSIONS.length)).toEqual(CH3_MISSIONS);
     for (const c of CHAPTERS) expect(c.end.length).toBeGreaterThan(20);
-    // o fim do capítulo 1 anuncia o 2; o do 2 diz que o 3 ainda não existe
+    // o fim de cada capítulo anuncia o próximo; o do 3 diz que o 4 ainda não existe
     expect(CHAPTERS[0]!.end).toMatch(/capítulo 2/);
     expect(CHAPTERS[1]!.end).toMatch(/capítulo 3/);
+    expect(CHAPTERS[2]!.end).toMatch(/capítulo 4.*ainda está sendo escrito/);
   });
 
   it("assuntos novos entram nas conversas antes do \"até mais\", sem mexer no resto", () => {
@@ -73,7 +76,8 @@ describe("história: capítulos juntos", () => {
     expect((talk[1] as Extract<Beat, { choose: unknown }>).choose).toHaveLength(3);
     expect(withTopics(talk, [])).toBe(talk);
     // os contatos são os mesmos, com os assuntos do capítulo 2
-    expect(CONTACTS.map((c) => c.id)).toEqual(CH1_CONTACTS.map((c) => c.id));
+    // o Dedé (capítulo 3) entra no fim da lista
+    expect(CONTACTS.map((c) => c.id)).toEqual([...CH1_CONTACTS.map((c) => c.id), "dede"]);
     for (const [id, extra] of Object.entries(CH2_TOPICS)) {
       const c = CONTACTS.find((x) => x.id === id)!;
       expect(c, id).toBeTruthy();
@@ -174,10 +178,10 @@ describe("capítulo 2 \"Cais Velho\": dados", () => {
     const lots = createDistrictLots(region.net, layout.seed);
     const names = lotNames(lots);
     const byName = (n: string) => [...names].filter(([, v]) => v === n).map(([l]) => l);
-    // todo lote citado na história existe, e só uma vez
+    // todo lote citado no capítulo 2 existe, e só uma vez
     const cited = new Set<string>();
     const scan = (t: TargetRef | undefined) => t?.kind === "lote" && cited.add(t.name);
-    for (const m of MISSIONS) {
+    for (const m of CH2_MISSIONS) {
       for (const s of m.steps) if ("target" in s) scan(s.target as TargetRef);
       for (const g of Object.values(m.groups ?? {})) scan(g.at);
     }
@@ -233,7 +237,8 @@ describe("capítulo 2: andamento", () => {
     expect(p.available(MISSIONS).map((m) => m.id)).toEqual(["esconderijo"]);
     p.complete("esconderijo");
     expect(p.chapterDone(MISSIONS, CHAPTER_2)).toBe(true);
-    expect(p.available(MISSIONS)).toEqual([]);
+    // o capítulo 3 começa com a Dona Zélia
+    expect(p.available(MISSIONS).map((m) => [m.id, m.giver])).toEqual([["a-contadora", "zelia"]]);
     // jogo gravado antes do capítulo 2 (só o capítulo 1): continua de onde parou
     const old = StoryProgress.load(JSON.parse(JSON.stringify(StoryProgress.load({ v: STORY_VERSION, done: CH1_MISSIONS.map((m) => m.id) }, CH1_MISSIONS))), MISSIONS);
     expect(old.available(MISSIONS).map((m) => m.id)).toEqual(["carga-na-serra", "mare-cheia"]);

@@ -74,7 +74,7 @@ describe("missões: dados da história", () => {
     expect(CH1_MISSIONS.map((m) => m.id)).toEqual(["primeiro-dia", "desmanche", "entrega-no-morro", "taxa-de-protecao", "primeiro-assalto"]);
     expect(MISSIONS.filter((m) => m.chapter === CHAPTER_1)).toEqual(CH1_MISSIONS);
     expect(CHAPTER_1).toBe("Capítulo 1: Dívida");
-    expect(CONTACTS.map((c) => c.id)).toEqual(["zelia", "anibal", "cacao", "vando"]);
+    expect(CONTACTS.map((c) => c.id)).toEqual(["zelia", "anibal", "cacao", "vando", "dede"]);
     // o Vando fica na borracharia do Distrito Industrial
     expect(CONTACTS.find((c) => c.id === "vando")!.at).toMatchObject({ kind: "lote", name: "Borracharia do Zeca" });
     // cada missão pede a anterior
@@ -116,12 +116,12 @@ describe("missões: dados da história", () => {
 
   it("as falas não chamam o protagonista pelo nome nem marcam o gênero dele", () => {
     const lines = [
-      ...MISSIONS.flatMap((m) => m.steps.flatMap((s) => [...(s.say ?? []), ...(s.kind === "conversa" ? beatTexts(s.beats) : [])])),
+      ...MISSIONS.flatMap((m) => m.steps.flatMap((s) => [...(s.say ?? []), ...(s.kind === "conversa" ? beatTexts(s.beats) : [{ text: s.objective }])])),
       ...CONTACTS.flatMap((c) => beatTexts(c.talk)),
       ...PROLOGUE,
     ];
     const text = lines.map((l) => l.text).join("\n").toLowerCase();
-    const words = ["rafa", "duda", "téo", "sozinho", "sozinha", "cansado", "cansada", "obrigado", "obrigada", "meu filho", "minha filha", "rapaz,", "moça", "tranquilo", "tranquila", "descalço", "descalça", "louco", "louca", "pronto", "pronta", "querido", "querida", "ajudante novo", "folgado", "folgada", "esperto,", "esperta,"];
+    const words = ["rafa", "duda", "téo", "sozinho", "sozinha", "cansado", "cansada", "obrigado", "obrigada", "meu filho", "minha filha", "rapaz,", "moça", "tranquilo", "tranquila", "descalço", "descalça", "louco", "louca", "pronto", "pronta", "querido", "querida", "ajudante novo", "folgado", "folgada", "esperto,", "esperta,", "sem ser visto", "sem ser vista", "encostado", "encostada"];
     for (const w of words) expect(text, w).not.toContain(w);
   });
 });
@@ -294,15 +294,15 @@ describe("missões: motor do capítulo 3 (v0.34.0)", () => {
     const run = new MissionRun(def, (t) => (t.kind === "carro" ? (t.id === "neide" ? at : null) : where(t)));
     return { run, at };
   }
-  const seguir = { kind: "seguir" as const, objective: "Siga o sedã sem ser visto", vehicle: "neide", near: 15, far: 90, notice: 4 };
+  const seguir = { kind: "seguir" as const, objective: "Siga o sedã sem que ela perceba", vehicle: "neide", near: 15, far: 90, notice: 4 };
 
   it("seguir: termina quando o carro chega; a dica muda com a distância", () => {
     const { run, at } = moving([{ ...seguir, go: ["neide"] }]);
     expect(run.step.go).toEqual(["neide"]);
     at.x = 100;
-    expect(run.objective(view({ player: { x: 20, z: 0 } })).text).toBe("Siga o sedã sem ser visto (chegue mais perto)");
-    expect(run.objective(view({ player: { x: 60, z: 0 } })).text).toBe("Siga o sedã sem ser visto");
-    expect(run.objective(view({ player: { x: 95, z: 0 } })).text).toBe("Siga o sedã sem ser visto (perto demais: afaste-se)");
+    expect(run.objective(view({ player: { x: 20, z: 0 } })).text).toBe("Siga o sedã sem que ela perceba (chegue mais perto)");
+    expect(run.objective(view({ player: { x: 60, z: 0 } })).text).toBe("Siga o sedã sem que ela perceba");
+    expect(run.objective(view({ player: { x: 95, z: 0 } })).text).toBe("Siga o sedã sem que ela perceba (perto demais: afaste-se)");
     expect(run.update(1, view({ player: { x: 60, z: 0 } }))).toBeNull();
     at.x = 500;
     // chegou: mesmo longe (o carro parou), o passo termina

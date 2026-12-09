@@ -1091,7 +1091,7 @@ export class Story {
     this.cars.set(id, v);
   }
 
-  /** Carro com motorista sai para o destino (v0.34.0); quem embarca nele (`rides`) sai de cena. */
+  /** Carro com motorista sai para o destino (v0.34.0). */
   private goCar(id: string, def: MissionDef): void {
     const v = this.cars.get(id);
     const dd = def.vehicles?.[id]?.drive;
@@ -1100,15 +1100,6 @@ export class Story {
     if (!v || !to || !drive || this.host.vehicles.driven === v || !this.host.vehicles.vehicles.includes(v)) return;
     if (!drive.start(v, to, dd.speed ?? 1)) return;
     this.driving.set(id, v);
-    const people = this.host.people();
-    for (const g of this.groups.values()) {
-      if (g.def.rides !== id) continue;
-      g.waiting = false;
-      for (const m of g.members) {
-        if (people && this.present(m.person, people)) people.despawn(m.person);
-        m.gone = true;
-      }
-    }
   }
 
   /** Carro com motorista freia e para onde está (passo com `halt`, ou fim da missão). */
@@ -1383,6 +1374,16 @@ export class Story {
     this.updateLines(dt);
     this.updateTalk(dt);
     this.updateDrives();
+    // interagir com um carro (a pasta no banco do carro): o ponto acompanha o carro, que ainda pode estar freando
+    const st = this.run?.step;
+    if (st?.kind === "interagir" && st.target.kind === "carro") {
+      const p = this.where(st.target);
+      if (p) {
+        this.action.x = p.x;
+        this.action.y = this.heightOf(st.target, p) + 1;
+        this.action.z = p.z;
+      }
+    }
     if (this.run) {
       const e = this.run.update(dt, this.view());
       if (e) this.onEvent(e);

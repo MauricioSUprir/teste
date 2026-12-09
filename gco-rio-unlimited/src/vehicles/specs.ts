@@ -307,6 +307,33 @@ export const CAR_SPECS: readonly CarSpec[] = [
     windows: { spans: [[0.76, 0.84]], height: 0.85 },
     cabin: [0.95, -0.01],
   },
+  {
+    // carro-forte (v0.34.0): só em missão; caixa blindada alta e inteiriça, frente curta, janelinhas só na cabine
+    kind: "car",
+    id: "forte",
+    name: "Forte",
+    body: "van",
+    length: 6.1,
+    width: 2.2,
+    height: 2.65,
+    wheelbase: 3.7,
+    track: 1.86,
+    wheelRadius: 0.44,
+    wheelWidth: 0.28,
+    clearance: 0.3,
+    mass: 5600,
+    power: 185_000,
+    topSpeed: 33,
+    drive: "all",
+    profile: {
+      belt: [[0, 0.82], [0.012, 1.14], [0.03, 1.2], [0.8, 1.22], [0.86, 1.16], [0.92, 1.06], [0.97, 0.98], [0.99, 0.85], [1, 0.68]],
+      roof: [[0.008, 1.2], [0.02, 2.55], [0.05, 2.62], [0.76, 2.65], [0.8, 2.5], [0.88, 1.22]],
+      roofPanel: [0.02, 0.78],
+    },
+    tumble: 0.02,
+    windows: { spans: [[0.78, 0.87]], height: 0.5 },
+    cabin: [0.86, -0.02],
+  },
 ];
 
 /** Carros comuns de passeio (os três primeiros): estacionados e no trânsito. A van entra de vez em quando; a ambulância só nos hospitais. */
@@ -318,6 +345,8 @@ export const ESPORTIVO = 6;
 export const PERUA = 7;
 /** Caminhão baú: só em missão (fora do sorteio da rua e das vagas). */
 export const BAU = 8;
+/** Carro-forte (v0.34.0): só em missão, como o baú. */
+export const FORTE = 9;
 
 /**
  * Carros de passeio da cidade (índice em CAR_SPECS e peso no sorteio): os

@@ -80,11 +80,6 @@ export interface GroupDef {
    * do lugar de sempre (não aparecem dois iguais).
    */
   replaces?: string;
-  /**
-   * Quem entra neste carro da missão quando ele sai (`go`): some de cena,
-   * como quem embarcou (v0.34.0).
-   */
-  rides?: string;
 }
 
 export interface VehicleDef {
