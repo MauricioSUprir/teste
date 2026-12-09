@@ -50,11 +50,13 @@ jobs:
     # A do capítulo 2 (story2, v0.27.0) passou de 50 min com a perseguição de lancha.
     # A do capítulo 3 (v0.34.0) roda em três jobs: missões 11 a 14 (story3), o
     # assalto em silêncio com 40 s de vigia (story3b) e na marra (story3c).
+    # A do capítulo 4 (v0.35.0) roda em quatro: missões 16 e 17 (story4), 18 e
+    # 19 (story4b), o voo nos finais sumir e dividir (story4c) e o final ficar (story4d).
     timeout-minutes: 90
     strategy:
       fail-fast: false
       matrix:
-        suite: [smoke, ui, drive, chase, city, sea, weather, interiors, story, abertura, boot, render, regiao, guia, civico, dano, moto, vibra, oeste, aviao, aviaocel, trafego, balcoes, bonecos, frota, avioes, casas, faccoes, morros, praia, barcos, rua, heli, story2, story3, story3b, story3c, online]
+        suite: [smoke, ui, drive, chase, city, sea, weather, interiors, story, abertura, boot, render, regiao, guia, civico, dano, moto, vibra, oeste, aviao, aviaocel, trafego, balcoes, bonecos, frota, avioes, casas, faccoes, morros, praia, barcos, rua, heli, story2, story3, story3b, story3c, story4, story4b, story4c, story4d, online]
     name: ponta a ponta (${{ matrix.suite }})
     defaults:
       run:

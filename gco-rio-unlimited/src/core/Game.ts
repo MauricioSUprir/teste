@@ -549,6 +549,27 @@ export class Game {
         warp: (v) => !!this.city.traffic?.warpDrive(v),
       },
       hour: () => this.clockHour,
+      planes: {
+        find: (spec, x, z, r) => {
+          let best: Aircraft | null = null;
+          let bd = r;
+          for (const a of this.aircraft.planes) {
+            const d = Math.hypot(a.position.x - x, a.position.z - z);
+            if (a.spec.id === spec && !a.crashed && a !== this.aircraft.driven && d <= bd) {
+              bd = d;
+              best = a;
+            }
+          }
+          if (best) return best;
+          // o da vaga foi largado longe ou caiu: volta inteiro para ela
+          for (const a of this.aircraft.planes) if (a.spec.id === spec && Math.hypot(a.home.x - x, a.home.z - z) <= r && this.aircraft.bringHome(a)) return a;
+          return null;
+        },
+        driven: () => this.aircraft.driven,
+        alive: (a) => !a.crashed,
+        altitude: (a) => a.altitude(this.aircraft.world),
+      },
+      policeLivery: (v) => this.city.police?.paint(v),
     });
     this.input.sensitivity = this.settings.mouseSensitivity;
     this.input.invertY = this.settings.invertY;

@@ -219,15 +219,17 @@ if (want("4")) {
   await tp(gate.x, gate.z + 6, Math.PI);
   await step("armazem", 2);
   await groupUp("patio", 6);
-  await keep();
+  // os armados atiram no passo de expulsar: a vida fica cheia até a foto
+  await gco(() => (window.__keep = setInterval(() => window.__gco.setHealth(100), 250)));
   const pat = await group("patio");
   const cx = pat.members.reduce((a, m) => a + m.x, 0) / pat.members.length;
   const cz = pat.members.reduce((a, m) => a + m.z, 0) / pat.members.length;
   const py = (await gco(() => window.__gco.player())).y;
   // de cima do portão, olhando o pátio
   await photo([gate.x + (gate.x - cx) * 0.4, py + 9, gate.z + (gate.z - cz) * 0.4 + 6], [cx, py + 1, cz], 2500);
-  await keep();
+  console.log("4:", JSON.stringify(await gco(() => ({ p: window.__gco.player(), s: window.__gco.story().step, w: window.__gco.state() }))).slice(0, 300));
   await snap("4-patio");
+  await gco(() => clearInterval(window.__keep));
   await gco(() => window.__gco.photo(null));
   await killGroup("patio");
   await gco(() => window.__gco.storyAbort());
@@ -239,6 +241,8 @@ if (want("5")) {
   await gco((ids) => window.__gco.storyDone(ids), [...CH1, "carga-na-serra", "mare-cheia", "armazem"]);
   await begin("recado");
   await step("recado", 1);
+  // sai da lancha da foto 3 antes de ir para o píer (o passo é a pé)
+  await gco(() => window.__gco.exitBoat(true));
   await tp(-682, 832, 0);
   await step("recado", 2);
   await ok(until(() => window.__gco.story().scene > 0.99, null, 60_000));

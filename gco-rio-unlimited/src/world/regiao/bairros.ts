@@ -471,14 +471,16 @@ export function depositoName(l: Pick<Lot, "seed">): string {
 
 /**
  * Nome de um lote para a história (v0.27.0): o do letreiro dos lugares com
- * nome, o do portão dos depósitos e o dos sítios (pela ordem dos lotes de
- * sítio). Os outros lotes não têm nome.
+ * nome, o dos prédios públicos (v0.35.0: delegacias, hospitais e o
+ * presídio), o do portão dos depósitos e o dos sítios (pela ordem dos lotes
+ * de sítio). Os outros lotes não têm nome.
  */
 export function lotNames(lots: readonly Lot[]): Map<Lot, string> {
   const out = new Map<Lot, string>();
   let sitio = 0;
   for (const l of lots) {
     if (l.site) out.set(l, l.site.name);
+    else if (l.civic) out.set(l, l.civic.name);
     else if (l.kind === "deposito") out.set(l, depositoName(l));
     else if (l.kind === "sitio") {
       const n = SITIOS[sitio++];

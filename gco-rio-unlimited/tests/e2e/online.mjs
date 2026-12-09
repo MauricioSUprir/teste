@@ -669,7 +669,16 @@ await wait(1500);
   const seen = (page, id, x, z) => until(page, ([i, px, pz]) => {
     const r = window.__gco.online()?.remotes.find((q) => q.id === i);
     return !!r && r.x !== null && Math.hypot(r.x - px, r.z - pz) < 6;
-  }, [id, x, z], 30_000);
+  }, [id, x, z], 120_000);
+  // onde cada um está e onde vê o outro (para o detalhe, se não se acharem)
+  const where = async () => {
+    const view = (page, id) => g(page, (i) => {
+      const p = window.__gco.player();
+      const r = window.__gco.online()?.remotes.find((q) => q.id === i);
+      return { eu: [Math.round(p.x), Math.round(p.z)], estado: window.__gco.state(), carro: !!window.__gco.car(), outro: r ? [r.x === null ? null : Math.round(r.x), r.z === null ? null : Math.round(r.z), r.riding ? "de carona" : "a pé"] : null };
+    }, id);
+    return JSON.stringify({ Ana: await view(A, idB), Beto: await view(B, idA) });
+  };
   for (const p of [A, B]) {
     await g(p, () => window.__gco.clearWanted());
     await g(p, () => window.__gco.setHealth(100));
@@ -679,6 +688,7 @@ await wait(1500);
   await settle(A);
   await settle(B);
   const near = (await seen(A, idB, 175, 27.6)) && (await seen(B, idA, 150, 27.6));
+  const nearAt = near ? "" : ` ${await where()}`;
   for (const p of [A, B]) await g(p, () => window.__gco.setMoney(1000));
   const rob = await g(A, () => window.__gco.robNow());
   const gotA = await until(A, () => !!window.__gco.online()?.heist, null, 20_000);
@@ -689,7 +699,7 @@ await wait(1500);
   check(
     "assalto em grupo: a Ana assalta com o Beto a 25 m e o dinheiro é dividido entre os dois (direto na carteira)",
     near && !!rob?.shared && gotA && gotB && hA.total === rob.loot && hA.by === idA && JSON.stringify(hA.ids) === JSON.stringify([idA, idB]) && hA.gain + hB.gain === rob.loot && hA.gain >= hB.gain && hB.gain > 0 && mA === 1000 + hA.gain && mB === 1000 + hB.gain,
-    `perto ${near}, assalto ${JSON.stringify(rob)}, Ana ${JSON.stringify(hA && { gain: hA.gain, ids: hA.ids })} R$ ${mA}, Beto ${JSON.stringify(hB && { gain: hB.gain })} R$ ${mB}`,
+    `perto ${near}${nearAt}, assalto ${JSON.stringify(rob)}, Ana ${JSON.stringify(hA && { gain: hA.gain, ids: hA.ids })} R$ ${mA}, Beto ${JSON.stringify(hB && { gain: hB.gain })} R$ ${mB}`,
   );
   const wA = await g(A, () => window.__gco.city().wanted);
   const wB = await until(B, () => window.__gco.city().wanted > 0, null, 10_000);

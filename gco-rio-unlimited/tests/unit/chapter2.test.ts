@@ -1,8 +1,9 @@
 import { describe, expect, it } from "vitest";
-import { CHAPTER_1, CHAPTER_2, CHAPTER_3, CHAPTERS, CONTACTS, HIDEOUT, MISSIONS, withTopics } from "../../src/story/book";
+import { CHAPTER_1, CHAPTER_2, CHAPTER_3, CHAPTER_4, CHAPTERS, CONTACTS, HIDEOUT, MISSIONS, withTopics } from "../../src/story/book";
 import { CONTACTS as CH1_CONTACTS, MISSIONS as CH1_MISSIONS } from "../../src/story/chapter1";
 import { CH2_MISSIONS, CH2_TOPICS } from "../../src/story/chapter2";
 import { CH3_MISSIONS } from "../../src/story/chapter3";
+import { CH4_MISSIONS } from "../../src/story/chapter4";
 import { type Beat, DialogueRun, beatTexts, test } from "../../src/story/dialogue";
 import { MissionRun, STORY_VERSION, StoryProgress, type Point, type TargetRef, type WorldView } from "../../src/story/missions";
 import { boatSpecById } from "../../src/sea/boat";
@@ -50,17 +51,20 @@ function world() {
 }
 
 describe("história: capítulos juntos", () => {
-  it("capítulos em ordem; as missões do 1 vêm antes das do 2, e as do 2 antes das do 3", () => {
-    expect(CHAPTERS.map((c) => c.title)).toEqual([CHAPTER_1, CHAPTER_2, CHAPTER_3]);
+  it("capítulos em ordem; as missões de cada capítulo vêm antes das do seguinte", () => {
+    expect(CHAPTERS.map((c) => c.title)).toEqual([CHAPTER_1, CHAPTER_2, CHAPTER_3, CHAPTER_4]);
     expect(CHAPTER_2).toBe("Capítulo 2: Cais Velho");
     expect(MISSIONS.slice(0, CH1_MISSIONS.length)).toEqual(CH1_MISSIONS);
     expect(MISSIONS.slice(CH1_MISSIONS.length, CH1_MISSIONS.length + CH2_MISSIONS.length)).toEqual(CH2_MISSIONS);
-    expect(MISSIONS.slice(CH1_MISSIONS.length + CH2_MISSIONS.length)).toEqual(CH3_MISSIONS);
+    const n12 = CH1_MISSIONS.length + CH2_MISSIONS.length;
+    expect(MISSIONS.slice(n12, n12 + CH3_MISSIONS.length)).toEqual(CH3_MISSIONS);
+    expect(MISSIONS.slice(n12 + CH3_MISSIONS.length)).toEqual(CH4_MISSIONS);
     for (const c of CHAPTERS) expect(c.end.length).toBeGreaterThan(20);
-    // o fim de cada capítulo anuncia o próximo; o do 3 diz que o 4 ainda não existe
+    // o fim de cada capítulo anuncia o próximo; o do 4 é o fim da história
     expect(CHAPTERS[0]!.end).toMatch(/capítulo 2/);
     expect(CHAPTERS[1]!.end).toMatch(/capítulo 3/);
-    expect(CHAPTERS[2]!.end).toMatch(/capítulo 4.*ainda está sendo escrito/);
+    expect(CHAPTERS[2]!.end).toMatch(/capítulo 4/);
+    expect(CHAPTERS[3]!.end).toMatch(/^Fim da história/);
   });
 
   it("assuntos novos entram nas conversas antes do \"até mais\", sem mexer no resto", () => {
@@ -77,7 +81,7 @@ describe("história: capítulos juntos", () => {
     expect(withTopics(talk, [])).toBe(talk);
     // os contatos são os mesmos, com os assuntos do capítulo 2
     // o Dedé (capítulo 3) entra no fim da lista
-    expect(CONTACTS.map((c) => c.id)).toEqual([...CH1_CONTACTS.map((c) => c.id), "dede"]);
+    expect(CONTACTS.map((c) => c.id)).toEqual([...CH1_CONTACTS.map((c) => c.id), "dede", "lia"]);
     for (const [id, extra] of Object.entries(CH2_TOPICS)) {
       const c = CONTACTS.find((x) => x.id === id)!;
       expect(c, id).toBeTruthy();

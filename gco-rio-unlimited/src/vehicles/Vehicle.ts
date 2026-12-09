@@ -449,6 +449,14 @@ export class Vehicle {
     this.body.disablePreStep = on && this.poseSteps === 0;
     this.body.setMotionType(on ? PhysicsMotionType.DYNAMIC : PhysicsMotionType.ANIMATED);
     this.hasPrev = false;
+    if (!on) {
+      // corpo cinemático segue andando com a velocidade que tinha (atravessa
+      // o chão): estacionado, fica onde está (v0.35.0: o carro-forte afundava
+      // no asfalto depois que o jogador descia, no balanço da suspensão)
+      this.body.setLinearVelocity(Vector3.Zero());
+      this.body.setAngularVelocity(Vector3.Zero());
+      this.speed = 0;
+    }
     if (on) {
       // o Havok não guarda massa e inércia ao passar de cinemático para dinâmico
       this.body.setMassProperties(this.massProps);

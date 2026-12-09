@@ -19,6 +19,7 @@ import { FLOOR_Y, type PlaceSpec, doorWorld, serviceWorld, toWorld, worldYaw } f
 import type { KioskSpec } from "../world/orla/layout";
 import type { ParkingSpot } from "../world/roads";
 import { type Lot, lotNames } from "../world/regiao/bairros";
+import type { Aircraft } from "../air/AircraftSystem";
 import type { Boat } from "../sea/BoatSystem";
 import type { Vehicle } from "../vehicles/Vehicle";
 import type { VehicleSystem } from "../vehicles/VehicleSystem";
@@ -112,6 +113,26 @@ export interface StoryHost {
   drive?: StoryDrive;
   /** Hora do relógio do jogo (0 a 24). */
   hour?(): number;
+  /** Aviões parados que as missões usam (v0.35.0). */
+  planes?: StoryPlanes;
+  /** Pinta um carro como viatura, com o giroflex (v0.35.0). */
+  policeLivery?(v: Vehicle): void;
+}
+
+/** O que a história faz com os aviões (v0.35.0). */
+export interface StoryPlanes {
+  /**
+   * O avião do modelo `spec`, inteiro e parado, mais perto de (x, z) até `r` m.
+   * Se não há, o que tem a vaga ali perto volta para ela (largado longe ou
+   * caído); null só se nem esse dá (um amigo do online levou).
+   */
+  find(spec: string, x: number, z: number, r: number): Aircraft | null;
+  /** Avião pilotado pelo jogador. */
+  driven(): Aircraft | null;
+  /** Inteiro (não caiu nem foi levado por um amigo do online). */
+  alive(a: Aircraft): boolean;
+  /** Altura acima do chão ou do mar (m). */
+  altitude(a: Aircraft): number;
 }
 
 /** O que a história faz com os carros que têm motorista (v0.34.0). */
@@ -177,6 +198,8 @@ interface GroupRt {
   waiting: boolean;
   /** Quantos saíram antes de aparecer (não chegam a entrar em cena). */
   skip: number;
+  /** Armados que já abriram fogo por um passo (`fire`): entram em cena atirando (v0.35.0). */
+  hot?: boolean;
 }
 
 /** Com quem o jogador conversa: um contato ou alguém de uma turma da missão. */
@@ -229,6 +252,8 @@ export class Story {
   private readonly groups = new Map<string, GroupRt>();
   /** Carros das missões (ficam na cidade; numa nova tentativa voltam para a vaga). */
   private readonly cars = new Map<string, Vehicle>();
+  /** Aviões da missão (v0.35.0): os parados que ela usa. */
+  private readonly planes = new Map<string, Aircraft>();
   /** Barcos das missões (v0.27.0) e os que sobraram de missões passadas (saem quando o jogador está longe). */
   private readonly boats = new Map<string, Boat>();
   private leftoverBoats: Boat[] = [];
@@ -467,6 +492,8 @@ export class Story {
         return { x, z };
       }
       case "carro": {
+        const a = this.planes.get(t.id);
+        if (a) return this.host.planes?.alive(a) ? { x: a.position.x, z: a.position.z } : null;
         const b = this.boats.get(t.id);
         if (b) {
           // barco afundado ou que fugiu não serve mais para a missão
@@ -487,14 +514,19 @@ export class Story {
   /** Altura do chão num alvo (dentro de loja é o piso da loja). */
   private heightOf(t: TargetRef, p: Point): number {
     if (t.kind === "lugar" && t.spot === "balcao") return FLOOR_Y;
-    if (t.kind === "carro") return this.boats.get(t.id)?.position.y ?? this.cars.get(t.id)?.position.y ?? 0;
+    if (t.kind === "carro") return this.planes.get(t.id)?.position.y ?? this.boats.get(t.id)?.position.y ?? this.cars.get(t.id)?.position.y ?? 0;
     if (t.kind === "contato") return this.contacts.get(t.id)?.person?.feet.y ?? this.host.groundAt(p.x, p.z);
     return this.host.groundAt(p.x, p.z);
   }
 
   private missionOf(c: ContactRt): MissionDef | null {
-    if (this.run) return null;
+    if (this.run || this.gone(c)) return null;
     return this.progress.available(MISSIONS).find((m) => m.giver === c.def.id) ?? null;
+  }
+
+  /** O contato foi embora de vez (v0.35.0: o fim da história). */
+  private gone(c: ContactRt): boolean {
+    return c.def.gone !== undefined && test(c.def.gone, { flags: this.progress.flags, money: () => this.host.wallet.money });
   }
 
   private present(p: Person | null, people: PeopleSystem): p is Person {
@@ -535,7 +567,7 @@ export class Story {
       }
       if (c.corpse && !this.present(c.corpse, people)) c.corpse = null;
       // em cena como membro da turma da missão: sai do lugar de sempre quando o jogador já não vê
-      if (this.replaced.has(c.def.id)) {
+      if (this.replaced.has(c.def.id) || this.gone(c)) {
         if (c.person && d > CONTACT_BACK) {
           people.despawn(c.person);
           c.person = null;
@@ -949,6 +981,7 @@ export class Story {
       (c) => test(c, { flags: this.progress.flags, money: () => host.wallet.money }),
     );
     this.objectiveKey = "";
+    for (const id of def.away ?? []) this.replaced.add(id);
     this.banner({ kind: "inicio", title: def.title, detail: def.chapter });
     this.enterStep(this.run.step);
   }
@@ -969,6 +1002,12 @@ export class Story {
       else if (run.def.vehicles?.[id]) this.spawnCar(id, run.def);
     }
     for (const id of s.go ?? []) this.goCar(id, run.def);
+    for (const id of s.fire ?? []) {
+      const g = this.groups.get(id);
+      if (g?.def.behavior !== "armado") continue;
+      g.hot = true;
+      this.armGroup(g, true);
+    }
     if (s.kind === "conversa") this.startTalk(s.beats, this.partnerFor(s.with));
     if (s.kind === "expulsar") {
       // quem já fugiu (ex.: com um tiro durante a conversa) não volta para a briga
@@ -1031,6 +1070,7 @@ export class Story {
     }
     // chegou no meio da briga: a turma já entra brigando
     const s = this.run?.step;
+    if (g.hot && def.behavior === "armado") this.armGroup(g, true);
     if (s?.kind === "expulsar" && s.group === g.id) {
       if (def.behavior === "armado") this.armGroup(g, true);
       else for (const m of g.members) m.person.provoke();
@@ -1060,6 +1100,7 @@ export class Story {
   private spawnCar(id: string, def: MissionDef): void {
     const vd = def.vehicles![id]!;
     if (vd.boat) return this.spawnBoat(id, def);
+    if (vd.plane) return this.usePlane(id, def);
     const old = this.cars.get(id);
     if (old && this.host.vehicles.vehicles.includes(old)) {
       if (this.host.vehicles.driven === old) return;
@@ -1071,6 +1112,7 @@ export class Story {
       // lugar sem vaga de rua (ex.: dentro da borracharia): fica no ponto, virado para onde os dados pedem
       const base = vd.near.kind === "lote" ? (this.lotOf(vd.near.name)?.yaw ?? 0) : 0;
       const v = this.host.vehicles.spawnById(vd.spec, vd.color, new Vector3(near.x, this.host.groundAt(near.x, near.z) + 0.05, near.z), base + vd.exact.yaw);
+      if (vd.police) this.host.policeLivery?.(v);
       this.host.registerVehicle(v);
       this.cars.set(id, v);
       return;
@@ -1089,8 +1131,23 @@ export class Story {
     if (!best) return;
     // pelo id do modelo (carro ou moto), em cima do chão (os bairros novos não ficam na altura 0)
     const v = this.host.vehicles.spawnById(vd.spec, vd.color, new Vector3(best.x, this.host.groundAt(best.x, best.z) + 0.05, best.z), best.yaw);
+    if (vd.police) this.host.policeLivery?.(v);
     this.host.registerVehicle(v);
     this.cars.set(id, v);
+  }
+
+  /**
+   * Avião da missão (v0.35.0): o parado do modelo pedido mais perto do lugar
+   * (não cria outro; o da vaga volta para ela se foi largado longe ou caiu).
+   * Sem avião (um amigo do online levou), os passos com ele falham ("Você
+   * perdeu…") e a missão pode ser feita de novo depois.
+   */
+  private usePlane(id: string, def: MissionDef): void {
+    const vd = def.vehicles![id]!;
+    const near = this.where(vd.near);
+    const a = near && this.host.planes?.find(vd.spec, near.x, near.z, 80);
+    if (a) this.planes.set(id, a);
+    else console.warn(`história: o avião ${vd.spec} da missão não está disponível (levado por um amigo do online?)`);
   }
 
   /** Carro com motorista sai para o destino (v0.34.0). */
@@ -1160,8 +1217,12 @@ export class Story {
   private view(): WorldView {
     const car = this.host.vehicles.driven;
     const boat = this.host.boats?.driven() ?? null;
+    const plane = this.host.planes?.driven() ?? null;
     let vehicle: string | null = null;
-    if (car) {
+    if (plane) {
+      vehicle = "outro";
+      for (const [id, a] of this.planes) if (a === plane) vehicle = id;
+    } else if (car) {
       vehicle = "outro";
       for (const [id, v] of this.cars) if (v === car) vehicle = id;
     } else if (boat) {
@@ -1174,7 +1235,7 @@ export class Story {
     return {
       player: { x: here.x, z: here.z },
       vehicle,
-      speed: car ? car.speed : boat ? boat.state.u : 0,
+      speed: plane ? plane.state.speed : car ? car.speed : boat ? boat.state.u : 0,
       wanted: this.host.wanted(),
       down: this.host.down(),
       talking: this.talking,
@@ -1184,6 +1245,7 @@ export class Story {
       arrived: [...this.arrivedCars],
       stopped: [...this.stoppedCars],
       hour: this.host.hour?.() ?? 12,
+      altitude: plane ? this.host.planes!.altitude(plane) : 0,
       left: (g) => this.groupLeft(g),
     };
   }
@@ -1218,6 +1280,8 @@ export class Story {
     const driven = this.host.boats?.driven();
     for (const b of this.boats.values()) if (b !== driven) this.leftoverBoats.push(b);
     this.boats.clear();
+    // os aviões são os da cidade: ficam onde estão
+    this.planes.clear();
     // carros com motorista ainda a caminho: freiam e param onde estão
     for (const id of [...this.driving.keys()]) this.haltCar(id);
     this.arrivedCars.clear();
@@ -1466,6 +1530,7 @@ export class Story {
         speed: v.speed,
         drive: this.driving.has(id) ? "indo" : this.arrivedCars.has(id) ? "chegou" : this.stoppedCars.has(id) ? "parou" : null,
       })),
+      planes: [...this.planes.entries()].map(([id, a]) => ({ id, plane: a.id, spec: a.spec.id, x: a.position.x, y: a.position.y, z: a.position.z, alive: this.host.planes?.alive(a) ?? false, driven: this.host.planes?.driven() === a })),
       boats: [...this.boats.entries()].map(([id, b]) => ({ id, boat: b.id, x: b.position.x, z: b.position.z, speed: b.state.u, ai: !!b.route, escaped: this.host.boats?.escaped(b) ?? false, driven: this.host.boats?.driven() === b })),
       leftoverBoats: this.leftoverBoats.length,
       hold: run?.holdTime ?? 0,

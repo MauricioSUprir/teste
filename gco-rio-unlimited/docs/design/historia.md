@@ -204,8 +204,8 @@ feito continuam de onde pararam, já com o capítulo 2 liberado.
 
 ### Personagens novos (fictícios)
 
-- **Moreira**: chefe dos do Cais. Grande, camisa xadrez de manga comprida,
-  bota de estivador. Trinta anos carregando o porto nas costas.
+- **Moreira**: chefe dos do Cais. Grande, camisa de flanela vermelha, de
+  manga comprida, bota de estivador. Trinta anos carregando o porto nas costas.
 - **Os do Cais**: estivadores, seguranças e vigias de macacão cinza ou
   verde-oliva, boné e bota. Andam armados.
 - Citados: **Seu Didi** (pescador da Colônia, dono da lancha "emprestada") e
@@ -459,8 +459,135 @@ dele; o cofre limpo) e o Dedé (as portas; o cofre; o que vem depois).
 - Os uniformes ainda não mudam a roupa do protagonista: ficam na história
   (falas e objetivo).
 
-## Próximos capítulos
+## Capítulo 4: "A serra e o aeroporto" (v0.35.0)
 
-O rumo aprovado está em [roteiro-crime.md](roteiro-crime.md): **a serra e o
-aeroporto** (o final com escolha). A faixa do fim do capítulo 3 avisa que o
-capítulo 4 ainda está sendo escrito.
+O golpe do Maré Alta vazou: o Vando e o Inspetor Brandão querem os malotes.
+Com as estradas vigiadas, a saída é pelo ar, com a Lia e o bimotor Garça. O
+capítulo abre quando o capítulo 3 termina (o Dedé passa a primeira missão) e
+acaba com o final com escolha. É o fim da história: depois dele, a cidade
+continua aberta para jogar livre e refazer as missões.
+
+### Personagens novos (fictícios)
+
+- **Lia Guedes, a piloto**: piloto de táxi aéreo no Aeroporto Internacional
+  Baía Serena. Camisa branca de manga comprida, calça azul-marinho, cabelo
+  comprido, óculos escuros. Pegou dinheiro com o Vando para consertar o motor
+  do Garça e hoje voa as encomendas dele de graça. Fica na frente do hangar 2,
+  do lado do Garça (o bimotor bordô da vaga), e vira contato (losango de missão
+  e bate-papo). Vai embora no Garça no fim da história.
+- **Inspetor Brandão**: o policial que recebe da turma (já citado nos
+  capítulos anteriores) aparece em cena: jaqueta marrom, à frente da blitz.
+- **Policiais** da escolta e da blitz: colete preto e quepe azul-marinho,
+  armados.
+- **Os Tubarões do Vando** (cobradores, o cerco ao sítio e os seguranças da
+  borracharia): camisa azul, boné para trás e corrente dourada, armados.
+
+### 16. A piloto (Dedé, R$ 800)
+
+Libera com o capítulo 3 feito.
+
+1. O Dedé conta que ninguém sai da cidade pela estrada com aquele dinheiro, só
+   pelo ar, e fala da Lia.
+2. Ir ao aeroporto, pelo portão de serviço da Avenida do Aeroporto.
+3. Procurar a Lia na frente do hangar 2: três cobradores do Vando estão em
+   cima dela. Expulsar os cobradores (se a Lia morrer, a missão falha).
+4. Falar com a Lia. **Escolha**: com R$ 5.000 ou mais no bolso, aparece
+   "[Pagar R$ 5.000 da dívida dela agora]"; sempre há "Uma parte do que a
+   gente levar".
+
+### 17. Transferência (Dona Zélia, R$ 3.000)
+
+Libera com a 16 feita. O Dedé foi preso: some da calçada da lanchonete
+durante a missão.
+
+1. A Zélia conta que a viatura leva o Dedé da Delegacia Central para o
+   Presídio do Cais Velho à tarde.
+2. Ir de carro até a frente da Delegacia Central: a viatura (um sedã com as
+   faixas e o giroflex da polícia) sai com ele pelas ruas.
+3. **Alcançar** a viatura (a até 9 m por 3 segundos) antes que ela chegue ao
+   presídio.
+4. A viatura para; os dois policiais da escolta descem armados (alerta 3).
+   Derrubar a escolta.
+5. Abrir a porta de trás da viatura: "Soltar o Dedé". Ele foge pelos becos.
+6. Despistar a polícia e encontrar o Dedé na varanda do Sítio do Durval. O
+   Brandão sabe do sítio: e se ele sabe, o Vando sabe.
+
+### 18. Cerco (Cação, R$ 2.500)
+
+Libera com a 17 feita.
+
+1. O Cação avisa: o Vando pagou o Brandão pelo endereço do sítio, e os homens
+   dele estão subindo para o Vale dos Sítios.
+2. Correr para o sítio: cinco Tubarões armados revirando tudo. Derrubar o
+   cerco.
+3. Pegar os malotes debaixo do assoalho da varanda.
+4. Jogar os malotes na caminhonete velha do sítio: a sirene sobe a estrada
+   (alerta 2).
+5. Despistar e levar os malotes ao Dedé, na Lanchonete Matriz. A caminhonete
+   fica com ele.
+
+### 19. A serra (Dedé, R$ 4.000)
+
+Libera com a 18 feita.
+
+1. O Brandão montou uma **blitz** na descida da serra: duas viaturas
+   atravessadas na Via Expressa Serra-Mar, ele no meio, com três policiais.
+2. Subir na caminhonete com os malotes e descer a serra.
+3. Na blitz, o Brandão grita e os policiais **abrem fogo** (alerta 3). Furar a
+   blitz, despistar e entrar pelo portão de serviço do aeroporto.
+4. Descer e levar os malotes até a Lia, no hangar 2; o Dedé já espera lá.
+
+### 20. O voo (Lia, R$ 40.000)
+
+Libera com a 19 feita. A Lia pergunta o que fazer com o dinheiro. **Escolha
+final:**
+
+- **Sumir**: o Dedé fica com a parte dele; o protagonista sobe no Garça com a
+  Lia, **pilota**: decola e voa para o mar aberto, ao sul do aeroporto (pelo
+  menos 80 m acima do chão).
+- **Dividir** com quem ajudou: decolar e passar por cima do Quiosque Onda
+  Verde, na orla, para a Lia jogar a mochila da Dona Zélia pela janela; depois
+  voar para o mar aberto na frente da orla.
+- **Ficar** e tomar o lugar do Vando: a Lia vai embora sozinha no Garça. Ir à
+  Borracharia do Zeca, derrubar os quatro seguranças armados, encarar o Vando
+  no fundo (nova **escolha**: mandar ele sumir da cidade ou acabar com a taxa
+  da orla) e sentar na cadeira dele. O Vando vai embora de vez (o contato dele
+  sai da borracharia).
+
+A faixa do fim do capítulo encerra a história.
+
+### Escolhas do capítulo 4
+
+| Escolha | O que muda |
+|---|---|
+| Lia, missão 16: pagar R$ 5.000 da dívida dela ou prometer uma parte | O dinheiro (R$ 5.000 a menos) e as falas da cena; fica gravada, sem outro efeito por enquanto |
+| Lia, missão 20: sumir, dividir ou ficar | Os passos da missão 20, quem vai embora (a Lia sempre; o Vando no "ficar") e as conversas depois da história |
+| Vando, missão 20 (ficar): "Some da cidade" ou "A taxa da orla acabou" | As falas da cena; fica gravada, sem outro efeito por enquanto |
+
+Escolha do capítulo 3 que aparece aqui: "equipe-cacao" (a fala do Cação no
+começo do Cerco muda se ele foi junto no assalto).
+
+Assuntos novos nos bate-papos: a Lia (como começou a voar; como foi parar na
+mão do Vando; o depois), a Zélia (o Dedé solto; a mochila que caiu do céu, no
+final "dividir"; a orla sem taxa, no final "ficar"), o Cação (o Brandão depois
+da serra), o Dedé (o Brandão na sala de interrogatório) e o Vando (as
+estradas vigiadas, até o final).
+
+### Diferença em relação ao roteiro aprovado
+
+- O roteiro falava de "fuga pela estrada da serra até o aeroporto". No jogo, a
+  serra é uma missão (a blitz), e antes dela vêm três missões de preparo: a
+  piloto, o Dedé preso e o cerco ao sítio.
+- No final "dividir", a mochila da Dona Zélia não cai de verdade na areia: o
+  jogador passa por cima do quiosque e a Lia fala que jogou.
+- Depois dos finais com o avião ("sumir" e "dividir"), o jogo continua com o
+  jogador pilotando o Garça sobre o mar: dá para voltar e pousar. A história
+  acabou, mas a cidade continua.
+
+### Limites conhecidos
+
+- O Garça da missão 20 é o da vaga do hangar 2. Se o jogador pegou esse avião
+  antes e largou longe, ou se ele caiu, ele volta inteiro para a vaga quando a
+  conversa da missão 20 começa. Só se um amigo do online estiver pilotando o
+  Garça naquela hora o "sumir" e o "dividir" falham logo depois da escolha
+  ("Você perdeu o Garça da Lia"); dá para fazer a missão de novo depois.

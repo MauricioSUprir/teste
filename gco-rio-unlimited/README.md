@@ -47,6 +47,77 @@ Android e iOS com o mesmo código.
 
 ## Estado atual
 
+**v0.35.0 (09/12/2026), capítulo 4 da história, "A serra e o aeroporto":**
+o fim da história. O golpe vazou: o Vando e o Inspetor Brandão querem os
+malotes, e a saída é pelo ar. Abre quando o capítulo 3 termina (o Dedé passa
+a primeira missão). São cinco missões novas:
+- **A piloto (Dedé, R$ 800):** entre no aeroporto pelo portão de serviço e
+  tire três cobradores do Vando de cima da **Lia Guedes**, piloto de táxi
+  aéreo (contato novo, na frente do hangar 2, do lado do bimotor Garça). Com
+  R$ 5.000 no bolso, dá para pagar a dívida dela na hora.
+- **Transferência (Dona Zélia, R$ 3.000):** o Dedé foi preso. Alcance a
+  viatura que leva ele da Delegacia Central para o Presídio do Cais Velho,
+  derrube os dois policiais da escolta, solte o Dedé, despiste e encontre-o
+  no sítio.
+- **Cerco (Cação, R$ 2.500):** cinco homens do Vando armados no Sítio do
+  Durval. Derrube-os, pegue os malotes debaixo da varanda e leve-os na
+  caminhonete do sítio até a Lanchonete Matriz, sem polícia atrás.
+- **A serra (Dedé, R$ 4.000):** a blitz do Brandão na Via Expressa
+  Serra-Mar: duas viaturas atravessadas e quatro policiais que abrem fogo.
+  Fure a blitz, despiste e leve os malotes até a Lia, no hangar.
+- **O voo (Lia, R$ 40.000):** o final com escolha. **Sumir:** suba no
+  Garça, decole e voe para o mar aberto. **Dividir:** passe por cima do
+  quiosque da Dona Zélia (a Lia joga a mochila dela) e depois o mar.
+  **Ficar:** derrube os seguranças da borracharia, encare o Vando e sente na
+  cadeira dele. A Lia vai embora no Garça; no "ficar", o Vando também, de
+  vez.
+- **Motor da história:** viatura da história com as faixas e o giroflex;
+  avião da história (o Garça da vaga do hangar volta para ela se foi largado
+  longe ou caiu); passo novo **voar** (chegar a um ponto, no ar, acima de
+  uma altura); armados que **abrem fogo** quando um passo começa; contato
+  que some durante uma missão e contato que **vai embora de vez**.
+- **Correção:** a camisa do Moreira (capítulo 2) era de uma cor parecida
+  com a pele e, justa no corpo, ele parecia estar sem camisa. Agora é uma
+  flanela vermelha escura.
+- **Correção (todos os carros):** um carro parado, deixado no meio do
+  balanço da suspensão, voltava a ficar "estacionado" ainda com um resto de
+  velocidade e afundava devagar no asfalto (o carro-forte do capítulo 3
+  sumia debaixo do chão e não dava mais para entrar nele). Agora o carro só
+  estaciona quando está parado de verdade, e para de vez quando estaciona.
+- **Limites:** depois do "sumir" e do "dividir", o jogo continua com o
+  jogador pilotando o Garça sobre o mar (a cidade continua aberta); a
+  mochila da Dona Zélia não cai de verdade (só nas falas). As escolhas de
+  pagar a dívida da Lia e do que dizer ao Vando ficam gravadas, mas por
+  enquanto só mudam as falas da cena.
+
+**v0.34.0 (09/12/2026), capítulo 3 da história, "Centro Antigo":** o
+golpe no cofre do Vando. Abre quando o capítulo 2 termina (a Dona Zélia
+passa a ter missão). São cinco missões novas:
+- **A Contadora (Dona Zélia, R$ 700):** espere o sedã cinza da Contadora
+  na frente da Lotérica Trevo da Sorte e **siga** o carro pelas ruas (uns
+  2,4 km) sem perder de vista (mais de 120 m) e sem colar (menos de 16 m
+  por 5 s). Na Padaria Aurora, chegue a pé rente à parede e ouça a
+  conversa: o depósito de sexta, o gerente Otávio e o cofre do Maré Alta.
+- **A planta (Cação, R$ 1.200):** na frente do Banco Maré Alta, alcance o
+  sedã do gerente antes de ele chegar em casa. Ele pula do carro e foge a
+  pé; pegue a pasta com a planta do cofre, despiste a polícia e leve-a ao
+  **Dedé Fechadura**, o chaveiro do Centro Antigo (contato novo).
+- **Carro-forte (Dedé, R$ 2.000):** quatro vigilantes armados no pátio da
+  Logística Maré Alta. Derrube-os, pegue os uniformes, suba no
+  **carro-forte** (modelo novo: 6,1 m, 5,6 t, blindado) e leve-o ao Sítio
+  do Durval, sem polícia atrás.
+- **A equipe (Dedé, R$ 300):** escolha quem vai junto (o Cação, o Russo,
+  dos do Cais, só com o acordo do Moreira, ou ninguém) e o jeito: em
+  **silêncio** ou **na marra**. A planta na mesa da varanda muda com as
+  escolhas.
+- **Maré Alta (Dedé, R$ 15.000):** em silêncio, de carro-forte e de
+  uniforme, entre no banco só de madrugada (0h às 5h; a rede do sítio passa
+  8 horas) e fique de vigia 40 s enquanto o Dedé abre o cofre. Na marra,
+  renda o caixa de dia e segure o banco 30 s com a polícia em peso. Nos
+  dois, fuja de carro-forte até o sítio. Fim do capítulo 3.
+- **Limites:** os uniformes ainda não mudam a roupa; o capítulo 4 ("A serra
+  e o aeroporto") ainda está sendo escrito.
+
 **v0.33.1 (06/12/2026), avião no celular:** decolar e subir ficou fácil.
 - **Antes**, no celular, o analógico para cima no chão só acelerava: o nariz
   nunca levantava e o avião não decolava. No ar, segurar para cima empinava

@@ -63,16 +63,18 @@ describe("capítulo 3 \"Centro Antigo\": dados", () => {
       ["mare-alta", "dede", ["a-equipe"]],
     ]);
     expect(CH3_MISSIONS.every((m) => m.chapter === CHAPTER_3 && m.reward > 0)).toBe(true);
-    // o assalto ao banco é o maior pagamento da história até aqui
-    const max = Math.max(...MISSIONS.filter((m) => m.id !== "mare-alta").map((m) => m.reward));
+    // o assalto ao banco é o maior pagamento dos capítulos 1 a 3
+    const max = Math.max(...MISSIONS.slice(0, MISSIONS.indexOf(byId("mare-alta"))).map((m) => m.reward));
     expect(byId("mare-alta").reward).toBeGreaterThan(max);
   });
 
   it("o Dedé é contato novo, no Centro Antigo, com assuntos que dependem da história", () => {
-    expect(CONTACTS.at(-1)!.id).toBe("dede");
+    // o primeiro contato depois dos do capítulo 1 (a Lia, do capítulo 4, vem depois)
+    expect(CONTACTS.map((c) => c.id).slice(4, 5)).toEqual(["dede"]);
     expect(DEDE_CONTACT.at).toMatchObject({ kind: "lote", name: "Lanchonete Matriz" });
+    const dede = CONTACTS.find((c) => c.id === "dede")!;
     const options = (flags: string[]) => {
-      const r = new DialogueRun(CONTACTS.at(-1)!.talk, { flags: new Set(flags), money: () => 0, apply: () => {} });
+      const r = new DialogueRun(dede.talk, { flags: new Set(flags), money: () => 0, apply: () => {} });
       for (let i = 0; i < 20 && (r.view.kind === "fala" || r.view.kind === "narracao"); i++) r.next();
       return r.view.kind === "escolha" ? r.view.options : [];
     };
@@ -158,7 +160,8 @@ describe("capítulo 3: andamento", () => {
       p.complete(m.id);
     }
     expect(p.chapterDone(MISSIONS, CHAPTER_3)).toBe(true);
-    expect(p.available(MISSIONS)).toEqual([]);
+    // depois do Maré Alta, só o começo do capítulo 4
+    expect(p.available(MISSIONS).map((m) => m.id)).toEqual(["a-piloto"]);
   });
 
   it("A Contadora: esperar na lotérica, seguir o sedã de longe, ouvir a conversa na padaria", () => {

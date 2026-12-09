@@ -73,9 +73,10 @@ try {
   await until(() => !document.querySelector("#novo").classList.contains("hidden"), null, 10_000).catch(() => null);
   const items = await gco(() => [...document.querySelectorAll("#novo li")].map((li) => li.textContent));
   const txt = items.join(" / ");
+  // 20 = todas as missões do livro (capítulos 1 a 4, src/story/book.ts): muda a cada capítulo novo
   check(
     "Novo jogo pergunta antes e lista o que será apagado",
-    /Missões concluídas: 2 de 10/.test(txt) && /abertura/.test(txt) && /1 escolha/.test(txt) && /R\$ 1\.234 \(volta para R\$ 500\)/.test(txt) && /Saldo no banco: R\$ 300/.test(txt) && /carro guardado/.test(txt) && /roupa/.test(txt),
+    /Missões concluídas: 2 de 20/.test(txt) && /abertura/.test(txt) && /1 escolha/.test(txt) && /R\$ 1\.234 \(volta para R\$ 500\)/.test(txt) && /Saldo no banco: R\$ 300/.test(txt) && /carro guardado/.test(txt) && /roupa/.test(txt),
     txt,
   );
   await shot("novo-jogo");

@@ -69,7 +69,11 @@ export const HIDEOUT = {
 
 // ------------------------------------------------------------ aparências
 
-/** O Moreira: grande, camisa xadrez de manga comprida, bota de estivador. */
+/**
+ * O Moreira: grande, camisa de flanela vermelha de manga comprida, bota de
+ * estivador. (A cor antiga, um tijolo claro, parecia pele numa camisa justa:
+ * de longe ele parecia sem camisa.)
+ */
 const MOREIRA: Look = {
   body: "m",
   skin: 3,
@@ -80,7 +84,7 @@ const MOREIRA: Look = {
   bottom: "calca",
   shoes: true,
   shoeKind: "bota",
-  topColor: [0.42, 0.18, 0.14],
+  topColor: [0.34, 0.03, 0.03],
   bottomColor: [0.18, 0.2, 0.24],
   shoeColor: [0.28, 0.2, 0.14],
   height: 1.06,

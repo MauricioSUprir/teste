@@ -195,7 +195,12 @@ try {
   s = await st();
   const zel = s.contacts.find((c) => c.id === "zelia");
   check("Dona Zélia aparece no quiosque com o losango de missão", !!zel.person && s.markers.diamonds.includes("zelia") && s.available.includes("primeiro-dia"), zel.person ? `em (${zel.person.x.toFixed(1)}, ${zel.person.z.toFixed(1)})` : "não apareceu");
-  check("capítulo 1 novo: quatro contatos (Zélia, Aníbal, Cação, Vando) e só a primeira missão liberada", s.contacts.map((c) => c.id).join() === "zelia,anibal,cacao,vando" && s.available.join() === "primeiro-dia", `${s.contacts.map((c) => c.id).join(", ")} · ${s.available.join(", ")}`);
+  // o Dedé (capítulo 3) e a Lia (capítulo 4) já ficam no lugar deles, mas só passam missão depois
+  check(
+    "capítulo 1 novo: quatro contatos (Zélia, Aníbal, Cação, Vando), mais o Dedé e a Lia dos capítulos 3 e 4, e só a primeira missão liberada",
+    s.contacts.map((c) => c.id).join() === "zelia,anibal,cacao,vando,dede,lia" && s.available.join() === "primeiro-dia",
+    `${s.contacts.map((c) => c.id).join(", ")} · ${s.available.join(", ")}`,
+  );
   const toastHint = await gco(() => document.querySelector(".toast")?.textContent ?? "");
   check("aviso de primeira vez aponta para a Dona Zélia", /Dona Zélia tem serviço/.test(toastHint), toastHint.slice(0, 80));
   const people = await gco(() => window.__gco.people());

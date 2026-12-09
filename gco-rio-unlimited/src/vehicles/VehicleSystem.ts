@@ -228,9 +228,11 @@ export class VehicleSystem {
       }
       if (v.ai && !v.dynamic) continue; // trânsito/polícia: a IA move o carro
       const near = Vector3.Distance(focus, v.position) < WAKE_RADIUS && !!this.driven;
-      // estaciona de novo só quando estiver parado (não congela no meio de uma batida)
+      // estaciona de novo só quando estiver parado (não congela no meio de uma
+      // batida nem no balanço da suspensão: conta a velocidade toda, não só a
+      // para a frente)
       if (near) v.setDynamic(true);
-      else if (v.dynamic && Math.abs(v.speed) < 0.15 && v.body.getAngularVelocity().length() < 0.1) v.setDynamic(false);
+      else if (v.dynamic && v.body.getLinearVelocity().length() < 0.15 && v.body.getAngularVelocity().length() < 0.1) v.setDynamic(false);
       v.fixedStep(dt, this.physics);
     }
   }

@@ -4,6 +4,7 @@ import { CHAPTER_1, CONTACTS, MISSIONS, PROLOGUE } from "../../src/story/book";
 import { MISSIONS as CH1_MISSIONS } from "../../src/story/chapter1";
 import { type Beat, beatTexts, test } from "../../src/story/dialogue";
 import { vehicleSpecById } from "../../src/vehicles/specs";
+import { AIRCRAFT_SPECS } from "../../src/air/flight";
 import { boatSpecById } from "../../src/sea/boat";
 
 const SPOTS: Record<string, Point> = {
@@ -64,8 +65,11 @@ describe("missões: dados da história", () => {
         if (s.kind === "seguir") expect(m.vehicles?.[s.vehicle]?.drive, `${m.id}: seguir ${s.vehicle}`).toBeTruthy();
         if (s.kind === "conversa") expect(s.beats.length).toBeGreaterThan(0);
       }
-      // o modelo existe (carro, moto ou barco): sem isso a moto da missão nascia como outro carro
-      for (const [id, v] of Object.entries(m.vehicles ?? {})) expect(v.boat ? boatSpecById(v.spec) : vehicleSpecById(v.spec), `${m.id}: ${id} (${v.spec})`).toBeTruthy();
+      // o modelo existe (carro, moto, barco ou avião): sem isso a moto da missão nascia como outro carro
+      for (const [id, v] of Object.entries(m.vehicles ?? {})) {
+        const spec = v.boat ? boatSpecById(v.spec) : v.plane ? AIRCRAFT_SPECS.find((a) => a.id === v.spec) : vehicleSpecById(v.spec);
+        expect(spec, `${m.id}: ${id} (${v.spec})`).toBeTruthy();
+      }
       expect(m.reward).toBeGreaterThan(0);
     }
   });
@@ -74,7 +78,7 @@ describe("missões: dados da história", () => {
     expect(CH1_MISSIONS.map((m) => m.id)).toEqual(["primeiro-dia", "desmanche", "entrega-no-morro", "taxa-de-protecao", "primeiro-assalto"]);
     expect(MISSIONS.filter((m) => m.chapter === CHAPTER_1)).toEqual(CH1_MISSIONS);
     expect(CHAPTER_1).toBe("Capítulo 1: Dívida");
-    expect(CONTACTS.map((c) => c.id)).toEqual(["zelia", "anibal", "cacao", "vando", "dede"]);
+    expect(CONTACTS.map((c) => c.id)).toEqual(["zelia", "anibal", "cacao", "vando", "dede", "lia"]);
     // o Vando fica na borracharia do Distrito Industrial
     expect(CONTACTS.find((c) => c.id === "vando")!.at).toMatchObject({ kind: "lote", name: "Borracharia do Zeca" });
     // cada missão pede a anterior
@@ -363,6 +367,57 @@ describe("missões: motor do capítulo 3 (v0.34.0)", () => {
     expect(run.objective(view({ hour: 2 })).text).toBe("Chegue ao banco de madrugada");
     expect(run.update(1, view({ hour: 15 }))).toBeNull();
     expect(run.update(1, view({ hour: 0.5 }))).toEqual({ type: "done" });
+  });
+});
+
+describe("missões: motor do capítulo 4 (v0.35.0)", () => {
+  function plane(steps: MissionDef["steps"]) {
+    const at: { x: number; z: number } | null = { x: 0, z: 0 };
+    const state = { at: at as { x: number; z: number } | null };
+    const def: MissionDef = {
+      id: "x",
+      title: "x",
+      chapter: "c",
+      giver: "zelia",
+      reward: 1,
+      requires: [],
+      protect: [],
+      vehicles: { garca: { name: "o bimotor da Lia", spec: "garca", color: [1, 1, 1], near: { kind: "ponto", x: 0, z: 0 }, plane: true } },
+      steps,
+    };
+    const run = new MissionRun(def, (t) => (t.kind === "carro" ? state.at : where(t)));
+    return { run, state };
+  }
+  const voar = { kind: "voar" as const, objective: "Voe para o sul, por cima do mar", vehicle: "garca", target: { kind: "ponto" as const, x: 0, z: -2000 }, radius: 300, alt: 80 };
+
+  it("voar: só vale pilotando o avião da missão, perto do alvo e alto o bastante", () => {
+    const { run, state } = plane([{ kind: "entrar", objective: "Entre no bimotor", vehicle: "garca" }, voar]);
+    expect(run.update(1, view({ vehicle: "garca" }))).toEqual({ type: "step", index: 1 });
+    // fora do avião, o objetivo manda voltar para ele
+    expect(run.objective(view({ vehicle: null }))).toEqual({ text: "Volte para o bimotor da Lia", target: { kind: "carro", id: "garca" } });
+    expect(run.objective(view({ vehicle: "garca" }))).toEqual({ text: "Voe para o sul, por cima do mar", target: voar.target });
+    state.at = { x: 0, z: -1900 };
+    // perto do alvo, mas baixo demais
+    expect(run.update(1, view({ vehicle: "garca", player: { x: 0, z: -1900 }, altitude: 40 }))).toBeNull();
+    // alto, mas noutro avião
+    expect(run.update(1, view({ vehicle: "outro", player: { x: 0, z: -1900 }, altitude: 200 }))).toBeNull();
+    // alto e longe
+    expect(run.update(1, view({ vehicle: "garca", player: { x: 0, z: -1000 }, altitude: 200 }))).toBeNull();
+    expect(run.update(1, view({ vehicle: "garca", player: { x: 0, z: -1900 }, altitude: 120 }))).toEqual({ type: "done" });
+  });
+
+  it("voar: o avião caiu (sumiu da missão) e o jogador está fora dele: perdeu o avião", () => {
+    const { run, state } = plane([voar]);
+    expect(run.update(1, view({ vehicle: "garca", altitude: 30 }))).toBeNull();
+    state.at = null;
+    expect(run.update(1, view({ vehicle: null }))).toEqual({ type: "fail", reason: "Você perdeu o bimotor da Lia" });
+  });
+
+  it("avião e viatura nos dados do veículo da missão", () => {
+    const { run } = plane([voar]);
+    expect(run.def.vehicles!.garca!.plane).toBe(true);
+    const viatura: MissionDef["vehicles"] = { v: { name: "a viatura", spec: "sereno", color: [1, 1, 1], near: { kind: "ponto", x: 0, z: 0 }, police: true, drive: { to: { kind: "ponto", x: 9, z: 9 } } } };
+    expect(viatura!.v!.police).toBe(true);
   });
 });
 

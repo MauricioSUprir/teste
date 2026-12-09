@@ -141,6 +141,18 @@ export class AircraftSystem {
     a.hide();
   }
 
+  /**
+   * História (v0.35.0): o avião de que a missão precisa foi largado longe da
+   * vaga ou caiu; volta inteiro para a vaga na hora (os destroços só voltam
+   * sozinhos com o jogador longe da vaga, e ele está lá, na missão). O que um
+   * amigo do online levou não volta: o avião dele continua no ar.
+   */
+  bringHome(a: Aircraft): boolean {
+    if (a === this.driven || a.state.crashed === "levado") return false;
+    a.reset(this.floorY);
+    return true;
+  }
+
   enter(a: Aircraft): void {
     if (a.crashed) return;
     this.driven = a;

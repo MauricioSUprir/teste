@@ -88,7 +88,7 @@ export const CACAO: Look = {
 };
 
 /** O Vando: camisa branca de manga comprida, calça escura, sempre arrumado. */
-const VANDO: Look = {
+export const VANDO: Look = {
   body: "m",
   skin: 2,
   hair: "Hair_SimpleParted",

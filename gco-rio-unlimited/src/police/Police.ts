@@ -357,6 +357,11 @@ export class PoliceSystem {
     return v;
   }
 
+  /** Viatura da história (v0.35.0): um carro qualquer ganha as faixas, o nome e o giroflex. */
+  paint(v: Vehicle): void {
+    this.livery(v);
+  }
+
   /** Testes: tira todas as viaturas. */
   clear(): void {
     for (let i = this.cars.length - 1; i >= 0; i--) this.drop(i);

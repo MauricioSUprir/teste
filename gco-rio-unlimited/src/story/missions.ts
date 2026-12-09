@@ -52,6 +52,11 @@ export interface ContactDef {
    * assuntos (`loop`), que muda conforme a história anda (condições).
    */
   talk: readonly Beat[];
+  /**
+   * Foi embora de vez (v0.35.0): com a condição valendo (marcas das escolhas
+   * e "feito:<missão>"), não aparece mais no lugar de sempre.
+   */
+  gone?: Cond;
 }
 
 /** Membro de uma turma que aparece numa missão. */
@@ -113,6 +118,13 @@ export interface VehicleDef {
    * `driver`: quem dirige, com artigo ("a Contadora"), para os avisos.
    */
   drive?: { to: TargetRef; speed?: number; driver?: string };
+  /** Viatura (v0.35.0): o carro com as cores e o giroflex da polícia. */
+  police?: boolean;
+  /**
+   * Avião (v0.35.0): `spec` é o id do avião (garca, bemtevi...). A missão usa
+   * o avião desse modelo parado mais perto de `near` (não cria outro).
+   */
+  plane?: boolean;
 }
 
 interface StepBase {
@@ -133,6 +145,11 @@ interface StepBase {
   halt?: string[];
   /** Carros com motorista (`drive`) que saem para o destino quando o passo começa (v0.34.0). */
   go?: string[];
+  /**
+   * Turmas armadas que abrem fogo quando o passo começa (v0.35.0), sem ser
+   * preciso expulsar: a blitz que atira em quem fura o bloqueio.
+   */
+  fire?: string[];
 }
 
 export type StepDef = StepBase &
@@ -180,6 +197,11 @@ export type StepDef = StepBase &
      * trabalha. Sair de perto pausa a conta (não zera).
      */
     | { kind: "ficar"; objective: string; target: TargetRef; radius: number; hold: number }
+    /**
+     * Voar (v0.35.0): pilotando o avião da missão, passar a até `radius` m do
+     * alvo, a pelo menos `alt` m do chão ou do mar. Se o avião cai ou some, falha.
+     */
+    | { kind: "voar"; objective: string; vehicle: string; target: TargetRef; radius: number; alt: number }
   );
 
 export interface MissionDef {
@@ -197,6 +219,11 @@ export interface MissionDef {
   vehicles?: Record<string, VehicleDef>;
   /** Carros da missão que saem do jogo no fim (desmontados no desmanche). */
   scrap?: string[];
+  /**
+   * Contatos fora do lugar de sempre durante a missão (v0.35.0): o Dedé
+   * preso, por exemplo. Voltam quando a missão acaba.
+   */
+  away?: string[];
 }
 
 /** O que o jogo informa a cada quadro. */
@@ -224,6 +251,8 @@ export interface WorldView {
   stopped: readonly string[];
   /** Hora do relógio do jogo (0 a 24). */
   hour: number;
+  /** Pilotando um avião: altura acima do chão ou do mar (m); senão 0 (v0.35.0). */
+  altitude?: number;
 }
 
 /** A hora `h` está no intervalo [das, até] (que pode passar da meia-noite). */
@@ -307,6 +336,12 @@ export class MissionRun {
       case "entrar":
       case "alcancar":
         return { text: s.objective, target: { kind: "carro", id: s.vehicle } };
+      case "voar":
+        if (w.vehicle !== s.vehicle) {
+          const name = this.def.vehicles?.[s.vehicle]?.name ?? "o avião";
+          return { text: `Volte para ${name}`, target: { kind: "carro", id: s.vehicle } };
+        }
+        return { text: s.objective, target: s.target };
       case "seguir": {
         // a dica muda com a distância: chegar mais perto ou se afastar
         const t = this.where({ kind: "carro", id: s.vehicle });
@@ -342,7 +377,7 @@ export class MissionRun {
     if (this.timeLeft !== null && this.timeLeft <= 0) return "O tempo acabou";
     // o carro de que o passo precisa sumiu (destruído ou fora da cidade)
     const s = this.step;
-    if ((s.kind === "entrar" || s.kind === "levar") && this.stepTime > 0.5 && w.vehicle !== s.vehicle && !this.where({ kind: "carro", id: s.vehicle })) {
+    if ((s.kind === "entrar" || s.kind === "levar" || s.kind === "voar") && this.stepTime > 0.5 && w.vehicle !== s.vehicle && !this.where({ kind: "carro", id: s.vehicle })) {
       return `Você perdeu ${this.def.vehicles?.[s.vehicle]?.name ?? "o carro da missão"}`;
     }
     // quem foge chegou aonde queria
@@ -393,6 +428,10 @@ export class MissionRun {
         return w.arrived.includes(s.vehicle);
       case "ficar":
         return this.holdTime >= s.hold;
+      case "voar": {
+        const t = this.where(s.target);
+        return !!t && w.vehicle === s.vehicle && dist(w.player, t) <= s.radius && (w.altitude ?? 0) >= s.alt;
+      }
     }
   }
 

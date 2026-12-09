@@ -125,6 +125,18 @@ const choose = async (re) => {
   }
   return opts;
 };
+/** Situação do jogador (detalhe das verificações que falham no CI); com `carId`, também a do carro. */
+const diag = (carId = null) =>
+  gco((cid) => {
+    const g = window.__gco;
+    const s = g.story();
+    const c = g.city();
+    const p = g.player();
+    const car = g.car();
+    const k = cid ? g.carCond(cid) : null;
+    const extra = k ? ` · carro ${cid}: y ${k.y.toFixed(2)} ia ${k.ai} destruído ${k.wrecked} vivo ${k.present}` : "";
+    return `${g.state()} · passo ${s.step} · conversa ${s.talking} · balcão ${g.commerce().panel ?? "-"} · vida ${c.health} · alerta ${c.wanted} · prisão ${c.arrest.toFixed(2)} · viaturas ${c.policeCars} · ${car ? "no carro" : "a pé"} · foco ${g.focus() ?? "-"} · câmera ${g.camera().yaw.toFixed(2)} · (${p.x.toFixed(1)}, ${p.y.toFixed(2)}, ${p.z.toFixed(1)})${extra}`;
+  }, carId);
 const leaveCar = async () => {
   if (!(await gco(() => !!window.__gco.car()))) return;
   await press("KeyE");
@@ -142,6 +154,7 @@ const board = async (id) => {
       await press("KeyE");
       if (await ok(until(() => !!window.__gco.car(), null, 20_000))) return true;
     }
+    console.log(`  (entrar no ${id} pelo lado ${a.toFixed(2)} não deu: carro em (${f1(c.x)}, ${f1(c.z)}) · ${await diag(c.car)})`);
   }
   return false;
 };
@@ -162,6 +175,21 @@ const actionAt = async (back = 1.2) => {
   for (const a of [Math.PI, 0, Math.PI / 2, -Math.PI / 2]) {
     // de pé a `back` m do alvo, olhando para ele
     await tp(s.target.x - Math.sin(a) * back, s.target.z - Math.cos(a) * back, a);
+    if (await ok(until(() => window.__gco.focus() === "historia-acao", null, 10_000))) return await promptText();
+  }
+  return "";
+};
+/**
+ * Do lado de um carro da história, pelos lados do próprio carro (a 1,9 m do
+ * meio: o aviso da missão aparece até 2,2 m), olhando para ele; devolve o
+ * texto do aviso de ação.
+ */
+const actionAtCar = async (id, side = 1.9) => {
+  for (const a of [Math.PI / 2, -Math.PI / 2]) {
+    const c = await carInfo(id);
+    if (!c) return "";
+    const ang = c.yaw + a;
+    await tp(c.x + Math.sin(ang) * side, c.z + Math.cos(ang) * side, ang + Math.PI);
     if (await ok(until(() => window.__gco.focus() === "historia-acao", null, 10_000))) return await promptText();
   }
   return "";
@@ -248,8 +276,9 @@ async function capitulo() {
   const n1 = await carInfo("neide");
   s = await st();
   check(
-    "o sedã anda pelas ruas na direção da padaria; a 45 m não tem dica (distância boa)",
-    !!n1 && dist(n0, n1) > 40 && dist(n1, goal) < dist(n0, goal) - 20 && s.active === "a-contadora" && s.step === 2 && !/\(/.test(s.objective ?? ""),
+    // o caminho pelas ruas pode começar se afastando da padaria (o caminho inteiro é conferido no teste de unidade)
+    "o sedã anda pelas ruas, ainda indo; a 45 m não tem dica (distância boa)",
+    !!n1 && dist(n0, n1) > 40 && n1.drive === "indo" && s.active === "a-contadora" && s.step === 2 && !/\(/.test(s.objective ?? ""),
     n1 ? `andou ${f1(dist(n0, n1))} m em 12 s; faltava ${f1(dist(n0, goal))} m, falta ${f1(dist(n1, goal))} m · ${s.objective}` : "sem carro",
   );
   await shot("1-seguir");
@@ -340,14 +369,16 @@ async function capitulo() {
   check("encostar 2 s no sedã em movimento: alcançado", caught && !!o1 && dist(o0, o1) > 5, o1 ? `o sedã andou ${f1(dist(o0, o1))} m` : "sem carro");
   await simWait(3);
   const o2 = await carInfo("otavio");
-  const fg = await groupUp("otavio-foge", 1);
+  // quem foge conta como expulso assim que corre: confere o boneco fugindo, não a turma "de pé"
+  const fg = await ok(until(() => (window.__gco.story().groups.find((g) => g.id === "otavio-foge")?.members ?? []).some((m) => m.alive && m.state === "fugir"), null, 60_000));
+  const ota = (await group("otavio-foge"))?.members[0];
   const w12 = await wanted();
   check(
     "o gerente freia, para, pula do carro e foge a pé; a polícia vem (alerta 2)",
     !!o2 && Math.abs(o2.speed) < 1 && fg && w12 >= 2,
-    `${f1(o2?.speed)} m/s · ${o2?.drive} · alerta ${w12}`,
+    `${f1(o2?.speed)} m/s · ${o2?.drive} · gerente ${ota ? `${ota.state} a ${f1(dist(ota, o2))} m do carro` : "sem boneco"} · alerta ${w12}`,
   );
-  const pP = await actionAt(2.6);
+  const pP = await actionAtCar("otavio");
   check("do lado do sedã parado: \"Pegar a pasta do gerente\"", pP === "Pegar a pasta do gerente", pP);
   await shot("3-pasta");
   await press("KeyE");
@@ -518,10 +549,12 @@ async function silencioso() {
   const b2 = await board("forte-sitio");
   await step("mare-alta", 9);
   s = await st();
-  check("de volta ao carro-forte: levar os malotes ao sítio, sem polícia atrás", b2 && s.kind === "levar" && !s.target, s.objective);
+  check("de volta ao carro-forte: levar os malotes ao sítio, sem polícia atrás", b2 && s.kind === "levar" && !s.target, `${s.objective} · ${await diag()}`);
   await gco(() => window.__gco.clearWanted());
   await until(() => !!window.__gco.story().target, null, 30_000).catch(() => null);
   s = await st();
+  check("sem alerta, o marcador do sítio volta", !!s.target, `${s.objective} · ${await diag()}`);
+  if (!s.target) return;
   await gco(([x, z]) => window.__gco.moveCar(x, z, 0), [s.target.x, s.target.z]);
   await step("mare-alta", 16);
   await leaveCar();
@@ -607,6 +640,8 @@ async function marra() {
   await gco(() => window.__gco.clearWanted());
   await until(() => !!window.__gco.story().target, null, 30_000).catch(() => null);
   s = await st();
+  check("sem alerta, o marcador do sítio volta", !!s.target, `${s.objective} · ${await diag()}`);
+  if (!s.target) return;
   await gco(([x, z]) => window.__gco.moveCar(x, z, 0), [s.target.x, s.target.z]);
   await step("mare-alta", 16);
   await leaveCar();

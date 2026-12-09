@@ -118,6 +118,14 @@ A polícia do Brandão e o Vando descobrem o golpe. Fuga pela estrada da serra
 até o aeroporto, onde a Lia espera com o avião. Final com escolha: levar todo
 o dinheiro e sumir, dividir com quem ajudou ou ficar e tomar o lugar do Vando.
 
+No jogo (v0.35.0): cinco missões ("A piloto", "Transferência", "Cerco", "A
+serra" e "O voo"), descritas em
+[historia.md](historia.md#capítulo-4-a-serra-e-o-aeroporto-v0350). Tirar os
+cobradores do Vando de cima da Lia; soltar o Dedé da viatura que leva ele ao
+presídio; salvar os malotes do cerco ao sítio; furar a blitz do Brandão na
+serra; e o final no Garça (sumir ou dividir, pilotando) ou na borracharia do
+Vando (ficar).
+
 ## Com o mapa novo (v0.13.0)
 
 Os bairros do oeste e do meio entram na história:
