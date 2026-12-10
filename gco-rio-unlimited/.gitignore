@@ -1,0 +1,6 @@
+node_modules/
+dist/
+tests/e2e/output/
+
+# downloads brutos de pacotes de personagens/animações (baixados pelo pipeline; não versionar)
+assets/source/personagens/

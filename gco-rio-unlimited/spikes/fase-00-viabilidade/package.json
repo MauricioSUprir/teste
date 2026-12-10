@@ -1,0 +1,15 @@
+{
+  "name": "gco-spike-fase-00",
+  "private": true,
+  "description": "Spike descartável da Fase 00: prova de viabilidade do pipeline bpy -> glTF -> Babylon.js + Havok em Chromium headless. Não é código do jogo.",
+  "scripts": {
+    "build": "cp node_modules/@babylonjs/havok/lib/esm/HavokPhysics.wasm public/ && esbuild main.ts --bundle --format=iife --outfile=public/main.js",
+    "test": "node run.cjs public resultado.jpg"
+  },
+  "devDependencies": {
+    "@babylonjs/core": "9.38.1",
+    "@babylonjs/havok": "1.3.14",
+    "@babylonjs/loaders": "9.38.1",
+    "esbuild": "0.28.2"
+  }
+}

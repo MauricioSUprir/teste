@@ -1,0 +1,87 @@
+name: gco-ci
+
+# Integração contínua do GCO: Rio Unlimited (pasta gco-rio-unlimited/).
+# Roda só quando o jogo muda. Os robôs do BeautyNow não são afetados.
+on:
+  push:
+    paths:
+      - "gco-rio-unlimited/**"
+      - ".github/workflows/gco-ci.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+# Um envio novo no mesmo branch cancela a rodada anterior (já superada):
+# o CI fica livre para a versão mais recente.
+concurrency:
+  group: gco-ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  verificar:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    defaults:
+      run:
+        working-directory: gco-rio-unlimited
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: gco-rio-unlimited/package-lock.json
+      - run: npm ci
+      - name: Tipos
+        run: npm run typecheck
+      - name: Testes de unidade
+        run: npm test
+      - name: Build
+        run: npm run build
+
+  # Cada suíte de ponta a ponta num job próprio, em paralelo: sem placa de vídeo
+  # o jogo roda a ~1 quadro/s e, em sequência, as 11 suítes passariam de 1 hora.
+  ponta-a-ponta:
+    needs: verificar
+    runs-on: ubuntu-latest
+    # 90 min: a suíte da história (v0.14.0) joga as 5 missões do capítulo 1 e
+    # leva uns 20 min numa máquina com 4 núcleos; aqui roda até 2 vezes mais devagar.
+    # A do capítulo 2 (story2, v0.27.0) passou de 50 min com a perseguição de lancha.
+    # A do capítulo 3 (v0.34.0) roda em três jobs: missões 11 a 14 (story3), o
+    # assalto em silêncio com 40 s de vigia (story3b) e na marra (story3c).
+    # A do capítulo 4 (v0.35.0) roda em quatro: missões 16 e 17 (story4), 18 e
+    # 19 (story4b), o voo nos finais sumir e dividir (story4c) e o final ficar (story4d).
+    timeout-minutes: 90
+    strategy:
+      fail-fast: false
+      matrix:
+        suite: [smoke, ui, drive, chase, city, sea, weather, interiors, story, abertura, boot, render, regiao, guia, civico, dano, moto, vibra, oeste, aviao, aviaocel, trafego, balcoes, bonecos, frota, avioes, casas, faccoes, morros, praia, barcos, rua, abordagem, carro, heli, story2, story3, story3b, story3c, story4, story4b, story4c, story4d, online]
+    name: ponta a ponta (${{ matrix.suite }})
+    defaults:
+      run:
+        working-directory: gco-rio-unlimited
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: gco-rio-unlimited/package-lock.json
+      - run: npm ci
+      - name: Build
+        run: npm run build
+      - name: Servidor do online (só a suíte online)
+        if: matrix.suite == 'online'
+        run: npm ci --prefix server
+      - name: Navegador para os testes
+        run: npx playwright install --with-deps chromium
+      - name: Testes de ponta a ponta (${{ matrix.suite }})
+        run: node tests/e2e/${{ matrix.suite }}.mjs
+      - name: Capturas de tela
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: capturas-gco-${{ matrix.suite }}
+          path: gco-rio-unlimited/tests/e2e/output/
+          if-no-files-found: ignore
