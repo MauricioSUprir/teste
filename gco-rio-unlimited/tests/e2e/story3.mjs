@@ -582,7 +582,12 @@ async function silencioso() {
   await page.reload();
   await until(() => window.__gco?.state() === "playing" && window.__gco.cityReady(), null, 400_000);
   s = await st();
-  check("depois de recarregar: as quinze missões e as escolhas continuam; nenhuma sobrando", [...CH1, ...CH2, ...CH3].every((id) => s.done.includes(id)) && s.flags.includes("jeito-silencioso") && s.available.length === 0, `${s.done.length} missões · ${s.flags.join(", ")}`);
+  // desde a v0.35.0 o capítulo 4 começa depois da Maré Alta, com a Lia ("A piloto")
+  check(
+    "depois de recarregar: as quinze missões e as escolhas continuam; só falta o capítulo 4 (A piloto)",
+    [...CH1, ...CH2, ...CH3].every((id) => s.done.includes(id)) && s.flags.includes("jeito-silencioso") && s.available.join() === "a-piloto",
+    `${s.done.length} missões · ${s.flags.join(", ")} · disponível: ${s.available.join(", ") || "nada"}`,
+  );
 }
 
 // ============================================================ Maré Alta na marra (de dia)
@@ -656,7 +661,11 @@ async function marra() {
   await toVaranda();
   await skipTalk();
   const okM = await done("mare-alta");
-  check("Maré Alta na marra concluída: R$ 15.000", okM && (await money()) === m0 + 15000, `R$ ${m0} → ${await money()}`);
+  // na marra o caixa foi rendido de verdade: o dinheiro dele cai no balcão e
+  // entra na carteira junto com os R$ 15.000 da missão (o caixa do banco tem
+  // de R$ 1.200 a R$ 2.600)
+  const m2 = await money();
+  check("Maré Alta na marra concluída: R$ 15.000 (fora o dinheiro do caixa rendido)", okM && m2 >= m0 + 15000 && m2 - m0 - 15000 <= 2600, `R$ ${m0} → ${m2} (caixa: R$ ${m2 - m0 - 15000})`);
 }
 
 try {

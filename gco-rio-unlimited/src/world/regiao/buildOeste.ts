@@ -9,7 +9,7 @@ import { ROOF_TILE_M } from "../favela/textures";
 import { LIGHT_COLORS } from "../orla/cityLights";
 import type { OrlaKit } from "../orla/kit";
 import { canvasTexture } from "../orla/textures";
-import { DEPOSITOS, type Lot, setbackOf, sitioHouse } from "./bairros";
+import { DEPOSITOS, type Lot, fenceRuns, setbackOf, sitioHouse } from "./bairros";
 import { Frame, type TreeSpot, gable, lbox, slope, wall } from "./buildBairros";
 import { DISTRICTS, type DistrictSpec, districtY } from "./plano";
 import type { Region } from "./regiao";
@@ -454,8 +454,7 @@ export function buildOeste(ctx: OesteCtx, lots: readonly Lot[]): { buildings: nu
     const run = (ax: number, az: number, bx: number, bz: number) => {
       const L = Math.hypot(bx - ax, bz - az);
       const n = Math.max(1, Math.ceil(L / 6));
-      let lo = Infinity;
-      let hi = -Infinity;
+      const ys: number[] = [];
       for (let i = 0; i < n; i++) {
         const t0 = i / n;
         const t1 = (i + 1) / n;
@@ -464,15 +463,22 @@ export function buildOeste(ctx: OesteCtx, lots: readonly Lot[]): { buildings: nu
         const ex = ax + (bx - ax) * t1;
         const ez = az + (bz - az) * t1;
         const y = Y((sx + ex) / 2, (sz + ez) / 2) - 0.1;
-        lo = Math.min(lo, y);
-        hi = Math.max(hi, y);
+        ys.push(y);
         wall(grade, F, sx, sz, ex, ez, y, y + fenceH, [0, 0, L / n, fenceH]);
         met.beam(F.p(sx, y - 0.2, sz), F.p(sx, y + fenceH + 0.1, sz), 0.12, [0.32, 0.34, 0.32, 1]);
       }
-      const cx = (ax + bx) / 2;
-      const cz = (az + bz) / 2;
+      // colisão em trechos que acompanham o chão (fenceRuns, v0.35.0): cada
+      // painel i vai de i/n a (i+1)/n; um trecho cobre os painéis s..e
       const along = Math.abs(bx - ax) > Math.abs(bz - az);
-      solid(F, lo, hi + fenceH, along ? L : 0.2, along ? 0.2 : L, cx, cz);
+      for (const [s, e] of fenceRuns(ys.length > 1 ? ys : [ys[0], ys[0]])) {
+        const last = Math.min(e, ys.length - 1);
+        const seg = ys.slice(s, last + 1);
+        const t0 = s / n;
+        const t1 = (last + 1) / n;
+        const len = L * (t1 - t0);
+        const tm = (t0 + t1) / 2;
+        solid(F, Math.min(...seg), Math.max(...seg) + fenceH, along ? len : 0.2, along ? 0.2 : len, ax + (bx - ax) * tm, az + (bz - az) * tm);
+      }
     };
     const fz = hd + 0.6;
     run(hw, fz, 5, fz);
@@ -555,24 +561,27 @@ export function buildOeste(ctx: OesteCtx, lots: readonly Lot[]): { buildings: nu
     const fence = (ax: number, az: number, bx: number, bz: number) => {
       const L = Math.hypot(bx - ax, bz - az);
       const n = Math.max(1, Math.round(L / 3));
-      let prev: V3 | null = null;
-      let lo = Infinity;
-      let hi = -Infinity;
+      const posts: V3[] = [];
       for (let i = 0; i <= n; i++) {
         const x = ax + ((bx - ax) * i) / n;
         const z = az + ((bz - az) * i) / n;
         const y = H(x, z);
-        lo = Math.min(lo, y);
-        hi = Math.max(hi, y);
         mad.beam(F.p(x, y - 0.3, z), F.p(x, y + 1.25, z), 0.14, wood);
-        const cur: V3 = [x, y, z];
+        const prev = posts[i - 1];
         if (prev) {
           for (const h of [0.55, 1.05]) mad.beam(F.p(prev[0], prev[1] + h, prev[2]), F.p(x, y + h, z), 0.07, wood);
         }
-        prev = cur;
+        posts.push([x, y, z]);
       }
+      // colisão em trechos que acompanham o chão (fenceRuns, v0.35.0)
       const along = Math.abs(bx - ax) > Math.abs(bz - az);
-      solid(F, lo - 0.3, hi + 1.25, along ? L : 0.16, along ? 0.16 : L, (ax + bx) / 2, (az + bz) / 2);
+      for (const [s, e] of fenceRuns(posts.map((p) => p[1]))) {
+        const ys = posts.slice(s, e + 1).map((p) => p[1]);
+        const len = (L * (e - s)) / n;
+        const [sx, , sz] = posts[s];
+        const [ex, , ez] = posts[e];
+        solid(F, Math.min(...ys) - 0.3, Math.max(...ys) + 1.25, along ? len : 0.16, along ? 0.16 : len, (sx + ex) / 2, (sz + ez) / 2);
+      }
     };
     fence(hw, hd, gate + 2, hd);
     fence(gate - 2, hd, -hw, hd);

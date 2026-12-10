@@ -83,13 +83,15 @@ roteiro) está em `docs/design/historia.md`.
   `hurtPerson` na API de testes.
 
 **Como foi verificado:**
-- Tipos e unidade: `tsc` sem erros; unidade UNIT27. `chapter2.test.ts`
-  (novo, 13 testes): a ordem dos capítulos; os assuntos novos só depois da
-  missão certa; o assunto do Vando, conversado de verdade; as missões, quem
-  passa e o que pedem; o caminhão e as lanchas; a rota da fuga; os passos
-  alcançar, halt e armado; a porteira e a varanda do sítio no lote certo;
-  jogos gravados antes; e cada uma das cinco missões rodando do começo ao
-  fim (incluindo alcançar, afastar, fugir e os dois lados do Recado).
+- Tipos e unidade: `tsc` sem erros; unidade toda verde (668 testes em 71
+  arquivos, contados no fechamento destes documentos, na v0.35.0).
+  `chapter2.test.ts` (novo, 13 testes): a ordem dos capítulos; os assuntos
+  novos só depois da missão certa; o assunto do Vando, conversado de
+  verdade; as missões, quem passa e o que pedem; o caminhão e as lanchas; a
+  rota da fuga; os passos alcançar, halt e armado; a porteira e a varanda do
+  sítio no lote certo; jogos gravados antes; e cada uma das cinco missões
+  rodando do começo ao fim (incluindo alcançar, afastar, fugir e os dois
+  lados do Recado).
 - Ponta a ponta, `story2.mjs` (novo, entra no CI): STORY2. Com o capítulo 1
   feito, o capítulo 2 abre; o caminhão aparece em pé no lugar; a escolta
   armada atira; o jogador sobe no caminhão, a polícia vem, o caminhão anda

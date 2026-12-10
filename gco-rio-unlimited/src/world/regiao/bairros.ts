@@ -505,3 +505,34 @@ export function sitioHouse(l: Pick<Lot, "seed" | "w" | "d">, r = createRng(l.see
   const gate = Math.max(-hw + 3, Math.min(hw - 3, hx));
   return { w, dd, hx, front, gate };
 }
+
+/**
+ * Trechos da colisão de uma cerca no chão inclinado (v0.35.0). `ys` é o chão
+ * em pontos igualmente espaçados ao longo da cerca; devolve pares [início,
+ * fim] de índices, cada um uma caixa de colisão. Um trecho fecha quando o
+ * chão dele varia mais que `tol` (mas tem pelo menos um vão). Antes era uma
+ * caixa só para o lado inteiro, do ponto mais baixo até a altura da cerca
+ * acima do mais alto: na ladeira, uma parede invisível bem mais alta que a
+ * cerca, que barrava a visão e os tiros (o cerco do Sítio do Durval).
+ */
+export function fenceRuns(ys: readonly number[], tol = 0.15): Array<[number, number]> {
+  const out: Array<[number, number]> = [];
+  if (ys.length < 2) return out;
+  let start = 0;
+  let lo = ys[0];
+  let hi = ys[0];
+  for (let i = 1; i < ys.length; i++) {
+    const y = ys[i];
+    if (i - start > 1 && Math.max(hi, y) - Math.min(lo, y) > tol) {
+      out.push([start, i - 1]);
+      start = i - 1;
+      lo = Math.min(ys[start], y);
+      hi = Math.max(ys[start], y);
+    } else {
+      lo = Math.min(lo, y);
+      hi = Math.max(hi, y);
+    }
+  }
+  out.push([start, ys.length - 1]);
+  return out;
+}

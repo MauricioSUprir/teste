@@ -603,15 +603,23 @@ async function serra() {
   await page.keyboard.up("KeyW");
   const c1 = await gco(() => window.__gco.car());
   check("a caminhonete acelera na direção da blitz (W)", !!c1 && Math.hypot(c1.x - c0.x, c1.z - c0.z) > 3, c1 ? `${f1(Math.hypot(c1.x - c0.x, c1.z - c0.z))} m em 2 s` : "-");
-  s = await st();
-  check("furar a blitz: o portão do aeroporto só aparece depois de despistar", s.kind === "levar" && !s.target && /portão de serviço/.test(s.objective ?? ""), s.objective);
+  // com a polícia atrás o marcador some ("Despiste a polícia antes da entrega");
+  // depois de despistar aparece o portão de serviço do aeroporto
+  const sw = await st();
   await gco(() => window.__gco.clearWanted());
   await until(() => !!window.__gco.story().target, null, 30_000).catch(() => null);
   s = await st();
+  check(
+    "furar a blitz: o portão do aeroporto só aparece depois de despistar",
+    sw.kind === "levar" && !sw.target && /Despiste a polícia/.test(sw.objective ?? "") && !!s.target && /portão de serviço/.test(s.objective ?? ""),
+    `${sw.objective} → ${s.objective}`,
+  );
   await gco(([x, z]) => window.__gco.moveCar(x, z, 0), [s.target.x, s.target.z]);
   await step("a-serra", 4);
   await leaveCar();
   await step("a-serra", 5);
+  // do portão ao hangar 2 é longe: o Dedé só aparece com o jogador por perto
+  await nearHome("lia");
   const dh = await groupUp("dede-hangar", 1);
   s = await st();
   check("no hangar, o Dedé já espera com a Lia; levar os malotes até ela", dh && /Lia/.test(s.objective ?? ""), s.objective);

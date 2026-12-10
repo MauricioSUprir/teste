@@ -105,6 +105,8 @@ const KICK_TIME = 0.42;
 const KICK_SIGN = 1;
 /** Dano do soco de quem revida (o do jogador é 14). */
 const NPC_PUNCH = { ...WEAPONS.punhos, damage: 7, range: 1.25 };
+/** Alturas (acima dos pés do alvo) em que quem atira procura o alvo: o peito, depois os ombros (por cima de uma cerca ou mureta). */
+const SIGHT_HEIGHTS = [1.2, 1.45] as const;
 
 const HEIGHT = 1.78;
 const RADIUS = 0.3;
@@ -1199,9 +1201,10 @@ export class Person implements Target {
     }
     if (aiming) {
       if (this.anim.currentUpper !== "Pistol_Shoot") this.anim.playUpper("Pistol_Aim_Neutral");
-      if (this.shotCooldown <= 0 && sys.canSee(this, p)) {
+      const sight = this.shotCooldown <= 0 ? sys.sightHeight(this, p) : null;
+      if (sight !== null) {
         this.shotCooldown = 0.9 + Math.random() * 0.6;
-        sys.policeShoot(this, p, dist);
+        sys.policeShoot(this, p, dist, sight);
       }
     } else {
       this.anim.playUpper(null);
@@ -1246,9 +1249,10 @@ export class Person implements Target {
       const aiming = dist < 34;
       if (aiming) {
         if (this.anim.currentUpper !== "Pistol_Shoot") this.anim.playUpper("Pistol_Aim_Neutral");
-        if (this.shotCooldown <= 0 && sys.canSee(this, p)) {
+        const sight = this.shotCooldown <= 0 ? sys.sightHeight(this, p) : null;
+        if (sight !== null) {
           this.shotCooldown = 0.85 + Math.random() * 0.75;
-          sys.armedShoot(this, p, dist, f.damage);
+          sys.armedShoot(this, p, dist, f.damage, sight);
         }
       } else {
         this.anim.playUpper(null);
@@ -1391,11 +1395,24 @@ export class PeopleSystem {
     }
   }
 
-  canSee(from: Person, to: Vector3): boolean {
+  /**
+   * Altura (acima dos pés de `to`) em que `from` vê quem está em `to`: o peito
+   * ou, com o peito atrás de uma cerca, mureta ou capô, os ombros; `null` se
+   * não vê. Antes (até a v0.35.0) só o peito contava: quem ficava atrás de uma
+   * cerca baixa, com a cabeça de fora, era invisível para quem atira.
+   */
+  sightHeight(from: Person, to: Vector3): number | null {
     const eye = from.feet.add(new Vector3(0, 1.6, 0));
-    const target = to.add(new Vector3(0, 1.2, 0));
-    this.ctx.physics.raycastToRef(eye, target, this.ray, { collideWith: MASK.world | MASK.vehicle });
-    return !this.ray.hasHit || Vector3.Distance(eye, this.ray.hitPointWorld) > Vector3.Distance(eye, target) - 0.6;
+    for (const h of SIGHT_HEIGHTS) {
+      const target = to.add(new Vector3(0, h, 0));
+      this.ctx.physics.raycastToRef(eye, target, this.ray, { collideWith: MASK.world | MASK.vehicle });
+      if (!this.ray.hasHit || Vector3.Distance(eye, this.ray.hitPointWorld) > Vector3.Distance(eye, target) - 0.6) return h;
+    }
+    return null;
+  }
+
+  canSee(from: Person, to: Vector3): boolean {
+    return this.sightHeight(from, to) !== null;
   }
 
   private gunTemplate: Mesh | null = null;
@@ -1413,14 +1430,14 @@ export class PeopleSystem {
     return g;
   }
 
-  policeShoot(cop: Person, target: Vector3, dist: number): void {
-    this.armedShoot(cop, target, dist, 11);
+  policeShoot(cop: Person, target: Vector3, dist: number, sight: number = SIGHT_HEIGHTS[0]): void {
+    this.armedShoot(cop, target, dist, 11, sight);
   }
 
-  /** Tiro de pistola de quem está armado (policial ou membro de facção). */
-  armedShoot(cop: Person, target: Vector3, dist: number, damage: number): void {
+  /** Tiro de pistola de quem está armado (policial ou membro de facção), na altura em que vê o alvo (`sightHeight`). */
+  armedShoot(cop: Person, target: Vector3, dist: number, damage: number, sight: number = SIGHT_HEIGHTS[0]): void {
     const muzzle = cop.feet.add(new Vector3(Math.sin(cop.yaw) * 0.45, 1.42 * cop.char.look.height, Math.cos(cop.yaw) * 0.45));
-    const aim = target.add(new Vector3(0, 1.15, 0)).subtract(muzzle).normalize();
+    const aim = target.add(new Vector3(0, sight - 0.05, 0)).subtract(muzzle).normalize();
     // pontaria piora com a distância
     const spread = 0.03 + dist * 0.0028;
     cop.anim.playUpper("Pistol_Shoot", false, 1.4, () => cop.anim.playUpper("Pistol_Aim_Neutral"), true);

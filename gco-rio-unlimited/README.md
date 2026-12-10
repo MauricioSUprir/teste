@@ -89,6 +89,17 @@ a primeira missão). São cinco missões novas:
 - **Correção (capítulo 3, "A planta"):** o gerente pulava do sedã no meio
   da freada, de dentro do carro, e às vezes era atropelado pelo próprio
   carro. Agora ele desce pela porta do motorista quando o sedã para, e foge.
+- **Correção (cercas na ladeira):** a colisão das cercas dos sítios e dos
+  galpões era uma caixa só para cada lado. Ela ia do ponto mais baixo do chão
+  até a altura da cerca acima do ponto mais alto. Na ladeira, isso virava uma
+  parede invisível de até 2,6 m, que barrava a visão e os tiros de todo mundo,
+  inclusive os do jogador. No cerco do Sítio do Durval, os cinco homens do
+  Vando paravam a 16 m e não atiravam. Agora a colisão vem em trechos que
+  acompanham o chão.
+- **Correção (quem atira):** policiais, facções e os homens da história só
+  enxergavam o jogador pelo peito. Com o peito atrás de uma mureta ou de um
+  capô, mesmo com a cabeça de fora, o jogador ficava invisível para eles.
+  Agora, com o peito coberto, eles miram nos ombros.
 - **Limites:** depois do "sumir" e do "dividir", o jogo continua com o
   jogador pilotando o Garça sobre o mar (a cidade continua aberta); a
   mochila da Dona Zélia não cai de verdade (só nas falas). As escolhas de

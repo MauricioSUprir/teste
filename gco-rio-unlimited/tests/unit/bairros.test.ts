@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import { createOrlaLayout } from "../../src/world/orla/layout";
 import { createRegion } from "../../src/world/regiao/regiao";
 import { DISTRICTS } from "../../src/world/regiao/plano";
-import { CIVIC_PLANS, SITE_PLANS, createDistrictLots, lotCorners, lotsOverlap, withYard } from "../../src/world/regiao/bairros";
+import { CIVIC_PLANS, SITE_PLANS, createDistrictLots, fenceRuns, lotCorners, lotsOverlap, withYard } from "../../src/world/regiao/bairros";
 import { PATIO } from "../../src/world/regiao/buildBairros";
 
 describe("lotes dos bairros novos", () => {
@@ -140,5 +140,52 @@ describe("lotes dos bairros novos", () => {
   it("é determinístico", () => {
     const again = createDistrictLots(region.net, layout.seed);
     expect(again.map((l) => [l.x, l.z, l.kind])).toEqual(lots.map((l) => [l.x, l.z, l.kind]));
+  });
+});
+
+describe("colisão das cercas no chão inclinado (v0.35.0)", () => {
+  /** Confere que os trechos cobrem a cerca toda, em ordem, emendados. */
+  const covers = (runs: Array<[number, number]>, n: number) => {
+    expect(runs[0][0]).toBe(0);
+    expect(runs[runs.length - 1][1]).toBe(n);
+    for (const [s, e] of runs) expect(e).toBeGreaterThan(s);
+    for (let i = 1; i < runs.length; i++) expect(runs[i][0]).toBe(runs[i - 1][1]);
+  };
+
+  it("chão plano: uma caixa só para o lado inteiro", () => {
+    const ys = Array.from({ length: 9 }, () => 42);
+    expect(fenceRuns(ys)).toEqual([[0, 8]]);
+  });
+
+  it("na ladeira, nenhuma caixa passa de 15 cm acima do chão da cerca (a não ser num vão só, que não divide)", () => {
+    // o lado da cerca do cerco: o chão sobe 1,35 m em 12 m (antes, uma caixa
+    // de 2,6 m de altura do lado de baixo)
+    const ys = [42.5, 42.8, 43.2, 43.5, 43.85];
+    const runs = fenceRuns(ys);
+    covers(runs, ys.length - 1);
+    for (const [s, e] of runs) {
+      const seg = ys.slice(s, e + 1);
+      const rise = Math.max(...seg) - Math.min(...seg);
+      if (e - s > 1) expect(rise).toBeLessThanOrEqual(0.15);
+      else expect(rise).toBeLessThanOrEqual(Math.abs(ys[e] - ys[s]) + 1e-9);
+    }
+    // o pior caso agora: um vão de 3 m com 0,4 m de subida
+    const worst = Math.max(...runs.map(([s, e]) => Math.max(...ys.slice(s, e + 1)) - Math.min(...ys.slice(s, e + 1))));
+    expect(worst).toBeLessThan(0.45);
+  });
+
+  it("subida suave junta vários vãos; muda quando o chão muda", () => {
+    const ys = [10, 10.05, 10.1, 10.12, 10.6, 11.1, 11.12, 11.15];
+    const runs = fenceRuns(ys);
+    covers(runs, ys.length - 1);
+    expect(runs[0]).toEqual([0, 3]);
+    expect(runs.length).toBeGreaterThan(2);
+    expect(runs[runs.length - 1]).toEqual([5, 7]);
+  });
+
+  it("casos pequenos", () => {
+    expect(fenceRuns([])).toEqual([]);
+    expect(fenceRuns([5])).toEqual([]);
+    expect(fenceRuns([5, 9])).toEqual([[0, 1]]);
   });
 });
