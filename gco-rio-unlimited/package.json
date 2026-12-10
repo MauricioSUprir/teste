@@ -1,7 +1,7 @@
 {
   "name": "gco-rio-unlimited",
   "private": true,
-  "version": "0.35.0",
+  "version": "0.36.0",
   "description": "GCO: Rio Unlimited - jogo de mundo aberto (Grand City Odyssey)",
   "type": "module",
   "scripts": {

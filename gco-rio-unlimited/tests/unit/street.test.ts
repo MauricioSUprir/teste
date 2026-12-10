@@ -1,8 +1,22 @@
 import { describe, expect, it } from "vitest";
 import { createRng } from "../../src/core/math";
 import {
+  HOLDUP,
   STREET,
   announce,
+  canHoldup,
+  canMug,
+  MUGGER_STYLES,
+  demandAmount,
+  type Holdup,
+  type HoldupInput,
+  holdupDrops,
+  holdupHurtIsCrime,
+  holdupOver,
+  holdupStep,
+  holdupText,
+  newHoldup,
+  selfDefense,
   canStart,
   copComes,
   dropsLoot,
@@ -261,5 +275,202 @@ describe("briga na calçada", () => {
   it("avisos em português", () => {
     expect(announce("assalto")).toContain("Pega ladrão");
     expect(announce("briga")).toContain("Briga");
+  });
+});
+
+describe("abordagem: o jogador é a vítima (v0.36.0)", () => {
+  const hb: HoldupInput = { dt: 0.1, dist: 20, paid: false, hit: false, health: 100, alive: true, playerDown: false };
+  /** Leva a abordagem até a arma apontada. */
+  const threatening = (demand = 150): Holdup => {
+    const h = newHoldup(demand);
+    expect(holdupStep(h, { ...hb, dist: 2 })).toBe("abordou");
+    return h;
+  };
+  /** Anda `seconds` com a mesma entrada; devolve os acontecimentos. */
+  const run = (h: Holdup, seconds: number, i: Partial<HoldupInput> = {}): string[] => {
+    const evs: string[] = [];
+    for (let t = 0; t < seconds; t += hb.dt) {
+      const ev = holdupStep(h, { ...hb, ...i });
+      if (ev) evs.push(ev);
+    }
+    return evs;
+  };
+
+  it("só aborda quem está a pé, devagar, com dinheiro e sem abordagem recente", () => {
+    const ok = { money: 500, onFoot: true, speed: 1.4, sinceLast: 1000 };
+    expect(canHoldup(ok)).toBe(true);
+    expect(canHoldup({ ...ok, onFoot: false })).toBe(false);
+    expect(canHoldup({ ...ok, money: HOLDUP.minMoney - 1 })).toBe(false);
+    expect(canHoldup({ ...ok, speed: 5 })).toBe(false);
+    expect(canHoldup({ ...ok, sinceLast: HOLDUP.cooldown - 1 })).toBe(false);
+  });
+
+  it("pede entre R$ 80 e R$ 300, nunca mais do que o jogador tem", () => {
+    const rng = createRng(5);
+    for (let i = 0; i < 200; i++) {
+      const d = demandAmount(rng.next, 10_000);
+      expect(d).toBeGreaterThanOrEqual(80);
+      expect(d).toBeLessThanOrEqual(300);
+      expect(Number.isInteger(d)).toBe(true);
+    }
+    for (let i = 0; i < 50; i++) expect(demandAmount(rng.next, 95.5)).toBeLessThanOrEqual(95);
+  });
+
+  it("sem abordagem possível, o sorteio do tipo é o mesmo de antes; com ela, mais à noite", () => {
+    const a = createRng(11);
+    const b = createRng(11);
+    for (let i = 0; i < 300; i++) expect(pickKind(b.next, i % 24, false)).toBe(pickKind(a.next, i % 24));
+    const rng = createRng(3);
+    let day = 0;
+    let night = 0;
+    const n = 4000;
+    for (let i = 0; i < n; i++) {
+      if (pickKind(rng.next, 12, true) === "abordagem") day++;
+      if (pickKind(rng.next, 23, true) === "abordagem") night++;
+    }
+    expect(day / n).toBeGreaterThan(HOLDUP.chanceDay - 0.03);
+    expect(day / n).toBeLessThan(HOLDUP.chanceDay + 0.03);
+    expect(night / n).toBeGreaterThan(HOLDUP.chanceNight - 0.03);
+    expect(night / n).toBeLessThan(HOLDUP.chanceNight + 0.03);
+  });
+
+  it("chega andando e, perto, aponta a arma; o aviso traz quanto ele pede", () => {
+    const h = newHoldup(180);
+    expect(holdupStep(h, { ...hb, dist: 10 })).toBeNull();
+    expect(h.phase).toBe("chegando");
+    expect(holdupStep(h, { ...hb, dist: HOLDUP.threatDist - 0.1 })).toBe("abordou");
+    expect(h.phase).toBe("ameacando");
+    expect(holdupText("abordou", h)).toContain("R$ 180");
+    expect(announce("abordagem")).toMatch(/Assalto/);
+  });
+
+  it("entregou: ele leva e foge; apanhou na fuga, larga o dinheiro no chão", () => {
+    const h = threatening(120);
+    expect(holdupStep(h, { ...hb, dist: 2, paid: true })).toBe("levou");
+    expect(h.robbed).toBe(true);
+    expect(holdupText("levou", h)).toContain("R$ 120");
+    expect(holdupStep(h, { ...hb, dist: 8, hit: true })).toBe("largou");
+    expect(holdupDrops(h, "largou")).toBe(true);
+    expect(holdupOver(h)).toBe(true);
+    expect(holdupStep(h, { ...hb, hit: true })).toBeNull();
+  });
+
+  it("com o dinheiro, escapa longe do jogador ou depois de correr um tempo", () => {
+    const far = threatening();
+    holdupStep(far, { ...hb, dist: 2, paid: true });
+    expect(holdupStep(far, { ...hb, dist: HOLDUP.escapeDist + 1 })).toBe("escapou");
+    const slow = threatening();
+    holdupStep(slow, { ...hb, dist: 2, paid: true });
+    expect(run(slow, HOLDUP.fleeMax + 1, { dist: 30 })).toEqual(["escapou"]);
+    expect(holdupDrops(slow, "escapou")).toBe(false);
+  });
+
+  it("sem resposta no tempo, ele atira; atirando um tempo, desiste e foge", () => {
+    const h = threatening();
+    expect(run(h, HOLDUP.holdTime - 0.5, { dist: 2 })).toEqual([]);
+    expect(run(h, 1, { dist: 2 })).toEqual(["atirou"]);
+    expect(h.phase).toBe("atirando");
+    expect(run(h, HOLDUP.aggroMax + 0.5, { dist: 6 })).toEqual(["desistiu"]);
+  });
+
+  it("quem se afasta durante a ameaça leva tiro; longe o bastante, ele desiste", () => {
+    const h = threatening();
+    expect(holdupStep(h, { ...hb, dist: HOLDUP.runDist + 0.5 })).toBe("atirou");
+    expect(holdupStep(h, { ...hb, dist: 20 })).toBeNull();
+    expect(holdupStep(h, { ...hb, dist: HOLDUP.giveUpDist + 1 })).toBe("desistiu");
+  });
+
+  it("reagiu: inteiro, ele atira de volta; ferido, foge", () => {
+    const strong = threatening();
+    expect(holdupStep(strong, { ...hb, dist: 2, hit: true, health: 80 })).toBe("reagiu");
+    expect(strong.phase).toBe("atirando");
+    // atirando, mais um tiro que deixa ferido: foge
+    expect(holdupStep(strong, { ...hb, dist: 4, hit: true, health: 30 })).toBe("desistiu");
+    const weak = threatening();
+    expect(holdupStep(weak, { ...hb, dist: 2, hit: true, health: 40 })).toBe("desistiu");
+  });
+
+  it("morto em qualquer fase; o dinheiro só cai se ele já tinha levado", () => {
+    const before = threatening();
+    expect(holdupStep(before, { ...hb, alive: false })).toBe("morto");
+    expect(holdupDrops(before, "morto")).toBe(false);
+    expect(holdupText("morto", before)).not.toContain("R$");
+    const after = threatening(90);
+    holdupStep(after, { ...hb, dist: 2, paid: true });
+    expect(holdupStep(after, { ...hb, alive: false })).toBe("morto");
+    expect(holdupDrops(after, "morto")).toBe(true);
+    expect(holdupText("morto", after)).toContain("R$ 90");
+  });
+
+  it("jogador caído ou longe enquanto ele chega: desiste", () => {
+    const down = threatening();
+    expect(holdupStep(down, { ...hb, dist: 2, playerDown: true })).toBe("desistiu");
+    const away = newHoldup(100);
+    expect(holdupStep(away, { ...hb, dist: HOLDUP.lostDist + 1 })).toBe("desistiu");
+    const late = newHoldup(100);
+    expect(run(late, HOLDUP.approachMax + 0.5, { dist: 10 })).toEqual(["desistiu"]);
+  });
+
+  it("legítima defesa: com a arma apontada, ferir ou matar não é crime", () => {
+    const h = newHoldup(100);
+    // ainda chegando, era um pedestre qualquer
+    expect(selfDefense(h)).toBe(false);
+    expect(holdupHurtIsCrime(h, false)).toBe(true);
+    holdupStep(h, { ...hb, dist: 2 });
+    expect(selfDefense(h)).toBe(true);
+    expect(holdupHurtIsCrime(h, false)).toBe(false);
+    expect(holdupHurtIsCrime(h, true)).toBe(false);
+    holdupStep(h, { ...hb, dist: 2, hit: true });
+    expect(h.phase).toBe("atirando");
+    expect(selfDefense(h)).toBe(true);
+    expect(holdupHurtIsCrime(h, true)).toBe(false);
+    // fugindo com o dinheiro: como o ladrão, ferir não é crime, matar é
+    const fled = threatening();
+    holdupStep(fled, { ...hb, dist: 2, paid: true });
+    expect(selfDefense(fled)).toBe(false);
+    expect(holdupHurtIsCrime(fled, false)).toBe(false);
+    expect(holdupHurtIsCrime(fled, true)).toBe(true);
+    expect(holdupHurtIsCrime(null, false)).toBe(true);
+  });
+
+  it("o assaltante é alguém de roupa de rua: idosos, vestido, social, executivo, praia e uniformes ficam de fora", () => {
+    for (const st of ["rua", "casual", "esporte", "estudante"]) expect(canMug(st)).toBe(true);
+    for (const st of ["idoso", "idosa", "vestido", "social", "executivo", "praia", "saida-praia", "operario", "entregador", "atendente", "policia"])
+      expect(canMug(st)).toBe(false);
+    expect(canMug(undefined)).toBe(false);
+    expect(MUGGER_STYLES.length).toBe(4);
+  });
+
+  it("legítima defesa: arma já sacada chegando perto, e uma folga curta depois que a ameaça acaba", () => {
+    // a poucos metros, ainda andando, a arma já está na mão
+    const near = newHoldup(100);
+    holdupStep(near, { ...hb, dist: 10 });
+    expect(selfDefense(near)).toBe(false);
+    holdupStep(near, { ...hb, dist: HOLDUP.drawDist - 1 });
+    expect(near.phase).toBe("chegando");
+    expect(selfDefense(near)).toBe(true);
+    expect(holdupHurtIsCrime(near, true)).toBe(false);
+    // ferido, ele vira as costas: o tiro que já saiu ainda é defesa; depois, não
+    const h = threatening();
+    holdupStep(h, { ...hb, dist: 2, hit: true });
+    expect(holdupStep(h, { ...hb, dist: 2, hit: true, health: HOLDUP.fleeHealth - 1 })).toBe("desistiu");
+    expect(selfDefense(h)).toBe(true);
+    expect(holdupHurtIsCrime(h, true)).toBe(false);
+    run(h, HOLDUP.grace - 0.3);
+    expect(selfDefense(h)).toBe(true);
+    run(h, 0.5);
+    expect(selfDefense(h)).toBe(false);
+    expect(holdupHurtIsCrime(h, false)).toBe(true);
+    // caiu: o mesmo (atirar no corpo depois da folga é tiro na rua)
+    const dead = threatening();
+    holdupStep(dead, { ...hb, dist: 2, alive: false });
+    expect(selfDefense(dead)).toBe(true);
+    run(dead, HOLDUP.grace + 0.2);
+    expect(selfDefense(dead)).toBe(false);
+    // quem nunca apontou a arma (apanhou de longe e fugiu) não tem folga
+    const far = newHoldup(100);
+    expect(holdupStep(far, { ...hb, dist: 12, hit: true, health: 40 })).toBe("desistiu");
+    expect(selfDefense(far)).toBe(false);
+    expect(holdupHurtIsCrime(far, true)).toBe(true);
   });
 });

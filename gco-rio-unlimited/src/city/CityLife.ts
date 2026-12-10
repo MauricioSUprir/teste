@@ -355,10 +355,36 @@ export class CityLife {
         busy: () => !!this.downReason || !h.isPlaying() || h.piloting() || !this.playerCombat.alive,
         toast: (message) => h.bus.emit("ui:toast", { message }),
         dropMoney: (at, amount) => this.dropMoney(at, amount),
+        money: () => this.playerCombat.money,
+        takeMoney: (amount) => (this.playerCombat.money = Math.max(0, this.playerCombat.money - amount)),
+        onFoot: () => !h.vehicles.driven && !h.piloting() && !h.places.current,
+        playerDown: () => !!this.downReason || !this.playerCombat.alive,
       },
       h.bus,
       h.streetEvents,
     );
+    // abordagem (v0.36.0): entregar o dinheiro ao assaltante, no botão de usar.
+    // O ponto anda com ele (ver holdRefresh, a cada quadro).
+    const holdAnchor = this.holdAnchor;
+    this.holdRefresh = () => {
+      const at = this.street?.holdupPrompt()?.at;
+      if (at) {
+        holdAnchor.x = at.x;
+        holdAnchor.y = at.y;
+        holdAnchor.z = at.z;
+      } else holdAnchor.y = -999;
+    };
+    h.interaction.register({
+      id: "rua-assaltante",
+      position: holdAnchor,
+      radius: 4,
+      priority: 3,
+      getPrompt: () => this.street?.holdupPrompt()?.text ?? null,
+      interact: () => {
+        this.street?.pay();
+        return "";
+      },
+    });
     this.commerce.attachPeople(this.people);
     this.factions.attachPeople(this.people);
     this.terminalCrowd.attachPeople(this.people);
@@ -489,13 +515,14 @@ export class CityLife {
 
   private wireCrimes(): void {
     const b = this.host.bus;
-    b.on("combat:shot", ({ x, y, z, byPlayer }) => byPlayer && this.crime("tiro", this.witnessed(new Vector3(x, y, z), 40)));
-    // soco no ladrão que acabou de roubar não é agressão ("pega ladrão", v0.25.0)
+    // com a arma de um assaltante apontada, atirar é legítima defesa (v0.36.0)
+    b.on("combat:shot", ({ x, y, z, byPlayer }) => byPlayer && !this.street?.selfDefense() && this.crime("tiro", this.witnessed(new Vector3(x, y, z), 40)));
+    // soco no ladrão que acabou de roubar não é agressão ("pega ladrão", v0.25.0), nem no assaltante
     b.on("combat:melee", ({ x, y, z, byPlayer }) => byPlayer && !this.street?.meleeOnThief(x, z) && this.crime("agressao", this.witnessed(new Vector3(x, y, z), 18)));
     b.on("combat:hurt", ({ id, kind, byPlayer, dead, weapon, x, y, z }) => {
       if (!byPlayer || kind === "jogador") return;
-      // ferir o ladrão na fuga não é crime; matar, é
-      if (!dead && this.street && !this.street.hitIsCrime(id)) return;
+      // ferir o ladrão na fuga não é crime, matar é; o assaltante com a arma apontada, nem matar
+      if (this.street && !this.street.hurtIsCrime(id, dead)) return;
       const w = this.witnessed(new Vector3(x, y, z), 45);
       if (kind === "policial") this.crime(dead ? "matar_policial" : "ferir_policial", true);
       else if (dead) this.crime(weapon === "carro" ? "atropelar" : "matar", w);
@@ -1029,6 +1056,8 @@ export class CityLife {
   /** Ponto da interação "tomar o carro" do trânsito (segue o carro parado mais perto). */
   private readonly jackAnchor = { x: 0, y: -999, z: 0 };
   private jackRefresh: () => void = () => {};
+  private readonly holdAnchor = new Vector3(0, -999, 0);
+  private holdRefresh: () => void = () => {};
 
   update(dt: number): void {
     const h = this.host;
@@ -1055,6 +1084,7 @@ export class CityLife {
     this.street?.update(dt);
     this.traffic?.update(dt);
     this.jackRefresh();
+    this.holdRefresh();
     // o helicóptero antes da polícia: o que ele vê já conta neste quadro
     this.heli?.update(dt);
     this.police?.update(dt);

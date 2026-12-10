@@ -38,9 +38,29 @@ page.on("console", (m) => {
 const until = (fn, arg, timeout = 180_000) => page.waitForFunction(fn, arg, { timeout, polling: 200 });
 const ok = (p) => p.then(() => true, () => false);
 const gco = (fn, arg) => page.evaluate(fn, arg);
+/**
+ * Espera `s` segundos de jogo. Se o tempo de jogo parar (aconteceu uma vez no
+ * CI, logo depois de descer do carro, sem causa achada), sai com o estado do
+ * jogo para dar para ver o que houve.
+ */
 const simWait = async (s) => {
   const t0 = await gco(() => window.__gco.simTime());
-  await until((a) => window.__gco.simTime() > a.t0 + a.s, { t0, s }, 240_000);
+  try {
+    await until((a) => window.__gco.simTime() > a.t0 + a.s, { t0, s }, 240_000);
+  } catch (e) {
+    const d = await gco(
+      () =>
+        new Promise((r) => {
+          // o navegador ainda desenha quadros? (requestAnimationFrame em até 3 s)
+          let frames = 0;
+          const t = performance.now();
+          const f = () => (++frames, performance.now() - t < 3000 ? requestAnimationFrame(f) : 0);
+          requestAnimationFrame(f);
+          setTimeout(() => r({ state: window.__gco.state(), sim: window.__gco.simTime(), hidden: document.hidden, frames, player: window.__gco.player() }), 3200);
+        }),
+    ).catch((x) => ({ erro: String(x) }));
+    throw new Error(`tempo de jogo parado: ${s} s pedidos a partir de ${t0.toFixed(1)}; ${JSON.stringify(d)}`, { cause: e });
+  }
 };
 const shot = (name) => page.screenshot({ path: path.join(OUT, `morros-${name}.png`) });
 const fac = () => gco(() => window.__gco.factions());

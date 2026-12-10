@@ -2681,7 +2681,7 @@ export class Game {
         };
         return { root: [p.feet.x, p.feet.y, p.feet.z], yaw: p.yaw, state: p.state, base: p.anim.current, upper: p.anim.currentUpper, head: at("Head"), hips: at("pelvis"), hand: at("hand_r"), knee: at("calf_r"), foot: at("foot_r"), kick: p.kickPhase };
       },
-      people: () => (this.city.people?.people ?? []).map((p) => ({ id: p.id, role: p.role, state: p.state, alive: p.alive, x: p.feet.x, y: p.feet.y, z: p.feet.z, health: p.health, temper: p.temper, activity: p.activity, lying: p.lying, chair: p.chair, base: p.anim.current, style: p.char.look.style ?? null, build: p.char.look.build ?? "forte", meshes: p.char.meshes.length })),
+      people: () => (this.city.people?.people ?? []).map((p) => ({ id: p.id, role: p.role, state: p.state, alive: p.alive, x: p.feet.x, y: p.feet.y, z: p.feet.z, health: p.health, height: p.height, temper: p.temper, activity: p.activity, lying: p.lying, chair: p.chair, base: p.anim.current, upper: p.anim.currentUpper ?? null, style: p.char.look.style ?? null, build: p.char.look.build ?? "forte", meshes: p.char.meshes.length })),
       /** Testes: põe uma pessoa num ponto (para ver se ninguém atravessa ninguém). */
       placePerson: (id: string, x: number, z: number) => {
         const p = this.city.people?.people.find((q) => q.id === id);
@@ -2792,7 +2792,10 @@ export class Game {
       },
       // crimes na rua (v0.25.0)
       street: () => this.city.street?.debug() ?? null,
-      streetStart: (kind: "assalto" | "briga", cop?: boolean) => this.city.street?.start(kind, cop) ?? false,
+      streetStart: (kind: "assalto" | "briga" | "abordagem", cop?: boolean) => this.city.street?.start(kind, cop) ?? false,
+      /** Abordagem (v0.36.0): entrega o dinheiro ao assaltante, como o botão de usar. */
+      streetPay: () => this.city.street?.pay() ?? false,
+      streetPrompt: () => this.city.street?.holdupPrompt()?.text ?? null,
       streetClear: () => this.city.street?.clear(),
       streetAuto: (on: boolean, timer?: number) => {
         if (!this.city.street) return;

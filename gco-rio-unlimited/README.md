@@ -47,6 +47,45 @@ Android e iOS com o mesmo código.
 
 ## Estado atual
 
+**v0.36.0 (10/12/2026), assalto ao jogador:** segunda parte do "mapa mais
+vivo", dentro do crime. Agora quem anda a pé com dinheiro também pode ser a
+vítima.
+- **A abordagem:** a pé, devagar e com pelo menos R$ 50 no bolso, às vezes
+  (mais à noite; no máximo uma vez a cada 5 minutos) um pedestre de roupa
+  de rua (moda de rua, casual, esporte ou estudante; nunca idosos, gente de
+  vestido, social, executivo ou de praia) vem andando na sua direção, puxa a arma a uns 7 m, para a 2 m e aponta: aviso
+  "Assalto!" e a fala dele com o valor (de R$ 80 a R$ 300, nunca mais do
+  que você tem).
+- **Entregar:** o botão de usar (**E** ou o botão no celular) vira
+  "Entregar R$ ... ao assaltante". O dinheiro sai da carteira, ele guarda a
+  arma e foge correndo, com um ponto no minimapa. Derrube-o na fuga (um soco
+  basta) e ele larga o dinheiro no chão; bater nele em fuga não é crime
+  (matar é, como no ladrão da v0.25.0). Longe ou depois de 40 s, ele some com
+  o dinheiro.
+- **Não responder ou se afastar:** passados 8 s, ou se você se afastar mais
+  de 9 m, ele atira. Ele desiste e foge depois de uns 10 s atirando, com
+  você a mais de 35 m ou com você caído.
+- **Reagir:** um soco, um tiro ou o carro e ele abre fogo; já ferido (menos
+  de metade da vida), ele foge em vez de atirar. Reagir com a arma apontada
+  para você é **legítima defesa**: bater, atirar e até matar não dá alerta.
+  A legítima defesa dura até 1,5 s depois que a ameaça acaba (o tiro que já
+  estava saindo quando ele virou as costas). Depois disso, atirar nele
+  fugindo é crime como em qualquer pessoa.
+- **Desempenho:** o assaltante é uma pessoa a mais (ou troca um pedestre
+  que já estava ali). Medido no navegador de teste, sem placa de vídeo (vale
+  só para comparar), na avenida, em qualidade baixa: antes do assalto, 1145
+  draws e 1520,8 ms por quadro com 11 pessoas; com o assaltante apontando,
+  1237 draws e 1583,3 ms (+4%) com 17 pessoas. No meio-tempo chegaram mais
+  pedestres pelo vaivém normal, então essa diferença não é só do assaltante.
+- **Limites:** a polícia não reage ao assaltante (ninguém chama a polícia
+  por você, e um policial perto não corre atrás dele); apontar a sua arma
+  para ele antes não o faz desistir; só acontece a pé (ninguém é rendido no
+  carro); ele leva só dinheiro, sempre sozinho, e não dá para negociar o
+  valor. Ele não atira em mais ninguém, só no jogador.
+
+![Assalto: parada na frente do jogador, de arma apontada, e o botão "Entregar" (v0.36.0)](docs/imagens/v0360-1-arma-apontada.jpg)
+![Sem resposta: ele atira no jogador (v0.36.0)](docs/imagens/v0360-2-atirando.jpg)
+
 **v0.35.0 (09/12/2026), capítulo 4 da história, "A serra e o aeroporto":**
 o fim da história. O golpe vazou: o Vando e o Inspetor Brandão querem os
 malotes, e a saída é pelo ar. Abre quando o capítulo 3 termina (o Dedé passa

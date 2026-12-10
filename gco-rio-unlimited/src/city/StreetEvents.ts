@@ -2,22 +2,34 @@ import { Vector3 } from "@babylonjs/core/Maths/math.vector";
 import type { EventBus } from "../core/EventBus";
 import type { GameEvents } from "../core/events";
 import { createRng } from "../core/math";
+import { styledLook } from "../characters/styles";
 import type { Person, PeopleSystem } from "../npc/People";
 import {
+  HOLDUP,
   STREET,
+  type Holdup,
+  type HoldupEvent,
   type StreetFight,
   type StreetKind,
   type Robbery,
   type RobberyEvent,
   announce,
+  canHoldup,
   canStart,
   copComes,
+  demandAmount,
   dropsLoot,
   fightStep,
   firstDelay,
   hitIsCrime,
+  holdupDrops,
+  holdupHurtIsCrime,
+  holdupOver,
+  holdupStep,
+  holdupText,
   lootAmount,
   newFight,
+  newHoldup,
   newRobbery,
   nextGap,
   pickKind,
@@ -26,6 +38,8 @@ import {
   robberyOver,
   robberyStep,
   robberyText,
+  selfDefense,
+  canMug,
 } from "./streetRules";
 
 /** O que os crimes na rua precisam do resto do jogo. */
@@ -41,6 +55,19 @@ export interface StreetHost {
   busy(): boolean;
   toast(message: string): void;
   dropMoney(at: Vector3, amount: number): void;
+  /** Dinheiro na carteira do jogador (v0.36.0, abordagem). */
+  money(): number;
+  /** Tira da carteira (entregou ao assaltante). */
+  takeMoney(amount: number): void;
+  /** A pé (fora de carro, moto, barco ou avião). */
+  onFoot(): boolean;
+  /** Jogador caído, morto, preso ou sendo levado. */
+  playerDown(): boolean;
+}
+
+interface HoldupRun {
+  h: Holdup;
+  mugger: Person;
 }
 
 interface RobberyRun {
@@ -90,7 +117,12 @@ export class StreetEvents {
   timer: number;
   private rob: RobberyRun | null = null;
   private fight: FightRun | null = null;
+  private hold: HoldupRun | null = null;
   private thiefHit = false;
+  private muggerHit = false;
+  private paid = false;
+  /** Quando foi a última abordagem (relógio daqui, s). */
+  private lastHoldup = -Infinity;
   private clock = 0;
   private readonly rng = createRng(7071);
   readonly log: StreetLog[] = [];
@@ -105,12 +137,13 @@ export class StreetEvents {
     this.timer = firstDelay(this.rng.next);
     bus.on("combat:hurt", ({ id, byPlayer }) => {
       if (byPlayer && this.rob && id === this.rob.thief.id) this.thiefHit = true;
+      if (byPlayer && this.hold && id === this.hold.mugger.id) this.muggerHit = true;
     });
   }
 
   /** Tem algo acontecendo agora. */
   get active(): boolean {
-    return !!this.rob || !!this.fight;
+    return !!this.rob || !!this.fight || !!this.hold;
   }
 
   private note(kind: StreetKind, event: string, at?: Vector3): void {
@@ -122,6 +155,7 @@ export class StreetEvents {
     this.clock += dt;
     if (this.rob) this.updateRobbery(dt, this.rob);
     if (this.fight) this.updateFight(dt, this.fight);
+    if (this.hold) this.updateHoldup(dt, this.hold);
     if (!this.auto) return;
     this.timer -= dt;
     if (this.timer > 0) return;
@@ -134,7 +168,8 @@ export class StreetEvents {
     });
     const hour = this.host.hour();
     // sem ninguém por perto: tenta de novo daqui a pouco
-    if (!ok || !this.start(pickKind(this.rng.next, hour))) {
+    const holdupOk = canHoldup({ money: this.host.money(), onFoot: this.host.onFoot(), speed: this.host.playerSpeed(), sinceLast: this.clock - this.lastHoldup });
+    if (!ok || !this.start(pickKind(this.rng.next, hour, holdupOk))) {
       this.timer = 6;
       return;
     }
@@ -149,6 +184,7 @@ export class StreetEvents {
   /** Começa um acontecimento perto do jogador (devolve se conseguiu). `copForce`: com ou sem policial (testes). */
   start(kind: StreetKind, copForce?: boolean): boolean {
     if (this.active) return false;
+    if (kind === "abordagem") return this.startHoldup();
     const cands = this.candidates();
     const player = this.host.playerPos();
     const pair = pickPair(
@@ -461,10 +497,166 @@ export class StreetEvents {
     this.fight = null;
   }
 
+  // ---- abordagem ao jogador (v0.36.0) ----
+
+  /**
+   * Um assaltante vem até o jogador: um pedestre que já está a 12–34 m ou,
+   * sem ninguém, alguém que chega de uma calçada a 12–24 m, do lado mais
+   * longe da vista. Precisa de dinheiro na carteira e do jogador a pé.
+   */
+  private startHoldup(): boolean {
+    const money = this.host.money();
+    if (!this.host.onFoot() || money < HOLDUP.minMoney) return false;
+    const player = this.host.playerPos();
+    const near = this.candidates().filter((p) => {
+      const d = Math.hypot(p.feet.x - player.x, p.feet.z - player.z);
+      return d >= HOLDUP.spawnMin && d <= HOLDUP.spawnMax + 10 && canMug(p.char.look.style);
+    });
+    // o assaltante precisa das animações de arma (pedestre comum não tem):
+    // um pedestre perto dá lugar a um igual a ele, armado, no mesmo ponto
+    let mugger: Person;
+    if (near.length) {
+      const old = near[Math.floor(this.rng.next() * near.length)]!;
+      mugger = this.people.spawn("pedestre", old.feet.clone(), old.yaw, undefined, old.char.look, true);
+      mugger.from = old.from;
+      mugger.to = old.to;
+      this.people.despawn(old);
+    } else {
+      const spot = this.sidewalkPoint(player, HOLDUP.spawnMin, HOLDUP.spawnMax, player);
+      if (!spot) return false;
+      // ninguém com jeito de assaltante por perto: chega um, de moda de rua
+      mugger = this.people.spawn("pedestre", new Vector3(spot.x, spot.y, spot.z), Math.atan2(player.x - spot.x, player.z - spot.z), undefined, styledLook(this.rng, "rua"), true);
+      mugger.from = spot.from;
+      mugger.to = spot.to;
+    }
+    mugger.clearGoal();
+    mugger.street = "assaltante";
+    mugger.holdup = { mode: "chegar", damage: HOLDUP.damage };
+    this.hold = { h: newHoldup(demandAmount(this.rng.next, money)), mugger };
+    this.lastHoldup = this.clock;
+    this.muggerHit = false;
+    this.paid = false;
+    this.note("abordagem", "comecou");
+    return true;
+  }
+
+  private updateHoldup(dt: number, run: HoldupRun): void {
+    const { h, mugger } = run;
+    if (!this.here(mugger)) {
+      if (!holdupOver(h)) this.note("abordagem", "sumiu");
+      this.endHoldup();
+      return;
+    }
+    if (holdupOver(h)) {
+      // h.t conta desde o fim (a folga da legítima defesa usa)
+      h.t += dt;
+      if (h.t > 8) this.endHoldup();
+      return;
+    }
+    const player = this.host.playerPos();
+    const ev = holdupStep(h, {
+      dt,
+      dist: Math.hypot(mugger.feet.x - player.x, mugger.feet.z - player.z),
+      paid: this.paid,
+      hit: this.muggerHit,
+      health: mugger.health,
+      alive: mugger.alive,
+      playerDown: this.host.playerDown(),
+    });
+    this.paid = false;
+    this.muggerHit = false;
+    // o corpo segue a fase
+    if (mugger.holdup) {
+      if (h.phase === "chegando") mugger.holdup.mode = "chegar";
+      else if (h.phase === "ameacando") mugger.holdup.mode = "ameacar";
+      else if (h.phase === "atirando") mugger.holdup.mode = "atirar";
+    }
+    if (ev) this.onHoldup(ev, run);
+  }
+
+  private onHoldup(ev: HoldupEvent, run: HoldupRun): void {
+    const { h, mugger } = run;
+    const player = this.host.playerPos();
+    // o dinheiro voa uns 2,5 m para longe de quem bateu (como a bolsa do ladrão)
+    const away = Math.hypot(mugger.feet.x - player.x, mugger.feet.z - player.z) || 1;
+    const toss =
+      ev === "largou"
+        ? new Vector3(mugger.feet.x + ((mugger.feet.x - player.x) / away) * 2.5, mugger.feet.y, mugger.feet.z + ((mugger.feet.z - player.z) / away) * 2.5)
+        : mugger.feet.clone();
+    switch (ev) {
+      case "levou": {
+        // pega o que pediu (ou o que sobrou na carteira) e foge
+        const took = Math.min(h.demand, Math.floor(this.host.money()));
+        h.demand = took;
+        this.host.takeMoney(took);
+        mugger.endHoldup();
+        mugger.runFrom(player, HOLDUP.fleeMax + 10);
+        break;
+      }
+      case "largou":
+        this.host.dropMoney(toss, h.demand);
+        mugger.runFrom(player, 30);
+        break;
+      case "morto":
+        if (holdupDrops(h, ev)) this.host.dropMoney(mugger.feet.clone(), h.demand);
+        break;
+      case "desistiu":
+        mugger.endHoldup();
+        if (mugger.alive) mugger.runFrom(player, 15);
+        break;
+      default:
+        break;
+    }
+    this.note("abordagem", ev, toss);
+    const text = holdupText(ev, h);
+    if (ev === "abordou") this.host.toast(announce("abordagem"));
+    if (text) this.host.toast(text);
+  }
+
+  private endHoldup(): void {
+    const run = this.hold;
+    if (!run) return;
+    this.hold = null;
+    const m = run.mugger;
+    m.street = null;
+    if (m.holdup) m.endHoldup();
+    if (this.here(m)) m.clearGoal();
+  }
+
+  /** O que aparece no botão de usar: entregar o dinheiro (só com a arma apontada). */
+  holdupPrompt(): { at: Vector3; text: string } | null {
+    const run = this.hold;
+    if (!run || run.h.phase !== "ameacando" || !run.mugger.alive) return null;
+    const amount = Math.min(run.h.demand, Math.floor(this.host.money()));
+    return { at: run.mugger.feet, text: `Entregar R$ ${amount} ao assaltante` };
+  }
+
+  /** O jogador entrega o dinheiro (vale no próximo quadro). */
+  pay(): boolean {
+    if (!this.holdupPrompt()) return false;
+    this.paid = true;
+    return true;
+  }
+
+  /** Arma apontada para o jogador: atirar e ferir agora é legítima defesa. */
+  selfDefense(): boolean {
+    return selfDefense(this.hold?.h ?? null);
+  }
+
+  /**
+   * Ferir (ou matar) esta pessoa agora é crime? O ladrão em fuga e o
+   * assaltante seguem as regras deles; os outros, sempre.
+   */
+  hurtIsCrime(id: string, dead: boolean): boolean {
+    if (this.hold && this.hold.mugger.id === id) return holdupHurtIsCrime(this.hold.h, dead);
+    return dead || this.hitIsCrime(id);
+  }
+
   /** Acaba o que estiver acontecendo (testes). */
   clear(): void {
     if (this.rob) this.endRobbery();
     if (this.fight) this.endFight(this.fight);
+    if (this.hold) this.endHoldup();
   }
 
   /**
@@ -477,8 +669,13 @@ export class StreetEvents {
     return hitIsCrime("ladrao", run.r);
   }
 
-  /** O soco do jogador em (x, z) foi no ladrão (não é agressão)? */
+  /**
+   * O soco do jogador em (x, z) foi no ladrão em fuga ou no assaltante
+   * (com a arma apontada ou fugindo com o dinheiro): não é agressão.
+   */
   meleeOnThief(x: number, z: number): boolean {
+    const hold = this.hold;
+    if (hold && !holdupHurtIsCrime(hold.h, false) && Math.hypot(hold.mugger.feet.x - x, hold.mugger.feet.z - z) < 2.5) return true;
     const run = this.rob;
     if (!run || hitIsCrime("ladrao", run.r)) return false;
     return Math.hypot(run.thief.feet.x - x, run.thief.feet.z - z) < 2.5;
@@ -489,7 +686,26 @@ export class StreetEvents {
     const out: Array<{ x: number; z: number }> = [];
     if (this.rob && this.rob.r.phase === "fugindo" && this.rob.thief.alive) out.push({ x: this.rob.thief.feet.x, z: this.rob.thief.feet.z });
     if (this.fight && !this.fight.meeting) out.push({ x: (this.fight.a.feet.x + this.fight.b.feet.x) / 2, z: (this.fight.a.feet.z + this.fight.b.feet.z) / 2 });
+    // o assaltante fugindo com o seu dinheiro
+    if (this.hold && this.hold.h.phase === "levou" && this.hold.mugger.alive) out.push({ x: this.hold.mugger.feet.x, z: this.hold.mugger.feet.z });
     return out;
+  }
+
+  private holdDebug(): ReturnType<StreetEvents["debug"]>["holdup"] {
+    const run = this.hold;
+    if (!run) return null;
+    const m = run.mugger;
+    const p = this.host.playerPos();
+    return {
+      phase: run.h.phase,
+      demand: run.h.demand,
+      mugger: m.id,
+      mode: m.holdup?.mode ?? null,
+      dist: Math.hypot(m.feet.x - p.x, m.feet.z - p.z),
+      shots: m.shotsFired,
+      health: m.health,
+      gun: !!m.gun?.isVisible,
+    };
   }
 
   /** Estado para os testes. */
@@ -498,6 +714,7 @@ export class StreetEvents {
     timer: number;
     robbery: null | { phase: string; loot: number; thief: string; victim: string; cop: string | null; copPursuing: boolean };
     fight: null | { phase: string; a: string; b: string; meeting: boolean; winner: string | null };
+    holdup: null | { phase: string; demand: number; mugger: string; mode: string | null; dist: number; shots: number; health: number; gun: boolean };
     log: StreetLog[];
     markers: Array<{ x: number; z: number }>;
   } {
@@ -508,6 +725,7 @@ export class StreetEvents {
       timer: this.timer,
       robbery: r ? { phase: r.r.phase, loot: r.r.loot, thief: r.thief.id, victim: r.victim.id, cop: r.cop?.id ?? null, copPursuing: !!r.cop && r.cop.pursue === r.thief } : null,
       fight: f ? { phase: f.f.phase, a: f.a.id, b: f.b.id, meeting: f.meeting, winner: f.f.winner } : null,
+      holdup: this.holdDebug(),
       log: [...this.log],
       markers: this.markers(),
     };

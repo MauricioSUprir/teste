@@ -4675,6 +4675,16 @@ em `docs/design/historia.md`.
   por tempo de jogo (até 40 s; a prisão leva uns 10 s) e, se falhar, mostra
   onde a viatura estava a cada 2 s de jogo. O que conta como passar não
   mudou: tem que prender.
+- **Falha do CI do envio do teste da perseguição** (commit `d245055`, que
+  só mudou o teste da perseguição): nas comunidades dos morros (`morros`),
+  logo depois de descer do carro na Estrada do Guindaste, o tempo de jogo
+  parou de andar: uma espera de 1 s de jogo não terminou em 4 min. **A causa
+  não foi encontrada.** O código do jogo era o mesmo do envio anterior, em
+  que esse teste passou, e ele passou nas 14 rodadas do CI antes dessa. O
+  teste agora, se o tempo de jogo parar, mostra o estado do jogo (pausado ou
+  não, aba escondida, se o navegador ainda desenha quadros e onde está o
+  jogador). A outra falha da mesma rodada (`oeste`) foi da máquina do CI: a
+  instalação do navegador não achou um pacote de fontes do sistema.
 
 **Limites:**
 - A escolha de pagar a dívida da Lia e a do Vando no final "ficar" ficam
@@ -4688,6 +4698,56 @@ em `docs/design/historia.md`.
 - O teste de ponta a ponta usa atalhos de teste para o táxi do avião até a
   cabeceira e para levar carros até o destino; o voo em si é pilotado pelo
   teste (um piloto automático com as mesmas teclas do jogador).
+
+### Assalto ao jogador (v0.36.0, 10/12/2026)
+
+Segunda parte do "mapa mais vivo" (decisão 31), sem sair do crime: o jogador
+passa a poder ser a vítima de um assalto na rua.
+
+- **Regras puras** (`src/city/streetRules.ts`, `HOLDUP` e `holdupStep`):
+  quando pode acontecer (a pé, devagar, com R$ 50 ou mais, no máximo uma vez
+  a cada 5 min; 8% dos acontecimentos de rua de dia e 22% à noite), quanto
+  ele pede (R$ 80 a 300, nunca mais do que o jogador tem) e as fases:
+  chegando, ameaçando, atirando, levou (fugindo com o dinheiro), largou,
+  escapou, desistiu e morto. Sem a abordagem liberada, o sorteio dos
+  acontecimentos de rua é o mesmo de antes (teste de unidade confere).
+- **Legítima defesa:** com a arma apontada para o jogador (já sacada a uns
+  7 m, ameaçando ou atirando), bater, atirar e matar não é crime. Vale ainda
+  por 1,5 s depois que a ameaça acaba. **Por que a folga:** na primeira
+  rodada do teste de ponta a ponta, dois tiros no peito (34 cada) deixaram o
+  assaltante abaixo da metade da vida e ele fugiu; o tiro seguinte, que já
+  estava saindo, contava como crime e dava alerta. Passada a folga, atirar
+  nele fugindo é crime como em qualquer pessoa. Fugindo com o dinheiro, vale
+  a regra do ladrão da v0.25.0: ferir não é crime, matar é.
+- **No jogo** (`StreetEvents`, `People`, `CityLife`): um pedestre perto, de
+  roupa de rua (`canMug`: moda de rua, casual, esporte ou estudante), vira o
+  assaltante. Sem ninguém assim por perto, chega um a mais, de moda de rua,
+  vindo de uma calçada a 12 a 24 m. Na primeira foto quem assaltou foi uma
+  senhora de vestido e descalça, que não combina com a cena. O assaltante anda até o
+  jogador, saca a arma e aponta. Pedestre comum não tem as animações de arma
+  (só policiais e facções têm): sem elas, o assaltante parado ficava na pose
+  de correr e não apontava (visto na foto, não no teste). Agora o pedestre
+  escolhido dá lugar a um igual a ele (mesma roupa e cara, no mesmo ponto)
+  criado com essas animações, e o teste confere a pose; o botão de usar vira "Entregar R$ ... ao
+  assaltante". Atirando, ele persegue a pé e atira (dano 11, a pontaria
+  piora com a distância). Ele não se assusta com tiros nem revida como um
+  pedestre comum.
+- **Verificação:** unidade (14 testes novos em `street.test.ts`) e ponta a
+  ponta (`tests/e2e/abordagem.mjs`, no CI): entregar, ele fugir, o soco
+  na fuga e o dinheiro de volta; ele atirar sem resposta e um tiro na cabeça
+  em legítima defesa, sem alerta; reagir com soco e ele desistir com o
+  jogador longe; reagir com tiros, ele fugir ferido sem alerta e o tiro
+  depois da folga dar alerta; 33 de 33 verificações passaram na versão
+  final. Unidade: 684 de 684. Regressão: `rua.mjs` (26/26) e `faccoes.mjs`
+  (31/31).
+- **Desempenho:** o assaltante é uma pessoa a mais (ou troca um pedestre
+  que já estava ali). Medido no navegador de teste, sem placa de vídeo (vale
+  só para comparar), na avenida, em qualidade baixa: antes do assalto, 1145
+  draws e 1520,8 ms por quadro com 11 pessoas; com o assaltante apontando,
+  1237 draws e 1583,3 ms (+4%) com 17 pessoas. No meio-tempo chegaram mais
+  pedestres pelo vaivém normal, então essa diferença não é só do assaltante.
+- **Limites:** veja o README (a polícia não reage ao assaltante; apontar a
+  arma para ele não o faz desistir; só a pé; só dinheiro; sempre sozinho).
 
 ### Próximas entregas: pedidos de 04/12/2026
 

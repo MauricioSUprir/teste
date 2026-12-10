@@ -6,9 +6,13 @@
  *
  * O jogador escolhe: derrubar o ladrão e ficar com o que ele levou, ou deixar
  * para lá. Bater no ladrão não é crime; entrar na briga dos outros, é.
+ *
+ * v0.36.0: às vezes a vítima é o jogador ("abordagem"). Um assaltante chega
+ * andando, puxa a arma e manda passar o dinheiro: entregar custa o que ele
+ * pede; reagir contra quem está apontando a arma é legítima defesa.
  */
 
-export type StreetKind = "assalto" | "briga";
+export type StreetKind = "assalto" | "briga" | "abordagem";
 
 export const STREET = {
   /** Primeiro acontecimento depois que a cidade liga (s, sorteado entre os dois). */
@@ -81,8 +85,12 @@ export function firstDelay(rnd: () => number): number {
   return between(rnd, STREET.firstDelay);
 }
 
-/** Assalto ou briga: à noite há mais assalto. */
-export function pickKind(rnd: () => number, hour: number): StreetKind {
+/**
+ * Assalto, briga ou (com `holdupOk`) o jogador abordado: à noite há mais
+ * assalto. Sem `holdupOk`, o sorteio é o mesmo de antes da v0.36.0.
+ */
+export function pickKind(rnd: () => number, hour: number, holdupOk = false): StreetKind {
+  if (holdupOk && rnd() < (isNight(hour) ? HOLDUP.chanceNight : HOLDUP.chanceDay)) return "abordagem";
   return rnd() < (isNight(hour) ? 0.7 : 0.6) ? "assalto" : "briga";
 }
 
@@ -304,8 +312,9 @@ export function fightStep(f: StreetFight, i: FightInput): FightEvent | null {
 
 // ---- avisos ----
 
-/** Aviso quando começa perto do jogador. */
+/** Aviso quando começa perto do jogador (na abordagem, quando ele puxa a arma). */
 export function announce(kind: StreetKind): string {
+  if (kind === "abordagem") return "Assalto! Entregue o dinheiro ou reaja";
   return kind === "assalto" ? "Pega ladrão! Um trombadinha roubou alguém na calçada" : "Briga na calçada";
 }
 
@@ -322,5 +331,219 @@ export function robberyText(ev: RobberyEvent, loot: number): string | null {
       return "O ladrão fugiu";
     default:
       return null;
+  }
+}
+
+// ---- abordagem: o jogador é a vítima (v0.36.0) ----
+
+export const HOLDUP = {
+  /** Chance de o acontecimento sorteado ser uma abordagem ao jogador, de dia e à noite. */
+  chanceDay: 0.08,
+  chanceNight: 0.22,
+  /** Tempo mínimo entre duas abordagens (s). */
+  cooldown: 300,
+  /** Com menos que isto na carteira, ninguém aborda (R$). */
+  minMoney: 50,
+  /** O que ele pede (R$, sorteado entre os dois; nunca mais que o jogador tem). */
+  demand: [80, 300] as const,
+  /** Só aborda quem está a pé e devagar (m/s). */
+  maxPlayerSpeed: 2.5,
+  /** De onde ele vem (m do jogador). */
+  spawnMin: 12,
+  spawnMax: 24,
+  /** Puxa a arma a esta distância (m). */
+  drawDist: 7,
+  /** Para e aponta a esta distância (m). */
+  threatDist: 2.6,
+  /** Desiste se não chegar neste tempo (s) ou se o jogador ficar longe assim (m). */
+  approachMax: 25,
+  lostDist: 45,
+  /** Tempo para entregar antes de ele atirar (s). */
+  holdTime: 8,
+  /** Afastou-se assim dele durante a ameaça (m): ele atira. */
+  runDist: 9,
+  /** Atirando: desiste depois deste tempo (s) ou com o jogador longe assim (m). */
+  aggroMax: 10,
+  giveUpDist: 35,
+  /** Ferido abaixo desta vida, ele foge em vez de atirar (a do Person é 100). */
+  fleeHealth: 50,
+  /** Com o dinheiro: escapou correndo este tempo (s) ou longe assim do jogador (m). */
+  fleeMax: 40,
+  escapeDist: 110,
+  /** Dano de cada tiro dele. */
+  damage: 11,
+  /**
+   * Folga da legítima defesa (s): logo depois que a ameaça acaba (ele foge
+   * ferido ou cai), o tiro que já saiu ainda não é crime. Passada a folga,
+   * atirar nele é crime como em qualquer pessoa.
+   */
+  grace: 1.5,
+} as const;
+
+/**
+ * Quem pode ser o assaltante, pelo jeito de vestir (os estilos de
+ * `characters/styles.ts`): moda de rua, casual, esporte e estudante. Idosos,
+ * vestido, social, executivo, praia e uniformes ficam de fora.
+ */
+export const MUGGER_STYLES: readonly string[] = ["rua", "casual", "esporte", "estudante"];
+
+/** Este pedestre pode virar o assaltante (pelo estilo da roupa)? */
+export function canMug(style: string | undefined): boolean {
+  return !!style && MUGGER_STYLES.includes(style);
+}
+
+/** Pode haver uma abordagem agora? A pé, devagar, com dinheiro e sem outra recente. */
+export function canHoldup(s: { money: number; onFoot: boolean; speed: number; sinceLast: number }): boolean {
+  return s.onFoot && s.money >= HOLDUP.minMoney && s.speed <= HOLDUP.maxPlayerSpeed && s.sinceLast >= HOLDUP.cooldown;
+}
+
+/** O que ele pede (R$, inteiro, até o que o jogador tem). */
+export function demandAmount(rnd: () => number, money: number): number {
+  return Math.max(0, Math.min(Math.floor(money), Math.round(between(rnd, HOLDUP.demand))));
+}
+
+export type HoldupPhase = "chegando" | "ameacando" | "atirando" | "levou" | "largou" | "escapou" | "desistiu" | "morto";
+
+export interface Holdup {
+  phase: HoldupPhase;
+  /** Tempo na fase atual (s); depois do fim, tempo desde o fim. */
+  t: number;
+  demand: number;
+  /** O jogador entregou (o dinheiro está com ele). */
+  robbed: boolean;
+  /** Ele chegou a apontar a arma para o jogador (perto, ameaçando ou atirando). */
+  armed: boolean;
+}
+
+export interface HoldupInput {
+  dt: number;
+  /** Distância entre o assaltante e o jogador (m; no carro, o carro). */
+  dist: number;
+  /** O jogador entregou o dinheiro neste quadro. */
+  paid: boolean;
+  /** O jogador acertou o assaltante neste quadro (soco, chute, tiro ou carro). */
+  hit: boolean;
+  /** Vida do assaltante. */
+  health: number;
+  alive: boolean;
+  /** Jogador caído (morto, preso) ou levado. */
+  playerDown: boolean;
+}
+
+/** O que mudou neste quadro (o jogo mostra o aviso e mexe no assaltante). */
+export type HoldupEvent = "abordou" | "atirou" | "reagiu" | "levou" | "largou" | "escapou" | "desistiu" | "morto";
+
+export function newHoldup(demand: number): Holdup {
+  return { phase: "chegando", t: 0, demand, robbed: false, armed: false };
+}
+
+/** Acabou (não muda mais). */
+export function holdupOver(h: Holdup): boolean {
+  return h.phase === "largou" || h.phase === "escapou" || h.phase === "desistiu" || h.phase === "morto";
+}
+
+/**
+ * Um passo da abordagem. Chegando: anda até o jogador e, perto, aponta a arma.
+ * Ameaçando: entregou, ele foge com o dinheiro; não entregou a tempo ou se
+ * afastou, ele atira; reagiu, ele atira (ou foge, se já está ferido). Atirando:
+ * desiste com o tempo ou com o jogador longe. Com o dinheiro: apanhou, larga;
+ * longe ou muito tempo correndo, escapou. Morto em qualquer fase: o que ele
+ * levou fica no chão.
+ */
+export function holdupStep(h: Holdup, i: HoldupInput): HoldupEvent | null {
+  h.t += i.dt;
+  if (holdupOver(h)) return null;
+  const to = (phase: HoldupPhase, ev: HoldupEvent | null): HoldupEvent | null => {
+    h.phase = phase;
+    h.t = 0;
+    if (phase === "ameacando" || phase === "atirando") h.armed = true;
+    return ev;
+  };
+  // a arma sai da cintura a poucos metros (o corpo aponta junto)
+  if (h.phase === "chegando" && i.dist < HOLDUP.drawDist) h.armed = true;
+  if (!i.alive) return to("morto", "morto");
+  // apanhou: ainda inteiro, atira de volta; ferido, foge
+  const react = (): HoldupEvent | null => (i.health >= HOLDUP.fleeHealth ? to("atirando", "reagiu") : to("desistiu", "desistiu"));
+  switch (h.phase) {
+    case "chegando":
+      if (i.hit) return react();
+      if (i.playerDown || i.dist > HOLDUP.lostDist || h.t > HOLDUP.approachMax) return to("desistiu", "desistiu");
+      if (i.dist < HOLDUP.threatDist) return to("ameacando", "abordou");
+      return null;
+    case "ameacando":
+      if (i.paid) {
+        h.robbed = true;
+        return to("levou", "levou");
+      }
+      if (i.hit) return react();
+      if (i.playerDown) return to("desistiu", "desistiu");
+      if (h.t >= HOLDUP.holdTime || i.dist > HOLDUP.runDist) return to("atirando", "atirou");
+      return null;
+    case "atirando":
+      if (i.hit && i.health < HOLDUP.fleeHealth) return to("desistiu", "desistiu");
+      if (i.playerDown || i.dist > HOLDUP.giveUpDist || h.t > HOLDUP.aggroMax) return to("desistiu", "desistiu");
+      return null;
+    case "levou":
+      if (i.hit) return to("largou", "largou");
+      if (h.t > HOLDUP.fleeMax || i.dist > HOLDUP.escapeDist) return to("escapou", "escapou");
+      return null;
+    default:
+      return null;
+  }
+}
+
+/** O dinheiro do jogador cai no chão (largou ou morreu com ele). */
+export function holdupDrops(h: Holdup, ev: HoldupEvent): boolean {
+  return h.robbed && (ev === "largou" || ev === "morto");
+}
+
+/**
+ * Arma apontada para o jogador (já sacada chegando, ameaçando ou atirando):
+ * reagir é legítima defesa. Vale ainda por `HOLDUP.grace` depois que a
+ * ameaça acaba (ele foge ferido ou cai), para o tiro que já estava saindo.
+ */
+export function selfDefense(h: Holdup | null): boolean {
+  if (!h || !h.armed) return false;
+  if (h.phase === "chegando" || h.phase === "ameacando" || h.phase === "atirando") return true;
+  return (h.phase === "desistiu" || h.phase === "morto") && h.t < HOLDUP.grace;
+}
+
+/**
+ * Ferir ou matar o assaltante é crime? Com a arma apontada (e logo depois,
+ * na folga), não: legítima defesa. Fugindo com o dinheiro, como o ladrão:
+ * ferir não é, matar é. Antes de ele puxar a arma, é (era um pedestre
+ * qualquer); fugindo sem nada, passada a folga, também.
+ */
+export function holdupHurtIsCrime(h: Holdup | null, dead: boolean): boolean {
+  if (!h) return true;
+  if (selfDefense(h)) return false;
+  if (h.robbed && (h.phase === "levou" || h.phase === "largou")) return dead;
+  return true;
+}
+
+/** Fala dele ao apontar a arma. */
+export function holdupThreat(demand: number): string {
+  return `Assaltante: "Perdeu! Passa R$ ${demand}, rápido!"`;
+}
+
+/** Aviso do que aconteceu (null: nada a dizer). */
+export function holdupText(ev: HoldupEvent, h: Holdup): string | null {
+  switch (ev) {
+    case "abordou":
+      return holdupThreat(h.demand);
+    case "levou":
+      return `Você entregou R$ ${h.demand}. O assaltante fugiu com o dinheiro`;
+    case "atirou":
+      return "O assaltante atirou!";
+    case "reagiu":
+      return "Você reagiu: o assaltante abriu fogo";
+    case "largou":
+      return `O assaltante largou o dinheiro: R$ ${h.demand} no chão`;
+    case "morto":
+      return h.robbed ? `O assaltante caiu: R$ ${h.demand} no chão` : "O assaltante caiu";
+    case "escapou":
+      return "O assaltante sumiu com o seu dinheiro";
+    case "desistiu":
+      return "O assaltante desistiu e fugiu";
   }
 }

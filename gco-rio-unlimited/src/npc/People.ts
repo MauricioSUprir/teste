@@ -25,6 +25,7 @@ import type { Observer } from "@babylonjs/core/Misc/observable";
 import { type BeachActivity, type BeachSpot, pickActivityBalanced, pickBeachSpot } from "./beach";
 import { type TowelSpot, Towels } from "./towels";
 import { blockPlayer, separate } from "./crowd";
+import { HOLDUP } from "../city/streetRules";
 import type { SportMatch } from "./sports";
 
 /** atendente e cliente: ficam dentro de uma loja (não andam pela rua). */
@@ -97,7 +98,9 @@ const UPPER_CIVIL = ["Punch_Jab", "Punch_Cross"];
 const CLIPS_BASE = [...CLIPS_COMMON, ...UPPER_CIVIL];
 /** Banhistas: sentar, levantar, ajoelhar na areia e nadar. */
 const CLIPS_BEACH = [...CLIPS_BASE, "Sitting_Idle_Loop", "Sitting_Talking_Loop", "Sitting_Exit", "Fixing_Kneeling", "Swim_Idle_Loop", "Swim_Fwd_Loop"];
-const CLIPS_POLICE = [...CLIPS_COMMON, "Pistol_Idle_Loop", "Pistol_Aim_Neutral", "Pistol_Shoot"];
+/** Parado de arma na mão, mirando e atirando (policiais, facções e o assaltante da v0.36.0). */
+const CLIPS_PISTOL = ["Pistol_Idle_Loop", "Pistol_Aim_Neutral", "Pistol_Shoot"];
+const CLIPS_POLICE = [...CLIPS_COMMON, ...CLIPS_PISTOL];
 const UPPER_POLICE = ["Pistol_Aim_Neutral", "Pistol_Shoot"];
 /** Contato da história: estende a mão para entregar algo (gesto "entrega" da conversa). */
 const UPPER_CONTACT = [...UPPER_CIVIL, "Interact"];
@@ -233,10 +236,18 @@ export class Person implements Target {
   /** Chute em andamento (s desde o começo), ou −1. */
   private kickT = -1;
   /**
-   * Crime na rua (v0.25.0): ladrão, vítima ou brigão. O ladrão não revida
-   * quem bate nele (larga a bolsa e foge).
+   * Crime na rua (v0.25.0): ladrão, vítima ou brigão; na v0.36.0, também o
+   * assaltante que aborda o jogador. O ladrão não revida quem bate nele
+   * (larga a bolsa e foge).
    */
-  street: "ladrao" | "vitima" | "brigao" | null = null;
+  street: "ladrao" | "vitima" | "brigao" | "assaltante" | null = null;
+  /**
+   * Assaltante abordando o jogador (v0.36.0): o StreetEvents decide a fase e
+   * isto é o corpo. "chegar": anda até o jogador e, de perto, puxa a arma;
+   * "ameacar": para a uns 2 m e aponta; "atirar": atira, como os armados das
+   * facções. `null` quando não está abordando (fugindo, é um pedestre).
+   */
+  holdup: { mode: "chegar" | "ameacar" | "atirar"; damage: number } | null = null;
   /** Briga com outra pessoa (não com o jogador): o outro brigão. */
   foe: Person | null = null;
   /** Policial correndo atrás de um ladrão (com o alerta do jogador zerado). */
@@ -254,7 +265,9 @@ export class Person implements Target {
     this.walkSpeed = 1.15 + rnd() * 0.4;
     this.offset = (rnd() - 0.5) * 1.2;
     this.temper = rnd();
-    const upper = upperGroupsFor(char, role === "policial" || role === "faccao" ? UPPER_POLICE : role === "contato" || role === "esporte" ? UPPER_CONTACT : UPPER_CIVIL);
+    const names = role === "policial" || role === "faccao" ? UPPER_POLICE : role === "contato" || role === "esporte" ? UPPER_CONTACT : UPPER_CIVIL;
+    // pedestre criado armado (o assaltante): mira e tiro na parte de cima também
+    const upper = upperGroupsFor(char, char.animatorGroups.has("Pistol_Aim_Neutral") ? [...new Set([...names, ...UPPER_POLICE])] : names);
     const base = new Map([...char.animatorGroups].filter(([n]) => !UPPER_ALL.includes(n)));
     this.anim = new LayeredAnimator(base, upper);
   }
@@ -566,6 +579,7 @@ export class Person implements Target {
       const fight =
         !this.inside &&
         this.street !== "ladrao" &&
+        !this.holdup &&
         info.byPlayer &&
         info.weapon === "punhos" &&
         !!people &&
@@ -590,6 +604,8 @@ export class Person implements Target {
   /** Começa a fugir do perigo em `p`. */
   scare(p: Vector3): void {
     if (!this.alive || this.role === "policial" || this.role === "faccao") return;
+    // o assaltante com a arma na mão não foge do barulho (nem do próprio tiro)
+    if (this.holdup) return;
     if (this.inside) {
       // dentro da loja não tem para onde correr: se abaixa atrás do balcão
       this.cower = Math.max(this.cower, 10 + Math.random() * 6);
@@ -727,6 +743,7 @@ export class Person implements Target {
       }
     }
     if (this.inside) return this.updateInside(dt);
+    if (this.holdup && this.state !== "fugir") return this.updateHoldup(dt, sys, this.holdup);
     // turma da história: volta para a briga quando o jogador sai do carro ou chega perto de novo
     if (this.hostile && this.fightLeft <= 0 && this.state !== "fugir" && this.state !== "atingido") {
       const p = sys.ctx.playerFeet();
@@ -1292,6 +1309,68 @@ export class Person implements Target {
     this.holdGun(f.armed, 0, 0);
   }
 
+  /** Assaltante (v0.36.0): ver `holdup`. */
+  private updateHoldup(dt: number, sys: PeopleSystem, h: NonNullable<Person["holdup"]>): void {
+    const p = sys.ctx.playerFeet();
+    const dx = p.x - this.feet.x;
+    const dz = p.z - this.feet.z;
+    const dist = Math.hypot(dx, dz);
+    const face = Math.atan2(dx, dz);
+    // de perto (ou já ameaçando), a arma aparece na mão
+    const drawn = h.mode !== "chegar" || dist < HOLDUP.drawDist;
+    let aiming = false;
+    if (this.state === "atingido") {
+      // levou o soco ou o tiro: cambaleia um instante e volta
+      this.timer -= dt;
+      if (this.timer <= 0) this.state = "andar";
+    } else if (h.mode === "atirar") {
+      aiming = dist < 30 && sys.ctx.playerAlive();
+      // chega até uns 8 m e atira dali
+      this.chasing = this.chasing ? dist > 8 : dist > 11;
+      if (this.chasing) {
+        this.stepToward(p.x, p.z, 3.1, dt);
+        this.anim.play("Jog_Fwd_Loop", true, 1);
+      } else {
+        this.yaw = dampAngle(this.yaw, face, 10, dt);
+        this.anim.play("Pistol_Idle_Loop");
+      }
+      if (aiming) {
+        if (this.anim.currentUpper !== "Pistol_Shoot") this.anim.playUpper("Pistol_Aim_Neutral");
+        const sight = this.shotCooldown <= 0 ? sys.sightHeight(this, p) : null;
+        if (sight !== null) {
+          this.shotCooldown = 0.8 + Math.random() * 0.6;
+          sys.armedShoot(this, p, dist, h.damage, sight);
+        }
+      } else this.anim.playUpper(null);
+    } else {
+      // chegando: anda (de perto, apressa o passo); ameaçando: fica a uns 2 m, de frente
+      const stop = h.mode === "ameacar" ? 2.4 : 2.1;
+      if (dist > stop) {
+        const fast = h.mode === "ameacar" || dist < HOLDUP.drawDist;
+        this.stepToward(p.x, p.z, fast ? 2.6 : 1.7, dt);
+        this.anim.play(fast ? "Jog_Fwd_Loop" : "Walk_Loop", true, 1);
+      } else {
+        this.yaw = dampAngle(this.yaw, face, 10, dt);
+        this.anim.play(drawn ? "Pistol_Idle_Loop" : "Idle_Loop");
+      }
+      aiming = drawn;
+      if (aiming) {
+        if (this.anim.currentUpper !== "Pistol_Shoot") this.anim.playUpper("Pistol_Aim_Neutral");
+      } else this.anim.playUpper(null);
+    }
+    this.applyTransform(dt);
+    const rel = Math.atan2(Math.sin(face - this.yaw), Math.cos(face - this.yaw));
+    this.holdGun(drawn, aiming ? rel : 0, -Math.atan2(0.3, Math.max(1, dist)), aiming);
+  }
+
+  /** Larga a abordagem (fugiu, desistiu): guarda a arma e volta a ser pedestre. */
+  endHoldup(): void {
+    this.holdup = null;
+    this.chasing = false;
+    this.anim.playUpper(null);
+    if (this.gun && this.alive) this.gun.isVisible = false;
+  }
+
   private holdGun(on: boolean, relYaw: number, pitch: number, aiming = false): void {
     if (!on) {
       if (this.gun) this.gun.isVisible = false;
@@ -1479,12 +1558,17 @@ export class PeopleSystem {
     if (byPlayer) this.ctx.dropMoney(p.feet.clone(), p.role === "policial" ? 60 : p.role === "faccao" ? 25 + Math.floor(Math.random() * 40) : 8 + Math.floor(Math.random() * 35));
   }
 
-  /** Cria uma pessoa (cara, roupas e animações) num ponto. */
-  spawn(role: PersonRole, at: Vector3, yaw: number, look?: LookContext, fixed?: Look): Person {
+  /**
+   * Cria uma pessoa (cara, roupas e animações) num ponto. `armed`: com as
+   * animações de pistola (parado de arma, mirar, atirar), para quem não é
+   * policial nem de facção e vai sacar uma arma (o assaltante).
+   */
+  spawn(role: PersonRole, at: Vector3, yaw: number, look?: LookContext, fixed?: Look, armed = false): Person {
     const id = `${role === "policial" ? "pm" : role === "contato" ? "h" : role === "faccao" ? "f" : "p"}${this.seq++}`;
     const ctx: LookContext = look ?? (role === "banhista" || role === "esporte" ? "praia" : role === "policial" ? "policia" : role === "atendente" ? "atendente" : "rua");
-    const clips =
+    const roleClips =
       role === "policial" || role === "faccao" ? CLIPS_POLICE : role === "contato" || role === "esporte" ? [...CLIPS_BEACH, "Interact"] : role === "banhista" || role === "cliente" || role === "atendente" ? CLIPS_BEACH : CLIPS_BASE;
+    const clips = armed ? [...new Set([...roleClips, ...CLIPS_PISTOL])] : roleClips;
     const char = this.ctx.lib.create(id, fixed ?? randomLook(createRng(9000 + this.seq * 31), ctx), clips);
     const person = new Person(id, role, char, () => this.rng.next());
     person.feet.copyFrom(at);
