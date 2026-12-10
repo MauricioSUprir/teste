@@ -4663,6 +4663,18 @@ em `docs/design/historia.md`.
     só conferia o centro. Os pontos do "sumir" e do "dividir" foram para
     z = -450, e o teste agora confere o círculo inteiro (com os pontos
     antigos ele acusa 36 pontos em terra).
+- **Falha do CI do envio seguinte** (commit `d2e067d`): na perseguição
+  (`chase`), a prisão a pé não aconteceu. O alerta zerou sozinho, sem
+  prisão: por uns 23 s de jogo, nenhuma viatura nem policial viu o jogador.
+  **A causa não foi encontrada.** Aqui, 5 rodadas no mesmo build passaram;
+  2 delas tinham um atraso entre pôr a viatura e ligar o alerta, que era a
+  primeira suspeita e não se confirmou (a viatura para a 7 m do jogador). A
+  mudança daquele envio só vale para quem está dentro de um carro. As 14
+  rodadas do CI antes dela passaram, mas nelas esse trecho levou até
+  4 min 56 s, com 4 min de limite só para a espera. O teste agora espera
+  por tempo de jogo (até 40 s; a prisão leva uns 10 s) e, se falhar, mostra
+  onde a viatura estava a cada 2 s de jogo. O que conta como passar não
+  mudou: tem que prender.
 
 **Limites:**
 - A escolha de pagar a dívida da Lia e a do Vando no final "ficar" ficam

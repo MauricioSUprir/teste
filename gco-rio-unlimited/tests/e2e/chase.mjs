@@ -164,14 +164,42 @@ const foot = await page.evaluate(() => window.__gco.player());
 const placed2 = await page.evaluate((p) => window.__gco.policeAt(p.x + 20, p.z, -Math.PI / 2), foot);
 // v0.11.0: a prisão é uma ida nova (lastTrip troca) e o jogador sai na porta dela
 await page.evaluate(() => { window.__gco.__tripBefore = window.__gco.lastTrip(); window.__gco.setWanted(1); });
-const onFoot = await ok(until(() => {
-  const t = window.__gco.lastTrip();
-  const p = window.__gco.player();
-  return t && t !== window.__gco.__tripBefore && t.reason === "preso" && Math.hypot(p.x - t.exit.x, p.z - t.exit.z) < 12 && window.__gco.city().wanted === 0;
-}, null, 240_000));
+// Espera em tempo de jogo, não de relógio: no CI cada segundo de jogo leva
+// vários segundos; em rodadas que passaram, este trecho todo (frear, descer e
+// esperar) levou até 4 min 56 s, com 4 min de limite só para a espera.
+// Aqui a prisão leva uns 10 s de jogo; sem a polícia ver
+// o jogador, o alerta 1 cai sozinho em 23 s. Para cedo se o alerta zerar sem
+// prisão. A posição da viatura fica registrada: no CI do commit d2e067d o teste
+// falhou com alerta 0 e sem prisão, e não havia dado para saber por quê
+// (5 rodadas locais no mesmo build passaram).
+const t6 = await page.evaluate(() => window.__gco.simTime());
+const trace6 = [];
+let onFoot = false;
+let last6 = "";
+for (let wall = Date.now(); Date.now() - wall < 1_200_000; ) {
+  const s = await page.evaluate(() => {
+    const t = window.__gco.lastTrip();
+    const p = window.__gco.player();
+    const wanted = window.__gco.city().wanted;
+    const done = !!t && t !== window.__gco.__tripBefore && t.reason === "preso" && Math.hypot(p.x - t.exit.x, p.z - t.exit.z) < 12 && wanted === 0;
+    return { t: window.__gco.simTime(), wanted, done, police: window.__gco.police() };
+  });
+  const now = `${fmt(s.police)}, alerta ${s.wanted}`;
+  if (now !== last6) trace6.push(`${(s.t - t6).toFixed(1)} s: ${now}`);
+  last6 = now;
+  if (s.done) { onFoot = true; break; }
+  if (s.wanted === 0 || s.t - t6 > 40) break;
+  await ok(until((t) => window.__gco.simTime() > t, s.t + 2, 600_000));
+}
 const me3 = await page.evaluate(() => window.__gco.player());
 const trip3 = await page.evaluate(() => window.__gco.lastTrip());
-check("a pé e parado perto da viatura: os policiais descem e prendem", placed2 && onFoot, `${trip3?.name ?? "?"}: em (${me3.x.toFixed(0)}, ${me3.z.toFixed(0)}), alerta ${(await page.evaluate(() => window.__gco.city().wanted))}`);
+const waited6 = (await page.evaluate(() => window.__gco.simTime())) - t6;
+check(
+  "a pé e parado perto da viatura: os policiais descem e prendem",
+  placed2 && onFoot,
+  `${trip3?.name ?? "?"}: em (${me3.x.toFixed(0)}, ${me3.z.toFixed(0)}), alerta ${(await page.evaluate(() => window.__gco.city().wanted))}, ${waited6.toFixed(1)} s de jogo` +
+    (placed2 && onFoot ? "" : `; viatura posta: ${placed2}; ${trace6.slice(-10).join(" | ")}`),
+);
 
 check("sem erros no console", errors.length === 0, errors.slice(0, 3).join(" | "));
 await browser.close();
