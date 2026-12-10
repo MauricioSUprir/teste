@@ -333,6 +333,7 @@ export class CityLife {
         addShadow: (m) => h.addShadow(m),
         playerFeet: () => this.playerPos(),
         playerDriving: () => !!h.vehicles.driven,
+        playerVehicleBody: () => h.vehicles.driven?.body ?? null,
         playerArmed: () => this.playerCombat.armed && !h.vehicles.driven && !h.piloting(),
         playerAlive: () => this.playerCombat.alive,
         movingCars: () => this.movingCars(),

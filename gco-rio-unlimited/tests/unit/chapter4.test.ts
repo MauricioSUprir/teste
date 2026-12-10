@@ -5,7 +5,7 @@ import { CH4_MISSIONS, CH4_POINTS, CH4_TOPICS, LIA_CONTACT } from "../../src/sto
 import { DialogueRun, test } from "../../src/story/dialogue";
 import { MissionRun, STORY_VERSION, StoryProgress, type Point, type StepDef, type TargetRef, type WorldView } from "../../src/story/missions";
 import { vehicleSpecById } from "../../src/vehicles/specs";
-import { SEA_START_Z } from "../../src/world/orla/sea";
+import { SEA_START_Z, setSeabed, waterDepthAt } from "../../src/world/orla/sea";
 import { createOrlaLayout } from "../../src/world/orla/layout";
 import { AEROPORTO } from "../../src/world/regiao/aeroporto";
 import { createDistrictLots, lotNames } from "../../src/world/regiao/bairros";
@@ -176,8 +176,27 @@ describe("capítulo 4: no mapa de verdade", () => {
     expect(Math.min(diff, Math.PI - diff)).toBeLessThan(0.25);
   });
 
-  it("o voo termina sobre o mar aberto", () => {
+  it("o voo termina sobre o mar aberto: o círculo inteiro de cada passo \"voar\" para o mar fica sobre a água", () => {
     for (const p of [CH4_POINTS.MAR_SUL, CH4_POINTS.MAR_ORLA] as Array<Extract<TargetRef, { kind: "ponto" }>>) expect(p.z).toBeLessThan(SEA_START_Z - 200);
+    // antes (até a v0.35.0) só o centro era conferido; com ele em z = -300, o
+    // círculo de 320 m chegava à costa (z ≈ -70) e o voo terminava em cima da areia
+    setSeabed(region.height);
+    const seaSteps = byId("o-voo").steps.filter(
+      (s): s is Extract<StepDef, { kind: "voar" }> => s.kind === "voar" && (s.target === CH4_POINTS.MAR_SUL || s.target === CH4_POINTS.MAR_ORLA),
+    );
+    expect(seaSteps).toHaveLength(2);
+    for (const s of seaSteps) {
+      const c = s.target as Extract<TargetRef, { kind: "ponto" }>;
+      const dry: string[] = [];
+      for (let a = 0; a < 360; a += 5) {
+        for (const r of [0, s.radius / 2, s.radius, s.radius + 40]) {
+          const x = c.x + r * Math.sin((a * Math.PI) / 180);
+          const z = c.z + r * Math.cos((a * Math.PI) / 180);
+          if (!(waterDepthAt(x, z) > 0.3)) dry.push(`(${x.toFixed(0)}, ${z.toFixed(0)})`);
+        }
+      }
+      expect(dry, `${s.objective}: pontos em terra`).toEqual([]);
+    }
   });
 });
 

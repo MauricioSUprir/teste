@@ -57,8 +57,8 @@ const LIA_SPOT = { x: -1712, z: 226 };
 const GARCA_VAGA = { x: -1695, z: 222 };
 const BLITZ = { x: -934.3, z: 636.8 };
 const BLITZ_YAW = 0.909;
-const MAR_SUL = { x: -2400, z: -300 };
-const MAR_ORLA = { x: 0, z: -300 };
+const MAR_SUL = { x: -2400, z: -450 };
+const MAR_ORLA = { x: 0, z: -450 };
 const browser = await chromium.launch();
 const ctx = await browser.newContext({ viewport: { width: 960, height: 540 }, deviceScaleFactor: 1 });
 const page = await ctx.newPage();
@@ -584,17 +584,33 @@ async function serra() {
     `${bl?.members.map((m) => `${m.name} ${m.armed}/${m.aggro}`).join(" · ")} · alerta ${w19}`,
   );
   // parado a 25 m da blitz: os tiros acertam o jogador ou a lataria da caminhonete
+  // em até 20 s de jogo (não de relógio, como em shotWithin: no CI os 90 s de
+  // relógio de antes davam uns 3 a 5 s de jogo). Até a v0.35.0 os policiais da
+  // blitz não atiravam (a linha de visão batia na própria caminhonete); o que
+  // às vezes baixava a lataria era outra coisa (provavelmente as viaturas
+  // encostando, não medido). Parado mais que uns
+  // 10 s de jogo, as viaturas prendem o jogador: por isso o limite curto.
   const cam0 = await carInfo("caminhonete");
   await gco(() => window.__gco.setHealth(100));
-  const shotBlitz = await ok(
-    until(
-      ([cid, h0]) => window.__gco.city().health < 100 || (window.__gco.vehicle(cid)?.health ?? h0) < h0,
-      [cam0.car, cam0.health],
-      90_000,
-    ),
-  );
+  const tB0 = await simTime();
+  await until(
+    ([cid, h0, t0, s]) => window.__gco.city().health < 100 || (window.__gco.vehicle(cid)?.health ?? h0) < h0 || window.__gco.simTime() > t0 + s,
+    [cam0.car, cam0.health, tB0, 20],
+    900_000,
+  ).catch(() => null);
+  const tB = (await simTime()) - tB0;
   const cam1 = await carInfo("caminhonete");
-  check("os tiros da blitz acertam (a vida ou a lataria da caminhonete cai)", shotBlitz, `vida ${await health()} · lataria ${f1(cam0.health)} → ${f1(cam1?.health)}`);
+  const hpB = await health();
+  const blB = (await group("blitz"))?.members ?? [];
+  const firedB = blB.reduce((n, m) => n + (m.shots ?? 0), 0);
+  const shotBlitz = firedB > 0 && (hpB < 100 || (cam1?.health ?? cam0.health) < cam0.health);
+  const cB = cam1 ?? cam0;
+  const nearB = blB.filter((m) => m.alive).map((m) => `${m.name} a ${f1(Math.hypot(m.x - cB.x, m.z - cB.z))} m, ${m.shots} tiros`).join(", ");
+  check(
+    "os policiais da blitz atiram e acertam (a vida ou a lataria da caminhonete cai)",
+    shotBlitz,
+    `vida ${hpB} · lataria ${f1(cam0.health)} → ${f1(cam1?.health)} em ${tB.toFixed(1)} s de jogo · ${nearB || "ninguém vivo"}`,
+  );
   await gco(() => window.__gco.setHealth(100));
   await shot("6-blitz");
   const c0 = await gco(() => window.__gco.car());

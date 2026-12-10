@@ -116,6 +116,21 @@ a primeira missão). São cinco missões novas:
   1,6 m no meio da borracharia e de 0,7 m em três pátios da indústria. Agora
   as duas se misturam numa rampa. Sobra um pedaço íngreme só no canto onde as
   duas faixas terminam juntas (ver Limites).
+- **Correção (o voo termina no mar):** nos finais "sumir" e "dividir", o
+  "voe para o mar aberto" valia a 320 m de um ponto no mar a 230 m da costa;
+  chegando pelo lado da terra, o voo terminava em cima da areia (aconteceu
+  numa rodada do CI). Os dois pontos foram 150 m mais para o sul e agora o
+  círculo inteiro fica sobre a água (teste de unidade confere a volta toda).
+- **Correção (tiros em quem está de carro):** com o jogador dentro de um
+  carro, quem mira nele (polícia a pé, facções, gente da história) traçava a
+  linha de visão até o meio do carro, e ela batia na lataria uns 0,8 m antes:
+  contava como "não vê" e ninguém atirava. Na blitz da serra, os quatro
+  policiais ficavam a 15 m sem dar um tiro (medido: zero tiros); quando o
+  teste passava, a lataria caía por outra coisa (provavelmente as viaturas
+  que chegam e encostam; isso não foi medido). Agora bater no carro
+  do jogador é ver o jogador, e o tiro acerta a lataria. Achado numa falha
+  do CI; o teste da blitz agora espera por tempo de jogo (não de relógio) e
+  confere que os policiais da blitz atiraram.
 - **Limites:** depois do "sumir" e do "dividir", o jogo continua com o
   jogador pilotando o Garça sobre o mar (a cidade continua aberta); a
   mochila da Dona Zélia não cai de verdade (só nas falas). As escolhas de

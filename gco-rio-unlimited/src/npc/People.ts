@@ -72,6 +72,11 @@ export interface PeopleContext {
   addShadow(m: AbstractMesh): void;
   playerFeet(): Vector3;
   playerDriving(): boolean;
+  /**
+   * Corpo físico do carro em que o jogador está (ou `null` a pé): quem mira no
+   * jogador dentro de um carro vê o carro, e acertar a lataria vale.
+   */
+  playerVehicleBody?(): unknown;
   /** Jogador está armado (pistola na mão). */
   playerArmed(): boolean;
   movingCars(): MovingCar[];
@@ -202,6 +207,8 @@ export class Person implements Target {
    * briga em volta. Se for ela a apanhar, reage como qualquer um.
    */
   steady = false;
+  /** Tiros dados por esta pessoa (armados: polícia, facções e gente da história). */
+  shotsFired = 0;
   private homeYaw = 0;
   /** Segundos que ainda fica abaixado de medo. */
   cower = 0;
@@ -1407,13 +1414,21 @@ export class PeopleSystem {
    * ou, com o peito atrás de uma cerca, mureta ou capô, os ombros; `null` se
    * não vê. Antes (até a v0.35.0) só o peito contava: quem ficava atrás de uma
    * cerca baixa, com a cabeça de fora, era invisível para quem atira.
+   *
+   * Com o jogador dentro de um carro, `to` é o carro, e a linha de visão bate
+   * na lataria dele uns 0,8 m antes do ponto mirado: até a v0.35.0 isso
+   * contava como "não vê", e ninguém a pé (polícia, facções, gente da
+   * história) atirava em quem estava de carro. Agora bater no carro do
+   * jogador é ver o jogador (o tiro acerta a lataria).
    */
   sightHeight(from: Person, to: Vector3): number | null {
     const eye = from.feet.add(new Vector3(0, 1.6, 0));
+    const own = this.ctx.playerVehicleBody?.() ?? null;
     for (const h of SIGHT_HEIGHTS) {
       const target = to.add(new Vector3(0, h, 0));
       this.ctx.physics.raycastToRef(eye, target, this.ray, { collideWith: MASK.world | MASK.vehicle });
       if (!this.ray.hasHit || Vector3.Distance(eye, this.ray.hitPointWorld) > Vector3.Distance(eye, target) - 0.6) return h;
+      if (own && this.ray.body === own) return h;
     }
     return null;
   }
@@ -1447,6 +1462,7 @@ export class PeopleSystem {
     const aim = target.add(new Vector3(0, sight - 0.05, 0)).subtract(muzzle).normalize();
     // pontaria piora com a distância
     const spread = 0.03 + dist * 0.0028;
+    cop.shotsFired++;
     cop.anim.playUpper("Pistol_Shoot", false, 1.4, () => cop.anim.playUpper("Pistol_Aim_Neutral"), true);
     this.ctx.combat.fire(muzzle, aim, { ...WEAPONS.pistola, damage }, { byPlayer: false, shooterId: cop.id, spread, rnd: () => this.rng.next(), muzzle });
   }

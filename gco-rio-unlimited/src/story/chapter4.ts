@@ -74,9 +74,14 @@ const BORRACHARIA_RUA: TargetRef = { kind: "lote", name: BORRACHARIA, dx: 0, dz:
 const BORRACHARIA_VANDO: TargetRef = { kind: "lote", name: BORRACHARIA, dx: -3.2, dz: -3 };
 const BORRACHARIA_CADEIRA: TargetRef = { kind: "lote", name: BORRACHARIA, dx: -3.2, dz: -4.6 };
 
-/** Mar aberto ao sul do aeroporto e ao sul da orla (onde o voo termina). */
-const MAR_SUL: TargetRef = { kind: "ponto", x: -2400, z: -300 };
-const MAR_ORLA: TargetRef = { kind: "ponto", x: 0, z: -300 };
+/**
+ * Mar aberto ao sul do aeroporto e ao sul da orla (onde o voo termina). A
+ * costa ali fica em z ≈ -70: com o centro em z = -300, o círculo de 320 m do
+ * passo "voar" subia até a areia e o voo terminava em cima da praia; em
+ * z = -450 o círculo inteiro fica sobre o mar, com uns 60 m de folga.
+ */
+const MAR_SUL: TargetRef = { kind: "ponto", x: -2400, z: -450 };
+const MAR_ORLA: TargetRef = { kind: "ponto", x: 0, z: -450 };
 
 // ------------------------------------------------------------ aparências
 

@@ -4641,6 +4641,28 @@ em `docs/design/historia.md`.
     limites.
   - Câmeras das fotos: a da padaria ficava dentro da copa de uma árvore da
     calçada, a do carro-forte atrás do letreiro do portão.
+- **Falhas do CI do envio das fotos** (commit `be37ee4`):
+  - **Ninguém a pé atirava em quem estava de carro.** Na blitz da serra
+    (`story4b`), os tiros não acertaram em 90 s de relógio. Aqui o teste
+    passava, mas uma sonda no cenário da blitz mostrou os quatro policiais
+    com raiva, a 15–21 m, e zero tiros: com o jogador no carro, a linha de
+    visão vai até o meio do carro e bate na lataria uns 0,8 m antes, o que
+    contava como "não vê". Valia para polícia a pé, facções e gente da
+    história. Agora bater no carro do jogador conta como ver (o tiro acerta
+    a lataria). As passadas de antes tiveram a lataria baixada por outra
+    coisa (provavelmente as viaturas encostando; não foi medido). O teste
+    agora espera por tempo de jogo (no CI, 90 s de relógio eram uns 3 a 5 s
+    de jogo) e confere que os policiais da blitz atiraram. Parado mais de
+    uns 10 s de jogo, as viaturas prendem o jogador (visto na sonda: "desce
+    do carro com a mão na cabeça" e o advogado de R$ 400): por isso o
+    limite é de 20 s de jogo.
+  - **O voo terminava em cima da areia** (`story4c`). O "voe para o mar
+    aberto" vale a 320 m de um ponto no mar, e o ponto ficava a 230 m da
+    costa (z = -300; a costa ali fica em z ≈ -70): chegando pelo lado da
+    terra, o voo acabava sobre a praia, em (-2615, -68). O teste de unidade
+    só conferia o centro. Os pontos do "sumir" e do "dividir" foram para
+    z = -450, e o teste agora confere o círculo inteiro (com os pontos
+    antigos ele acusa 36 pontos em terra).
 
 **Limites:**
 - A escolha de pagar a dívida da Lia e a do Vando no final "ficar" ficam

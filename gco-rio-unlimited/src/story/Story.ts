@@ -1543,7 +1543,7 @@ export class Story {
       groups: [...this.groups.entries()].map(([id, g]) => ({
         id,
         left: this.groupLeft(id),
-        members: g.members.map((m, i) => ({ id: m.person.id, name: g.def.members[i]?.name ?? "", alive: m.person.alive, state: m.person.state, hostile: m.person.hostile, armed: !!m.person.faction?.armed, aggro: !!m.person.faction?.aggro, gone: m.gone, x: m.person.feet.x, z: m.person.feet.z, health: m.person.health })),
+        members: g.members.map((m, i) => ({ id: m.person.id, name: g.def.members[i]?.name ?? "", alive: m.person.alive, state: m.person.state, hostile: m.person.hostile, armed: !!m.person.faction?.armed, aggro: !!m.person.faction?.aggro, shots: m.person.shotsFired, gone: m.gone, x: m.person.feet.x, z: m.person.feet.z, health: m.person.health })),
       })),
       cars: [...this.cars.entries()].map(([id, v]) => ({
         id,
