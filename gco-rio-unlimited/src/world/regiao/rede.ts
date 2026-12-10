@@ -414,12 +414,35 @@ export function buildRegionNetwork(terrain: RegionTerrain): RegionNetwork {
     return best;
   };
 
+  /**
+   * Altura dentro da faixa plana de uma ou mais vias (`e` < 0: quanto mais
+   * negativo, mais para dentro; até -SHOULDER_FLAT é a beira da calçada).
+   * No asfalto ou na calçada vale a via (a mais "por dentro", se houver duas).
+   * No acostamento de duas ruas em alturas diferentes as duas se misturam, com
+   * peso que vai a zero na borda da faixa de cada uma: antes valia só a mais
+   * "por dentro" e o relevo dava um degrau de até 1,6 m onde as faixas se
+   * encontravam (no meio do pátio da Borracharia do Zeca, v0.35.0).
+   */
+  const flatHeight = (flats: ReadonlyArray<{ y: number; e: number }>): number => {
+    let best = flats[0]!;
+    for (const f of flats) if (f.e < best.e) best = f;
+    if (flats.length === 1 || best.e <= -SHOULDER_FLAT) return best.y;
+    let w = 0;
+    let y = 0;
+    for (const f of flats) {
+      const k = smoothstep(0, SHOULDER_FLAT, -f.e) / (SHOULDER_FLAT + f.e + 0.05);
+      w += k;
+      y += k * f.y;
+    }
+    return w > 0 ? y / w : best.y;
+  };
+
   const height = (x: number, z: number): number => {
     const h0 = terrain.natural(x, z);
     if (terrain.protectedAt(x, z)) return h0;
     const hits = near(x, z, 200);
     if (!hits.length) return h0;
-    let flat: { y: number; e: number } | null = null;
+    const flats: Array<{ y: number; e: number }> = [];
     let wSum = 0;
     let ySum = 0;
     let keep = 1;
@@ -429,8 +452,7 @@ export function buildRegionNetwork(terrain: RegionTerrain): RegionNetwork {
       const yr = sampleAt(road.s, road.y, q.s) - 0.25;
       const edge = q.d - (road.hw + road.sidewalk + SHOULDER_FLAT);
       if (edge <= 0) {
-        // dentro da faixa plana: vale a via (a mais "por dentro", se houver duas)
-        if (!flat || edge < flat.e) flat = { y: yr, e: edge };
+        flats.push({ y: yr, e: edge });
         continue;
       }
       // talude de ~1:1,8 (corte ou aterro), entre 3 e 70 m de largura
@@ -446,7 +468,7 @@ export function buildRegionNetwork(terrain: RegionTerrain): RegionNetwork {
       // alcance somado das vias (entre dois níveis, o morro natural quase não entra)
       keep *= 1 - a;
     }
-    if (flat) return flat.y;
+    if (flats.length) return flatHeight(flats);
     if (wSum <= 0) return h0;
     const h = h0 + (ySum / wSum - h0) * (1 - keep);
     // Perto de uma comunidade (morro natural, sem corte) o talude se espalha por

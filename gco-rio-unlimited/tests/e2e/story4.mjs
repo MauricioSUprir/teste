@@ -782,7 +782,14 @@ async function ficar() {
   await tp(s.target.x, s.target.z + 1.5, Math.PI);
   await step("o-voo", 9);
   s = await st();
-  check("a conversa com o Vando", s.talk?.partner === "Vando" || /Vando/.test(s.talk?.view.who ?? "") || /Os homens do Vando/.test(s.talk?.view.text ?? ""), `${s.talk?.view.who ?? ""}: ${(s.talk?.view.text ?? "").slice(0, 60)}`);
+  // o Vando assiste ao tiroteio sentado: não pode ter fugido (antes, o barulho dos tiros
+  // fazia ele correr e a conversa acontecia sem ninguém em cena)
+  const vg = (await group("vando-final"))?.members?.[0];
+  check(
+    "a conversa com o Vando, em cena: ele continuou no fundo da borracharia durante o tiroteio",
+    s.talk?.partner === "Vando" && s.talk?.cinema === true && !!vg && vg.alive && !vg.gone && vg.state !== "fugir",
+    `parceiro ${s.talk?.partner ?? "nenhum"} · cena ${s.talk?.cinema} · Vando ${vg ? `${vg.gone ? "sumiu" : "no lugar"} (${vg.state})` : "?"} · ${s.talk?.view.who ?? ""}: ${(s.talk?.view.text ?? "").slice(0, 50)}`,
+  );
   const ov = await choose(/taxa da orla acabou/);
   await skipTalk();
   await step("o-voo", 10);

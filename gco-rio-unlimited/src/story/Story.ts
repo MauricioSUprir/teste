@@ -629,7 +629,10 @@ export class Story {
           const look = g.def.members[i]?.look;
           const yaw = Math.atan2(g.anchor.x - m.tx, g.anchor.z - m.tz);
           p = armed ? this.spawnArmed(people, m.tx, m.tz, m.tx, m.tz, yaw, look, p.health) : people.spawn("pedestre", new Vector3(m.tx, this.host.groundAt(m.tx, m.tz), m.tz), yaw, "rua", look);
-          if (!armed) p.walkTo(m.tx, m.tz, yaw, 1.9);
+          if (!armed) {
+            p.walkTo(m.tx, m.tz, yaw, 1.9);
+            p.steady = true;
+          }
           m.person = p;
         }
         if (armed) return;
@@ -1084,6 +1087,9 @@ export class Story {
       const p = people.spawn("pedestre", new Vector3(x, this.host.groundAt(x, z), z), Math.atan2(tx - x, tz - z), "rua", m.look);
       if (def.behavior === "fugir") p.scare(here);
       else p.walkTo(tx, tz, Math.atan2(anchor.x - tx, anchor.z - tz), 1.9);
+      // quem espera o jogador não sai correndo com o tiroteio em volta (o Vando
+      // continua sentado enquanto os seguranças dele caem)
+      if (def.behavior === "parado") p.steady = true;
       g.members.push({ person: p, gone: false, tx, tz });
     }
     // chegou no meio da briga: a turma já entra brigando

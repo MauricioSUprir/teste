@@ -3638,11 +3638,162 @@ nas estrelas altas, com holofote à noite.
 - A volta de outro helicóptero depois de 45 s não foi vista no teste de
   ponta a ponta (o teste não espera o destroço sumir); está no código.
 
+### Capítulo 2: Cais Velho (v0.27.0, 05/12/2026)
+
+O capítulo 2 do roteiro aprovado ("Cais Velho"), o primeiro da fila da
+história depois da polícia aérea: o Vando quer o porto, e o protagonista
+vira a ponta de lança dele contra os do Cais, a turma do Moreira. O texto
+completo (personagens, missões, escolhas e as diferenças em relação ao
+roteiro) está em `docs/design/historia.md`.
+
+**O que mudou para o jogador:**
+- **O capítulo 2 abre quando o capítulo 1 termina.** A faixa do fim do
+  capítulo 1 anuncia o capítulo 2, e o Vando e o Cação passam a ter missão
+  (losango). Jogos gravados antes, com o capítulo 1 feito, continuam de onde
+  pararam, já com o capítulo 2 liberado.
+- **6. Carga na serra (Vando, R$ 900):** um caminhão baú dos do Cais parado
+  no acostamento da via expressa, na altura da Lagoa, com três armados em
+  volta. Chegando perto (uns 40 m), eles atiram. Derrubados os três, o
+  jogador sobe no caminhão (modelo novo, o **Baú**: 7,4 m, 6,5 t, lento; só
+  aparece nesta missão). O caminhão tem rastreador: a polícia vem (alerta
+  2). Despistada, o marcador volta e leva à frente da Borracharia do Zeca,
+  onde o caminhão é desmontado.
+- **7. Maré cheia (Cação, R$ 800):** na Colônia, a lancha do Seu Didi boia
+  ao lado dos barcos dos pescadores. Pilotando, a lancha do contrabando
+  aparece longe, no leste, já fugindo pela costa sul, com o marcador em
+  cima. Ficar a até 14 m dela por 3 s seguidos a alcança (a toda, a lancha
+  do jogador é mais rápida; afastar zera a conta; se ela chegar ao fim da
+  rota, fugiu e a missão falha). Alcançada, os dois desligam o motor e
+  pulam na água. Parando do lado, **E** passa de uma lancha para a outra sem
+  cair no mar ("Você passou para a Lancha…"), e isso vale para qualquer
+  barco parado do lado. Depois, levar a carga à Colônia e falar com o Cação
+  na areia. A lancha do Seu Didi fica no mar e some quando o jogador se
+  afasta.
+- **8. Armazém (Vando, R$ 1.500):** no depósito de contêineres Armazéns
+  Gerais Oeste (Distrito Industrial), seis armados no pátio atiram. Pátio
+  limpo, revistar a guarita perto do portão: o caderno do Moreira, com um
+  "Insp. B." toda semana (quem soube do Brandão no capítulo 1 reconhece o
+  nome). As sirenes vêm (alerta 2); despistar e levar o caderno ao Vando.
+  Escolha: pedir desconto na dívida (fica gravada) ou perguntar o que ele
+  vai fazer com o Brandão.
+- **9. Recado (Dona Zélia, R$ 600):** o Moreira espera no píer da Lagoa das
+  Garças com dois capangas armados (quietos durante a conversa, em cena).
+  Ele propõe que o protagonista passe para o lado dele. Escolha: entregar o
+  Moreira (ele vai embora e os capangas atiram) ou fazer acordo (todos vão
+  embora, e o protagonista volta ao Vando como se nada tivesse acontecido).
+- **10. Esconderijo (Dona Zélia, R$ 300):** a chave do Sítio do Durval, nos
+  Sítios do Vale. Na varanda, "Abrir a casa com a chave da Dona Zélia". Fim
+  do capítulo 2, com a faixa anunciando o capítulo 3.
+- **O esconderijo:** a rede da varanda ("Deitar na rede") passa 8 horas,
+  enche a vida e salva (não dá com a polícia atrás); o baú guarda munição e
+  colete, como o armário das casas compradas. O sítio aparece no minimapa e
+  no mapa grande (ícone "E", verde, "Seu esconderijo").
+- **Assuntos novos nos bate-papos** (Zélia, Cação e Vando), e escolhas do
+  capítulo 1 aparecendo no capítulo 2 (os do Cais, o Brandão, o quiosque,
+  ter avisado a Zélia).
+
+**Como foi feito:**
+- `story/chapter2.ts` (novo): o capítulo inteiro em dados: os contatos, as
+  cinco missões, as falas, as escolhas, os assuntos novos dos bate-papos, as
+  turmas (escolta, pátio, Moreira e capangas), o caminhão, as duas lanchas e
+  a rota da fuga, e o esconderijo (rede e baú).
+- `story/book.ts` (novo): junta os capítulos (missões, contatos com os
+  assuntos novos, as faixas de cada capítulo).
+- `story/missions.ts`: o passo novo **alcançar** (ficar perto de um veículo
+  que foge por um tempo; afastar zera; se ele sumir, falha), o `halt` (o
+  barco que foge para quando o passo começa) e a turma "armado" no passo de
+  derrubar.
+- `story/Story.ts`: turmas armadas (atiram de até 34 m, com ataque ligado
+  pelo passo), barcos da história (aparecem, fogem, param, ficam no mar e
+  somem longe), os nomes de lote como alvo (o depósito, a borracharia, o
+  sítio), o esconderijo (rede, baú, ícone nos mapas) e mais coisas na API
+  de testes.
+- `sea/BoatSystem.ts` e `sea/marina.ts`: barcos postos e tirados durante o
+  jogo, a rota de ida (quem foge não volta ao começo e não freia perto do
+  jogador), parar um barco da IA e passar de um barco para outro parado do
+  lado.
+- `vehicles/specs.ts`: o caminhão Baú (só nas missões, fora do trânsito).
+- `world/regiao/bairros.ts` e `buildOeste.ts`: a conta da casa do sítio
+  (porteira e varanda) e os nomes dos depósitos, iguais para o 3D e para a
+  história.
+- `city/Commerce.ts`: dormir no esconderijo e o painel do baú (o mesmo do
+  armário das casas compradas).
+- `ui/Ui.ts` e `ui/MapScreen.ts`: o ícone do esconderijo.
+- `core/Game.ts`: `vehicle`, `boats`, `placeBoat`, `boatInput`, `seaAt` e
+  `hurtPerson` na API de testes.
+
+**Como foi verificado:**
+- Tipos e unidade: `tsc` sem erros; unidade toda verde (668 testes em 71
+  arquivos, contados no fechamento destes documentos, na v0.35.0).
+  `chapter2.test.ts` (novo, 13 testes): a ordem dos capítulos; os assuntos
+  novos só depois da missão certa; o assunto do Vando, conversado de
+  verdade; as missões, quem passa e o que pedem; o caminhão e as lanchas; a
+  rota da fuga; os passos alcançar, halt e armado; a porteira e a varanda do
+  sítio no lote certo; jogos gravados antes; e cada uma das cinco missões
+  rodando do começo ao fim (incluindo alcançar, afastar, fugir e os dois
+  lados do Recado).
+- Ponta a ponta, `story2.mjs` (novo, entra no CI): 52/52 no CI de
+  10/12/2026 (o capítulo 2 ficou pausado pelo online e fechou no mesmo
+  envio dos capítulos 3 e 4, commit `cdeca57`). Com o capítulo 1
+  feito, o capítulo 2 abre; o caminhão aparece em pé no lugar; a escolta
+  armada atira; o jogador sobe no caminhão, a polícia vem, o caminhão anda
+  e para inteiro na frente da borracharia (R$ 900, caminhão desmontado); a
+  lancha do Seu Didi na Colônia; a fuga em mar aberto; perseguir e
+  alcançar; eles pulam na água e a lancha para; E passa de uma lancha para
+  a outra; a entrega na Colônia (R$ 800); a lancha deixada some longe; o
+  pátio com seis armados que atiram; a guarita; as sirenes; o desconto (R$
+  1.500); o Moreira no píer, em cena, com os capangas quietos; entregar o
+  Moreira e os capangas atirando (R$ 600); a porteira e a varanda (R$ 300),
+  a faixa do fim do capítulo 2; a rede (8 horas, vida cheia, salvo) e o
+  baú; tudo continua depois de recarregar; sem erros no console.
+- Regressão no mesmo envio: `story` 68/68 (o fim do capítulo 1 agora
+  anuncia o capítulo 2), `rua` 26/26, `abertura` 21/21; as 42 suítes de
+  ponta a ponta do CI e os testes de unidade passaram.
+- Fotos no perfil Alto em `docs/imagens/v0270-*`.
+- Desempenho (perfil Alto, build de testes, aqui, medido em 10/12 já com
+  os capítulos 3 e 4 no jogo): carregar 126,5 s, 2.737 malhas e 2,46 M de
+  triângulos no total; no início, 623 malhas ativas, 1,36 M de triângulos e
+  2.647 desenhos. No pátio do depósito, com os seis armados: 178 malhas
+  ativas, 0,73 M de triângulos e 1.604 desenhos; no mesmo lugar, logo
+  depois de desistir da missão: 177, 0,73 M e 1.625. Essa comparação não
+  isola o custo da turma: quem sobra de uma missão só some quando sai da
+  vista, e os armados ainda estavam ali.
+
+**Problemas achados (e corrigidos):**
+- **Entregar o caminhão matava o jogador.** O teste estacionava o baú de
+  frente para a borracharia, e com 7,4 m ele entrava no telhado: a física
+  o jogava longe, ele pegava fogo e explodia, e o jogador ia parar no
+  hospital. O ponto da entrega agora fica na beira da calçada (4 m mais
+  para a rua, porque o recuo do lote é de só 3 m), e o caminhão para de
+  lado.
+- **O esconderijo estava escrito como "no mapa", mas não aparecia.** Agora
+  aparece no minimapa e no mapa grande.
+- **O teste `rua.mjs` falhou no CI da v0.26.0** (a briga não começou em 240
+  s: depois dos eventos anteriores, não havia dois pedestres calmos perto
+  do ponto do teste). O teste agora troca de lugar a cada 40 s sem começar
+  (três pontos da avenida). Não era defeito do jogo.
+- Três erros do próprio teste novo: o losango de um contato só aparece com
+  ele perto do jogador (o teste confere depois de ir até ele); o nome da
+  lancha é "Lancha Arraia 26"; e o teste parava a 6 m do píer, fora dos 4 m
+  da missão.
+
+**Limites:**
+- A dívida ainda não tem contador: o desconto do Vando fica só gravado.
+- O sítio guarda munição e colete, mas não carro nem dinheiro; e não faz a
+  polícia perder o rastro mais rápido.
+- Se a lancha do contrabando chegar ao fim da rota, a missão falha (não dá
+  para pegá-la depois).
+- O lado "fazer acordo" do Recado só é testado na unidade; o teste de ponta
+  a ponta segue o lado "entregar o Moreira".
+- Os inimigos do capítulo usam o mesmo tiro dos membros de facção (sem
+  cobertura nem granada).
+
 ### Online, fase 1: cidade com amigos (v0.28.0, 05/12/2026)
 
 O pedido "da um pause ... e começa o online, a única coisa que vc vai fazer
-agr é o online". O resto ficou pausado (o fechamento da v0.27.0 está em
-`docs/rascunhos`). A fase 1 é a base de todo o online: sala, os outros
+agr é o online". O resto ficou pausado (o fechamento da v0.27.0, testes,
+fotos e desempenho, saiu em 10/12, junto com os capítulos 3 e 4; ver a
+seção do capítulo 2, acima). A fase 1 é a base de todo o online: sala, os outros
 jogadores na cidade e o chat. O crime em grupo vem nas fases seguintes.
 
 **O que mudou para o jogador:**
@@ -4152,6 +4303,357 @@ sustentação.
 - Conferido no celular emulado, não no aparelho do proprietário.
 - A ajuda vale para o toque; no teclado e no controle o piloto ainda pode
   estolar, como antes.
+
+### Capítulo 3: Centro Antigo (v0.34.0, 09/12/2026)
+
+O capítulo 3 do roteiro aprovado ("Centro Antigo"): o protagonista
+descobre onde dorme o dinheiro do Vando (com a Contadora, no cofre do Banco
+Maré Alta) e monta o próprio golpe, em missões de preparo, até o assalto
+ao banco. O texto completo (personagens, missões, escolhas e as diferenças
+em relação ao roteiro) está em `docs/design/historia.md`.
+
+**O que mudou para o jogador:**
+- **O capítulo 3 abre quando o capítulo 2 termina.** A faixa do fim do
+  capítulo 2 anuncia o capítulo 3, e a Dona Zélia passa a ter missão.
+- **11. A Contadora (Dona Zélia, R$ 700):** esperar na frente da Lotérica
+  Trevo da Sorte, no Centro Antigo. O sedã cinza da Contadora sai pelas
+  ruas de verdade, no ritmo do trânsito, até a Padaria Aurora (uns 2,4 km,
+  uns 4 minutos). **Seguir** (passo novo): o objetivo avisa "chegue mais
+  perto" quando o jogador fica para trás e "perto demais: afaste-se"
+  quando cola. Falha a mais de 120 m ("perdeu de vista"), colado a menos de
+  16 m por 5 s ("viu você na cola") ou se o carro parar no caminho
+  ("percebeu você"). Na padaria, chegar a pé rente à parede e "Ouvir a
+  conversa" da Contadora com o Seu Abílio.
+- **12. A planta (Cação, R$ 1.200):** na frente do Banco Maré Alta, na
+  avenida da praia, o sedã preto do gerente Otávio sai para o Jardim do
+  Alto. Alcançar (a até 9 m por 2 s) antes de ele chegar em casa: ele freia,
+  pula do carro e foge a pé (alerta 2). Pegar a pasta no banco do sedã,
+  despistar e levar a planta ao **Dedé Fechadura**, a pé, na calçada da
+  Lanchonete Matriz. O Dedé vira contato (losango e bate-papo).
+- **13. Carro-forte (Dedé, R$ 2.000):** quatro vigilantes armados no pátio
+  da Logística Maré Alta (Distrito Industrial). Derrubá-los, pegar os
+  uniformes no contêiner perto do portão e subir no **carro-forte** (modelo
+  novo, o **Forte**: 6,1 m, 5,6 t, caixa blindada, tração nas quatro rodas;
+  só aparece em missão). O rastreador chama a polícia (alerta 2); levar à
+  porteira do Sítio do Durval sem polícia atrás.
+- **14. A equipe (Dedé, R$ 300):** duas escolhas: quem vai junto (o Cação;
+  o Russo, dos do Cais, só com o acordo do Moreira no capítulo 2; ou
+  ninguém) e o jeito (**silencioso** ou **na marra**). Chamar quem vai
+  junto (o Cação no Pé na Areia, o Russo no píer da Lagoa) e abrir a planta
+  na mesa da varanda: o plano muda com as escolhas.
+- **15. Maré Alta (Dedé, R$ 15.000):**
+  - **Em silêncio:** pegar o carro-forte no sítio, de uniforme, e parar na
+    frente do banco; entrar **só de madrugada, entre 0h e 5h** (passo com
+    horário: fora dele o objetivo avisa "só das 0h às 5h"; a rede do sítio
+    passa 8 horas); **ficar de vigia** (passo novo) do lado do Dedé, atrás
+    do balcão, por 40 s (sair de perto pausa o relógio); pegar os malotes
+    (alarme silencioso, alerta 2) e levar ao sítio sem polícia atrás.
+  - **Na marra:** o Dedé entra primeiro, como cliente, e o carro-forte da
+    fuga fica na porta; render o caixa com a pistola; segurar o banco 30 s
+    com a polícia em peso (alerta 4); pegar os malotes e fugir no
+    carro-forte até o sítio sem polícia atrás.
+  - **Nos dois:** encontrar o Dedé na varanda: a partilha, o aviso de que o
+    Vando vai saber e de que o Brandão vai querer a parte dele, e um avião
+    pequeno na direção do aeroporto. Fim do capítulo 3, com a faixa
+    anunciando o capítulo 4 (ainda sendo escrito).
+- **Assuntos novos nos bate-papos** (Zélia, Cação, Vando e Dedé).
+
+**Como foi feito:**
+- `traffic/Traffic.ts`: carro da história com destino (`drive`): sai da
+  vaga, vai pelo caminho mais curto da rede de ruas, freia e para no
+  destino ou a pedido (`haltDrive`); longe do jogador não some. O caminho
+  das viaturas e o do destino usam a mesma função. `warpDrive` (só para
+  testes) põe o carro na faixa uns 40 m antes do destino.
+- `story/missions.ts`: os passos **seguir** (longe demais, perto demais por
+  N s ou o carro parado falham) e **ficar** (conta dentro do raio, pausa
+  fora), o `ir` com horário, e `go` e `halt` de carro.
+- `story/Story.ts`: liga tudo (chegou, parou, freando), passa a hora do
+  relógio às missões, o aviso de um passo "interagir" num carro acompanha o
+  carro, e o carro sem rua para sair avisa no console.
+- `story/chapter3.ts` (novo): o capítulo inteiro em dados: as cinco
+  missões, as falas, as escolhas, os assuntos novos, o Dedé, as turmas
+  (conversa na padaria, gerente fugindo, vigilantes, Dedé no sítio e no
+  cofre) e os lugares (pela fileira dos lugares, porque há dois Banco Maré
+  Alta, e pelos nomes de lote).
+- `story/book.ts`: o capítulo 3 na lista, o Dedé nos contatos, as faixas.
+- `vehicles/specs.ts`: o carro-forte (só em missão, fora do trânsito).
+- `core/Game.ts`: na API de testes, `storyWarpDrive`, a velocidade e o
+  estado de cada carro da história e a fileira em `places()`.
+
+**Como foi verificado:**
+- Tipos e unidade: `tsc` sem erros; 647 testes em 70 arquivos.
+  `chapter3.test.ts` (novo, 13 testes): os dados, os assuntos do Dedé
+  conversados de verdade, os assuntos novos, os lugares no mapa (cada lote
+  existe uma vez; a fileira 0 do Banco Maré Alta é a da avenida da praia),
+  o carro-forte, a ordem das missões e cada missão do começo ao fim, com os
+  dois jeitos do Maré Alta; o fim fala do Vando, do Brandão e do
+  aeroporto. `traffic-drive.test.ts`: as duas rotas do capítulo (lotérica
+  → padaria e banco → Jardim do Alto) chegam a menos de 30 m do destino
+  pelas ruas, por um caminho mais longo que a linha reta, em menos de
+  300 s de jogo; o `warpDrive` põe o carro perto do destino e ele chega
+  freando.
+- Ponta a ponta, em três partes, cada uma num job do CI (commit `cdeca57`,
+  10/12/2026): `story3` 40/40 (A Contadora, A planta, Carro-forte e A
+  equipe), `story3b` 17/17 (o Maré Alta em silêncio, de madrugada) e
+  `story3c` 11/11 (o Maré Alta na marra, de dia).
+- Regressão no mesmo envio: as outras 33 suítes de ponta a ponta do CI
+  passaram (entre elas `story` 68/68, `story2` 52/52, `abertura` 21/21,
+  `online` 68/68, `rua` 26/26, `oeste` 15/15 e `regiao` 17/17).
+- Fotos no perfil Alto em `docs/imagens/v0340-*`, conferidas uma a uma.
+  Duas foram refeitas: a câmera da padaria ficava dentro da copa de uma
+  árvore da calçada, a do carro-forte atrás do letreiro do portão.
+- Desempenho (perfil Alto, build de testes, aqui, medido em 10/12 já com o
+  capítulo 4 no jogo): carregar 146,2 s, 2.737 malhas e 2,46 M de triângulos
+  no total. Seguindo o sedã da Contadora pelas ruas: 205 malhas ativas, 0,84
+  M de triângulos e 2.142 desenhos (no início do jogo são 2.647).
+  No pátio do carro-forte, com os quatro vigilantes: 189 malhas, 0,71 M e
+  1.733 desenhos; logo depois de desistir da missão, 203, 0,72 M e 1.778.
+  Como no capítulo 2, a medida sem a missão ainda tem as pessoas dela (só
+  somem fora da vista), e a do sedã sem a missão (286, 1,08 M e 2.370) é de
+  outro ponto de vista (a câmera parada, não atrás do carro); nenhuma das
+  duas isola o custo da missão.
+
+**Problemas achados (e corrigidos):**
+- **O teste de ponta a ponta não pode seguir os 2,4 km.** No CI, cada
+  segundo de jogo leva 30 a 50 s de relógio: seguir o sedã até o fim
+  levaria horas. O teste segue de verdade por 12 s de jogo a 45 m (e confere
+  os avisos de longe e de perto) e depois usa o atalho de teste
+  (`storyWarpDrive`) para pôr o carro perto do destino. O caminho inteiro
+  é conferido no teste de unidade, com a rede de ruas de verdade.
+- **Carro da história sem rua ficava parado em silêncio.** O caminho do
+  carro procura a faixa mais perto na mesma altura (até 2,2 m). No teste de
+  unidade, com o destino na altura do mar (a Vila Aurora fica no alto), o
+  carro não achava rua e o passo ficaria parado para sempre, sem aviso. No
+  jogo o destino já usa a altura do chão; mesmo assim, o carro sem rua
+  agora avisa no console (os testes pegam).
+- **Falhas do primeiro CI do capítulo 3** (envio da v0.34.0): o
+  carro-forte parado na frente do banco afundava no asfalto e o "E" sumia
+  (correção nos carros na v0.35.0, veja lá); três conferências do teste
+  pediam coisa diferente do jogo e foram ajustadas: o sedã da Contadora
+  pode começar a rota se afastando da padaria (o caminho pelas ruas não é
+  a linha reta), o gerente que foge conta como "fora" da turma no mesmo
+  instante (o teste agora procura quem está fugindo) e o "Pegar a pasta"
+  fica a até 2,2 m do centro do sedã (o teste chegava a 2,6 m). O teste
+  também passou a escrever a situação do jogador (passo, alerta, foco,
+  posição e o carro) em cada falha.
+- **Palavras com gênero** no texto ("pronto" e outras) para o protagonista
+  provisório. O texto foi reescrito, e o teste de gênero passou a olhar
+  também os objetivos.
+
+**Limites:**
+- Os uniformes não mudam a roupa do protagonista (ficam nas falas e no
+  objetivo).
+- O teste de ponta a ponta não segue os 2,4 km inteiros (veja acima).
+- O capítulo 4 ("A serra e o aeroporto") ainda estava sendo escrito (saiu
+  na v0.35.0, abaixo).
+
+### Capítulo 4: A serra e o aeroporto (v0.35.0, 09/12/2026)
+
+O capítulo 4 do roteiro aprovado ("A serra e o aeroporto"), o último da
+história: com o golpe do Maré Alta vazado, o Vando e o Inspetor Brandão
+querem os malotes, e a saída é pelo ar, com a piloto Lia Guedes e o
+bimotor Garça. Cinco missões, com o final com escolha. O texto completo
+(personagens, missões, escolhas e as diferenças em relação ao roteiro) está
+em `docs/design/historia.md`.
+
+**O que mudou para o jogador:**
+- **O capítulo 4 abre quando o capítulo 3 termina.** A faixa do fim do
+  capítulo 3 anuncia o 4, e o Dedé passa a primeira missão.
+- **16. A piloto (Dedé, R$ 800):** entrar no Aeroporto Internacional Baía
+  Serena pelo portão de serviço, expulsar os três cobradores do Vando que
+  estão em cima da Lia, na frente do hangar 2, e falar com ela. Com
+  R$ 5.000 ou mais no bolso, dá para pagar a dívida dela na hora. A Lia
+  vira contato (losango e bate-papo).
+- **17. Transferência (Dona Zélia, R$ 3.000):** o Dedé foi preso (some da
+  calçada da lanchonete). A viatura que leva ele (um sedã com as faixas e o
+  giroflex da polícia) sai da Delegacia Central pelas ruas; alcançar,
+  derrubar os dois policiais da escolta (alerta 3), "Soltar o Dedé",
+  despistar e encontrar ele no sítio.
+- **18. Cerco (Cação, R$ 2.500):** cinco Tubarões armados reviram o Sítio
+  do Durval. Derrubar o cerco, pegar os malotes debaixo do assoalho, jogar
+  na caminhonete velha do sítio (alerta 2) e levar ao Dedé.
+- **19. A serra (Dedé, R$ 4.000):** a blitz do Brandão na descida da serra,
+  duas viaturas atravessadas na Via Expressa Serra-Mar; os policiais abrem
+  fogo (alerta 3). Furar a blitz, despistar e levar os malotes à Lia.
+- **20. O voo (Lia, R$ 40.000):** a escolha final:
+  - **Sumir:** pilotar o Garça, decolar e voar para o mar aberto ao sul do
+    aeroporto (pelo menos 80 m acima do chão ou do mar).
+  - **Dividir:** decolar, passar por cima do quiosque da Dona Zélia (a Lia
+    joga a mochila) e voar para o mar na frente da orla.
+  - **Ficar:** a Lia vai embora no Garça; derrubar os quatro seguranças da
+    Borracharia do Zeca, encarar o Vando (nova escolha) e sentar na cadeira
+    dele. O Vando vai embora de vez.
+  - A faixa do fim do capítulo encerra a história; a cidade continua aberta.
+- **Assuntos novos nos bate-papos** (Lia, Zélia, Cação, Dedé e Vando).
+- **Moreira (capítulo 2):** a camisa de flanela agora é vermelha. A cor
+  antiga, um tijolo claro, parecia pele numa camisa justa: de longe ele
+  parecia sem camisa.
+
+**Como foi feito:**
+- `story/missions.ts`: o passo **voar** (pilotando o avião da missão, passar
+  perto do alvo a uma altura mínima; se o avião cai ou some, falha), os
+  contatos fora do lugar durante a missão (`away`, o Dedé preso), os que vão
+  embora de vez (`gone`, a Lia e o Vando), a viatura (`police`), o avião da
+  missão (`plane`) e as turmas que abrem fogo quando o passo começa (`fire`,
+  a blitz).
+- `story/Story.ts`: liga tudo; o avião da missão é o que está parado na
+  vaga (não cria outro).
+- `air/AircraftSystem.ts` e `core/Game.ts`: se o Garça da vaga foi largado
+  longe ou caiu, ele volta inteiro para a vaga quando a missão precisa dele
+  (`bringHome`); só não volta se um amigo do online estiver pilotando.
+- `police/Police.ts`: a pintura da polícia num carro da história.
+- `world/regiao/bairros.ts`: os prédios públicos (delegacias, hospitais e
+  presídio) têm nome de lote, para as missões apontarem para eles.
+- `story/chapter4.ts` (novo): o capítulo inteiro em dados.
+- `story/book.ts`: o capítulo 4 na lista, a Lia nos contatos, as faixas.
+
+**Como foi verificado:**
+- Tipos e unidade: `tsc` sem erros; 670 testes em 71 arquivos (4 novos
+  para as cercas na ladeira; 2 para o concreto dos pátios: a malha do chão
+  e o concreto de 2,5 a 20 cm acima dela em todos os pátios).
+  `chapter4.test.ts` (novo): os dados, as escolhas, os assuntos novos, os
+  lugares no mapa e cada missão do começo ao fim, com os três finais;
+  `missions.test.ts`: o passo voar, `away`, `gone` e `fire`.
+- Ponta a ponta, em quatro partes, cada uma num job do CI (commit `cdeca57`,
+  10/12/2026): `story4` 22/22 (A piloto e Transferência), `story4b` 21/21
+  (Cerco e A serra), `story4c` 14/14 (o voo, finais "sumir" e "dividir") e
+  `story4d` 11/11 (o final "ficar"). Depois das correções do Vando, dos
+  pátios e do degrau (achadas nas fotos), rodados de novo aqui na versão
+  corrigida: o final "ficar" 11/11 (agora conferindo o Vando em cena),
+  `regiao` 17/17 e `oeste` 15/15; o CI do envio final roda tudo de novo.
+- Regressão no mesmo envio: as outras 33 suítes de ponta a ponta do CI
+  passaram (entre elas `story` 68/68, `story2` 52/52, `story3` 40/40,
+  `online` 68/68, `aviao` 17/17, `heli` 25/25 e `chase` 16/16).
+- Fotos no perfil Alto em `docs/imagens/v0350-*`, conferidas uma a uma.
+  Refeitas: a da blitz (a caminhonete vinha pela contramão) e a do Vando
+  (ele tinha fugido; ver os achados abaixo).
+- Desempenho (perfil Alto, build de testes, aqui, 10/12): carregar 138,4 s,
+  2.737 malhas e 2,46 M de triângulos no total. No hangar 2, com a Lia, os
+  três cobradores e o Garça: 87 malhas ativas, 0,62 M de triângulos e 1.297
+  desenhos. Na blitz da serra, de dentro da caminhonete a 26 m: 331 malhas,
+  0,96 M e 1.927 desenhos; logo depois de desistir da missão, 246, 0,86 M e
+  1.790. A diferença (85 malhas, 0,1 M de triângulos e 137 desenhos) é o que
+  a missão põe na estrada, as duas viaturas. As pessoas da missão continuam
+  na medida sem ela (só somem fora da vista), então o custo delas não
+  aparece nessas comparações. A primeira medida do hangar saiu sem a missão
+  em cena: o script de medida teleportava para um ponto antigo e a missão
+  não passava do primeiro passo; agora ele segue o caminho do teste de
+  ponta a ponta e para com erro se a missão não andar.
+
+**Problemas achados (e corrigidos):**
+- **Missão 20 impossível com o Garça largado longe.** Se o jogador tinha
+  pegado o Garça antes e deixado em outro lugar (ou derrubado), a missão
+  não achava avião na vaga. Agora ele volta inteiro para a vaga; o teste de
+  ponta a ponta confere isso.
+- **Avião batendo em prédio no teste do "dividir".** A primeira perna do
+  voo, a 100 m, raspava nos prédios da orla; subiu para 140 m.
+- **Moreira parecia sem camisa** (veja acima).
+- **Carro estacionado afundando no asfalto (todos os carros).** Um carro
+  que ninguém dirige volta a ser "estacionado" (corpo cinemático, mais leve
+  para a física) quando fica lento. A conta olhava só a velocidade para a
+  frente: no balanço da suspensão, logo depois de o jogador descer, o carro
+  estacionava ainda com um resto de velocidade para baixo, e um corpo
+  cinemático segue andando com a velocidade que tem, atravessando o chão.
+  No CI, o carro-forte do capítulo 3 parado na frente do banco foi parar a
+  3 m debaixo do asfalto, longe demais para o "E" (as partes 3b e 3c
+  falhavam). Agora o carro só estaciona com a velocidade toda (de lado,
+  para baixo e de giro) quase zero, e a velocidade é zerada quando
+  estaciona. Uma sonda no mesmo lugar: antes, o carro-forte descia de
+  0,13 m para −3,15 m em 50 s; depois, fica em 0,2 m por 45 s, estacionado
+  e parado.
+- **Testes que pediam coisa diferente do jogo.** A Dona Zélia não passa
+  missão com alerta (o teste agora despista antes); o "E" de um carro da
+  história é a até 2,2 m do centro do carro, e o teste chegava a 2,6 m pelos
+  eixos do mundo (agora chega dos dois lados do carro, a 1,9 m, girado com
+  ele); o Dedé solto sai andando pelos becos assim que o passo de despistar
+  começa (o teste confere que ele existe, vivo, e se afasta); a lista de
+  contatos do começo já tem o Dedé e a Lia (só passam missão depois).
+- **Falhas do primeiro CI do capítulo 4** (envio da v0.35.0):
+  - **O gerente da "A planta" (capítulo 3) era atropelado pelo próprio
+    sedã.** Ele aparecia ao lado do carro ainda freando, a 0,7 m, de
+    dentro da lataria. Agora quem desce de um carro da história espera o
+    carro parar e sai pela porta do motorista, girado com o carro (no
+    teste, o gerente foge a 21 m do sedã).
+  - **Parede invisível nas cercas da ladeira.** No cerco do Sítio do
+    Durval, os cinco homens do Vando paravam a 16 m e não atiravam em 40 s
+    de jogo. Uma sonda mediu a linha de visão de cada um até o jogador em
+    quatro alturas (1,2 m a 2,2 m): todas barradas a menos de 1,6 m do
+    jogador, onde só há uma cerca de 1,25 m. A colisão de cada lado da
+    cerca era uma caixa só, do ponto mais baixo do chão até 1,25 m acima
+    do mais alto; ali o chão sobe 1,35 m ao longo da cerca, e a caixa
+    chegava a 2,6 m do chão do lado de baixo. Agora a colisão vem em
+    trechos que acompanham o chão (`fenceRuns`, com teste de unidade):
+    um trecho fecha quando o chão dele varia mais de 15 cm. O mesmo vale
+    para a cerca de grade dos galpões (2,2 m).
+  - **Quem atira procurava só o peito.** Com o peito atrás de uma mureta
+    ou de um capô e a cabeça de fora, o jogador ficava invisível. Agora,
+    com o peito coberto, procuram os ombros (1,45 m) e miram ali. Vale
+    para polícia, facções e os homens da história.
+  - **A carcaça de um carro que explodiu não escorrega mais** (efeito da
+    correção do carro estacionado): no teste de dano, o carro novo da
+    seção 7 nascia em cima da carcaça da seção 4 e pegava fogo. O teste
+    agora procura um trecho livre da rua.
+  - **A mureta do meio da Via Expressa Serra-Mar.** O teste levava a
+    caminhonete para o eixo da via, em cima da mureta: ela era jogada para
+    o alto e pegava fogo. Agora o teste a deixa na faixa da direita.
+  - Conferências do teste que pediam coisa diferente do jogo: com a
+    polícia atrás, o objetivo diz "Despiste a polícia antes da entrega" (o
+    portão de serviço só aparece depois); o Dedé do hangar só aparece com
+    o jogador por perto (o teste ia do portão direto para a conversa); o
+    avião da história sai da lista da missão quando ela acaba (o teste
+    agora procura o avião na lista geral); depois do capítulo 3 sobra o
+    capítulo 4 ("A piloto"), e não mais nada.
+- **Achados nas fotos** (o que o teste não via):
+  - **O Vando fugia antes da conversa final.** A foto da cena mostrava só
+    o jogador e a parede do fundo da borracharia. Uma sonda achou o Vando a
+    15 m, no estado "fugir", e a conversa sem ninguém em cena (parceiro
+    vazio, sem câmera de cinema): o barulho dos tiros e das mortes dos
+    seguranças assustava quem estava perto, e ele era gente "parada" da
+    história como qualquer pedestre. Agora quem espera o jogador numa missão
+    (turma "parado") não foge do barulho em volta; se for ele a apanhar,
+    reage como antes. A conferência da conversa no teste aceitava até a
+    narração sem o Vando; agora pede o Vando de parceiro, a câmera de cinema
+    e ele no lugar (não fugiu).
+  - **A terra aparecia por cima do piso da borracharia.** O concreto dos
+    pátios da zona industrial era um plano só, com a inclinação do bairro;
+    perto da rua o relevo fica plano na altura dela. Medindo os 18 pátios
+    (galpões, fábricas, depósitos e a borracharia), o chão ficava de 1,5 m
+    abaixo a 0,7 m acima do concreto; nem um plano ajustado ao chão serve
+    (sobra até 1,5 m). Agora o concreto é uma malha de até 2 m que acompanha
+    o chão, 15 cm acima dele. "O chão" é a malha do relevo (vértices a cada
+    10 m), que é o que se vê e o que a física usa; entre os vértices ela não
+    coincide com o relevo calculado. Com 10 cm, onde a malha dobra, o concreto
+    passava até 2,5 cm por baixo dela; com 15 cm fica de 2,5 a 20 cm acima. Um
+    teste de unidade confere isso a cada 50 cm em todos os pátios.
+  - **Degrau de 1,6 m no meio da borracharia.** A sonda achou o relevo
+    pulando de 4,9 m para 6,4 m em 25 cm: ali se encontram as faixas planas
+    de duas ruas (a da indústria e a da usina) em alturas diferentes, e valia
+    só a da rua "mais por dentro". Medindo o mapa todo (a cada 3 m, perto das
+    ruas), eram 248 pontos com salto de mais de 0,5 m em 25 cm; na indústria,
+    a borracharia (1,6 m) e mais três pátios (0,7 m). Agora, no acostamento
+    de duas ruas, as duas alturas se misturam, com peso que vai a zero na
+    borda da faixa de cada uma; no asfalto e na calçada continua valendo a
+    rua. Os três pátios caíram para 3 cm. Sobra um canto: onde as duas faixas
+    terminam no mesmo ponto, a mistura muda depressa (1,3 m em 25 cm junto da
+    borracharia), e no mapa todo os pontos caíram só de 248 para 228. Os
+    outros 228 não foram investigados um a um: parte fica em encosta muito
+    íngreme ou na beira da areia, que podem não ser esse caso. Fica nos
+    limites.
+  - Câmeras das fotos: a da padaria ficava dentro da copa de uma árvore da
+    calçada, a do carro-forte atrás do letreiro do portão.
+
+**Limites:**
+- A escolha de pagar a dívida da Lia e a do Vando no final "ficar" ficam
+  gravadas, mas por enquanto só mudam as falas.
+- Relevo: no canto onde as faixas planas de duas ruas em alturas diferentes
+  terminam juntas, o relevo ainda sobe de uma vez (até ~1,3 m em 25 cm, junto
+  da borracharia). A malha do chão (10 m) suaviza o que se vê; tirar de vez
+  pede rever a conta do relevo perto das ruas (deixar o acostamento um pouco
+  menos plano), o que mexe no mapa todo.
+- No final "dividir", a mochila não cai de verdade: a Lia fala que jogou.
+- O teste de ponta a ponta usa atalhos de teste para o táxi do avião até a
+  cabeceira e para levar carros até o destino; o voo em si é pilotado pelo
+  teste (um piloto automático com as mesmas teclas do jogador).
 
 ### Próximas entregas: pedidos de 04/12/2026
 

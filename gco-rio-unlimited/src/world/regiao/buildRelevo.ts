@@ -11,6 +11,7 @@ import { TERRAIN_GRID, terrainNormal } from "../favela/terrain";
 import { HILL_TINT } from "../favela/buildFavela";
 import { createNoise2 } from "./ruido";
 import { LAGOA_BANK, lagoaDist, lagoaE } from "./plano";
+import { RELIEF_FINE } from "./malhaRelevo";
 import { SHOULDER_FLAT } from "./rede";
 import type { Region } from "./regiao";
 import { PRAIA } from "../orla/praia";
@@ -25,7 +26,7 @@ import { PRAIA } from "../orla/praia";
  */
 
 /** Área com a grade fina (m). Fora dela os vértices vão se espaçando. */
-const FINE = { x0: -1400, x1: 1400, z0: TERRAIN_GRID.z0 - 340, z1: 1200 } as const;
+const FINE = RELIEF_FINE;
 /** Até onde vai o relevo (horizonte). No oeste vai mais longe: o aeroporto fica lá. */
 const FAR = { x: 3200, xWest: 5600, z: 3400 } as const;
 /**

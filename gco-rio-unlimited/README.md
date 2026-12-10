@@ -100,11 +100,38 @@ a primeira missão). São cinco missões novas:
   enxergavam o jogador pelo peito. Com o peito atrás de uma mureta ou de um
   capô, mesmo com a cabeça de fora, o jogador ficava invisível para eles.
   Agora, com o peito coberto, eles miram nos ombros.
+- **Correção (o Vando no fim):** no final "ficar", o barulho do tiroteio com
+  os seguranças fazia o Vando sair correndo do fundo da borracharia, e a
+  conversa final acontecia sem ele em cena. Agora quem espera o jogador numa
+  missão (o Vando, o Dedé na varanda) não foge do barulho em volta. Se for ele
+  mesmo a apanhar, reage como qualquer um.
+- **Correção (chão dos pátios):** o concreto dos pátios da zona industrial
+  (galpões, fábricas, depósitos e a Borracharia do Zeca) era um plano só,
+  inclinado como o bairro. Perto das ruas o chão fica plano na altura delas,
+  então o concreto ficava até 0,7 m enterrado (a terra aparecia por cima do
+  piso, no fundo da borracharia) ou até 1,5 m acima do chão. Agora ele
+  acompanha o chão, como uma laje de 15 cm.
+- **Correção (degrau entre duas ruas):** onde as faixas planas de duas ruas
+  em alturas diferentes se encontravam, o relevo dava um degrau seco, de até
+  1,6 m no meio da borracharia e de 0,7 m em três pátios da indústria. Agora
+  as duas se misturam numa rampa. Sobra um pedaço íngreme só no canto onde as
+  duas faixas terminam juntas (ver Limites).
 - **Limites:** depois do "sumir" e do "dividir", o jogo continua com o
   jogador pilotando o Garça sobre o mar (a cidade continua aberta); a
   mochila da Dona Zélia não cai de verdade (só nas falas). As escolhas de
   pagar a dívida da Lia e do que dizer ao Vando ficam gravadas, mas por
-  enquanto só mudam as falas da cena.
+  enquanto só mudam as falas da cena. No canto onde terminam juntas as faixas
+  planas de duas ruas em alturas diferentes o relevo ainda sobe de uma vez
+  (até ~1,3 m em 25 cm no pior ponto, junto da borracharia); a malha do chão,
+  de 10 m, suaviza o que se vê, e o concreto do pátio passa por cima.
+
+![A piloto: a Lia, os três cobradores e o Garça na frente do hangar 2 (v0.35.0)](docs/imagens/v0350-1-hangar.jpg)
+![Transferência: a viatura pelas ruas (v0.35.0)](docs/imagens/v0350-2-viatura.jpg)
+![Transferência: a escolta armada do lado da viatura parada (v0.35.0)](docs/imagens/v0350-3-escolta.jpg)
+![Cerco: os homens do Vando no sítio (v0.35.0)](docs/imagens/v0350-4-cerco.jpg)
+![A serra: a blitz do Brandão, vista de trás da caminhonete (v0.35.0)](docs/imagens/v0350-5-blitz.jpg)
+![Final "sumir": o Garça no ar, saindo da cidade para o mar (v0.35.0)](docs/imagens/v0350-6-voo.jpg)
+![Final "ficar": a conversa com o Vando no fundo da borracharia (v0.35.0)](docs/imagens/v0350-7-vando.jpg)
 
 **v0.34.0 (09/12/2026), capítulo 3 da história, "Centro Antigo":** o
 golpe no cofre do Vando. Abre quando o capítulo 2 termina (a Dona Zélia
@@ -132,7 +159,16 @@ passa a ter missão). São cinco missões novas:
   renda o caixa de dia e segure o banco 30 s com a polícia em peso. Nos
   dois, fuja de carro-forte até o sítio. Fim do capítulo 3.
 - **Limites:** os uniformes ainda não mudam a roupa; o capítulo 4 ("A serra
-  e o aeroporto") ainda está sendo escrito.
+  e o aeroporto") ainda estava sendo escrito (saiu na v0.35.0).
+
+![A Contadora: o sedã cinza pelas ruas do Centro Antigo (v0.34.0)](docs/imagens/v0340-1-seguir.jpg)
+![A Contadora: o encontro na Padaria Aurora (v0.34.0)](docs/imagens/v0340-2-padaria.jpg)
+![A planta: o gerente pula do sedã e foge a pé (v0.34.0)](docs/imagens/v0340-3-gerente.jpg)
+![O carro-forte e os vigilantes no pátio da Logística Maré Alta (v0.34.0)](docs/imagens/v0340-4-carro-forte.jpg)
+![A equipe: a conversa com o Dedé na varanda do sítio (v0.34.0)](docs/imagens/v0340-5-planta.jpg)
+![Maré Alta em silêncio: o carro-forte na frente do banco, de madrugada (v0.34.0)](docs/imagens/v0340-6-banco-madrugada.jpg)
+![Maré Alta em silêncio: o Dedé abrindo o cofre (v0.34.0)](docs/imagens/v0340-7-cofre.jpg)
+![Maré Alta na marra: rendendo o caixa do banco (v0.34.0)](docs/imagens/v0340-8-marra.jpg)
 
 **v0.33.1 (06/12/2026), avião no celular:** decolar e subir ficou fácil.
 - **Antes**, no celular, o analógico para cima no chão só acelerava: o nariz

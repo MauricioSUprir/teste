@@ -196,6 +196,12 @@ export class Person implements Target {
   readonly temper: number;
   /** Dentro de uma loja: não sai do lugar; com medo, se abaixa (ou fica encolhido na cadeira). */
   inside = false;
+  /**
+   * Gente da história esperando o jogador numa missão (turma "parado", ex.: o
+   * Vando sentado no fundo da borracharia): não foge do barulho de tiro ou de
+   * briga em volta. Se for ela a apanhar, reage como qualquer um.
+   */
+  steady = false;
   private homeYaw = 0;
   /** Segundos que ainda fica abaixado de medo. */
   cower = 0;
@@ -1391,6 +1397,7 @@ export class PeopleSystem {
   /** Tiro ou briga: quem estiver perto foge. */
   alarm(p: Vector3, radius: number): void {
     for (const person of this.people) {
+      if (person.steady) continue;
       if (Vector3.Distance(person.feet, p) < radius) person.scare(p);
     }
   }

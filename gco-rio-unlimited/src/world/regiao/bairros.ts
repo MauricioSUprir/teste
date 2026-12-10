@@ -506,6 +506,43 @@ export function sitioHouse(l: Pick<Lot, "seed" | "w" | "d">, r = createRng(l.see
   return { w, dd, hx, front, gate };
 }
 
+/** Pátios de concreto (v0.35.0): lado máximo do quadrado da malha (m) e altura da laje acima do chão (m). */
+export const YARD_CELL = 2;
+export const YARD_LIFT = 0.15;
+
+/**
+ * Retângulo do pátio de concreto no sistema do lote (x para a direita, z para
+ * a frente, a rua), ou null nos tipos sem pátio: nos galpões e fábricas, só a
+ * frente (entre a fachada e a calçada); nos depósitos e na borracharia, o lote
+ * inteiro até a calçada.
+ */
+export function yardRect(l: Pick<Lot, "kind" | "w" | "d">): { x0: number; x1: number; z0: number; z1: number } | null {
+  const hw = l.w / 2;
+  const hd = l.d / 2;
+  switch (l.kind) {
+    case "galpao":
+    case "fabrica":
+      return { x0: -hw, x1: hw, z0: hd, z1: hd + setbackOf(l.kind) };
+    case "deposito":
+    case "borracharia":
+      return { x0: -hw, x1: hw, z0: -hd, z1: hd + setbackOf(l.kind) };
+    default:
+      return null;
+  }
+}
+
+/**
+ * Pontos (no sistema do lote) da malha do concreto de um pátio: `nx` × `nz`
+ * quadrados de até `cell` m. Cada vértice fica `YARD_LIFT` acima do relevo
+ * (ver buildOeste): o concreto acompanha o chão, que perto da rua fica plano
+ * na altura dela e mais para dentro sobe ou desce com o bairro.
+ */
+export function yardGrid(r: { x0: number; x1: number; z0: number; z1: number }, cell = YARD_CELL): { nx: number; nz: number; lx: (i: number) => number; lz: (k: number) => number } {
+  const nx = Math.max(1, Math.ceil((r.x1 - r.x0) / cell - 1e-9));
+  const nz = Math.max(1, Math.ceil((r.z1 - r.z0) / cell - 1e-9));
+  return { nx, nz, lx: (i) => r.x0 + ((r.x1 - r.x0) * i) / nx, lz: (k) => r.z0 + ((r.z1 - r.z0) * k) / nz };
+}
+
 /**
  * Trechos da colisão de uma cerca no chão inclinado (v0.35.0). `ys` é o chão
  * em pontos igualmente espaçados ao longo da cerca; devolve pares [início,

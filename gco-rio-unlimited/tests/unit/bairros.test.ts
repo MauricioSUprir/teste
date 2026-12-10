@@ -2,8 +2,9 @@ import { describe, expect, it } from "vitest";
 import { createOrlaLayout } from "../../src/world/orla/layout";
 import { createRegion } from "../../src/world/regiao/regiao";
 import { DISTRICTS } from "../../src/world/regiao/plano";
-import { CIVIC_PLANS, SITE_PLANS, createDistrictLots, fenceRuns, lotCorners, lotsOverlap, withYard } from "../../src/world/regiao/bairros";
-import { PATIO } from "../../src/world/regiao/buildBairros";
+import { CIVIC_PLANS, SITE_PLANS, YARD_LIFT, createDistrictLots, fenceRuns, lotCorners, lotsOverlap, withYard, yardGrid, yardRect } from "../../src/world/regiao/bairros";
+import { Frame, PATIO } from "../../src/world/regiao/buildBairros";
+import { RELIEF_FINE, reliefMeshHeight } from "../../src/world/regiao/malhaRelevo";
 
 describe("lotes dos bairros novos", () => {
   const layout = createOrlaLayout(2026);
@@ -188,4 +189,69 @@ describe("colisão das cercas no chão inclinado (v0.35.0)", () => {
     expect(fenceRuns([5])).toEqual([]);
     expect(fenceRuns([5, 9])).toEqual([[0, 1]]);
   });
+});
+
+describe("pátios de concreto (v0.35.0)", () => {
+  const layout = createOrlaLayout(2026);
+  const region = createRegion(layout);
+  const lots = createDistrictLots(region.net, layout.seed);
+  const yards = lots.map((l) => ({ l, r: yardRect(l) })).filter((y) => y.r);
+  /** O chão que se vê e que a física usa (malha de 10 m do relevo). */
+  const ground = (x: number, z: number) => reliefMeshHeight(region.height, x, z);
+
+  it("a malha do relevo passa pelos vértices da grade e é plana entre eles", () => {
+    for (const [x, z] of [[RELIEF_FINE.x0 + 1200, RELIEF_FINE.z0 + 800], [-1120, 456], [-1180, 500]] as const) {
+      const x0 = RELIEF_FINE.x0 + Math.floor((x - RELIEF_FINE.x0) / 10) * 10;
+      const z0 = RELIEF_FINE.z0 + Math.floor((z - RELIEF_FINE.z0) / 10) * 10;
+      for (const [a, b] of [[0, 0], [10, 0], [0, 10], [10, 10]]) expect(ground(x0 + a, z0 + b)).toBeCloseTo(region.height(x0 + a, z0 + b), 6);
+      // no meio da diagonal (x1, z0)–(x0, z1) vale a média das duas pontas
+      expect(ground(x0 + 5, z0 + 5)).toBeCloseTo((region.height(x0 + 10, z0) + region.height(x0, z0 + 10)) / 2, 6);
+    }
+  });
+
+  it("o concreto acompanha o chão: não fica enterrado nem solto em nenhum ponto do pátio", () => {
+    // antes era um plano só por bairro: a terra passava até 0,7 m por cima do piso (fundo da
+    // Borracharia do Zeca) e noutros pátios o piso ficava até 1,5 m acima do chão
+    expect(yards.length).toBeGreaterThan(10);
+    expect(yards.some((y) => y.l.kind === "borracharia")).toBe(true);
+    let lo = Infinity;
+    let hi = -Infinity;
+    for (const { l, r } of yards) {
+      const F = new Frame(l.x, l.z, l.yaw);
+      const g = yardGrid(r!);
+      const hv: number[][] = [];
+      for (let k = 0; k <= g.nz; k++) {
+        hv.push([]);
+        for (let i = 0; i <= g.nx; i++) {
+          const p = F.p(g.lx(i), 0, g.lz(k));
+          hv[k]!.push(ground(p[0], p[2]) + YARD_LIFT);
+        }
+      }
+      const h = (i: number, k: number) => hv[k]![i]!;
+      const cw = (r!.x1 - r!.x0) / g.nx;
+      const cd = (r!.z1 - r!.z0) / g.nz;
+      expect(cw).toBeLessThanOrEqual(2 + 1e-9);
+      expect(cd).toBeLessThanOrEqual(2 + 1e-9);
+      for (let lx = r!.x0; lx <= r!.x1 + 1e-9; lx += 0.5) {
+        for (let lz = r!.z0; lz <= r!.z1 + 1e-9; lz += 0.5) {
+          const i = Math.min(g.nx - 1, Math.floor((lx - r!.x0) / cw));
+          const k = Math.min(g.nz - 1, Math.floor((lz - r!.z0) / cd));
+          const u = (lx - g.lx(i)) / cw;
+          const v = (lz - g.lz(k)) / cd;
+          const [h0, h1, h2, h3] = [h(i, k), h(i + 1, k), h(i + 1, k + 1), h(i, k + 1)];
+          // as duas diagonais possíveis do quadrado: vale a mais baixa
+          const a = u >= v ? h0 + u * (h1 - h0) + v * (h2 - h1) : h0 + v * (h3 - h0) + u * (h2 - h3);
+          const b = u + v <= 1 ? h0 + u * (h1 - h0) + v * (h3 - h0) : h2 + (1 - u) * (h3 - h2) + (1 - v) * (h1 - h2);
+          const p = F.p(lx, 0, lz);
+          const gap = Math.min(a, b) - ground(p[0], p[2]);
+          lo = Math.min(lo, gap);
+          hi = Math.max(hi, gap);
+          expect(gap, `${l.kind} ${l.id} (${lx.toFixed(2)}, ${lz.toFixed(2)})`).toBeGreaterThan(0.02);
+          expect(gap, `${l.kind} ${l.id} (${lx.toFixed(2)}, ${lz.toFixed(2)})`).toBeLessThan(0.25);
+        }
+      }
+    }
+    expect(lo).toBeLessThanOrEqual(YARD_LIFT + 1e-6);
+    expect(hi).toBeGreaterThanOrEqual(YARD_LIFT - 1e-6);
+  }, 60_000);
 });

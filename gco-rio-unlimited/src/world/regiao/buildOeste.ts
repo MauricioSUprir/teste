@@ -9,9 +9,10 @@ import { ROOF_TILE_M } from "../favela/textures";
 import { LIGHT_COLORS } from "../orla/cityLights";
 import type { OrlaKit } from "../orla/kit";
 import { canvasTexture } from "../orla/textures";
-import { DEPOSITOS, type Lot, fenceRuns, setbackOf, sitioHouse } from "./bairros";
+import { DEPOSITOS, type Lot, YARD_LIFT, fenceRuns, sitioHouse, yardGrid, yardRect } from "./bairros";
 import { Frame, type TreeSpot, gable, lbox, slope, wall } from "./buildBairros";
-import { DISTRICTS, type DistrictSpec, districtY } from "./plano";
+import { reliefMeshHeight } from "./malhaRelevo";
+import { DISTRICTS, type DistrictSpec } from "./plano";
 import type { Region } from "./regiao";
 import { TELHA_M } from "./texturas";
 
@@ -61,6 +62,7 @@ export interface OesteCtx {
 
 type RGB3 = readonly [number, number, number];
 const c4 = (c: RGB3, k = 1): RGBA => [c[0] * k, c[1] * k, c[2] * k, 1];
+
 
 /** Chapa dos galpões: cinza claro, azul, verde, bege, branco e vermelho óxido. */
 const GALPAO: readonly RGB3[] = [
@@ -187,28 +189,56 @@ export function buildOeste(ctx: OesteCtx, lots: readonly Lot[]): { buildings: nu
     return h;
   };
 
-  // ---- pátios: concreto na altura da calçada, seguindo a ladeira do bairro (é chão da física) ----
+  // ---- pátios: concreto em cima do relevo (é chão da física) ----
   const yards = new Map<string, Geo>();
-  const yard = (D: DistrictSpec, F: Frame, x0: number, x1: number, z0: number, z1: number) => {
+  const yard = (D: DistrictSpec, F: Frame, l: Lot) => {
+    const rect = yardRect(l);
+    if (!rect) return;
     let g = yards.get(D.id);
     if (!g) yards.set(D.id, (g = new Geo()));
-    const at = (lx: number, lz: number): V3 => {
-      const p = F.p(lx, 0, lz);
-      return [p[0], districtY(D, p[2]) + 0.16, p[2]];
-    };
-    const q = [at(x0, z0), at(x1, z0), at(x1, z1), at(x0, z1)];
-    g.quad(q[0]!, q[1]!, q[2]!, q[3]!, [0, 1, 0], q.flatMap((p) => [p[0], p[2]]));
-    // saia em volta (desce abaixo do terreno: não aparece fresta na ladeira)
-    for (let i = 0; i < 4; i++) {
-      const a = q[i]!;
-      const b = q[(i + 1) % 4]!;
-      const n = F.dir(...([[0, -1], [1, 0], [0, 1], [-1, 0]][i] as [number, number]));
-      const L = Math.hypot(b[0] - a[0], b[2] - a[2]);
-      g.quad(a, b, [b[0], b[1] - 0.9, b[2]], [a[0], a[1] - 0.9, a[2]], n, [0, 0, L, 0, L, 0.9, 0, 0.9]);
+    // malha de até 2 m que acompanha o chão (v0.35.0): a malha do relevo, que é o que se
+    // vê e o que a física usa. Perto da rua o chão fica plano na altura dela, mais para
+    // dentro sobe ou desce com o bairro. Antes o concreto era um plano só (o do bairro) e
+    // ficava até 0,7 m enterrado (a terra aparecia por cima do piso, no fundo da
+    // Borracharia do Zeca) ou até 1,5 m acima do chão.
+    const { nx, nz, lx, lz } = yardGrid(rect);
+    const v: V3[][] = [];
+    for (let k = 0; k <= nz; k++) {
+      const row: V3[] = [];
+      for (let i = 0; i <= nx; i++) {
+        const p = F.p(lx(i), 0, lz(k));
+        row.push([p[0], reliefMeshHeight(region.height, p[0], p[2]) + YARD_LIFT, p[2]]);
+      }
+      v.push(row);
     }
+    for (let k = 0; k < nz; k++) {
+      for (let i = 0; i < nx; i++) {
+        const q = [v[k]![i]!, v[k]![i + 1]!, v[k + 1]![i + 1]!, v[k + 1]![i]!];
+        g.quad(q[0]!, q[1]!, q[2]!, q[3]!, [0, 1, 0], q.flatMap((p) => [p[0], p[2]]));
+      }
+    }
+    // saia em volta (desce abaixo do terreno: não aparece fresta na beira)
+    const sides: V3[][] = [
+      v[0]!,
+      v.map((row) => row[nx]!),
+      [...v[nz]!].reverse(),
+      v.map((row) => row[0]!).reverse(),
+    ];
+    sides.forEach((side, s) => {
+      const n = F.dir(...([[0, -1], [1, 0], [0, 1], [-1, 0]][s] as [number, number]));
+      for (let j = 0; j + 1 < side.length; j++) {
+        const a = side[j]!;
+        const b = side[j + 1]!;
+        const L = Math.hypot(b[0] - a[0], b[2] - a[2]);
+        g.quad(a, b, [b[0], b[1] - 0.9, b[2]], [a[0], a[1] - 0.9, a[2]], n, [0, 0, L, 0, L, 0.9, 0, 0.9]);
+      }
+    });
   };
   /** Altura do pátio num ponto local (a mesma conta do concreto). */
-  const yardY = (D: DistrictSpec, F: Frame, lx: number, lz: number) => districtY(D, F.p(lx, 0, lz)[2]) + 0.16;
+  const yardY = (F: Frame, lx: number, lz: number) => {
+    const p = F.p(lx, 0, lz);
+    return reliefMeshHeight(region.height, p[0], p[2]) + YARD_LIFT;
+  };
 
   let built = 0;
 
@@ -284,7 +314,7 @@ export function buildOeste(ctx: OesteCtx, lots: readonly Lot[]): { buildings: nu
       gable(ch, F, -hw, zb, -hw, za, top, -hw, top + rise, zb, [0, 0, t, rise], color);
     }
     solid(F, base, top + rise, l.w, l.d);
-    if (D) yard(D, F, -hw, hw, hd, hd + setbackOf("galpao"));
+    if (D) yard(D, F, l);
   };
 
   // ----------------------------------------------------------- fábricas
@@ -384,7 +414,7 @@ export function buildOeste(ctx: OesteCtx, lots: readonly Lot[]): { buildings: nu
       met.beam(F.p(tx - 2.6, l.y + 6, tz), F.p(x1 + 0.1, l.y + 6, tz), 0.5, [0.72, 0.62, 0.22, 1]);
     }
     met.beam(F.p(x1 + 0.7, l.y + 4.5, -hd + 2), F.p(x1 + 0.7, l.y + 4.5, -hd + 4 + (nTank - 1) * 7.5 + 2), 0.36, [0.8, 0.8, 0.8, 1]);
-    if (D) yard(D, F, -hw, hw, hd, hd + setbackOf("fabrica"));
+    if (D) yard(D, F, l);
   };
 
   // ------------------------------------------- depósitos de contêineres
@@ -397,8 +427,8 @@ export function buildOeste(ctx: OesteCtx, lots: readonly Lot[]): { buildings: nu
     const hd = l.d / 2;
     const ch = G(d, mats.chapa);
     const met = G(d, mats.metal);
-    yard(D, F, -hw, hw, -hd, hd + setbackOf("deposito"));
-    const Y = (lx: number, lz: number) => yardY(D, F, lx, lz);
+    yard(D, F, l);
+    const Y = (lx: number, lz: number) => yardY(F, lx, lz);
     // pilhas de contêineres (12,2 m ao longo do fundo) dos dois lados do corredor do meio
     const aisle = 6;
     const zFront = hd - 12;
@@ -707,7 +737,7 @@ export function buildOeste(ctx: OesteCtx, lots: readonly Lot[]): { buildings: nu
     const hF = 4.6;
     const hB = 3.8;
     const base = Math.min(l.y, l.ground) - 1.4;
-    if (D) yard(D, F, -hw, hw, -hd, hd + setbackOf("borracharia"));
+    if (D) yard(D, F, l);
     // paredes dos fundos e dos lados (pintadas), frente aberta
     lbox(cim, F, 0, base, -hd + 0.12, l.w, l.y + hB - base, 0.24, yellow);
     for (const s of [-1, 1]) {
@@ -741,12 +771,12 @@ export function buildOeste(ctx: OesteCtx, lots: readonly Lot[]): { buildings: nu
     ];
     for (const [px, pz] of piles) {
       const p = F.p(px, 0, pz);
-      const y = yardY(D!, F, px, pz);
+      const y = yardY(F, px, pz);
       const n = r.int(3, 7);
       for (let k = 0; k < n; k++) pneus.prism(p[0] + r.range(-0.04, 0.04), y + k * 0.23, p[2] + r.range(-0.04, 0.04), 0.34, 0.22, 10);
       collision.addCylinder(new Vector3(p[0], y, p[2]), n * 0.23, 0.36);
     }
-    const cy = yardY(D!, F, hw - 1.4, -hd + 1.2);
+    const cy = yardY(F, hw - 1.4, -hd + 1.2);
     lbox(cim, F, hw - 1.4, cy, -hd + 1.2, 1.2, 0.9, 0.6, [0.78, 0.14, 0.1, 1]);
     const cp = F.p(hw - 1.4, 0, -hd + 1.2);
     met.prism(cp[0], cy + 0.9, cp[2], 0.28, 0.9, 8, [0.78, 0.14, 0.1, 1]);
