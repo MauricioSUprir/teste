@@ -4,9 +4,14 @@ import type { GameEvents } from "../core/events";
 import { createRng } from "../core/math";
 import { styledLook } from "../characters/styles";
 import type { Person, PeopleSystem } from "../npc/People";
+import type { Vehicle } from "../vehicles/Vehicle";
+import type { Look } from "../characters/looks";
 import {
+  CARJACK,
   HOLDUP,
   STREET,
+  type Carjack,
+  type CarjackEvent,
   type Holdup,
   type HoldupEvent,
   type StreetFight,
@@ -40,7 +45,35 @@ import {
   robberyText,
   selfDefense,
   canMug,
+  carjackDefense,
+  carjackDone,
+  carjackHurtIsCrime,
+  carjackOver,
+  carjackReward,
+  carjackStep,
+  carjackText,
+  newCarjack,
 } from "./streetRules";
+
+/** O trânsito, para o roubo de carro (v0.37.0). */
+export interface StreetCars {
+  /** Um carro do trânsito para render: andando numa rua a `min`–`max` m do jogador, inteiro, sem polícia nem história. */
+  pick(min: number, max: number): Vehicle | null;
+  /** Freia e para onde está (o motorista foi rendido). */
+  stop(v: Vehicle): void;
+  /** Sai dirigindo para um ponto de rua a `min`–`max` m do jogador (o ladrão ao volante), no ritmo `speedMul`. */
+  flee(v: Vehicle, min: number, max: number, speedMul: number): boolean;
+  /** "indo", "chegou" ou "parou" (largou o volante: batida, fogo, puxaram para fora). */
+  state(v: Vehicle): "indo" | "chegou" | "parou";
+  /** Volta ao trânsito comum (o dono pegou de volta, ou o ladrão seguiu viagem). */
+  resume(v: Vehicle): void;
+  /** Larga o carro onde está, solto na física (ninguém ao volante): dá para entrar nele. */
+  park(v: Vehicle): void;
+  /** O jogador está dirigindo este carro. */
+  playerIn(v: Vehicle): boolean;
+  /** Tira o jogador do carro (o dono pegou de volta). */
+  playerOut(): void;
+}
 
 /** O que os crimes na rua precisam do resto do jogo. */
 export interface StreetHost {
@@ -63,6 +96,23 @@ export interface StreetHost {
   onFoot(): boolean;
   /** Jogador caído, morto, preso ou sendo levado. */
   playerDown(): boolean;
+  /** Põe na carteira (recompensa do dono do carro, v0.37.0). */
+  giveMoney(amount: number): void;
+  cars: StreetCars;
+}
+
+interface CarjackRun {
+  c: Carjack;
+  car: Vehicle;
+  name: string;
+  /** O ladrão a pé (null enquanto dirige). */
+  thief: Person | null;
+  thiefLook: Look;
+  /** O dono fora do carro (null enquanto está dentro). */
+  owner: Person | null;
+  /** O carro parou de andar sozinho (o jogador bateu, tirou o ladrão, pegou fogo). */
+  lost: boolean;
+  announced: boolean;
 }
 
 interface HoldupRun {
@@ -118,6 +168,8 @@ export class StreetEvents {
   private rob: RobberyRun | null = null;
   private fight: FightRun | null = null;
   private hold: HoldupRun | null = null;
+  private jack: CarjackRun | null = null;
+  private jackHit = false;
   private thiefHit = false;
   private muggerHit = false;
   private paid = false;
@@ -138,12 +190,13 @@ export class StreetEvents {
     bus.on("combat:hurt", ({ id, byPlayer }) => {
       if (byPlayer && this.rob && id === this.rob.thief.id) this.thiefHit = true;
       if (byPlayer && this.hold && id === this.hold.mugger.id) this.muggerHit = true;
+      if (byPlayer && this.jack?.thief && id === this.jack.thief.id) this.jackHit = true;
     });
   }
 
   /** Tem algo acontecendo agora. */
   get active(): boolean {
-    return !!this.rob || !!this.fight || !!this.hold;
+    return !!this.rob || !!this.fight || !!this.hold || !!this.jack;
   }
 
   private note(kind: StreetKind, event: string, at?: Vector3): void {
@@ -156,6 +209,7 @@ export class StreetEvents {
     if (this.rob) this.updateRobbery(dt, this.rob);
     if (this.fight) this.updateFight(dt, this.fight);
     if (this.hold) this.updateHoldup(dt, this.hold);
+    if (this.jack) this.updateCarjack(dt, this.jack);
     if (!this.auto) return;
     this.timer -= dt;
     if (this.timer > 0) return;
@@ -169,7 +223,8 @@ export class StreetEvents {
     const hour = this.host.hour();
     // sem ninguém por perto: tenta de novo daqui a pouco
     const holdupOk = canHoldup({ money: this.host.money(), onFoot: this.host.onFoot(), speed: this.host.playerSpeed(), sinceLast: this.clock - this.lastHoldup });
-    if (!ok || !this.start(pickKind(this.rng.next, hour, holdupOk))) {
+    const carOk = ok && !!this.host.cars.pick(CARJACK.carMin, CARJACK.carMax);
+    if (!ok || !this.start(pickKind(this.rng.next, hour, holdupOk, carOk))) {
       this.timer = 6;
       return;
     }
@@ -185,6 +240,7 @@ export class StreetEvents {
   start(kind: StreetKind, copForce?: boolean): boolean {
     if (this.active) return false;
     if (kind === "abordagem") return this.startHoldup();
+    if (kind === "carro") return this.startCarjack();
     const cands = this.candidates();
     const player = this.host.playerPos();
     const pair = pickPair(
@@ -623,6 +679,212 @@ export class StreetEvents {
     if (this.here(m)) m.clearGoal();
   }
 
+  // ---- roubo de carro (v0.37.0) ----
+
+  /** A porta do motorista do carro (do lado de onde o motorista do trânsito desce). */
+  private door(v: Vehicle): { x: number; z: number } {
+    const k = v.spec.width / 2 + 0.7;
+    return { x: v.position.x + Math.cos(v.yaw) * k, z: v.position.z - Math.sin(v.yaw) * k };
+  }
+
+  /**
+   * Um ladrão armado rende o motorista de um carro do trânsito a 18–60 m do
+   * jogador: o carro para e o ladrão chega de uma calçada a 7–14 m dele, com
+   * roupa de rua.
+   */
+  private startCarjack(): boolean {
+    const car = this.host.cars.pick(CARJACK.carMin, CARJACK.carMax);
+    if (!car) return false;
+    const player = this.host.playerPos();
+    const spot = this.sidewalkPoint(car.position, CARJACK.thiefMin, CARJACK.thiefMax, player);
+    if (!spot) return false;
+    this.host.cars.stop(car);
+    const look = styledLook(this.rng, "rua");
+    const at = new Vector3(spot.x, spot.y, spot.z);
+    const thief = this.people.spawn("pedestre", at, Math.atan2(car.position.x - spot.x, car.position.z - spot.z), undefined, look, true);
+    thief.from = spot.from;
+    thief.to = spot.to;
+    thief.clearGoal();
+    thief.street = "assaltante";
+    thief.holdup = { mode: "chegar", damage: 0, goto: this.door(car), aim: { x: car.position.x, z: car.position.z } };
+    const near = Math.hypot(car.position.x - player.x, car.position.z - player.z) < STREET.far + 10;
+    this.jack = { c: newCarjack(carjackReward(this.rng.next)), car, name: car.spec.name, thief, thiefLook: look, owner: null, lost: false, announced: near };
+    this.jackHit = false;
+    this.note("carro", "comecou", car.position);
+    return true;
+  }
+
+  private updateCarjack(dt: number, run: CarjackRun): void {
+    const { c, car } = run;
+    const player = this.host.playerPos();
+    // o ladrão a pé sumiu de cena (ficou longe do jogador)
+    if (run.thief && !this.here(run.thief) && !carjackOver(c)) {
+      this.note("carro", "sumiu");
+      if (!c.ownerOut) this.host.cars.resume(car);
+      this.endCarjack();
+      return;
+    }
+    if (run.owner && !this.here(run.owner)) run.owner = null;
+    const state = this.host.cars.state(car);
+    // parou de andar sozinho: batida, fogo, alguém tirou quem dirigia (ou o jogador tomou o carro parado)
+    if (state === "parou" && !run.lost && !c.loose) run.lost = true;
+    const thief = run.thief;
+    if (thief?.holdup) {
+      const d = this.door(car);
+      thief.holdup.goto = d;
+      thief.holdup.aim = { x: car.position.x, z: car.position.z };
+      thief.holdup.mode = c.phase === "chegando" ? "chegar" : "ameacar";
+    }
+    const owner = run.owner;
+    const ev = carjackStep(c, {
+      dt,
+      thiefToDoor: thief ? Math.hypot(thief.feet.x - this.door(car).x, thief.feet.z - this.door(car).z) : 99,
+      thiefAlive: c.phase === "fugindo" ? true : !!thief && thief.alive,
+      // apanhou, ou alguém tomou o carro antes de ele entrar
+      thiefHit: this.jackHit || (run.lost && (c.phase === "chegando" || c.phase === "rendendo" || c.phase === "entrando")),
+      carLost: run.lost,
+      carBroken: car.state !== "inteiro" && car.state !== "amassado",
+      carArrived: state === "chegou",
+      carToPlayer: Math.hypot(car.position.x - player.x, car.position.z - player.z),
+      ownerAlive: c.ownerOut ? !!owner && owner.alive : true,
+      ownerToPlayer: owner ? Math.hypot(owner.feet.x - player.x, owner.feet.z - player.z) : 0,
+      carToOwner: owner ? Math.hypot(car.position.x - owner.feet.x, car.position.z - owner.feet.z) : 99,
+      carSpeed: Math.abs(car.speed),
+      playerDriving: this.host.cars.playerIn(car),
+    });
+    this.jackHit = false;
+    if (ev) this.onCarjack(ev, run);
+    if (this.jack === run && carjackDone(c)) this.endCarjack();
+  }
+
+  private onCarjack(ev: CarjackEvent, run: CarjackRun): void {
+    const { c, car } = run;
+    const player = this.host.playerPos();
+    const d = this.door(car);
+    switch (ev) {
+      case "rendeu":
+        run.announced ||= Math.hypot(car.position.x - player.x, car.position.z - player.z) < STREET.far + 10;
+        break;
+      case "desceu": {
+        // o motorista desce com as mãos para cima e se afasta uns metros do carro
+        const at = new Vector3(d.x, car.position.y, d.z);
+        const owner = this.people.spawn("pedestre", at, car.yaw + Math.PI / 2);
+        owner.street = "dono";
+        const ax = d.x - car.position.x;
+        const az = d.z - car.position.z;
+        const l = Math.hypot(ax, az) || 1;
+        owner.walkTo(d.x + (ax / l) * 3.5, d.z + (az / l) * 3.5, Math.atan2(-ax, -az), 2.2);
+        run.owner = owner;
+        break;
+      }
+      case "levou":
+        // o ladrão entra e sai dirigindo
+        if (run.thief) {
+          this.people.despawn(run.thief);
+          run.thief = null;
+        }
+        if (!this.host.cars.flee(car, CARJACK.goalMin, CARJACK.goalMax, CARJACK.fleeSpeed)) this.host.cars.resume(car);
+        break;
+      case "largou": {
+        // perdeu o carro (ou estragou): larga o volante e foge a pé
+        if (!this.host.cars.playerIn(car)) this.host.cars.park(car);
+        const at = new Vector3(d.x, car.position.y + 0.1, d.z);
+        const t = this.people.spawn("pedestre", at, car.yaw, undefined, run.thiefLook, false);
+        t.street = "ladrao";
+        t.runFrom(player, 40);
+        run.thief = t;
+        break;
+      }
+      case "desistiu":
+        if (run.thief) {
+          run.thief.endHoldup();
+          if (run.thief.alive) run.thief.runFrom(player, 15);
+        }
+        // o motorista ainda estava dentro: segue viagem; já fora, o carro fica
+        // ali, estacionado, sem ninguém (o dono do lado pega de volta)
+        if (!c.ownerOut && !run.lost) this.host.cars.resume(car);
+        else if (c.ownerOut && !this.host.cars.playerIn(car)) this.host.cars.park(car);
+        break;
+      case "morto":
+        if (!c.ownerOut && !run.lost) this.host.cars.resume(car);
+        else if (c.ownerOut && !this.host.cars.playerIn(car)) this.host.cars.park(car);
+        break;
+      case "escapou":
+        this.host.cars.resume(car);
+        break;
+      case "dono-foi":
+        // ninguém vem buscar: o carro fica estacionado onde está (nunca parado na faixa como carro do trânsito)
+        if (!this.host.cars.playerIn(car)) this.host.cars.park(car);
+        break;
+      case "devolveu":
+      case "pegou":
+        // o dono entra e vai embora no carro (quem estava dirigindo desce antes);
+        // paga só a quem trouxe o carro de volta
+        if (this.host.cars.playerIn(car)) this.host.cars.playerOut();
+        if (ev === "devolveu") this.host.giveMoney(c.reward);
+        if (run.owner && this.here(run.owner)) this.people.despawn(run.owner);
+        run.owner = null;
+        this.host.cars.resume(car);
+        break;
+      default:
+        break;
+    }
+    this.note("carro", ev, ev === "devolveu" || ev === "pegou" || ev === "escapou" ? car.position : undefined);
+    const text = carjackText(ev, c, run.name);
+    // o começo só avisa quem está perto; depois, o que o jogador fez sempre aparece
+    if (text && (run.announced || ev === "largou" || ev === "devolveu")) this.host.toast(text);
+  }
+
+  private endCarjack(): void {
+    const run = this.jack;
+    if (!run) return;
+    this.jack = null;
+    for (const p of [run.thief, run.owner]) {
+      if (!p) continue;
+      if (p.holdup) p.endHoldup();
+      p.street = null;
+      if (this.here(p)) p.clearGoal();
+    }
+  }
+
+  /** É o carro roubado, com o ladrão ao volante (o botão de usar vira "Tirar o ladrão"). */
+  stolen(v: Vehicle): boolean {
+    return !!this.jack && this.jack.car === v && this.jack.c.phase === "fugindo";
+  }
+
+  /** O carro está sendo rendido agora (o ladrão na porta): ninguém mais tira o motorista dele. */
+  jacking(v: Vehicle): boolean {
+    const j = this.jack;
+    return !!j && j.car === v && (j.c.phase === "chegando" || j.c.phase === "rendendo" || j.c.phase === "entrando");
+  }
+
+  /** O jogador puxa o ladrão para fora do carro roubado (não é crime): ele foge a pé. */
+  pullThief(v: Vehicle): boolean {
+    if (!this.stolen(v)) return false;
+    this.jack!.lost = true;
+    return true;
+  }
+
+  private jackDebug(): ReturnType<StreetEvents["debug"]>["carjack"] {
+    const j = this.jack;
+    if (!j) return null;
+    return {
+      phase: j.c.phase,
+      car: j.name,
+      carId: j.car.id,
+      carState: this.host.cars.state(j.car),
+      thief: j.thief?.id ?? null,
+      owner: j.owner?.id ?? null,
+      loose: j.c.loose,
+      returned: j.c.returned,
+      ownerGone: j.c.ownerGone,
+      reward: j.c.reward,
+      carToOwner: j.owner ? Math.hypot(j.car.position.x - j.owner.feet.x, j.car.position.z - j.owner.feet.z) : null,
+      mode: j.thief?.holdup?.mode ?? null,
+      gun: !!j.thief?.gun?.isVisible,
+    };
+  }
+
   /** O que aparece no botão de usar: entregar o dinheiro (só com a arma apontada). */
   holdupPrompt(): { at: Vector3; text: string } | null {
     const run = this.hold;
@@ -640,7 +902,7 @@ export class StreetEvents {
 
   /** Arma apontada para o jogador: atirar e ferir agora é legítima defesa. */
   selfDefense(): boolean {
-    return selfDefense(this.hold?.h ?? null);
+    return selfDefense(this.hold?.h ?? null) || carjackDefense(this.jack?.c ?? null);
   }
 
   /**
@@ -649,6 +911,7 @@ export class StreetEvents {
    */
   hurtIsCrime(id: string, dead: boolean): boolean {
     if (this.hold && this.hold.mugger.id === id) return holdupHurtIsCrime(this.hold.h, dead);
+    if (this.jack?.thief && this.jack.thief.id === id) return carjackHurtIsCrime(this.jack.c, dead);
     return dead || this.hitIsCrime(id);
   }
 
@@ -657,6 +920,12 @@ export class StreetEvents {
     if (this.rob) this.endRobbery();
     if (this.fight) this.endFight(this.fight);
     if (this.hold) this.endHoldup();
+    if (this.jack) {
+      // no meio do roubo, o carro ainda está com o ladrão (ou parado para ele): volta a ser um carro qualquer
+      const j = this.jack;
+      if (!carjackOver(j.c) && !this.host.cars.playerIn(j.car)) this.host.cars.resume(j.car);
+      this.endCarjack();
+    }
   }
 
   /**
@@ -676,6 +945,8 @@ export class StreetEvents {
   meleeOnThief(x: number, z: number): boolean {
     const hold = this.hold;
     if (hold && !holdupHurtIsCrime(hold.h, false) && Math.hypot(hold.mugger.feet.x - x, hold.mugger.feet.z - z) < 2.5) return true;
+    const jt = this.jack?.thief;
+    if (jt && !carjackHurtIsCrime(this.jack!.c, false) && Math.hypot(jt.feet.x - x, jt.feet.z - z) < 2.5) return true;
     const run = this.rob;
     if (!run || hitIsCrime("ladrao", run.r)) return false;
     return Math.hypot(run.thief.feet.x - x, run.thief.feet.z - z) < 2.5;
@@ -688,6 +959,10 @@ export class StreetEvents {
     if (this.fight && !this.fight.meeting) out.push({ x: (this.fight.a.feet.x + this.fight.b.feet.x) / 2, z: (this.fight.a.feet.z + this.fight.b.feet.z) / 2 });
     // o assaltante fugindo com o seu dinheiro
     if (this.hold && this.hold.h.phase === "levou" && this.hold.mugger.alive) out.push({ x: this.hold.mugger.feet.x, z: this.hold.mugger.feet.z });
+    // o carro roubado fugindo e, depois, o dono esperando o carro de volta
+    const j = this.jack;
+    if (j && j.c.phase === "fugindo") out.push({ x: j.car.position.x, z: j.car.position.z });
+    if (j && j.c.loose && !j.c.returned && !j.c.ownerGone && j.owner) out.push({ x: j.owner.feet.x, z: j.owner.feet.z });
     return out;
   }
 
@@ -715,6 +990,21 @@ export class StreetEvents {
     robbery: null | { phase: string; loot: number; thief: string; victim: string; cop: string | null; copPursuing: boolean };
     fight: null | { phase: string; a: string; b: string; meeting: boolean; winner: string | null };
     holdup: null | { phase: string; demand: number; mugger: string; mode: string | null; dist: number; shots: number; health: number; gun: boolean };
+    carjack: null | {
+      phase: string;
+      car: string;
+      carId: string;
+      carState: string;
+      thief: string | null;
+      owner: string | null;
+      loose: boolean;
+      returned: boolean;
+      ownerGone: boolean;
+      reward: number;
+      carToOwner: number | null;
+      mode: string | null;
+      gun: boolean;
+    };
     log: StreetLog[];
     markers: Array<{ x: number; z: number }>;
   } {
@@ -726,6 +1016,7 @@ export class StreetEvents {
       robbery: r ? { phase: r.r.phase, loot: r.r.loot, thief: r.thief.id, victim: r.victim.id, cop: r.cop?.id ?? null, copPursuing: !!r.cop && r.cop.pursue === r.thief } : null,
       fight: f ? { phase: f.f.phase, a: f.a.id, b: f.b.id, meeting: f.meeting, winner: f.f.winner } : null,
       holdup: this.holdDebug(),
+      carjack: this.jackDebug(),
       log: [...this.log],
       markers: this.markers(),
     };

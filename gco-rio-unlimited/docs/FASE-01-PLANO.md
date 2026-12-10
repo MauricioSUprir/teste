@@ -4749,6 +4749,80 @@ passa a poder ser a vítima de um assalto na rua.
 - **Limites:** veja o README (a polícia não reage ao assaltante; apontar a
   arma para ele não o faz desistir; só a pé; só dinheiro; sempre sozinho).
 
+### Roubo de carro na rua (v0.37.0, 10/12/2026)
+
+Terceira parte do "mapa mais vivo" (decisão 31), sem sair do crime: um carro
+do trânsito perto do jogador é roubado na frente dele.
+
+- **Regras puras** (`src/city/streetRules.ts`, `CARJACK` e `carjackStep`):
+  quando pode acontecer (um carro do trânsito a 18 a 60 m do jogador, nunca
+  moto, viatura ou carro da história; 18% dos acontecimentos de rua de dia e
+  30% à noite), as fases (chegando, rendendo, entrando, fugindo, largou,
+  escapou, desistiu e morto) e o que acontece com o carro solto: o jogador
+  devolve (recompensa de R$ 120 a 350), o dono pega de volta sem recompensa,
+  ou o dono desiste. Sem um carro perto, o sorteio dos acontecimentos de rua
+  é o mesmo de antes (teste de unidade confere).
+- **A recompensa é de quem leva o carro.** Na primeira versão, o carro
+  parado perto do dono sempre rendia a recompensa. Na terceira rodada do
+  teste de ponta a ponta o carro estragou logo depois de sair, o ladrão
+  largou o carro a poucos metros do dono e o jogador ganhou a recompensa sem
+  fazer nada. Agora só ganha quem dirigiu o carro depois que ele ficou
+  solto. Sem isso, o dono pega o carro de volta e não paga nada.
+- **Defesa:** com a arma apontada para o motorista (rendendo, ou com o
+  ladrão entrando no carro), bater, atirar e matar o ladrão não é crime. Vale
+  ainda por 1,5 s depois que ele desiste (a mesma folga da v0.36.0). Depois
+  que ele larga o carro e foge a pé, vale a regra do ladrão da v0.25.0:
+  ferir não é crime, matar é.
+- **No jogo** (`StreetEvents`, `CityLife`, `People`): o carro sorteado sai do
+  trânsito comum e vira um "carro com destino" parado na faixa, o mesmo
+  mecanismo dos carros da história. O ladrão (roupa de rua, com as animações
+  de arma da v0.36.0) vem de uma calçada a 7 a 14 m do carro e anda até a
+  porta do motorista. A pose de mirar agora aceita qualquer ponto (a porta),
+  e não só o jogador. O motorista, que no trânsito não aparece, desce como um
+  pedestre ao lado da porta e se afasta uns metros. O ladrão entra (some) e o
+  carro segue para um ponto a 320 a 600 m, 35% mais rápido que o trânsito.
+  Parado na frente dele, o carro freia como qualquer carro do trânsito, e o
+  botão de usar, que no trânsito é "Tirar o motorista", vira "Tirar o
+  ladrão", sem crime. O ladrão reaparece a pé com a mesma roupa e foge. O
+  dono não some de longe enquanto espera.
+- **Carro sem ninguém não fica na faixa.** Se o ladrão desiste ou cai com o
+  motorista já fora, ou se o dono desiste de esperar, o carro fica
+  estacionado, sem IA. Achado na quarta rodada do teste: limpar um roubo no
+  meio da fuga (só os testes fazem isso) deixava o carro preso ao destino da
+  fuga, e a cena seguinte escolhia esse carro. Agora ele volta a ser um carro
+  qualquer do trânsito.
+- **Verificação:** unidade (14 testes novos em `street.test.ts`) e ponta a
+  ponta (`tests/e2e/carro.mjs`, no CI): roubo e fuga (o carro para, o ladrão
+  aponta com a pose de arma, o motorista desce, o ladrão sai dirigindo, aviso,
+  minimapa, sem alerta para quem vê); parar na frente do carro roubado,
+  "Tirar o ladrão", ele fugir a pé sem alerta e devolver o carro ao dono pela
+  recompensa; o carro estragar, o ladrão largar e o dono desistir; tiro no
+  ladrão entrando e o dono pegar de volta sem recompensa; tiro no ladrão
+  rendendo, sem alerta, e o motorista seguir viagem; e o ladrão escapar sem
+  ninguém atrás. 27 de 27 verificações passaram na versão final. Numa rodada
+  anterior, o tiro no ladrão entrando errou (a linha até ele estava fechada):
+  o teste agora atira de um ponto com a linha livre e tenta de novo, até 4
+  vezes, enquanto ele entra. Unidade: 698 de 698. Regressão: `abordagem.mjs`
+  (33/33) e `rua.mjs` (26/26).
+- **CI da v0.36.0:** 43 de 44 suítes passaram. A suíte `online` falhou num
+  passo da carona: a Ana ganhou 1 estrela no caminho (o mais provável é que tenha
+  atropelado alguém), o
+  carro dela ainda andava e o jogo recusou a carona do Beto ("Espere o carro
+  parar"), que é a regra certa. O teste agora tira a polícia da Ana, espera o
+  carro parar e tenta a carona de novo.
+  Rodado aqui na versão final: 68 de 68.
+- **Desempenho:** o roubo põe duas pessoas a mais (o ladrão e,
+  quando desce, o motorista) e não cria carro novo (o carro é um do
+  trânsito). Medido no navegador de teste, sem placa de vídeo (vale só para
+  comparar), parado na calçada atrás do carro, em qualidade baixa: antes do
+  roubo, 1085 draws e 1261,8 ms por quadro com 4 pessoas; com o ladrão
+  rendendo o motorista, 1166 draws e 1344,4 ms (+7%) e, numa segunda medida,
+  1167 draws e 1413,8 ms (+12%), com 8 pessoas. No meio-tempo chegaram mais
+  pedestres pelo vaivém normal, então essa diferença não é só do roubo.
+- **Limites:** veja o README (o ladrão não atira; a polícia não reage; o
+  motorista só aparece quando desce; com o jogador parado longe das ruas
+  movimentadas, pode demorar a acontecer).
+
 ### Próximas entregas: pedidos de 04/12/2026
 
 Pedidos do proprietário em 04/12: guia de missão e mapa interativo (feitos na

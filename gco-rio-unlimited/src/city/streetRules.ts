@@ -10,9 +10,14 @@
  * v0.36.0: às vezes a vítima é o jogador ("abordagem"). Um assaltante chega
  * andando, puxa a arma e manda passar o dinheiro: entregar custa o que ele
  * pede; reagir contra quem está apontando a arma é legítima defesa.
+ *
+ * v0.37.0: roubo de carro ("carro"). Um ladrão armado rende um motorista do
+ * trânsito, tira ele do carro e foge dirigindo. Batendo no carro roubado (ou
+ * estragando ele), o ladrão larga o carro e foge a pé; levar o carro de volta
+ * até o dono rende uma recompensa.
  */
 
-export type StreetKind = "assalto" | "briga" | "abordagem";
+export type StreetKind = "assalto" | "briga" | "abordagem" | "carro";
 
 export const STREET = {
   /** Primeiro acontecimento depois que a cidade liga (s, sorteado entre os dois). */
@@ -86,11 +91,13 @@ export function firstDelay(rnd: () => number): number {
 }
 
 /**
- * Assalto, briga ou (com `holdupOk`) o jogador abordado: à noite há mais
- * assalto. Sem `holdupOk`, o sorteio é o mesmo de antes da v0.36.0.
+ * Assalto, briga, (com `holdupOk`) o jogador abordado ou (com `carOk`, com
+ * um carro do trânsito perto) um roubo de carro: à noite há mais assalto.
+ * Sem os dois, o sorteio é o mesmo de antes da v0.36.0.
  */
-export function pickKind(rnd: () => number, hour: number, holdupOk = false): StreetKind {
+export function pickKind(rnd: () => number, hour: number, holdupOk = false, carOk = false): StreetKind {
   if (holdupOk && rnd() < (isNight(hour) ? HOLDUP.chanceNight : HOLDUP.chanceDay)) return "abordagem";
+  if (carOk && rnd() < (isNight(hour) ? CARJACK.chanceNight : CARJACK.chanceDay)) return "carro";
   return rnd() < (isNight(hour) ? 0.7 : 0.6) ? "assalto" : "briga";
 }
 
@@ -545,5 +552,243 @@ export function holdupText(ev: HoldupEvent, h: Holdup): string | null {
       return "O assaltante sumiu com o seu dinheiro";
     case "desistiu":
       return "O assaltante desistiu e fugiu";
+  }
+}
+
+// ---- roubo de carro na rua (v0.37.0) ----
+
+export const CARJACK = {
+  /** Chance de o acontecimento sorteado ser um roubo de carro (com um carro do trânsito perto), de dia e à noite. */
+  chanceDay: 0.18,
+  chanceNight: 0.3,
+  /** Distância do jogador até o carro rendido (m). */
+  carMin: 18,
+  carMax: 60,
+  /** De onde o ladrão chega (m do carro, numa calçada). */
+  thiefMin: 7,
+  thiefMax: 14,
+  /** Na porta do motorista (m): saca a arma e rende. */
+  doorDist: 1.5,
+  /** Desiste se não chegar na porta neste tempo (s). */
+  approachMax: 20,
+  /** Arma apontada para o motorista até ele descer (s). */
+  aimTime: 2.5,
+  /** O motorista desce e o ladrão entra (s). */
+  enterTime: 1.2,
+  /** Para onde ele foge dirigindo (m do carro, sorteado). */
+  goalMin: 320,
+  goalMax: 600,
+  /** Ritmo da fuga (vezes o do trânsito). */
+  fleeSpeed: 1.35,
+  /** Escapou: longe do jogador (m) ou dirigindo há muito tempo (s). */
+  escapeDist: 230,
+  fleeMax: 100,
+  /** O dono espera o carro de volta por este tempo (s) e enquanto o jogador estiver a até esta distância (m). */
+  ownerWait: 180,
+  ownerLeave: 260,
+  /** Devolver: o carro parado (m/s) a até esta distância do dono (m). */
+  returnDist: 9,
+  returnSpeed: 1.5,
+  /** Recompensa do dono (R$, sorteada entre os dois). */
+  reward: [120, 350] as const,
+  /** Depois que o ladrão armado desiste, ferir ainda é defesa por este tempo (s), como na abordagem. */
+  grace: 1.5,
+} as const;
+
+export type CarjackPhase = "chegando" | "rendendo" | "entrando" | "fugindo" | "largou" | "escapou" | "morto" | "desistiu";
+
+export interface Carjack {
+  phase: CarjackPhase;
+  /** Tempo na fase atual (s); depois do fim, tempo desde o fim. */
+  t: number;
+  /** Já sacou a arma para o motorista. */
+  armed: boolean;
+  /** O motorista já desceu do carro. */
+  ownerOut: boolean;
+  /** O carro ficou sem o ladrão com o dono fora dele: dá para devolver. */
+  loose: boolean;
+  /** Tempo desde que o carro ficou solto (s). */
+  looseT: number;
+  /** O dono pegou o carro de volta. */
+  returned: boolean;
+  /** O jogador dirigiu o carro depois que ele ficou solto: levar de volta ao dono rende a recompensa. */
+  carried: boolean;
+  /** O dono desistiu de esperar (ou morreu): o carro fica com quem estiver. */
+  ownerGone: boolean;
+  /** O que o dono paga por ter o carro de volta (R$). */
+  reward: number;
+}
+
+export interface CarjackInput {
+  dt: number;
+  /** Do ladrão (a pé) até a porta do motorista (m). */
+  thiefToDoor: number;
+  /** O ladrão está vivo (dirigindo, sempre). */
+  thiefAlive: boolean;
+  /** O jogador acertou o ladrão neste quadro (ou ele se assustou com tiro). */
+  thiefHit: boolean;
+  /** O ladrão perdeu o carro neste quadro: bateram nele (a IA largou o volante), puxaram ele para fora ou o carro pegou fogo. */
+  carLost: boolean;
+  /** O carro está soltando fumaça ou pior: assim ele não vai longe e larga. */
+  carBroken: boolean;
+  /** O carro chegou aonde ele ia. */
+  carArrived: boolean;
+  carToPlayer: number;
+  ownerAlive: boolean;
+  ownerToPlayer: number;
+  /** Do carro até o dono (m) e a velocidade do carro (m/s): para devolver. */
+  carToOwner: number;
+  carSpeed: number;
+  /** O jogador está dirigindo o carro. */
+  playerDriving: boolean;
+}
+
+/**
+ * O que mudou neste quadro: "rendeu" (sacou a arma na porta), "desceu" (o
+ * motorista saiu), "levou" (saiu dirigindo), "largou" (perdeu o carro e fugiu
+ * a pé), "escapou", "morto", "desistiu", "devolveu" (o jogador levou o carro
+ * de volta e o dono pagou), "pegou" (o carro ficou parado perto do dono e ele
+ * pegou de volta, sem recompensa) e "dono-foi" (o dono desistiu do carro).
+ */
+export type CarjackEvent = "rendeu" | "desceu" | "levou" | "largou" | "escapou" | "morto" | "desistiu" | "devolveu" | "pegou" | "dono-foi";
+
+export function newCarjack(reward: number): Carjack {
+  return { phase: "chegando", t: 0, armed: false, ownerOut: false, loose: false, looseT: 0, returned: false, carried: false, ownerGone: false, reward };
+}
+
+/** O que o dono paga (R$, inteiro). */
+export function carjackReward(rnd: () => number): number {
+  return Math.round(between(rnd, CARJACK.reward));
+}
+
+/** A parte do ladrão acabou (não muda mais). */
+export function carjackOver(c: Carjack): boolean {
+  return c.phase !== "chegando" && c.phase !== "rendendo" && c.phase !== "entrando" && c.phase !== "fugindo";
+}
+
+/** Tudo acabou: o ladrão terminou e não há carro esperando para ser devolvido. */
+export function carjackDone(c: Carjack): boolean {
+  return carjackOver(c) && (!c.loose || c.returned || c.ownerGone);
+}
+
+/**
+ * Um passo do roubo de carro. Chegando: o ladrão anda até a porta do
+ * motorista; lá saca a arma e rende. Rendendo: o motorista desce. Entrando:
+ * o ladrão entra e sai dirigindo. Fugindo: bateram no carro, puxaram ele
+ * para fora ou o carro estragou, ele larga e foge a pé; chegou aonde ia, ficou
+ * longe do jogador ou dirigiu muito tempo, escapou com o carro. Apanhou antes
+ * de entrar, desiste. Com o carro solto e o dono fora dele, o carro parado
+ * perto do dono volta para ele: com recompensa se o jogador dirigiu o carro
+ * até ali, sem recompensa se ele só ficou ali (largado do lado do dono). O
+ * dono desiste se esperar muito, se o jogador for para longe ou se morrer.
+ */
+export function carjackStep(c: Carjack, i: CarjackInput): CarjackEvent | null {
+  if (c.loose) c.looseT += i.dt;
+  if (c.loose && i.playerDriving) c.carried = true;
+  if (c.loose && !c.returned && !c.ownerGone && (c.phase !== "entrando" && c.phase !== "fugindo")) {
+    if (!i.ownerAlive || c.looseT > CARJACK.ownerWait || i.ownerToPlayer > CARJACK.ownerLeave) {
+      c.ownerGone = true;
+      return "dono-foi";
+    }
+    if (i.carToOwner < CARJACK.returnDist && i.carSpeed < CARJACK.returnSpeed) {
+      c.returned = true;
+      return c.carried ? "devolveu" : "pegou";
+    }
+  }
+  c.t += i.dt;
+  if (carjackOver(c)) return null;
+  const to = (phase: CarjackPhase, ev: CarjackEvent): CarjackEvent => {
+    c.phase = phase;
+    c.t = 0;
+    return ev;
+  };
+  if (!i.thiefAlive) {
+    if (c.ownerOut) c.loose = true;
+    return to("morto", "morto");
+  }
+  switch (c.phase) {
+    case "chegando":
+      if (i.thiefHit || !i.ownerAlive || c.t > CARJACK.approachMax) return to("desistiu", "desistiu");
+      if (i.thiefToDoor < CARJACK.doorDist) {
+        c.armed = true;
+        return to("rendendo", "rendeu");
+      }
+      return null;
+    case "rendendo":
+      if (i.thiefHit || !i.ownerAlive) return to("desistiu", "desistiu");
+      if (c.t >= CARJACK.aimTime) {
+        c.ownerOut = true;
+        return to("entrando", "desceu");
+      }
+      return null;
+    case "entrando":
+      // apanhou com o motorista já fora: o carro fica ali, com o dono do lado
+      if (i.thiefHit) {
+        c.loose = true;
+        return to("desistiu", "desistiu");
+      }
+      if (c.t >= CARJACK.enterTime) return to("fugindo", "levou");
+      return null;
+    case "fugindo":
+      if (i.carLost || i.carBroken) {
+        c.loose = true;
+        return to("largou", "largou");
+      }
+      if (i.carArrived || c.t > CARJACK.fleeMax || i.carToPlayer > CARJACK.escapeDist) {
+        c.ownerGone = true;
+        return to("escapou", "escapou");
+      }
+      return null;
+    default:
+      return null;
+  }
+}
+
+/**
+ * Atirar agora é defesa de quem está sendo rendido? Com a arma apontada para
+ * o motorista e por uma folga curta depois que o ladrão desiste.
+ */
+export function carjackDefense(c: Carjack | null): boolean {
+  if (!c || !c.armed) return false;
+  if (c.phase === "rendendo" || c.phase === "entrando") return true;
+  return c.phase === "desistiu" && c.t < CARJACK.grace;
+}
+
+/**
+ * Ferir (`dead`: matar) o ladrão agora é crime? Antes de sacar a arma, sim
+ * (é só alguém andando). Rendendo o motorista (e na folga depois que desiste),
+ * não, nem matar. Fugindo a pé depois de roubar o carro, vale a regra do
+ * ladrão da v0.25.0: ferir não é crime, matar é.
+ */
+export function carjackHurtIsCrime(c: Carjack | null, dead: boolean): boolean {
+  if (!c || !c.armed) return true;
+  if (carjackDefense(c)) return false;
+  if (c.phase === "largou") return dead;
+  return true;
+}
+
+/** Aviso de cada passo (null: nada a dizer). */
+export function carjackText(ev: CarjackEvent, c: Carjack, car: string): string | null {
+  switch (ev) {
+    case "rendeu":
+      return `Roubo de carro! Um ladrão armado está rendendo o motorista do ${car}`;
+    case "levou":
+      return `O ladrão fugiu com o ${car}. Bata no carro para ele largar`;
+    case "largou":
+      return `O ladrão largou o ${car} e fugiu a pé. Leve o carro de volta ao dono`;
+    case "devolveu":
+      return `O dono pegou o ${car} de volta: R$ ${c.reward} de recompensa`;
+    case "pegou":
+      return `O dono pegou o ${car} de volta`;
+    case "escapou":
+      return `O ladrão sumiu com o ${car}`;
+    case "desistiu":
+      return c.armed ? "O ladrão desistiu e fugiu" : null;
+    case "morto":
+      return c.armed ? "O ladrão caiu" : null;
+    case "dono-foi":
+      return c.loose ? `O dono do ${car} desistiu de esperar` : null;
+    default:
+      return null;
   }
 }

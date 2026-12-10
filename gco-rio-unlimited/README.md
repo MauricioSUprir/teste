@@ -47,6 +47,56 @@ Android e iOS com o mesmo código.
 
 ## Estado atual
 
+**v0.37.0 (10/12/2026), roubo de carro na rua:** terceira parte do "mapa
+mais vivo", dentro do crime. Agora um carro do trânsito perto de você pode
+ser roubado na sua frente.
+- **O roubo:** às vezes (mais à noite), um carro do trânsito a 18 a 60 m de
+  você para. Um ladrão de roupa de rua vem de uma calçada até a porta do
+  motorista, saca a arma e aponta. Aparece o aviso "Roubo de carro!" com o
+  nome do carro. Em 2,5 s o motorista desce e fica na calçada. O ladrão entra
+  e sai dirigindo, mais rápido que o trânsito, com uma marca no minimapa.
+- **Recuperar:** fique parado na frente do carro roubado. Ele freia como
+  qualquer carro do trânsito. Chegue na quina da frente e o botão de usar
+  (**E** ou o botão no celular) vira "Tirar o ladrão do ...". Ele desce e
+  foge a pé, e você fica com o carro. Tirar o ladrão não é crime. Se o carro
+  roubado sair do trânsito (uma batida forte, fogo) ou estragar (fumaça), o
+  ladrão também larga o carro e foge a pé.
+- **Devolver:** o dono espera no lugar, com uma marca no minimapa, por até
+  3 min e enquanto você estiver a menos de 260 m. Dirija o carro até ele e
+  pare a até 9 m: o dono pega o carro de volta e paga de R$ 120 a R$ 350.
+  A recompensa é só para quem leva o carro. Se o carro ficar parado do lado
+  do dono sem você dirigir (o ladrão largou ali mesmo), o dono pega de volta
+  sem pagar nada. Você também pode ficar com o carro.
+- **Reagir antes:** atirar ou bater no ladrão enquanto ele aponta a arma
+  para o motorista é defesa de outra pessoa e não dá alerta. A defesa vale
+  até 1,5 s depois que a ameaça acaba. Ele desiste e foge, e o motorista, se
+  ainda estiver dentro, segue viagem. Depois que ele larga o carro e foge a
+  pé, bater nele não é crime, mas matar é.
+- **Escapou:** sem ninguém atrás, a 230 m de você ou depois de 100 s
+  dirigindo, ele some com o carro.
+- **Desempenho:** o roubo põe duas pessoas a mais (o ladrão e,
+  quando desce, o motorista) e não cria carro novo (o carro é um do
+  trânsito). Medido no navegador de teste, sem placa de vídeo (vale só para
+  comparar), parado na calçada atrás do carro, em qualidade baixa: antes do
+  roubo, 1085 draws e 1261,8 ms por quadro com 4 pessoas; com o ladrão
+  rendendo o motorista, 1166 draws e 1344,4 ms (+7%) e, numa segunda medida,
+  1167 draws e 1413,8 ms (+12%), com 8 pessoas. No meio-tempo chegaram mais
+  pedestres pelo vaivém normal, então essa diferença não é só do roubo.
+- **Limites:** o ladrão nunca atira, só aponta para o motorista. A polícia
+  não reage ao roubo (ninguém chama a polícia, e um policial perto não corre
+  atrás). Atirar no carro roubado enquanto ele foge conta como tiro, um
+  crime, como atirar em qualquer carro. Ficar com o carro recuperado não tem
+  castigo. O motorista só aparece quando desce (os carros do trânsito não
+  mostram quem dirige). O carro é sorteado entre os do trânsito perto, e nunca
+  é moto, viatura ou carro da história. O trânsito nasce a 60 a 150 m de
+  você e o roubo precisa de um carro a até 60 m: parado longe das ruas
+  movimentadas, pode demorar a acontecer. Bater com o seu carro no carro
+  roubado para ele largar não tem teste de ponta a ponta próprio. O resto do
+  caminho (o ladrão larga, foge a pé e o dono espera) é o mesmo testado com o
+  "Tirar o ladrão".
+
+![Roubo de carro: o ladrão aponta a arma para o motorista na porta do carro (v0.37.0)](docs/imagens/v0370-1-rendendo.jpg)
+
 **v0.36.0 (10/12/2026), assalto ao jogador:** segunda parte do "mapa mais
 vivo", dentro do crime. Agora quem anda a pé com dinheiro também pode ser a
 vítima.

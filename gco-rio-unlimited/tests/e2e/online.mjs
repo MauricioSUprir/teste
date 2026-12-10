@@ -649,8 +649,17 @@ await wait(1500);
   }, idB, 120_000);
   const gapOff = carNow ? Math.hypot(pOff.x - carNow.x, pOff.z - carNow.z) : null;
   check("carona: E desce ao lado do carro, a Ana recebe o aviso e o Beto volta a aparecer a pé", off && gapOff !== null && gapOff > 0.8 && gapOff < 4.5 && toldOff && back, `a ${f1(gapOff)} m do carro, ${JSON.stringify((await on(A)).feed.slice(-2))}`);
-  // a Ana sai do carro com o Beto dentro: o Beto desce junto
-  const again = await g(B, (id) => window.__gco.onlineRide(id), idA);
+  // a Ana sai do carro com o Beto dentro: o Beto desce junto. Antes, o carro da Ana
+  // parado e sem polícia atrás: no CI a Ana ganhou 1 estrela no caminho (atropelou
+  // alguém), o carro andava e a carona foi recusada ("Espere o carro parar")
+  await g(A, () => window.__gco.clearWanted());
+  await until(A, () => Math.abs(window.__gco.car()?.speed ?? 0) < 1, null, 120_000);
+  let again = "";
+  for (let i = 0; i < 20; i++) {
+    again = await g(B, (id) => window.__gco.onlineRide(id), idA);
+    if (/De carona com Ana/.test(again)) break;
+    await wait(1500);
+  }
   await until(B, () => !!window.__gco.online()?.ride, null, 120_000);
   await until(A, (id) => !!window.__gco.online()?.remotes.find((x) => x.id === id)?.riding, idB, 120_000);
   await g(A, () => window.__gco.exitCar());

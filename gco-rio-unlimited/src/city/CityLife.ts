@@ -359,6 +359,55 @@ export class CityLife {
         takeMoney: (amount) => (this.playerCombat.money = Math.max(0, this.playerCombat.money - amount)),
         onFoot: () => !h.vehicles.driven && !h.piloting() && !h.places.current,
         playerDown: () => !!this.downReason || !this.playerCombat.alive,
+        giveMoney: (amount) => (this.playerCombat.money += amount),
+        cars: {
+          pick: (min, max) => {
+            const t = this.traffic;
+            if (!t) return null;
+            const p = this.playerPos();
+            const ok = t.cars.filter((c) => {
+              const v = c.v;
+              if (v.isMoto || c.chase || c.goal || v.driven || v.state !== "inteiro") return false;
+              const d = Math.hypot(v.position.x - p.x, v.position.z - p.z);
+              return d >= min && d <= max && Math.abs(v.position.y - p.y) < 6;
+            });
+            return ok.length ? ok[Math.floor(Math.random() * ok.length)]!.v : null;
+          },
+          stop: (v) => {
+            const t = this.traffic;
+            if (!t) return;
+            // vira um "carro com destino" no próprio lugar: freia e fica parado na faixa
+            t.release(v);
+            if (t.drive(v, { x: v.position.x, y: v.position.y, z: v.position.z })) t.haltDrive(v);
+            else v.setDynamic(true);
+          },
+          flee: (v, min, max, speedMul) => {
+            const t = this.traffic;
+            const q = t?.spawnPoint(min, max);
+            if (!t || !q) return false;
+            t.release(v);
+            if (t.drive(v, { x: q.x, y: q.y, z: q.z }, speedMul)) return true;
+            v.setDynamic(true);
+            return false;
+          },
+          state: (v) => this.traffic?.driveState(v) ?? "parou",
+          resume: (v) => {
+            const t = this.traffic;
+            if (!t || v.driven) return;
+            t.release(v);
+            // estragado, fica onde está; inteiro, volta para a rua como um carro qualquer
+            const p = v.position;
+            const spot = v.state === "inteiro" || v.state === "amassado" ? (t.nearestLane(p.x, p.y, p.z, v.yaw, 30) ?? t.nearestLane(p.x, p.y, p.z, null, 30)) : null;
+            if (spot) t.adopt(v, spot, null, 1);
+            else v.setDynamic(true);
+          },
+          park: (v) => {
+            this.traffic?.release(v);
+            if (!v.driven) v.setDynamic(true);
+          },
+          playerIn: (v) => h.vehicles.driven === v,
+          playerOut: () => h.exitVehicle(true),
+        },
       },
       h.bus,
       h.streetEvents,
@@ -445,7 +494,7 @@ export class CityLife {
       let best: Vehicle | null = null;
       let bd = 3.4;
       for (const v of this.traffic.all) {
-        if (Math.abs(v.speed) > 2.5) continue;
+        if (Math.abs(v.speed) > 2.5 || this.street?.jacking(v)) continue;
         const d = Vector3.Distance(v.position, h.player.feet);
         if (d < bd) {
           bd = d;
@@ -478,11 +527,18 @@ export class CityLife {
         anchor.x = v.position.x;
         anchor.y = v.position.y;
         anchor.z = v.position.z;
+        if (this.street?.stolen(v)) return `Tirar o ladrão do ${v.spec.name}`;
         return v.isMoto ? `Tirar o piloto da moto ${v.spec.name}` : `Tirar o motorista do ${v.spec.name}`;
       },
       interact: () => {
         const v = nearestTraffic();
         if (!v || !this.traffic || !this.people) return "";
+        // o carro roubado (v0.37.0): tirar o ladrão não é crime; ele desce e foge a pé
+        if (this.street?.pullThief(v)) {
+          this.traffic.release(v);
+          h.enterVehicle(v);
+          return `Você tirou o ladrão do ${v.spec.name}`;
+        }
         this.traffic.release(v);
         // o motorista desce e foge (na moto, o piloto do trânsito sai de cima dela)
         v.moto?.setRider(false);

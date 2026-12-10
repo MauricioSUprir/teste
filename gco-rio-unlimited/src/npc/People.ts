@@ -240,14 +240,21 @@ export class Person implements Target {
    * assaltante que aborda o jogador. O ladrão não revida quem bate nele
    * (larga a bolsa e foge).
    */
-  street: "ladrao" | "vitima" | "brigao" | "assaltante" | null = null;
+  street: "ladrao" | "vitima" | "brigao" | "assaltante" | "dono" | null = null;
   /**
    * Assaltante abordando o jogador (v0.36.0): o StreetEvents decide a fase e
    * isto é o corpo. "chegar": anda até o jogador e, de perto, puxa a arma;
    * "ameacar": para a uns 2 m e aponta; "atirar": atira, como os armados das
    * facções. `null` quando não está abordando (fugindo, é um pedestre).
    */
-  holdup: { mode: "chegar" | "ameacar" | "atirar"; damage: number } | null = null;
+  holdup: {
+    mode: "chegar" | "ameacar" | "atirar";
+    damage: number;
+    /** Roubo de carro (v0.37.0): vai até este ponto (a porta do motorista) em vez de ir até o jogador. */
+    goto?: { x: number; z: number };
+    /** E aponta para cá (o motorista no carro). */
+    aim?: { x: number; z: number };
+  } | null = null;
   /** Briga com outra pessoa (não com o jogador): o outro brigão. */
   foe: Person | null = null;
   /** Policial correndo atrás de um ladrão (com o alerta do jogador zerado). */
@@ -1311,11 +1318,15 @@ export class Person implements Target {
 
   /** Assaltante (v0.36.0): ver `holdup`. */
   private updateHoldup(dt: number, sys: PeopleSystem, h: NonNullable<Person["holdup"]>): void {
-    const p = sys.ctx.playerFeet();
+    // roubo de carro: anda até a porta (`goto`) e aponta para o motorista (`aim`)
+    const p = h.goto ?? sys.ctx.playerFeet();
     const dx = p.x - this.feet.x;
     const dz = p.z - this.feet.z;
     const dist = Math.hypot(dx, dz);
-    const face = Math.atan2(dx, dz);
+    const look = h.aim ?? p;
+    const ax = look.x - this.feet.x;
+    const az = look.z - this.feet.z;
+    const face = Math.atan2(ax, az);
     // de perto (ou já ameaçando), a arma aparece na mão
     const drawn = h.mode !== "chegar" || dist < HOLDUP.drawDist;
     let aiming = false;
@@ -1336,15 +1347,18 @@ export class Person implements Target {
       }
       if (aiming) {
         if (this.anim.currentUpper !== "Pistol_Shoot") this.anim.playUpper("Pistol_Aim_Neutral");
-        const sight = this.shotCooldown <= 0 ? sys.sightHeight(this, p) : null;
+        // só atira no jogador (no roubo de carro ele não atira)
+        const pf = sys.ctx.playerFeet();
+        const sight = this.shotCooldown <= 0 ? sys.sightHeight(this, pf) : null;
         if (sight !== null) {
           this.shotCooldown = 0.8 + Math.random() * 0.6;
-          sys.armedShoot(this, p, dist, h.damage, sight);
+          sys.armedShoot(this, pf, dist, h.damage, sight);
         }
       } else this.anim.playUpper(null);
     } else {
       // chegando: anda (de perto, apressa o passo); ameaçando: fica a uns 2 m, de frente
-      const stop = h.mode === "ameacar" ? 2.4 : 2.1;
+      // (na porta do carro, chega até ela)
+      const stop = h.goto ? 0.3 : h.mode === "ameacar" ? 2.4 : 2.1;
       if (dist > stop) {
         const fast = h.mode === "ameacar" || dist < HOLDUP.drawDist;
         this.stepToward(p.x, p.z, fast ? 2.6 : 1.7, dt);
@@ -1360,7 +1374,7 @@ export class Person implements Target {
     }
     this.applyTransform(dt);
     const rel = Math.atan2(Math.sin(face - this.yaw), Math.cos(face - this.yaw));
-    this.holdGun(drawn, aiming ? rel : 0, -Math.atan2(0.3, Math.max(1, dist)), aiming);
+    this.holdGun(drawn, aiming ? rel : 0, -Math.atan2(0.3, Math.max(1, h.aim ? Math.hypot(ax, az) : dist)), aiming);
   }
 
   /** Larga a abordagem (fugiu, desistiu): guarda a arma e volta a ser pedestre. */
@@ -1739,7 +1753,8 @@ export class PeopleSystem {
       const person = this.people[i]!;
       const d = Vector3.Distance(person.feet, p);
       // polícia e quem está num crime de rua (ladrão correndo, v0.25.0) vão mais longe antes de sumir
-      const far = person.role === "policial" || person.street ? d > 180 : d > 125;
+      // o dono do carro roubado (v0.37.0) espera o carro voltar onde estiver
+      const far = person.street === "dono" ? false : person.role === "policial" || person.street ? d > 180 : d > 125;
       if (far || person.deadFor > 40) {
         this.ctx.combat.remove(person.id);
         if (person.chair >= 0) this.chairTaken.delete(person.chair);

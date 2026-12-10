@@ -5,6 +5,17 @@ import {
   STREET,
   announce,
   canHoldup,
+  CARJACK,
+  type Carjack,
+  type CarjackInput,
+  carjackDefense,
+  carjackDone,
+  carjackHurtIsCrime,
+  carjackOver,
+  carjackReward,
+  carjackStep,
+  carjackText,
+  newCarjack,
   canMug,
   MUGGER_STYLES,
   demandAmount,
@@ -472,5 +483,231 @@ describe("abordagem: o jogador é a vítima (v0.36.0)", () => {
     expect(holdupStep(far, { ...hb, dist: 12, hit: true, health: 40 })).toBe("desistiu");
     expect(selfDefense(far)).toBe(false);
     expect(holdupHurtIsCrime(far, true)).toBe(true);
+  });
+});
+
+describe("roubo de carro", () => {
+  const base: CarjackInput = {
+    dt: 0.1,
+    thiefToDoor: 10,
+    thiefAlive: true,
+    thiefHit: false,
+    carLost: false,
+    carBroken: false,
+    carArrived: false,
+    carToPlayer: 40,
+    ownerAlive: true,
+    ownerToPlayer: 40,
+    carToOwner: 0,
+    carSpeed: 0,
+    playerDriving: false,
+  };
+  /** Roda até a fase pedida (cada fase com a entrada que leva adiante). */
+  const until = (c: Carjack, phase: string): CarjackEvent[] => {
+    const evs: CarjackEvent[] = [];
+    for (let k = 0; k < 2000 && c.phase !== phase; k++) {
+      const ev = carjackStep(c, { ...base, thiefToDoor: c.phase === "chegando" ? 1 : 10, carToOwner: 30 });
+      if (ev) evs.push(ev);
+    }
+    return evs;
+  };
+  type CarjackEvent = NonNullable<ReturnType<typeof carjackStep>>;
+
+  it("só com um carro do trânsito perto, e sem ele o sorteio é o mesmo de antes", () => {
+    const a = createRng(5);
+    const b = createRng(5);
+    for (let i = 0; i < 300; i++) expect(pickKind(b.next, i % 24, false, false)).toBe(pickKind(a.next, i % 24));
+    const rng = createRng(9);
+    let day = 0;
+    let night = 0;
+    for (let i = 0; i < 4000; i++) {
+      if (pickKind(rng.next, 12, false, true) === "carro") day++;
+      if (pickKind(rng.next, 23, false, true) === "carro") night++;
+    }
+    expect(day / 4000).toBeGreaterThan(CARJACK.chanceDay - 0.03);
+    expect(day / 4000).toBeLessThan(CARJACK.chanceDay + 0.03);
+    expect(night).toBeGreaterThan(day);
+  });
+
+  it("recompensa entre R$ 120 e R$ 350", () => {
+    const rng = createRng(3);
+    for (let i = 0; i < 200; i++) {
+      const r = carjackReward(rng.next);
+      expect(r).toBeGreaterThanOrEqual(120);
+      expect(r).toBeLessThanOrEqual(350);
+      expect(Number.isInteger(r)).toBe(true);
+    }
+  });
+
+  it("chega na porta, rende, o motorista desce, entra e sai dirigindo", () => {
+    const c = newCarjack(200);
+    expect(carjackStep(c, { ...base, thiefToDoor: 4 })).toBeNull();
+    expect(c.armed).toBe(false);
+    expect(carjackStep(c, { ...base, thiefToDoor: 1.2 })).toBe("rendeu");
+    expect(c.phase).toBe("rendendo");
+    expect(c.armed).toBe(true);
+    let ev = null;
+    let t = 0;
+    while (!ev) {
+      ev = carjackStep(c, base);
+      t += base.dt;
+    }
+    expect(ev).toBe("desceu");
+    expect(t).toBeCloseTo(CARJACK.aimTime, 0);
+    expect(c.ownerOut).toBe(true);
+    ev = null;
+    while (!ev) ev = carjackStep(c, base);
+    expect(ev).toBe("levou");
+    expect(c.phase).toBe("fugindo");
+    expect(c.loose).toBe(false);
+  });
+
+  it("bateram no carro (ou ele estragou): larga e fica solto para devolver", () => {
+    for (const hit of [{ carLost: true }, { carBroken: true }]) {
+      const c = newCarjack(200);
+      until(c, "fugindo");
+      expect(carjackStep(c, { ...base, ...hit })).toBe("largou");
+      expect(c.loose).toBe(true);
+      expect(carjackOver(c)).toBe(true);
+      expect(carjackDone(c)).toBe(false);
+    }
+  });
+
+  it("escapa chegando aonde ia, longe do jogador ou depois de muito tempo; o dono desiste junto", () => {
+    for (const end of [{ carArrived: true }, { carToPlayer: CARJACK.escapeDist + 1 }]) {
+      const c = newCarjack(200);
+      until(c, "fugindo");
+      expect(carjackStep(c, { ...base, ...end })).toBe("escapou");
+      expect(c.ownerGone).toBe(true);
+      expect(carjackDone(c)).toBe(true);
+    }
+    const c = newCarjack(200);
+    until(c, "fugindo");
+    let ev = null;
+    for (let k = 0; k < 2000 && !ev; k++) ev = carjackStep(c, base);
+    expect(ev).toBe("escapou");
+    expect(c.t).toBe(0);
+  });
+
+  it("devolver: o jogador leva o carro e para perto do dono, que paga a recompensa (andando ou longe, não)", () => {
+    const c = newCarjack(250);
+    until(c, "fugindo");
+    carjackStep(c, { ...base, carLost: true });
+    expect(carjackStep(c, { ...base, carToOwner: 30, playerDriving: true })).toBeNull();
+    expect(c.carried).toBe(true);
+    expect(carjackStep(c, { ...base, carToOwner: 5, carSpeed: 4, playerDriving: true })).toBeNull();
+    // o jogador já desceu: ainda conta, foi quem trouxe o carro
+    expect(carjackStep(c, { ...base, carToOwner: 5, carSpeed: 0.5 })).toBe("devolveu");
+    expect(c.returned).toBe(true);
+    expect(carjackDone(c)).toBe(true);
+    expect(carjackText("devolveu", c, "Sabiá")).toBe("O dono pegou o Sabiá de volta: R$ 250 de recompensa");
+    expect(carjackStep(c, { ...base, carToOwner: 5 })).toBeNull();
+  });
+
+  it("largado parado do lado do dono, sem o jogador dirigir: o dono pega de volta sem recompensa", () => {
+    const c = newCarjack(250);
+    until(c, "fugindo");
+    carjackStep(c, { ...base, carBroken: true });
+    expect(carjackStep(c, { ...base, carToOwner: 6 })).toBe("pegou");
+    expect(c.carried).toBe(false);
+    expect(c.returned).toBe(true);
+    expect(carjackDone(c)).toBe(true);
+    expect(carjackText("pegou", c, "Sabiá")).toBe("O dono pegou o Sabiá de volta");
+  });
+
+  it("o dono desiste: esperou demais, o jogador foi para longe ou ele morreu", () => {
+    const cases: Array<Partial<CarjackInput>> = [{ ownerToPlayer: CARJACK.ownerLeave + 1 }, { ownerAlive: false }];
+    for (const end of cases) {
+      const c = newCarjack(200);
+      until(c, "fugindo");
+      carjackStep(c, { ...base, carLost: true });
+      expect(carjackStep(c, { ...base, carToOwner: 30, ...end })).toBe("dono-foi");
+      expect(carjackDone(c)).toBe(true);
+    }
+    const c = newCarjack(200);
+    until(c, "fugindo");
+    carjackStep(c, { ...base, carLost: true });
+    let ev = null;
+    let t = 0;
+    while (!ev && t < 1000) {
+      ev = carjackStep(c, { ...base, carToOwner: 30 });
+      t += base.dt;
+    }
+    expect(ev).toBe("dono-foi");
+    expect(t).toBeCloseTo(CARJACK.ownerWait, 0);
+  });
+
+  it("apanhou antes de entrar: desiste; com o motorista já fora, o carro fica com o dono do lado", () => {
+    const a = newCarjack(200);
+    expect(carjackStep(a, { ...base, thiefHit: true })).toBe("desistiu");
+    expect(a.loose).toBe(false);
+    expect(carjackDone(a)).toBe(true);
+    const b = newCarjack(200);
+    until(b, "rendendo");
+    expect(carjackStep(b, { ...base, thiefHit: true })).toBe("desistiu");
+    expect(b.loose).toBe(false);
+    const c = newCarjack(200);
+    until(c, "entrando");
+    expect(carjackStep(c, { ...base, thiefHit: true })).toBe("desistiu");
+    expect(c.loose).toBe(true);
+    // o dono está do lado do carro parado: pega de volta (o jogador não levou o carro: sem recompensa)
+    expect(carjackStep(c, { ...base, carToOwner: 2 })).toBe("pegou");
+  });
+
+  it("não chega na porta a tempo, ou o motorista morre: desiste", () => {
+    const c = newCarjack(200);
+    let ev = null;
+    for (let k = 0; k < 1000 && !ev; k++) ev = carjackStep(c, base);
+    expect(ev).toBe("desistiu");
+    const d = newCarjack(200);
+    expect(carjackStep(d, { ...base, ownerAlive: false })).toBe("desistiu");
+  });
+
+  it("morto: com o motorista fora, o carro fica solto", () => {
+    const a = newCarjack(200);
+    until(a, "rendendo");
+    expect(carjackStep(a, { ...base, thiefAlive: false })).toBe("morto");
+    expect(a.loose).toBe(false);
+    const b = newCarjack(200);
+    until(b, "entrando");
+    expect(carjackStep(b, { ...base, thiefAlive: false })).toBe("morto");
+    expect(b.loose).toBe(true);
+  });
+
+  it("crime: antes de sacar a arma, sim; rendendo, não (nem matar); fugindo a pé com o carro roubado, ferir não, matar sim", () => {
+    const c = newCarjack(200);
+    expect(carjackHurtIsCrime(null, false)).toBe(true);
+    expect(carjackHurtIsCrime(c, false)).toBe(true);
+    expect(carjackDefense(c)).toBe(false);
+    until(c, "rendendo");
+    expect(carjackDefense(c)).toBe(true);
+    expect(carjackHurtIsCrime(c, true)).toBe(false);
+    until(c, "fugindo");
+    carjackStep(c, { ...base, carLost: true });
+    expect(c.phase).toBe("largou");
+    expect(carjackDefense(c)).toBe(false);
+    expect(carjackHurtIsCrime(c, false)).toBe(false);
+    expect(carjackHurtIsCrime(c, true)).toBe(true);
+  });
+
+  it("depois que o ladrão armado desiste, a defesa vale só a folga curta", () => {
+    const c = newCarjack(200);
+    until(c, "rendendo");
+    carjackStep(c, { ...base, thiefHit: true });
+    expect(c.phase).toBe("desistiu");
+    expect(carjackDefense(c)).toBe(true);
+    for (let t = 0; t < CARJACK.grace + 0.2; t += base.dt) carjackStep(c, base);
+    expect(carjackDefense(c)).toBe(false);
+    expect(carjackHurtIsCrime(c, false)).toBe(true);
+  });
+
+  it("avisos sem nome de gente e com o nome do carro", () => {
+    const c = newCarjack(180);
+    expect(carjackText("rendeu", c, "Sabiá")).toContain("Sabiá");
+    expect(carjackText("levou", c, "Sabiá")).toContain("Bata no carro");
+    expect(carjackText("largou", c, "Sabiá")).toContain("Leve o carro de volta");
+    expect(carjackText("desistiu", c, "Sabiá")).toBeNull();
+    c.armed = true;
+    expect(carjackText("desistiu", c, "Sabiá")).toBe("O ladrão desistiu e fugiu");
   });
 });

@@ -2624,6 +2624,8 @@ export class Game {
           road: c.edge.road === undefined ? null : this.orla.region.net.roads[c.edge.road]!.plan.id,
           turning: c.turning,
           police: !!c.chase,
+          /** Carro com destino (da história, ou o roubado): não é um carro qualquer do trânsito. */
+          goal: !!c.goal,
           moto: c.v.isMoto,
           rider: c.v.moto?.hasRider ?? false,
           lean: c.v.lean,
@@ -2792,7 +2794,15 @@ export class Game {
       },
       // crimes na rua (v0.25.0)
       street: () => this.city.street?.debug() ?? null,
-      streetStart: (kind: "assalto" | "briga" | "abordagem", cop?: boolean) => this.city.street?.start(kind, cop) ?? false,
+      streetStart: (kind: "assalto" | "briga" | "abordagem" | "carro", cop?: boolean) => this.city.street?.start(kind, cop) ?? false,
+      /** O texto do botão de usar agora (o que estiver em foco). */
+      usePrompt: () => this.interaction.focused?.getPrompt() ?? null,
+      /** Aperta o botão de usar (como E); devolve a mensagem, se houver. */
+      use: () => {
+        const r = this.interaction.interact();
+        if (r?.message) this.bus.emit("ui:toast", { message: r.message });
+        return r ? (r.message ?? "") : null;
+      },
       /** Abordagem (v0.36.0): entrega o dinheiro ao assaltante, como o botão de usar. */
       streetPay: () => this.city.street?.pay() ?? false,
       streetPrompt: () => this.city.street?.holdupPrompt()?.text ?? null,

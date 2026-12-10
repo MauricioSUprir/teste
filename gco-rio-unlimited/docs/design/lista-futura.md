@@ -23,7 +23,10 @@ pelo mar). O mapa mais vivo começou na v0.25.0 com os crimes na rua
 (assalto com o ladrão fugindo, às vezes com um policial atrás, e briga entre
 pedestres). A segunda parte, na v0.36.0, põe o jogador como vítima: um
 assaltante armado aborda quem anda a pé com dinheiro (entregar, reagir ou
-fugir; reagir com a arma apontada é legítima defesa). A polícia aérea entrou na v0.26.0 (o helicóptero da polícia
+fugir; reagir com a arma apontada é legítima defesa). A terceira, na
+v0.37.0, é o roubo de carro na rua: um ladrão armado rende o motorista de um
+carro do trânsito e foge dirigindo; dá para tirar o ladrão do carro e levar o
+carro de volta ao dono por uma recompensa. A polícia aérea entrou na v0.26.0 (o helicóptero da polícia
 nas estrelas altas, com holofote à noite e atirador na porta, que dá para
 derrubar). Faltam as próximas partes do mapa mais vivo.
 
