@@ -12,6 +12,7 @@ import {
   produtos,
   relacionados,
   temEstoque,
+  infoBox,
 } from "@/lib/catalogo/consultas";
 import { Breadcrumb } from "@/components/layout/Breadcrumb";
 import { BotaoVoltar } from "@/components/layout/BotaoVoltar";
@@ -140,6 +141,11 @@ export default async function PaginaProduto({
           <h1 className="font-titulo mt-1 text-[clamp(1.375rem,2.5vw,1.75rem)] font-semibold leading-tight">
             {produto.titulo}
           </h1>
+          {infoBox(produto).box && (
+            <p className="mt-2 inline-block rounded-[4px] bg-tinta px-2 py-1 text-[0.75rem] font-bold uppercase tracking-wide text-white">
+              {copy.home.vendidoEmBox(infoBox(produto).unidades)}
+            </p>
+          )}
           {total >= 1 && (
             <a
               href="#avaliacoes"

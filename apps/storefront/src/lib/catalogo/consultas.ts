@@ -269,3 +269,10 @@ export function atalhosDaBusca(termo: string): { tipo: "marca" | "categoria"; no
 }
 
 export { categorias, marcas, necessidades, produtos };
+
+/** box (venda em caixa fechada, ex.: Ruby Rose da Primer) e quantas unidades leva, pelo SKU "BOX-" e pelo título "Box N un" */
+export function infoBox(p: Produto): { box: boolean; unidades: number | null } {
+  const box = p.variantes.some((v) => v.sku.toUpperCase().startsWith("BOX-"));
+  const n = box ? Number(/\bbox\s+(\d+)\s*un/i.exec(p.titulo)?.[1] ?? NaN) : NaN;
+  return { box, unidades: Number.isFinite(n) ? n : null };
+}

@@ -10,6 +10,7 @@ import { useCarrinho } from "@/lib/carrinho/contexto";
 import { PrecoProtegido } from "@/components/b2b/PrecoProtegido";
 import { BotaoFavorito } from "./BotaoFavorito";
 import { ImagemProduto } from "./ImagemProduto";
+import { infoBox } from "@/lib/catalogo/consultas";
 import { NotaEstrelas } from "./NotaEstrelas";
 
 /** URL da página do produto — locais (criados no admin) usam a rota client /p */
@@ -62,6 +63,7 @@ export function CardProduto({
       ? percentualDesconto(variante.precoDe, variante.precoPor)
       : null;
   // combo (kit) e promoção (preço "de/por") ganham selo e contorno próprios
+  const caixa = infoBox(produto);
   const ehCombo = Boolean(produto.kit);
   const ehPromocao = !ehCombo && desconto !== null && disponivel;
   const parcela = parcelamento(variante.precoPor);
@@ -86,6 +88,11 @@ export function CardProduto({
       <Link href={url} className={`flex grow rounded-[4px] ${deitado ? "flex-row gap-3" : "flex-col"}`}>
         <div className={deitado ? "relative w-[92px] shrink-0" : "relative"}>
           <div className="absolute left-0 top-0 z-10 flex flex-col items-start gap-1">
+            {caixa.box && (
+              <span className="rounded-[4px] bg-tinta px-1.5 py-0.5 text-[0.6875rem] font-bold uppercase leading-none tracking-wide text-white">
+                {copy.home.vendidoEmBox(caixa.unidades)}
+              </span>
+            )}
             {ehCombo && (
               <span className="rounded-[4px] bg-roxo px-1.5 py-0.5 text-[0.6875rem] font-bold uppercase leading-none tracking-wide text-white">
                 {copy.card.combo}
