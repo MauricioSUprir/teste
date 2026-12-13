@@ -182,7 +182,7 @@ export default function Home() {
               <li key={m.slug}>
                 <Link
                   href={`/marca/${m.slug}`}
-                  aria-label={`${m.nome} — ${t.produtosDaMarca(m.total)}`}
+                  aria-label={m.nome}
                   className="group flex h-full flex-col overflow-hidden rounded-[8px] border border-roxo/20 bg-white transition-colors hover:border-roxo/60"
                 >
                   {m.foto && (
@@ -215,10 +215,6 @@ export default function Home() {
                         className="absolute inset-0 h-full w-full object-contain p-4 transition-transform duration-300 group-hover:scale-[1.04]"
                       />
                     )}
-                  </span>
-                  <span className="flex grow flex-col gap-1 px-3 pb-3 text-center">
-                    {m.foto && <span className="line-clamp-2 text-[0.8125rem] leading-snug text-tinta">{m.foto.titulo}</span>}
-                    <span className="mt-auto text-[0.75rem] font-medium text-violeta">{t.produtosDaMarca(m.total)} →</span>
                   </span>
                 </Link>
               </li>
