@@ -101,8 +101,14 @@ export default function Home() {
           // produto herói da marca: o que mais clientes B2B compram (lib/herois-marca.json,
           // pontos por SKU do eGestor do grupo e do Omie da Bradeco)
           const pontos = HEROIS.pontos as Record<string, number>;
+          // nota da foto (hub): só entra na vitrine foto de fundo claro, sem cenário
+          // nem arte com texto; a de fundo branco puro passa na frente
+          const fotos = HEROIS.foto as Record<string, number>;
           const nota = (p: Produto) => Math.max(0, ...p.variantes.map((v) => pontos[v.sku] ?? 0));
-          const heroi = lista.reduce<Produto | undefined>((melhor, p) => (!melhor || nota(p) > nota(melhor) ? p : melhor), undefined);
+          const foto = (p: Produto) => Math.max(0, ...p.variantes.map((v) => fotos[v.sku] ?? 0));
+          const melhor = (cands: Produto[]) =>
+            cands.reduce<Produto | undefined>((m, p) => (!m || nota(p) > nota(m) ? p : m), undefined);
+          const heroi = melhor(lista.filter((p) => foto(p) >= 0.95)) ?? melhor(lista.filter((p) => foto(p) >= 0.7));
           return { ...m, total: lista.length, foto: heroi };
         })
         .filter((m) => m.total > 0)
@@ -179,15 +185,27 @@ export default function Home() {
                   aria-label={`${m.nome} — ${t.produtosDaMarca(m.total)}`}
                   className="group flex h-full flex-col overflow-hidden rounded-[8px] border border-roxo/20 bg-white transition-colors hover:border-roxo/60"
                 >
-                  <span className="flex h-16 items-center justify-center border-b border-linha px-3 md:h-[72px]">
-                    {m.logo ? (
-                      // eslint-disable-next-line @next/next/no-img-element -- site estático, sem otimizador de imagem
-                      <img src={comBase(m.logo)} alt={m.nome} loading={i < 6 ? "eager" : "lazy"} className="max-h-10 w-auto max-w-full object-contain md:max-h-11" />
-                    ) : (
-                      <span className="text-center text-[0.875rem] font-bold uppercase leading-tight text-tinta [overflow-wrap:anywhere]">{m.nome}</span>
+                  {m.foto && (
+                    <span className="flex h-16 items-center justify-center border-b border-linha px-3 md:h-[72px]">
+                      {m.logo ? (
+                        // eslint-disable-next-line @next/next/no-img-element -- site estático, sem otimizador de imagem
+                        <img src={comBase(m.logo)} alt={m.nome} loading={i < 6 ? "eager" : "lazy"} className="max-h-10 w-auto max-w-full object-contain md:max-h-11" />
+                      ) : (
+                        <span className="text-center text-[0.875rem] font-bold uppercase leading-tight text-tinta [overflow-wrap:anywhere]">{m.nome}</span>
+                      )}
+                    </span>
+                  )}
+                  <span className={m.foto ? "relative block aspect-square bg-white" : "flex aspect-[5/6] grow items-center justify-center bg-white p-6"}>
+                    {!m.foto && (
+                      <span className="flex items-center justify-center">
+                        {m.logo ? (
+                          // eslint-disable-next-line @next/next/no-img-element -- site estático, sem otimizador de imagem
+                          <img src={comBase(m.logo)} alt="" loading="lazy" className="max-h-20 w-auto max-w-[80%] object-contain transition-transform duration-300 group-hover:scale-[1.04]" />
+                        ) : (
+                          <span className="text-center text-[1.25rem] font-black uppercase leading-tight text-tinta [overflow-wrap:anywhere]">{m.nome}</span>
+                        )}
+                      </span>
                     )}
-                  </span>
-                  <span className="relative block aspect-square bg-white">
                     {m.foto?.imagens?.[0] && (
                       // eslint-disable-next-line @next/next/no-img-element -- foto do catálogo, servidor externo
                       <img

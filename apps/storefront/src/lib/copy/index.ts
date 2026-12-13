@@ -223,7 +223,7 @@ export const copy = {
         },
     mosaicoTitulo: "Marcas em destaque",
     conhecerMarca: "Conhecer a marca",
-    produtosDaMarca: (n: number) => `${n} produtos`,
+    produtosDaMarca: (n: number) => (n === 1 ? "1 produto" : `${n} produtos`),
     vantagensTitulo: "Por que comprar aqui",
     legalBanner: "Imagens ilustrativas. Ofertas por tempo limitado ou enquanto durar o estoque.",
   },
