@@ -96,9 +96,11 @@ export default function Home() {
         .filter((m) => !MARCAS_FORA.has(m.slug))
         .map((m) => {
           const lista = produtosPorMarca(m.slug).filter(vitrinavel);
-          // produto herói da marca (o que mais clientes compram, ver lib/herois-marca.json)
-          const herois = (HEROIS.marcas as Record<string, string[]>)[m.slug] ?? [];
-          const heroi = herois.map((slug) => lista.find((p) => p.slug === slug)).find(Boolean) ?? lista[0];
+          // produto herói da marca: o que mais clientes B2B compram (lib/herois-marca.json,
+          // pontos por SKU do eGestor do grupo e do Omie da Bradeco)
+          const pontos = HEROIS.pontos as Record<string, number>;
+          const nota = (p: Produto) => Math.max(0, ...p.variantes.map((v) => pontos[v.sku] ?? 0));
+          const heroi = lista.reduce<Produto | undefined>((melhor, p) => (!melhor || nota(p) > nota(melhor) ? p : melhor), undefined);
           return { ...m, total: lista.length, foto: heroi };
         })
         .filter((m) => m.total > 0)

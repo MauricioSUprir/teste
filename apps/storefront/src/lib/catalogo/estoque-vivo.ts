@@ -18,8 +18,12 @@ import { estoqueDoKit } from "./kits";
 const CHAVE = "bn:estoque-vivo:v1";
 /** retrato mais velho que isto não vale (o servidor parou de atualizar) */
 const VALIDADE_MS = 12 * 3600_000;
-/** retrato com menos SKUs que isto veio pela metade: ignora */
-const MIN_SKUS = 900;
+/**
+ * retrato com menos SKUs que isto veio pela metade: ignora. Desde 13/12/2026 o
+ * Hub só conta estoque de ERP (SP Beauty, Alliance, Bradeco) e o retrato tem
+ * ~850 SKUs — a trava antiga de 900 congelaria o estoque ao vivo.
+ */
+const MIN_SKUS = 500;
 
 export interface RetratoEstoque {
   atualizadoEm: string | null;
