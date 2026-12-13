@@ -25,6 +25,7 @@ import { MiniProduto } from "@/components/home/MiniProduto";
 import { TituloSecao } from "@/components/home/TituloSecao";
 import { IconeAtalho, type NomeIcone } from "@/components/home/IconesAtalho";
 import { DESTAQUE_HOME } from "@/lib/destaque-home";
+import HEROIS from "@/lib/herois-marca.json";
 
 // URL canônica da home (cada loja já tem o próprio domínio no metadataBase)
 export const metadata: Metadata = { alternates: { canonical: "./" } };
@@ -95,7 +96,10 @@ export default function Home() {
         .filter((m) => !MARCAS_FORA.has(m.slug))
         .map((m) => {
           const lista = produtosPorMarca(m.slug).filter(vitrinavel);
-          return { ...m, total: lista.length, foto: lista[0] };
+          // produto herói da marca (o que mais clientes compram, ver lib/herois-marca.json)
+          const herois = (HEROIS.marcas as Record<string, string[]>)[m.slug] ?? [];
+          const heroi = herois.map((slug) => lista.find((p) => p.slug === slug)).find(Boolean) ?? lista[0];
+          return { ...m, total: lista.length, foto: heroi };
         })
         .filter((m) => m.total > 0)
         .sort((a, b) => b.total - a.total)
@@ -157,9 +161,7 @@ export default function Home() {
       {/* 1. Be2Beauty: a home abre direto nos cards das marcas, sem banner (13/12/2026, pedido do Mauricio) */}
       {marcasEntrada.length > 0 && (
         <section aria-labelledby="titulo-marcas-entrada" className="container-bn pt-6 md:pt-8">
-          <TituloSecao id="titulo-marcas-entrada" link="/marcas">
-            {t.escolhaMarca}
-          </TituloSecao>
+          <h2 id="titulo-marcas-entrada" className="sr-only">{t.escolhaMarca}</h2>
           <ul className="mt-5 grid grid-cols-2 gap-3 sm:grid-cols-3 md:grid-cols-4 md:gap-4 lg:grid-cols-6">
             {marcasEntrada.map((m, i) => (
               <li key={m.slug}>
@@ -168,6 +170,14 @@ export default function Home() {
                   aria-label={`${m.nome} — ${t.produtosDaMarca(m.total)}`}
                   className="group flex h-full flex-col overflow-hidden rounded-[8px] border border-roxo/20 bg-white transition-colors hover:border-roxo/60"
                 >
+                  <span className="flex h-16 items-center justify-center border-b border-linha px-3 md:h-[72px]">
+                    {m.logo ? (
+                      // eslint-disable-next-line @next/next/no-img-element -- site estático, sem otimizador de imagem
+                      <img src={comBase(m.logo)} alt={m.nome} loading={i < 6 ? "eager" : "lazy"} className="max-h-10 w-auto max-w-full object-contain md:max-h-11" />
+                    ) : (
+                      <span className="text-center text-[0.875rem] font-bold uppercase leading-tight text-tinta [overflow-wrap:anywhere]">{m.nome}</span>
+                    )}
+                  </span>
                   <span className="relative block aspect-square bg-white">
                     {m.foto?.imagens?.[0] && (
                       // eslint-disable-next-line @next/next/no-img-element -- foto do catálogo, servidor externo
@@ -179,14 +189,9 @@ export default function Home() {
                       />
                     )}
                   </span>
-                  <span className="flex grow flex-col items-center justify-center gap-1 border-t border-linha px-3 py-3 text-center">
-                    {m.logo ? (
-                      // eslint-disable-next-line @next/next/no-img-element -- site estático, sem otimizador de imagem
-                      <img src={comBase(m.logo)} alt={m.nome} loading={i < 6 ? "eager" : "lazy"} className="h-8 w-auto max-w-full object-contain md:h-9" />
-                    ) : (
-                      <span className="text-[0.875rem] font-bold uppercase leading-tight text-tinta [overflow-wrap:anywhere]">{m.nome}</span>
-                    )}
-                    <span className="text-[0.75rem] text-grafite">{t.produtosDaMarca(m.total)}</span>
+                  <span className="flex grow flex-col gap-1 px-3 pb-3 text-center">
+                    {m.foto && <span className="line-clamp-2 text-[0.8125rem] leading-snug text-tinta">{m.foto.titulo}</span>}
+                    <span className="mt-auto text-[0.75rem] font-medium text-violeta">{t.produtosDaMarca(m.total)} →</span>
                   </span>
                 </Link>
               </li>
