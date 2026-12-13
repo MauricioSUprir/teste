@@ -93,7 +93,10 @@ export default function Home() {
   const marcasEntrada = LOJA.vitrineProfissional
     ? marcas
         .filter((m) => !MARCAS_FORA.has(m.slug))
-        .map((m) => ({ ...m, total: produtosPorMarca(m.slug).filter(vitrinavel).length }))
+        .map((m) => {
+          const lista = produtosPorMarca(m.slug).filter(vitrinavel);
+          return { ...m, total: lista.length, foto: lista[0] };
+        })
         .filter((m) => m.total > 0)
         .sort((a, b) => b.total - a.total)
     : [];
@@ -148,8 +151,50 @@ export default function Home() {
     <>
       {/* H1 da home para buscadores e leitores de tela (o hero é imagem) */}
       <h1 className="sr-only">{copy.home.h1PorLoja[LOJA.id] ?? LOJA.nome}</h1>
-      {/* 1. Hero: banners do lojista (troca a cada 20s) */}
-      <CarrosselBanners />
+      {/* Hero: banners do lojista (troca a cada 20s); a Be2Beauty abre direto nas marcas */}
+      {!LOJA.vitrineProfissional && <CarrosselBanners />}
+
+      {/* 1. Be2Beauty: a home abre direto nos cards das marcas, sem banner (13/12/2026, pedido do Mauricio) */}
+      {marcasEntrada.length > 0 && (
+        <section aria-labelledby="titulo-marcas-entrada" className="container-bn pt-6 md:pt-8">
+          <TituloSecao id="titulo-marcas-entrada" link="/marcas">
+            {t.escolhaMarca}
+          </TituloSecao>
+          <ul className="mt-5 grid grid-cols-2 gap-3 sm:grid-cols-3 md:grid-cols-4 md:gap-4 lg:grid-cols-6">
+            {marcasEntrada.map((m, i) => (
+              <li key={m.slug}>
+                <Link
+                  href={`/marca/${m.slug}`}
+                  aria-label={`${m.nome} — ${t.produtosDaMarca(m.total)}`}
+                  className="group flex h-full flex-col overflow-hidden rounded-[8px] border border-roxo/20 bg-white transition-colors hover:border-roxo/60"
+                >
+                  <span className="relative block aspect-square bg-white">
+                    {m.foto?.imagens?.[0] && (
+                      // eslint-disable-next-line @next/next/no-img-element -- foto do catálogo, servidor externo
+                      <img
+                        src={m.foto.imagens[0]}
+                        alt=""
+                        loading={i < 6 ? "eager" : "lazy"}
+                        className="absolute inset-0 h-full w-full object-contain p-4 transition-transform duration-300 group-hover:scale-[1.04]"
+                      />
+                    )}
+                  </span>
+                  <span className="flex grow flex-col items-center justify-center gap-1 border-t border-linha px-3 py-3 text-center">
+                    {m.logo ? (
+                      // eslint-disable-next-line @next/next/no-img-element -- site estático, sem otimizador de imagem
+                      <img src={comBase(m.logo)} alt={m.nome} loading={i < 6 ? "eager" : "lazy"} className="h-8 w-auto max-w-full object-contain md:h-9" />
+                    ) : (
+                      <span className="text-[0.875rem] font-bold uppercase leading-tight text-tinta [overflow-wrap:anywhere]">{m.nome}</span>
+                    )}
+                    <span className="text-[0.75rem] text-grafite">{t.produtosDaMarca(m.total)}</span>
+                  </span>
+                </Link>
+              </li>
+            ))}
+          </ul>
+        </section>
+      )}
+
 
       {/* 1b. Vitrine de campanha (live de uma marca), quando ligada */}
       {destaque.length > 0 && (
@@ -190,35 +235,6 @@ export default function Home() {
               ))}
             </Prateleira>
           </div>
-        </section>
-      )}
-
-      {/* 2a. Be2Beauty: escolha sua marca, logo abaixo do banner */}
-      {marcasEntrada.length > 0 && (
-        <section aria-labelledby="titulo-marcas-entrada" className="container-bn pt-8 md:pt-10">
-          <TituloSecao id="titulo-marcas-entrada" link="/marcas">
-            {t.escolhaMarca}
-          </TituloSecao>
-          <ul className="mt-6 grid grid-cols-3 gap-3 sm:grid-cols-4 md:grid-cols-6 md:gap-4">
-            {marcasEntrada.map((m) => (
-              <li key={m.slug}>
-                <Link
-                  href={`/marca/${m.slug}`}
-                  aria-label={m.nome}
-                  className="flex h-20 items-center justify-center rounded-[8px] border border-roxo/25 bg-white p-3 transition-colors hover:border-roxo/60 md:h-24"
-                >
-                  {m.logo ? (
-                    // eslint-disable-next-line @next/next/no-img-element -- site estático, sem otimizador de imagem
-                    <img src={comBase(m.logo)} alt={m.nome} loading="lazy" className="max-h-12 w-auto max-w-full object-contain md:max-h-14" />
-                  ) : (
-                    <span className="text-center text-[0.875rem] font-bold uppercase leading-tight text-tinta [overflow-wrap:anywhere]">
-                      {m.nome}
-                    </span>
-                  )}
-                </Link>
-              </li>
-            ))}
-          </ul>
         </section>
       )}
 
@@ -321,7 +337,8 @@ export default function Home() {
       </section>
 
       {/* 6. Mosaico de marcas (1 grande + 2 estreitas) e logos */}
-      {marcasMosaico.length >= 3 && (
+      {/* na Be2Beauty as marcas já abrem a home */}
+      {marcasMosaico.length >= 3 && !LOJA.vitrineProfissional && (
         <section aria-labelledby="titulo-mosaico" className="container-bn pt-16 md:pt-20">
           <TituloSecao id="titulo-mosaico" link="/marcas">
             {t.mosaicoTitulo}
