@@ -86,9 +86,19 @@ const TERMOS_BLOQUEADOS: readonly string[] = LOJA.id === "be2beauty" ? ["oakberr
 const chaveMarca = (s: string) => s.normalize("NFD").replace(/[^a-z0-9]/gi, "").toLowerCase();
 const BLOQUEADAS = new Set(MARCAS_BLOQUEADAS.map(chaveMarca));
 export const marcaBloqueada = (slugOuNome: string) => BLOQUEADAS.has(chaveMarca(slugOuNome));
+/**
+ * Marcas vendidas só em box na Be2Beauty (13/12/2026, Mauricio): a Ruby Rose da
+ * Primer vende o box fechado — no site entram os box (SKU "BOX-…", montados no Hub
+ * a partir de crm.box) e os unitários ficam fora.
+ */
+const SO_BOX: readonly string[] = LOJA.id === "be2beauty" ? ["rubyrose"] : [];
+const unitarioDeMarcaSoBox = (p: Produto) =>
+  SO_BOX.includes(chaveMarca(p.marca)) && !p.variantes.some((v) => v.sku.toUpperCase().startsWith("BOX-"));
 const produtoBloqueado = (p: Produto) =>
-  marcaBloqueada(p.marca) || TERMOS_BLOQUEADOS.some((t) => chaveMarca(`${p.titulo} ${p.slug}`).includes(t));
-if (BLOQUEADAS.size || TERMOS_BLOQUEADOS.length) {
+  marcaBloqueada(p.marca) ||
+  unitarioDeMarcaSoBox(p) ||
+  TERMOS_BLOQUEADOS.some((t) => chaveMarca(`${p.titulo} ${p.slug}`).includes(t));
+if (BLOQUEADAS.size || TERMOS_BLOQUEADOS.length || SO_BOX.length) {
   const fora = new Set(hub.marcas.filter((m) => marcaBloqueada(m.slug) || marcaBloqueada(m.nome)).map((m) => m.slug));
   hub.marcas = hub.marcas.filter((m) => !fora.has(m.slug));
   hub.produtos = hub.produtos.filter((p) => !fora.has(p.marca) && !produtoBloqueado(p));
