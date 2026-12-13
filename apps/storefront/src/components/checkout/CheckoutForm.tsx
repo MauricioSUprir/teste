@@ -1,5 +1,7 @@
 "use client";
 
+import { BarraEscada } from "@/components/b2b/EscadaPreco";
+
 /**
  * Checkout em página única: identificação → entrega → pagamento com resumo
  * fixo (tickets 4.4–4.6). Sem menu, sem distração — docs/03 §5.
@@ -565,11 +567,22 @@ export function CheckoutForm() {
                 </li>
               ))}
             </ul>
+            {carrinho.faixa && (
+              <div className="mt-3">
+                <BarraEscada subtotalPadraoCentavos={carrinho.subtotalPadraoCentavos} />
+              </div>
+            )}
             <dl className="mt-3 space-y-1.5 text-[0.9375rem]">
               <div className="flex justify-between">
                 <dt className="text-grafite">{copy.carrinho.subtotal}</dt>
-                <dd className="num">{formatarPreco(totalProdutos)}</dd>
+                <dd className="num">{formatarPreco(carrinho.faixa ? carrinho.subtotalPadraoCentavos : totalProdutos)}</dd>
               </div>
+              {carrinho.faixa && carrinho.subtotalPadraoCentavos > totalProdutos && (
+                <div className="flex justify-between text-roxo">
+                  <dt>{copy.escada.economia(carrinho.faixa.nome)}</dt>
+                  <dd className="num">-{formatarPreco(carrinho.subtotalPadraoCentavos - totalProdutos)}</dd>
+                </div>
+              )}
               <div className="flex justify-between">
                 <dt className="text-grafite">{copy.checkout.frete}</dt>
                 <dd className="num">

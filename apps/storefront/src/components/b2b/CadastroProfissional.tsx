@@ -1,5 +1,8 @@
 "use client";
 
+import { EscadaResumo } from "@/components/b2b/EscadaPreco";
+import { ESCADA_ATIVA } from "@/lib/escada";
+
 /**
  * Cadastro profissional da Be2Beauty — formulário de CNPJ e painel de
  * situação. Aprovação acontece no painel do admin; aqui o profissional
@@ -105,6 +108,11 @@ export function CadastroProfissional() {
               ? copy.b2b.statusRecusado
               : copy.b2b.statusPendente}
         </p>
+        {status === "aprovado" && ESCADA_ATIVA && (
+          <div className="mt-4">
+            <EscadaResumo titulo={copy.escada.cadastroTitulo} texto={copy.escada.cadastroTexto} cta={copy.escada.cadastroCta} />
+          </div>
+        )}
         {status !== "aprovado" && (
           <p className="mt-1 text-[0.875rem] text-grafite">
             {status === "recusado" ? copy.b2b.recusado : copy.b2b.aguardandoAprovacao}

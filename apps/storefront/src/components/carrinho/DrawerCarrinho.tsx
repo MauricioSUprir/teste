@@ -7,6 +7,8 @@ import { useCarrinho } from "@/lib/carrinho/contexto";
 import { PEDIDO_MINIMO_CENTAVOS, formatarPreco, precoPix } from "@/lib/preco";
 import { ImagemProduto } from "@/components/produto/ImagemProduto";
 import { BarraFreteGratis } from "./BarraFreteGratis";
+import { BarraEscada, SimuladorEscada } from "@/components/b2b/EscadaPreco";
+import { ESCADA_ATIVA } from "@/lib/escada";
 import { CheckAnimado } from "@/components/efeitos/Vidro";
 
 /** Drawer lateral de carrinho — docs/03 §5, ticket 4.1. */
@@ -110,7 +112,14 @@ export function DrawerCarrinho() {
         ) : (
           <>
             <div className="border-b border-linha px-4 py-3">
-              <BarraFreteGratis subtotalCentavos={carrinho.subtotalCentavos} />
+              {ESCADA_ATIVA ? (
+                <div className="space-y-2">
+                  <BarraEscada subtotalPadraoCentavos={carrinho.subtotalPadraoCentavos} />
+                  <SimuladorEscada subtotalPadraoCentavos={carrinho.subtotalPadraoCentavos} />
+                </div>
+              ) : (
+                <BarraFreteGratis subtotalCentavos={carrinho.subtotalCentavos} />
+              )}
             </div>
 
             <ul className="grow overflow-y-auto px-4 py-2">
@@ -235,8 +244,18 @@ export function DrawerCarrinho() {
               <dl className="space-y-1 text-[0.9375rem]">
                 <div className="flex justify-between">
                   <dt className="text-grafite">{copy.carrinho.subtotal}</dt>
-                  <dd className="num font-medium">{formatarPreco(carrinho.subtotalCentavos)}</dd>
+                  <dd className="num font-medium">
+                    {formatarPreco(carrinho.faixa ? carrinho.subtotalPadraoCentavos : carrinho.subtotalCentavos)}
+                  </dd>
                 </div>
+                {carrinho.faixa && carrinho.subtotalPadraoCentavos > carrinho.subtotalCentavos && (
+                  <div className="flex justify-between text-roxo">
+                    <dt>{copy.escada.economia(carrinho.faixa.nome)}</dt>
+                    <dd className="num font-medium">
+                      −{formatarPreco(carrinho.subtotalPadraoCentavos - carrinho.subtotalCentavos)}
+                    </dd>
+                  </div>
+                )}
                 {carrinho.descontoCentavos > 0 && (
                   <div className="flex justify-between text-roxo">
                     <dt>{copy.carrinho.cupomDesconto}</dt>

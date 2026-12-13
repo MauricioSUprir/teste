@@ -3,7 +3,10 @@
  * Formatação apenas na borda de apresentação.
  */
 
-export const DESCONTO_PIX_PCT = 5;
+import { LOJA } from "@/lib/loja";
+
+// Be2Beauty: +3% no Pix por cima da faixa da escada (Mauricio, 13/12/2026)
+export const DESCONTO_PIX_PCT = LOJA.id === "be2beauty" ? 3 : 5;
 export const MAX_PARCELAS = 6;
 export const PARCELA_MINIMA_CENTAVOS = 3000; // R$ 30,00
 // pedido mínimo desligado a pedido do Mauricio (20/08) — qualquer valor finaliza

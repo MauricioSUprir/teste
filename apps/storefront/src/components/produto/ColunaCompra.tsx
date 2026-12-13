@@ -1,5 +1,8 @@
 "use client";
 
+import { TabelaEscadaProduto } from "@/components/b2b/EscadaPreco";
+import { ESCADA_ATIVA } from "@/lib/escada";
+
 /**
  * Coluna de compra da PDP — seletor de variação (chips), preço, quantidade,
  * CTA sticky em mobile e cálculo de frete por CEP (tickets 3.1, 3.3, 3.4, 3.8).
@@ -127,6 +130,7 @@ export function ColunaCompra({ produto: produtoBase }: { produto: Produto }) {
                 {copy.pdp.ultimasUnidades(variante.estoque)}
               </p>
             )}
+            {ESCADA_ATIVA && <TabelaEscadaProduto precoPadraoCentavos={variante.precoPor} />}
           </>
         ) : (
           <p className="text-[1.125rem] font-semibold text-erro">{variante.precoPor > 0 ? copy.pdp.esgotado : copy.pdp.emBreve}</p>

@@ -26,6 +26,8 @@ import { TituloSecao } from "@/components/home/TituloSecao";
 import { IconeAtalho, type NomeIcone } from "@/components/home/IconesAtalho";
 import { DESTAQUE_HOME } from "@/lib/destaque-home";
 import HEROIS from "@/lib/herois-marca.json";
+import { ESCADA_ATIVA } from "@/lib/escada";
+import { EscadaResumo } from "@/components/b2b/EscadaPreco";
 
 // URL canônica da home (cada loja já tem o próprio domínio no metadataBase)
 export const metadata: Metadata = { alternates: { canonical: "./" } };
@@ -163,6 +165,11 @@ export default function Home() {
       {/* 1. Be2Beauty: a home abre direto nos cards das marcas, sem banner (13/12/2026, pedido do Mauricio) */}
       {marcasEntrada.length > 0 && (
         <section aria-labelledby="titulo-marcas-entrada" className="container-bn pt-6 md:pt-8">
+          {ESCADA_ATIVA && (
+            <div className="mb-5">
+              <EscadaResumo />
+            </div>
+          )}
           <h2 id="titulo-marcas-entrada" className="sr-only">{t.escolhaMarca}</h2>
           <ul className="mt-5 grid grid-cols-2 gap-3 sm:grid-cols-3 md:grid-cols-4 md:gap-4 lg:grid-cols-6">
             {marcasEntrada.map((m, i) => (

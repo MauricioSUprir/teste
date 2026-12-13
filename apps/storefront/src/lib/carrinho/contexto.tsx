@@ -18,6 +18,7 @@ import { obterProduto } from "@/lib/catalogo/consultas";
 import type { Produto, Variante } from "@/lib/catalogo/tipos";
 import { buscarCupom, calcularDesconto, conferirRegrasCupom, type Cupom } from "@/lib/cupons";
 import { registrar } from "@/lib/rastreio";
+import { ESCADA_ATIVA, faixaDe, fatorDa, proximaFaixa, type Faixa } from "@/lib/escada";
 
 export interface ItemCarrinho {
   produtoSlug: string;
@@ -36,6 +37,10 @@ interface CarrinhoContexto {
   /** desconto do cupom aplicado (cupom entra depois do desconto de produto, antes do Pix) */
   descontoCentavos: number;
   cupomAplicado: string | null;
+  /** escada de preços (Be2Beauty): faixa do pedido, próxima faixa e subtotal na tabela padrão */
+  faixa: Faixa | null;
+  proxima: Faixa | null;
+  subtotalPadraoCentavos: number;
   totalItens: number;
   aberto: boolean;
   abrir: () => void;
@@ -145,12 +150,30 @@ export function CarrinhoProvider({ children }: { children: ReactNode }) {
   const fechar = useCallback(() => setAberto(false), []);
 
   const valor = useMemo<CarrinhoContexto>(() => {
-    const detalhados: ItemDetalhado[] = [];
+    const brutos: ItemDetalhado[] = [];
     for (const item of itens) {
       const produto = obterProduto(item.produtoSlug);
       const variante = produto?.variantes.find((v) => v.sku === item.sku);
-      if (produto && variante) detalhados.push({ ...item, produto, variante });
+      if (produto && variante) brutos.push({ ...item, produto, variante });
     }
+    // escada de preços: a faixa sai do subtotal na tabela padrão e vale para o
+    // pedido inteiro. O item segue com o preço da faixa (é o que vai para o
+    // checkout e para o Hub) e guarda o preço padrão em precoDe, riscado na tela.
+    const subtotalPadraoCentavos = brutos.reduce((acc, i) => acc + i.variante.precoPor * i.quantidade, 0);
+    const faixa = ESCADA_ATIVA ? faixaDe(subtotalPadraoCentavos) : null;
+    const proxima = ESCADA_ATIVA ? proximaFaixa(subtotalPadraoCentavos) : null;
+    const fator = faixa ? fatorDa(faixa) : 1;
+    const detalhados: ItemDetalhado[] =
+      fator < 1
+        ? brutos.map((i) => ({
+            ...i,
+            variante: {
+              ...i.variante,
+              precoPor: Math.round(i.variante.precoPor * fator),
+              precoDe: Math.max(i.variante.precoDe ?? 0, i.variante.precoPor),
+            },
+          }))
+        : brutos;
     const subtotalCentavos = detalhados.reduce(
       (acc, i) => acc + i.variante.precoPor * i.quantidade,
       0
@@ -178,6 +201,9 @@ export function CarrinhoProvider({ children }: { children: ReactNode }) {
       subtotalCentavos,
       descontoCentavos,
       cupomAplicado,
+      faixa,
+      proxima,
+      subtotalPadraoCentavos,
       totalItens,
       aberto,
       abrir,

@@ -1,6 +1,7 @@
 import { LOJA } from "@/lib/loja";
 import { CUPOM_BOAS_VINDAS } from "@/lib/cupons";
 import { DESCONTO_PIX_PCT, FAIXA_BRINDE_CENTAVOS, MAX_PARCELAS } from "@/lib/preco";
+import { ESCADA_ATIVA, FAIXAS, descontoPct } from "@/lib/escada";
 
 /** reais inteiros para as chamadas do topo (R$ 99, R$ 250) */
 // espaço que não quebra: "R$" e o valor nunca ficam em linhas diferentes
@@ -34,6 +35,14 @@ const vantagensProfissional: Vantagem[] = [
   { destaque: "Profissional", texto: "cadastre o CNPJ e receba condições exclusivas", link: "/profissional" },
   { destaque: `${DESCONTO_PIX_PCT}% off`, texto: `no Pix · até ${MAX_PARCELAS}x sem juros` },
   { destaque: "Brinde", texto: `nas compras acima de ${reais(FAIXA_BRINDE_CENTAVOS)}` },
+];
+/** Be2Beauty com escada de preços (13/12/2026): o topo vende a escada */
+const maiorDesconto = descontoPct(FAIXAS[FAIXAS.length - 1]);
+const vantagensEscada: Vantagem[] = [
+  { destaque: `Até ${maiorDesconto}% OFF`, texto: "quanto maior o pedido, melhor a tabela", link: "/profissional" },
+  { destaque: `+${DESCONTO_PIX_PCT}% no Pix`, texto: `ou até ${MAX_PARCELAS}x sem juros` },
+  { destaque: "CNPJ ou MEI", texto: "cadastre e libere os preços na hora", link: "/profissional" },
+  { destaque: "Distribuidor oficial", texto: "marcas originais, sem burocracia" },
 ];
 /** loja voltada ao profissional mas aberta a qualquer comprador */
 const profissionalAberta = LOJA.b2b && !LOJA.precoFechado;
@@ -76,7 +85,7 @@ export const copy = {
           : LOJA.b2b
             ? "Site exclusivo para profissionais da beleza com CNPJ/MEI · Cadastre-se e libere os preços"
             : "Pix com 5% de desconto · Produtos 100% originais",
-    vantagens: profissionalAberta ? vantagensProfissional : LOJA.b2b ? vantagensB2B : vantagensVarejo,
+    vantagens: ESCADA_ATIVA ? vantagensEscada : profissionalAberta ? vantagensProfissional : LOJA.b2b ? vantagensB2B : vantagensVarejo,
     vantagensRotulo: "Vantagens da loja",
     atalhos: {
       rotulo: "Atalhos",
@@ -566,6 +575,33 @@ export const copy = {
       },
     },
   },
+  escada: {
+    titulo: "Quanto mais você compra, menos paga",
+    subtitulo: (maximo: number, pix: number) =>
+      `O desconto vale para o pedido inteiro, de todas as marcas: até ${maximo}% OFF + ${pix}% no Pix.`,
+    acimaDe: (valor: string) => `a partir de ${valor}`,
+    ate: (valor: string) => `até ${valor}`,
+    voceEsta: (nome: string, pct: number) => (pct > 0 ? `Você está na ${nome} (−${pct}%)` : `Você está na ${nome}`),
+    faltam: (valor: string, nome: string, pct: number) => `Faltam ${valor} para a ${nome} (−${pct}% em tudo)`,
+    topo: (nome: string, pct: number) => `Você chegou à melhor tabela: ${nome} (−${pct}%) 🎉`,
+    economia: (nome: string) => `Desconto da ${nome}`,
+    simularTitulo: "Simule seu desconto",
+    simularAjuda: "Arraste para ver quanto você paga se aumentar o pedido.",
+    simularPedido: "Pedido na tabela padrão",
+    simularTabela: "Tabela",
+    simularPaga: "Você paga",
+    simularPix: (pct: number) => `No Pix (+${pct}%)`,
+    simularEconomia: "Economia",
+    simularAdicionar: (valor: string) => `Adicione ${valor} em produtos para chegar lá`,
+    simularJaTem: "Seu pedido atual já está nessa tabela",
+    produtoTitulo: "Preço por tamanho do pedido",
+    produtoNota: "A tabela vale para todos os itens do pedido.",
+    produtoPix: (pct: number) => `+${pct}% no Pix`,
+    cadastroTitulo: "Sua escada de descontos",
+    cadastroTexto: "Seus preços começam na Tabela Padrão. Aumente o pedido e todo o carrinho desce de tabela:",
+    cadastroCta: "Montar meu pedido",
+  },
+
   b2b: {
     precoFechado: LOJA.id === "bradeco" ? "Preço de distribuidora" : "Preço para profissionais",
     liberarPrecos: "Cadastre seu CNPJ para ver os preços",

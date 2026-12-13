@@ -49,10 +49,13 @@ const CONFIGS: Record<LojaId, ConfigLoja> = {
   },
   // 23/11 (Mauricio): compra somente com CNPJ aprovado e preço do Hub (×1,0).
   // (de 16/10 a 23/11 ficou aberta a todos com ×1,3)
+  // 13/12 (Mauricio): escada de preços — o preço de vitrine é a tabela padrão
+  // (custo × 1,9). O Hub manda o preço de loja em custo × 1,7, então ×1,9/1,7;
+  // o pedido desce de tabela conforme o valor (lib/escada.ts).
   be2beauty: {
     id: "be2beauty",
     nome: "Be2Beauty",
-    multiplicadorPreco: 1.0,
+    multiplicadorPreco: 1.9 / 1.7,
     b2b: true,
     precoFechado: true,
     vitrineProfissional: true,
