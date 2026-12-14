@@ -131,7 +131,8 @@ export function Header() {
         </button>
 
         <Link href="/" className="shrink-0">
-          <Logo />
+          {/* 14/12/2026 (Mauricio): logo da Be2Beauty maior no topo */}
+          <Logo altura={LOJA.id === "be2beauty" ? 42 : 28} />
         </Link>
 
         <div className="hidden grow justify-center md:flex">
