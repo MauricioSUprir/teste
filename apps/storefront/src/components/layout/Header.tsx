@@ -196,6 +196,57 @@ export function Header() {
         className={`hidden border-t lg:block ${LOJA.id === "be2beauty" ? "border-[#dbe3f3] border-b bg-[#eef2fa]" : "border-linha"}`}
       >
         <div className="container-bn flex items-center gap-1">
+          {LOJA.id === "be2beauty" ? (
+            <>
+          <div className="group relative">
+            <button
+              type="button"
+              className="flex h-12 items-center gap-1.5 px-3 text-[1rem] font-medium text-tinta hover:text-roxo"
+              aria-haspopup="true"
+            >
+              {copy.nav.marcas}
+              <Seta />
+            </button>
+            <MegaPainel>
+              {/* só as logos, como na página de marcas; o nome fica no rótulo do link */}
+              <div className="grid grid-cols-5 gap-2">
+                {marcas.slice(0, 15).map((m) => (
+                  <Link
+                    key={m.slug}
+                    href={`/marca/${m.slug}`}
+                    aria-label={m.nome}
+                    className="flex h-14 w-[120px] items-center justify-center rounded-[4px] border border-linha px-2 hover:border-roxo"
+                  >
+                    {m.logo ? (
+                      /* eslint-disable-next-line @next/next/no-img-element */
+                      <img src={comBase(m.logo)} alt="" loading="lazy" className="max-h-10 max-w-full object-contain" />
+                    ) : (
+                      <span aria-hidden="true" className="text-center text-[0.75rem] font-bold uppercase leading-tight text-[#2b2b2b]">
+                        {m.nome}
+                      </span>
+                    )}
+                  </Link>
+                ))}
+              </div>
+              <Link
+                href="/marcas"
+                className="mt-2 block rounded-[4px] px-3 py-2 text-[0.9375rem] font-semibold text-violeta hover:bg-superficie"
+              >
+                {copy.nav.todasMarcas} →
+              </Link>
+            </MegaPainel>
+          </div>
+
+              <MenuGrupo rotulo={copy.navPro.cabelo} itens={copy.navPro.cabeloItens} />
+              <LinkMenu {...copy.navPro.maquiagem} />
+              <LinkMenu {...copy.navPro.skincare} />
+              <MenuGrupo rotulo={copy.navPro.corpo} itens={copy.navPro.corpoItens} />
+              <LinkMenu {...copy.navPro.unhas} />
+              <LinkMenu {...copy.navPro.barbearia} />
+              <LinkMenu {...copy.navPro.boxes} destaque />
+            </>
+          ) : (
+            <>
           <Link
             href="/"
             className="flex h-12 items-center px-3 text-[1rem] font-medium text-tinta hover:text-roxo"
@@ -314,6 +365,8 @@ export function Header() {
               {c.nome}
             </Link>
           ))}
+            </>
+          )}
 
           {/* destaques à direita — a pílula cheia é "Marcas Profissionais"
               (design system); na loja profissional a cheia leva às linhas
@@ -321,10 +374,19 @@ export function Header() {
           <div className="ml-auto flex items-center gap-2">
             <Link
               href="/busca/?q=mais+vendidos"
-              className="hidden h-12 items-center whitespace-nowrap px-3 text-[1rem] font-medium text-grafite hover:text-roxo xl:flex"
+              className={`hidden h-12 items-center whitespace-nowrap px-3 text-[1rem] font-medium text-grafite hover:text-roxo ${LOJA.id === "be2beauty" ? "min-[1360px]:flex" : "xl:flex"}`}
             >
               {copy.header.destaques.maisVendidos}
             </Link>
+            {LOJA.id === "be2beauty" && (
+              <Link
+                href={copy.navPro.lancamentos.href}
+                className="hidden h-12 items-center whitespace-nowrap px-2 text-[0.9375rem] font-medium text-grafite hover:text-roxo 2xl:flex"
+              >
+                {copy.navPro.lancamentos.rotulo}
+              </Link>
+            )}
+            {LOJA.id !== "be2beauty" && (
             <Link
               href="/marcas"
               className={`whitespace-nowrap rounded-[40px] px-4 py-1.5 text-[0.875rem] font-medium ${
@@ -335,6 +397,7 @@ export function Header() {
             >
               {copy.header.destaques.marcasProfissionais}
             </Link>
+            )}
             {LOJA.b2b && (
               <Link
                 href={LOJA.precoFechado ? "/profissional" : "/categorias"}
@@ -536,6 +599,41 @@ function MegaPainel({ children }: { children: React.ReactNode }) {
   return (
     <div className="invisible absolute left-0 top-full z-50 w-max min-w-[520px] max-w-[720px] rounded-b-[8px] border border-t-0 border-linha bg-white p-4 opacity-0 shadow-card transition-opacity duration-150 group-focus-within:visible group-focus-within:opacity-100 group-hover:visible group-hover:opacity-100">
       {children}
+    </div>
+  );
+}
+
+/** item simples do menu da Be2Beauty */
+function LinkMenu({ rotulo, href, destaque }: { rotulo: string; href: string; destaque?: boolean }) {
+  return (
+    <Link
+      href={href}
+      className={`flex h-12 items-center whitespace-nowrap px-2.5 text-[0.9375rem] font-medium hover:text-roxo ${destaque ? "text-roxo" : "text-tinta"}`}
+    >
+      {rotulo}
+    </Link>
+  );
+}
+
+/** item do menu da Be2Beauty com submenu */
+function MenuGrupo({ rotulo, itens }: { rotulo: string; itens: readonly { rotulo: string; href: string }[] }) {
+  return (
+    <div className="group relative">
+      <button
+        type="button"
+        className="flex h-12 items-center gap-1.5 whitespace-nowrap px-2.5 text-[0.9375rem] font-medium text-tinta hover:text-roxo"
+        aria-haspopup="true"
+      >
+        {rotulo}
+        <Seta />
+      </button>
+      <div className="invisible absolute left-0 top-full z-50 w-max min-w-[220px] rounded-b-[8px] border border-t-0 border-linha bg-white p-2 opacity-0 shadow-card transition-opacity duration-150 group-focus-within:visible group-focus-within:opacity-100 group-hover:visible group-hover:opacity-100">
+        {itens.map((i) => (
+          <Link key={i.href} href={i.href} className="block rounded-[4px] px-3 py-2 text-[0.9375rem] text-tinta hover:bg-superficie">
+            {i.rotulo}
+          </Link>
+        ))}
+      </div>
     </div>
   );
 }

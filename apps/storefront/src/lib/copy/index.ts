@@ -120,6 +120,27 @@ export const copy = {
     todasMarcas: "Ver todas as marcas",
     voltar: "Voltar",
   },
+  /** menu do topo da Be2Beauty — opção A do Mauricio (14/12/2026): por necessidade do salão/loja */
+  navPro: {
+    cabelo: "Cabelo Profissional",
+    cabeloItens: [
+      { rotulo: "Tratamento", href: "/busca/?q=tratamento" },
+      { rotulo: "Coloração e Química", href: "/busca/?q=colora%C3%A7%C3%A3o" },
+      { rotulo: "Finalizadores", href: "/busca/?q=finalizador" },
+      { rotulo: "Tudo de cabelo", href: "/categoria/cabelos" },
+    ],
+    maquiagem: { rotulo: "Maquiagem", href: "/categoria/maquiagem" },
+    skincare: { rotulo: "Skincare", href: "/categoria/skincare" },
+    corpo: "Corpo e Perfumaria",
+    corpoItens: [
+      { rotulo: "Corpo e Banho", href: "/categoria/corpo-e-banho" },
+      { rotulo: "Perfumaria", href: "/categoria/perfumaria" },
+    ],
+    unhas: { rotulo: "Unhas e Acessórios", href: "/categoria/unhas" },
+    barbearia: { rotulo: "Barbearia", href: "/categoria/maquinas-e-aparadores" },
+    boxes: { rotulo: "Boxes para Revenda", href: "/busca/?q=box" },
+    lancamentos: { rotulo: "Lançamentos", href: "/busca/?q=lan%C3%A7amentos" },
+  },
   home: {
     /** H1 oculto da home (o hero é imagem) — por loja, para buscadores */
     h1PorLoja: {
