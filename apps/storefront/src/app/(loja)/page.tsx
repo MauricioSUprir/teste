@@ -43,6 +43,8 @@ const ordemMaisVendida = (slug: string) => {
 };
 const MARCAS_PRO = ["theoric", "d-vence", "senscience", "widi-care", "jacques-janine", "evoly"];
 const POR_PRATELEIRA = 8;
+/** 14/12/2026 (Mauricio): "site muito branco" — fundo suave por vitrine (rosa, lilás, verde) */
+const CORES_VITRINE = ["bg-[#fdf0f3] border-[#f6d9e1]", "bg-[#f2effb] border-[#e1dbf5]", "bg-[#edf7f1] border-[#d3ebdd]"];
 
 /** produto que dá vitrine: tem foto e tem estoque */
 const vitrinavel = (p: Produto) => (p.imagens?.length ?? 0) > 0 && p.variantes.some((v) => v.estoque > 0);
@@ -197,10 +199,10 @@ export default function Home() {
                     </span>
                   )}
                   {m.foto && (
-                    <span className="flex h-16 items-center justify-center border-b border-linha px-3 md:h-[72px]">
+                    <span className="flex h-16 items-center justify-center border-b border-linha bg-[#f1f2f6] px-3 md:h-[72px]">
                       {m.logo ? (
                         // eslint-disable-next-line @next/next/no-img-element -- site estático, sem otimizador de imagem
-                        <img src={comBase(m.logo)} alt={m.nome} loading={i < 6 ? "eager" : "lazy"} className="max-h-10 w-auto max-w-full object-contain md:max-h-11" />
+                        <img src={comBase(m.logo)} alt={m.nome} loading={i < 6 ? "eager" : "lazy"} className="max-h-10 w-auto max-w-full object-contain mix-blend-multiply md:max-h-11" />
                       ) : (
                         <span className="text-center text-[0.875rem] font-bold uppercase leading-tight text-tinta [overflow-wrap:anywhere]">{m.nome}</span>
                       )}
@@ -282,8 +284,8 @@ export default function Home() {
         <section aria-label={t.vitrines} className="container-bn pt-8 md:pt-10">
           {/* no celular as três vitrines deslizam de lado em vez de empilhar */}
           <div className="-mx-4 flex snap-x snap-mandatory gap-3 overflow-x-auto scroll-px-4 px-4 [scrollbar-width:none] md:mx-0 md:grid md:grid-cols-3 md:gap-4 md:overflow-visible md:px-0 [&::-webkit-scrollbar]:hidden">
-            {trio.map((v) => (
-              <div key={v.titulo} className="flex w-[85%] shrink-0 snap-start flex-col rounded-[8px] border border-linha bg-white p-4 md:w-auto">
+            {trio.map((v, i) => (
+              <div key={v.titulo} className={`flex w-[85%] shrink-0 snap-start flex-col rounded-[8px] border p-4 md:w-auto ${CORES_VITRINE[i % CORES_VITRINE.length]}`}>
                 <h2 className="text-[1.125rem] font-medium text-tinta">{v.titulo}</h2>
                 <ul className="mt-2 grow divide-y divide-linha">
                   {v.lista.map((p) => (

@@ -146,12 +146,12 @@ export function TabelaEscadaProduto({ precoPadraoCentavos }: { precoPadraoCentav
 export function EscadaResumo({ titulo, texto, cta }: { titulo?: string; texto?: string; cta?: string }) {
   const maximo = descontoPct(FAIXAS[FAIXAS.length - 1]);
   return (
-    <section className="rounded-[8px] border border-roxo/20 bg-white p-4 md:p-5">
+    <section className="rounded-[8px] border border-roxo/20 bg-gradient-to-r from-[#eef3fc] to-[#f5f1fb] p-4 md:p-5">
       <h2 className="text-[1.0625rem] font-bold text-tinta md:text-[1.125rem]">{titulo ?? t.titulo}</h2>
       <p className="mt-1 text-[0.875rem] text-grafite">{texto ?? t.subtitulo(maximo, DESCONTO_PIX_PCT)}</p>
       <ol className="mt-3 grid grid-cols-2 gap-2 sm:grid-cols-5">
         {FAIXAS.map((f, i) => (
-          <li key={f.nome} className="rounded-[8px] bg-superficie px-3 py-2 text-center">
+          <li key={f.nome} className="rounded-[8px] bg-white/80 px-3 py-2 text-center shadow-sm">
             <span className="num block text-[1.125rem] font-black text-roxo">{descontoPct(f) > 0 ? `−${descontoPct(f)}%` : "Padrão"}</span>
             <span className="block text-[0.75rem] font-semibold text-tinta">{f.nome}</span>
             <span className="num block text-[0.6875rem] text-grafite">
