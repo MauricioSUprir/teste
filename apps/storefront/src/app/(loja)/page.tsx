@@ -36,7 +36,10 @@ const t = copy.home;
 /** marcas profissionais de cabelo que abrem o mosaico da Be2Beauty */
 // K.Pro e Joico saíram da Be2Beauty (02/12, ver MARCAS_BLOQUEADAS em lib/catalogo/consultas.ts)
 /** 13/12/2026 (Mauricio): selo "Mais vendida" e lugar na frente da home, nesta ordem */
-const MAIS_VENDIDAS = ["oceane", "hidratei", "widi-care", "mari-maria", "sallve"];
+// 14/12/2026 (Mauricio): + Beleza Brasileira entre as mais vendidas
+const MAIS_VENDIDAS = ["oceane", "hidratei", "widi-care", "mari-maria", "sallve", "beleza-brasileira"];
+// marcas que descem na grade (posição fixa, contando do zero) — Jacques Janine desce (14/12/2026)
+const POSICAO_FIXA: Record<string, number> = { "jacques-janine": 17 };
 const ordemMaisVendida = (slug: string) => {
   const i = MAIS_VENDIDAS.indexOf(slug);
   return i < 0 ? MAIS_VENDIDAS.length : i;
@@ -134,6 +137,12 @@ export default function Home() {
         .filter((m) => m.total > 0)
         .sort((a, b) => ordemMaisVendida(a.slug) - ordemMaisVendida(b.slug) || b.total - a.total)
     : [];
+
+  // marcas com posição fixa na grade (ex.: Jacques Janine desce — 14/12/2026)
+  for (const [slug, pos] of Object.entries(POSICAO_FIXA)) {
+    const i = marcasEntrada.findIndex((m) => m.slug === slug);
+    if (i >= 0) marcasEntrada.splice(Math.min(pos, marcasEntrada.length - 1), 0, ...marcasEntrada.splice(i, 1));
+  }
 
   // ---- trio de vitrines (promoções, lançamentos e, se faltar, categorias cheias)
   const trio: { titulo: string; link: string; lista: Produto[] }[] = [];
