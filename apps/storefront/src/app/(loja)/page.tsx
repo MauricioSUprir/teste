@@ -116,7 +116,19 @@ export default function Home() {
           const foto = (p: Produto) => Math.max(0, ...p.variantes.map((v) => fotos[v.sku] ?? 0));
           const melhor = (cands: Produto[]) =>
             cands.reduce<Produto | undefined>((m, p) => (!m || nota(p) > nota(m) ? p : m), undefined);
-          const heroi = melhor(lista.filter((p) => foto(p) >= 0.95)) ?? melhor(lista.filter((p) => foto(p) >= 0.7));
+          // 14/12/2026 (Mauricio): herói escolhido à mão p/ marcas em que o mais vendido
+          // não representa a marca (Océane = Flat Blend na caixinha, Hidratei = Spray
+          // Multifuncional, Widi = linha Juba); a foto escolhida vai na frente
+          const fixo = (HEROIS as { escolhido?: Record<string, { sku: string; imagem: string }> }).escolhido?.[m.slug];
+          const pFixo = fixo && lista.find((p) => p.variantes.some((v) => v.sku === fixo.sku));
+          const heroi = pFixo
+            ? {
+                ...pFixo,
+                imagens: [...(pFixo.imagens ?? [])].sort(
+                  (x, y) => Number(y.endsWith(`/${fixo.imagem}`)) - Number(x.endsWith(`/${fixo.imagem}`)),
+                ),
+              }
+            : (melhor(lista.filter((p) => foto(p) >= 0.95)) ?? melhor(lista.filter((p) => foto(p) >= 0.7)));
           return { ...m, total: lista.length, foto: heroi };
         })
         .filter((m) => m.total > 0)
