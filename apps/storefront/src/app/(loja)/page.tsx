@@ -35,6 +35,12 @@ export const metadata: Metadata = { alternates: { canonical: "./" } };
 const t = copy.home;
 /** marcas profissionais de cabelo que abrem o mosaico da Be2Beauty */
 // K.Pro e Joico saíram da Be2Beauty (02/12, ver MARCAS_BLOQUEADAS em lib/catalogo/consultas.ts)
+/** 13/12/2026 (Mauricio): selo "Mais vendida" e lugar na frente da home, nesta ordem */
+const MAIS_VENDIDAS = ["oceane", "hidratei", "widi-care", "mari-maria", "sallve"];
+const ordemMaisVendida = (slug: string) => {
+  const i = MAIS_VENDIDAS.indexOf(slug);
+  return i < 0 ? MAIS_VENDIDAS.length : i;
+};
 const MARCAS_PRO = ["theoric", "d-vence", "senscience", "widi-care", "jacques-janine", "evoly"];
 const POR_PRATELEIRA = 8;
 
@@ -112,7 +118,7 @@ export default function Home() {
           return { ...m, total: lista.length, foto: heroi };
         })
         .filter((m) => m.total > 0)
-        .sort((a, b) => b.total - a.total)
+        .sort((a, b) => ordemMaisVendida(a.slug) - ordemMaisVendida(b.slug) || b.total - a.total)
     : [];
 
   // ---- trio de vitrines (promoções, lançamentos e, se faltar, categorias cheias)
@@ -183,8 +189,13 @@ export default function Home() {
                 <Link
                   href={`/marca/${m.slug}`}
                   aria-label={m.nome}
-                  className="group flex h-full flex-col overflow-hidden rounded-[8px] border border-roxo/20 bg-white transition-colors hover:border-roxo/60"
+                  className="group relative flex h-full flex-col overflow-hidden rounded-[8px] border border-roxo/20 bg-white transition-colors hover:border-roxo/60"
                 >
+                  {MAIS_VENDIDAS.includes(m.slug) && (
+                    <span className="absolute bottom-2 left-1/2 z-10 -translate-x-1/2 whitespace-nowrap rounded-[40px] bg-roxo px-2.5 py-0.5 text-[0.6875rem] font-bold uppercase tracking-wide text-white shadow-sm">
+                      {t.maisVendida}
+                    </span>
+                  )}
                   {m.foto && (
                     <span className="flex h-16 items-center justify-center border-b border-linha px-3 md:h-[72px]">
                       {m.logo ? (
