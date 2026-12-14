@@ -604,6 +604,11 @@ export const copy = {
     cadastroCta: "Montar meu pedido",
   },
 
+  linhasMarca: {
+    linhasTitulo: "Linhas da marca",
+    todasLinhas: "Todas",
+  },
+
   b2b: {
     precoFechado: LOJA.id === "bradeco" ? "Preço de distribuidora" : "Preço para profissionais",
     liberarPrecos: "Cadastre seu CNPJ para ver os preços",

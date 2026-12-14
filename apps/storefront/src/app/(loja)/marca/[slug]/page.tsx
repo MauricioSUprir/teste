@@ -3,7 +3,7 @@ import { notFound } from "next/navigation";
 import type { Metadata } from "next";
 import { comBase } from "@/lib/caminho";
 import { marcas, obterMarca, produtosPorMarca } from "@/lib/catalogo/consultas";
-import { GradeFiltrada } from "@/components/catalogo/GradeFiltrada";
+import { LinhasDaMarca } from "@/components/catalogo/LinhasDaMarca";
 import { GradeCarregando } from "@/components/catalogo/GradeCarregando";
 import { Breadcrumb } from "@/components/layout/Breadcrumb";
 
@@ -71,7 +71,7 @@ export default async function PaginaMarca({
         <Breadcrumb itens={[{ rotulo: marca.nome }]} />
         <div className="mt-4">
           <Suspense fallback={<GradeCarregando produtos={produtos} />}>
-            <GradeFiltrada produtos={produtos} marca={marca.slug} />
+            <LinhasDaMarca produtos={produtos} marca={marca.slug} />
           </Suspense>
         </div>
       </div>
