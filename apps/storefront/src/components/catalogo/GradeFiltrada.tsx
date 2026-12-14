@@ -176,13 +176,22 @@ export function GradeFiltrada({
       case "melhor-avaliados":
         lista.sort((a, b) => notaMedia(b).media - notaMedia(a).media);
         break;
-      default:
-        // relevância: disponíveis primeiro, mais vendidos primeiro
+      default: {
+        // relevância: disponíveis primeiro; depois os produtos da MESMA LINHA juntos
+        // (14/12/2026, Mauricio) — a linha maior vem antes — e, dentro dela, mais vendidos e nome
+        const grupo = (p: Produto) => `${p.marca}|${p.linha ?? "~"}`;
+        const tamanho = new Map<string, number>();
+        for (const p of lista) tamanho.set(grupo(p), (tamanho.get(grupo(p)) ?? 0) + 1);
         lista.sort(
           (a, b) =>
             Number(temEstoque(b)) - Number(temEstoque(a)) ||
-            Number(b.maisVendido ?? false) - Number(a.maisVendido ?? false)
+            Number(!!b.linha) - Number(!!a.linha) ||
+            (tamanho.get(grupo(b)) ?? 0) - (tamanho.get(grupo(a)) ?? 0) ||
+            grupo(a).localeCompare(grupo(b), "pt-BR") ||
+            Number(b.maisVendido ?? false) - Number(a.maisVendido ?? false) ||
+            a.titulo.localeCompare(b.titulo, "pt-BR")
         );
+      }
     }
     return lista;
     // eslint-disable-next-line react-hooks/exhaustive-deps -- assinaturaFiltros
