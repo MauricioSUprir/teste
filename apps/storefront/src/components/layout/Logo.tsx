@@ -127,32 +127,17 @@ export function Logo({ altura = 28 }: { altura?: number }) {
   if (LOJA.id === "be2beauty") {
     return (
       <span className="inline-flex flex-col justify-center" style={{ height: altura }}>
-        <span className="sr-only">Be2Beauty — only professional</span>
+        <span className="sr-only">Be2Beauty</span>
         <span
           aria-hidden="true"
           className="leading-none"
           /* marinho da logo oficial (o azul dos botões é mais claro) e os
              pesos que a Jost tem carregados: 900 no BE2, 400 no BEAUTY */
-          style={{ fontSize: altura * 0.72, color: "var(--bn-roxo-escuro)", letterSpacing: "0.04em" }}
+          /* 14/12/2026 (Mauricio): sem a assinatura "ONLY PROFESSIONAL"; o nome ocupa a altura toda */
+          style={{ fontSize: altura * 0.8, color: "var(--bn-roxo-escuro)", letterSpacing: "0.04em" }}
         >
           <strong className="font-black">BE2</strong>
           <span className="font-normal">BEAUTY</span>
-        </span>
-        {/* assinatura na mesma LARGURA do BE2BEAUTY (pedido do Mauricio, 18/10):
-            cada letra é um item e o flex distribui de ponta a ponta — sem
-            engrossar a fonte; a largura vem do wordmark de cima */}
-        <span
-          aria-hidden="true"
-          className="flex justify-between font-medium leading-none"
-          style={{
-            fontSize: altura * 0.24,
-            color: "var(--bn-roxo-escuro)",
-            marginTop: altura * 0.12,
-          }}
-        >
-          {"ONLY PROFESSIONAL".split("").map((letra, i) => (
-            <span key={i}>{letra === " " ? " " : letra}</span>
-          ))}
         </span>
       </span>
     );
