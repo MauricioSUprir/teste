@@ -118,9 +118,22 @@ if (usaHub) {
 // preço de cada loja entra AQUI, num ponto único: BeautyNow ×1,7 e
 // Be2Beauty ×1 (regra do Mauricio, 22/08). Tudo rio abaixo (PLP, PDP,
 // carrinho, checkout, Mercado Pago) já enxerga o valor ajustado.
+// Be2Beauty (14/12/2026, Mauricio): preço = custo × 1,9 para todas as marcas, vindo pronto do Hub
+// (precoB2b). Sem ele, cai no preço de loja do Hub (custo × 1,7) × multiplicadorPreco (1,9/1,7).
+if (LOJA.id === "be2beauty") {
+  for (const p of hub.produtos) {
+    for (const v of p.variantes) {
+      if (v.precoB2b && v.precoB2b > 0) {
+        v.precoPor = v.precoB2b; // valor final; o multiplicador abaixo não mexe nele
+        v.precoDe = null;
+      }
+    }
+  }
+}
 if (LOJA.multiplicadorPreco !== 1) {
   for (const p of hub.produtos) {
     for (const v of p.variantes) {
+      if (LOJA.id === "be2beauty" && v.precoB2b && v.precoB2b > 0) continue;
       v.precoPor = ajustarPrecoLoja(v.precoPor);
       if (v.precoDe != null) v.precoDe = ajustarPrecoLoja(v.precoDe);
     }

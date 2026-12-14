@@ -53,6 +53,8 @@ export interface Variante {
   /** preços SEMPRE em centavos — CLAUDE.md §4 */
   precoDe: number | null;
   precoPor: number;
+  /** preço do site B2B (Be2Beauty): custo × 1,9 da empresa do estoque; ausente = usa precoPor */
+  precoB2b?: number | null;
   estoque: number;
   pesoG: number;
   /** medidas da embalagem no Hub, em cm: [altura, largura, profundidade] ("Ver no seu espaço") */

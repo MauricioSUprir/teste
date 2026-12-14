@@ -131,6 +131,8 @@ function mapearProduto(bruto, detalhe, slugsUsados) {
         tituloVariacao: String(campo(bruto, "volume", "conteudo", "variacao") ?? "Único"),
         precoDe: precoDe && precoDe > precoPor ? precoDe : null,
         precoPor,
+        // preço do site B2B (custo × 1,9 da empresa do estoque, calculado no Hub em 14/12/2026)
+        precoB2b: centavos(campo(bruto, "preco_b2b")) ?? null,
         // sem preço no Hub (Ruby Rose, 18/10) não se vende: entra como
         // indisponível ("Avise-me") em vez de R$ 0,00 com botão de comprar
         estoque: precoPor > 0 && Number.isFinite(estoque) ? estoque : 0,
