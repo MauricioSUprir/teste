@@ -190,7 +190,11 @@ export function Header() {
       </div>
 
       {/* megamenu desktop */}
-      <nav aria-label="Navegação principal" className="hidden border-t border-linha lg:block">
+      {/* 14/12/2026 (Mauricio): faixa do menu com cor suave para destacar do resto da página */}
+      <nav
+        aria-label="Navegação principal"
+        className={`hidden border-t lg:block ${LOJA.id === "be2beauty" ? "border-[#dbe3f3] border-b bg-[#eef2fa]" : "border-linha"}`}
+      >
         <div className="container-bn flex items-center gap-1">
           <Link
             href="/"
