@@ -202,7 +202,7 @@ export default function Home() {
                     <span className="flex h-16 items-center justify-center border-b border-linha bg-[#f1f2f6] px-3 md:h-[72px]">
                       {m.logo ? (
                         // eslint-disable-next-line @next/next/no-img-element -- site estático, sem otimizador de imagem
-                        <img src={comBase(m.logo)} alt={m.nome} loading={i < 6 ? "eager" : "lazy"} className="max-h-10 w-auto max-w-full object-contain mix-blend-multiply md:max-h-11" />
+                        <img src={comBase(m.logo)} alt={m.nome} loading={i < 6 ? "eager" : "lazy"} className="max-h-12 w-auto max-w-full object-contain mix-blend-multiply md:max-h-14" />
                       ) : (
                         <span className="text-center text-[0.875rem] font-bold uppercase leading-tight text-tinta [overflow-wrap:anywhere]">{m.nome}</span>
                       )}
