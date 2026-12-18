@@ -1882,13 +1882,26 @@ aplicacao.get("/hub/diagnostico", async (req, res) => {
 // público só confere um código por vez.
 const ARQ_CUPONS = "/tmp/cupons.json";
 const CUPOM_BOAS_VINDAS = { codigo: "BEMVINDA10", tipo: "percentual", valor: 10, minimoCentavos: 9900, ativo: true };
-let cupons = [CUPOM_BOAS_VINDAS];
+/**
+ * Cupons fixos no código: valem mesmo quando o banco está fora (o que o painel
+ * salva some quando o servidor reinicia sem banco). Voltam a cada boot; o
+ * painel ainda pode desligá-los até o próximo reinício.
+ */
+const CUPONS_FIXOS = [
+  CUPOM_BOAS_VINDAS,
+  // pedido no grupo, 18/12/2026: 15% a partir de R$ 99, sem data de fim
+  { codigo: "DAY15", tipo: "percentual", valor: 15, minimoCentavos: 9900, ativo: true },
+];
+let cupons = [...CUPONS_FIXOS];
 try {
   const fs = await import("node:fs");
   if (fs.existsSync(ARQ_CUPONS)) cupons = JSON.parse(fs.readFileSync(ARQ_CUPONS, "utf8"));
   else if (Array.isArray(doBanco("cupons"))) cupons = doBanco("cupons");
 } catch {
-  /* fica o cupom de boas-vindas */
+  /* ficam os cupons fixos */
+}
+for (const fixo of CUPONS_FIXOS) {
+  if (!cupons.some((c) => c.codigo === fixo.codigo)) cupons.push(fixo);
 }
 
 function normalizarCupom(c) {
