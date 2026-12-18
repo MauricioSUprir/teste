@@ -31,6 +31,8 @@ export const ADMINS_POR_CODIGO: Readonly<Record<string, string>> = {
   "8caaeefeb8310133359ce747b56079797de49ac37d09ca530a4750d98a830aa9": "Sandro",
   // Mauricio (pedido de 17/12: entra por código, sem senha)
   "825c8cdefd2eb630af52c571974e4882c80c293964aee770b79e0103982a5623": "Mauricio",
+  // Gui (pedido de 18/12: entra por código, sem senha)
+  "634f50b8431565ccabd2b30ec3cc93169e45a8ca379f347c93ec33086340fc85": "Gui",
 };
 
 /** Validade do código de verificação, em minutos. */
