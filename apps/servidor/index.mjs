@@ -2493,6 +2493,20 @@ async function salvarB2B() {
   await gravarNoBanco("b2b", cadastrosB2B);
 }
 
+/** 21/12/2026: avisa o Hub de cada cadastro B2B (novo ou decidido no painel). O Hub chama o
+ * lojista aprovado no WhatsApp comercial para vender. Falha aqui nunca atrapalha o cadastro. */
+function avisarHubCadastro(cadastro) {
+  if (!HUB_API_KEY) return;
+  fetch(`${HUB_API_URL}/b2b-cadastro`, {
+    method: "POST",
+    headers: { "X-API-Key": HUB_API_KEY, "Content-Type": "application/json" },
+    body: JSON.stringify(cadastro),
+    signal: AbortSignal.timeout(15_000),
+  })
+    .then((r) => { if (!r.ok) console.error(`[b2b] hub respondeu ${r.status} ao avisar cadastro`); })
+    .catch((erro) => console.error(`[b2b] falha ao avisar o hub: ${erro.message}`));
+}
+
 /** validação oficial de CNPJ (dígitos verificadores) */
 function cnpjValido(cnpj) {
   const d = String(cnpj).replace(/\D/g, "");
@@ -2597,6 +2611,7 @@ aplicacao.post("/b2b/cadastro", async (req, res) => {
   ultimoCadastroB2B.set(ip, Date.now());
   await salvarB2B();
   console.log(`[b2b] cadastro ${cadastro.status} (${motivo}): ${cadastro.razao || cadastro.nome} (${cnpj})`);
+  avisarHubCadastro(cadastro);
   for (const destino of EMAILS_NOTIFICACAO) {
     enviarEmail({
       para: destino,
@@ -2647,6 +2662,7 @@ aplicacao.post("/b2b/decidir", async (req, res) => {
   cadastro.decididoEm = new Date().toISOString();
   await salvarB2B();
   console.log(`[b2b] ${cnpj} → ${status}`);
+  avisarHubCadastro(cadastro);
   if (cadastro.email && status !== "pendente") {
     enviarEmail({
       para: cadastro.email,
