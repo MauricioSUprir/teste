@@ -8,6 +8,7 @@
  * pedidos registrados apenas localmente.
  */
 import { LOJA_ID } from "./loja";
+import { capturarOrigemLead, lerOrigemLead } from "./origem-lead";
 import type { Pedido } from "./pedidos";
 import type { Cupom } from "./cupons";
 
@@ -537,7 +538,7 @@ export async function cadastrarB2B(dados: {
     const resposta = await fetchComTimeout(`${SERVIDOR_URL}/b2b/cadastro`, 75_000, {
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify(dados),
+      body: JSON.stringify({ ...dados, origem: (capturarOrigemLead(), lerOrigemLead()) }),
     });
     const corpo = (await resposta.json().catch(() => ({}))) as { status?: StatusB2B; erro?: string };
     return { ok: resposta.ok, status: corpo.status, erro: corpo.erro };

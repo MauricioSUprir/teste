@@ -14,6 +14,7 @@
  * enxerga quem aceitou cookies.
  */
 import { LOJA_ID } from "./loja";
+import { capturarOrigemLead } from "./origem-lead";
 
 const ENDPOINT =
   process.env.NEXT_PUBLIC_CONTADOR_URL || "https://comercial.thebeautyhub.app/api/site-metrica/m";
@@ -36,6 +37,7 @@ function sessao(): { id: string; nova: boolean } {
 
 /** origem da visita: lida uma vez, na página de entrada, e lembrada durante a aba */
 function origem(): Origem {
+  capturarOrigemLead();   // UTMs/gclid/fbclid p/ o CRM de leads (first touch, localStorage)
   try {
     const salvo = sessionStorage.getItem(CHAVE_ORIGEM);
     if (salvo) return JSON.parse(salvo) as Origem;

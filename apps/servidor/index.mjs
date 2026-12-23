@@ -2605,6 +2605,16 @@ aplicacao.post("/b2b/cadastro", async (req, res) => {
       ? { situacao: receita.situacao, uf: receita.uf, cidade: receita.cidade, conferidoEm: new Date().toISOString() }
       : null,
     liberacao: aprovadoDireto ? "automatica" : "manual",
+    // origem do lead (UTMs/gclid/fbclid da 1ª visita) p/ o CRM de leads do hub — 23/12/2026
+    origem: (() => {
+      const o = req.body?.origem;
+      if (!o || typeof o !== "object") return null;
+      const r = {};
+      for (const k of ["utm_source", "utm_medium", "utm_campaign", "utm_content", "utm_term", "gclid", "fbclid", "landing", "referrer", "capturadoEm"]) {
+        if (o[k]) r[k] = limpo(o[k], 300);
+      }
+      return Object.keys(r).length ? r : null;
+    })(),
   };
   cadastrosB2B.push(cadastro);
   if (cadastrosB2B.length > 5000) cadastrosB2B = cadastrosB2B.slice(-5000);
