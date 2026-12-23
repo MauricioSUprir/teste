@@ -133,6 +133,8 @@ function mapearProduto(bruto, detalhe, slugsUsados) {
         precoPor,
         // preço do site B2B (custo × 1,9 da empresa do estoque, calculado no Hub em 14/12/2026)
         precoB2b: centavos(campo(bruto, "preco_b2b")) ?? null,
+        // OUTLET (23/12/2026, Mauricio): itens de giro a custo × 1,4 até 31/01/2027 — riscando o preço padrão
+        precoOutlet: centavos(campo(bruto, "preco_outlet")) ?? null,
         // sem preço no Hub (Ruby Rose, 18/10) não se vende: entra como
         // indisponível ("Avise-me") em vez de R$ 0,00 com botão de comprar
         estoque: precoPor > 0 && Number.isFinite(estoque) ? estoque : 0,

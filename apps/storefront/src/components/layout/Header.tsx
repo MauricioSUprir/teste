@@ -372,6 +372,14 @@ export function Header() {
               (design system); na loja profissional a cheia leva às linhas
               profissionais (ou ao cadastro, se o preço é fechado) */}
           <div className="ml-auto flex items-center gap-2">
+            {LOJA.id === "be2beauty" && (
+              <Link
+                href="/outlet/"
+                className="flex h-12 items-center whitespace-nowrap px-2 text-[0.9375rem] font-semibold text-red-700 hover:text-red-800"
+              >
+                Outlet
+              </Link>
+            )}
             <Link
               href="/busca/?q=mais+vendidos"
               className={`hidden h-12 items-center whitespace-nowrap px-3 text-[1rem] font-medium text-grafite hover:text-roxo ${LOJA.id === "be2beauty" ? "min-[1360px]:flex" : "xl:flex"}`}

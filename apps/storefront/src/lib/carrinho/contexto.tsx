@@ -165,7 +165,7 @@ export function CarrinhoProvider({ children }: { children: ReactNode }) {
     const fator = faixa ? fatorDa(faixa) : 1;
     const detalhados: ItemDetalhado[] =
       fator < 1
-        ? brutos.map((i) => ({
+        ? brutos.map((i) => i.variante.outlet ? i : ({
             ...i,
             variante: {
               ...i.variante,
@@ -173,6 +173,7 @@ export function CarrinhoProvider({ children }: { children: ReactNode }) {
               precoDe: Math.max(i.variante.precoDe ?? 0, i.variante.precoPor),
             },
           }))
+        // OUTLET (23/12/2026): item de giro já está no preço final — a escada não desconta de novo
         : brutos;
     const subtotalCentavos = detalhados.reduce(
       (acc, i) => acc + i.variante.precoPor * i.quantidade,

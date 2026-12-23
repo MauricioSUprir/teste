@@ -55,6 +55,9 @@ export interface Variante {
   precoPor: number;
   /** preço do site B2B (Be2Beauty): custo × 1,9 da empresa do estoque; ausente = usa precoPor */
   precoB2b?: number | null;
+  /** OUTLET Be2Beauty (23/12/2026): preço de giro (custo × 1,4) — fora da escada de descontos */
+  precoOutlet?: number | null;
+  outlet?: boolean;
   estoque: number;
   pesoG: number;
   /** medidas da embalagem no Hub, em cm: [altura, largura, profundidade] ("Ver no seu espaço") */

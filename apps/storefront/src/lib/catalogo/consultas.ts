@@ -126,6 +126,12 @@ if (LOJA.id === "be2beauty") {
       if (v.precoB2b && v.precoB2b > 0) {
         v.precoPor = v.precoB2b; // valor final; o multiplicador abaixo não mexe nele
         v.precoDe = null;
+        // OUTLET (23/12/2026, Mauricio): preço de giro custo × 1,4, riscando o padrão (custo × 1,9)
+        if (v.precoOutlet && v.precoOutlet > 0 && v.precoOutlet < v.precoB2b) {
+          v.precoPor = v.precoOutlet;
+          v.precoDe = v.precoB2b;
+          v.outlet = true;
+        }
       }
     }
   }
@@ -288,4 +294,10 @@ export function infoBox(p: Produto): { box: boolean; unidades: number | null } {
   const box = p.variantes.some((v) => v.sku.toUpperCase().startsWith("BOX-"));
   const n = box ? Number(/\bbox\s+(\d+)\s*un/i.exec(p.titulo)?.[1] ?? NaN) : NaN;
   return { box, unidades: Number.isFinite(n) ? n : null };
+}
+
+
+/** OUTLET Be2Beauty (23/12/2026): produtos com preço de giro (custo × 1,4) até 31/01/2027 */
+export function produtosOutlet(): Produto[] {
+  return produtos.filter((p) => p.variantes.some((v) => v.outlet));
 }
