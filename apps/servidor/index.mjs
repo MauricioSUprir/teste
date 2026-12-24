@@ -2494,17 +2494,42 @@ async function salvarB2B() {
 }
 
 /** 21/12/2026: avisa o Hub de cada cadastro B2B (novo ou decidido no painel). O Hub chama o
- * lojista aprovado no WhatsApp comercial para vender. Falha aqui nunca atrapalha o cadastro. */
-function avisarHubCadastro(cadastro) {
-  if (!HUB_API_KEY) return;
-  fetch(`${HUB_API_URL}/b2b-cadastro`, {
-    method: "POST",
-    headers: { "X-API-Key": HUB_API_KEY, "Content-Type": "application/json" },
-    body: JSON.stringify(cadastro),
-    signal: AbortSignal.timeout(15_000),
-  })
-    .then((r) => { if (!r.ok) console.error(`[b2b] hub respondeu ${r.status} ao avisar cadastro`); })
-    .catch((erro) => console.error(`[b2b] falha ao avisar o hub: ${erro.message}`));
+ * lojista aprovado no WhatsApp comercial para vender. Falha aqui nunca atrapalha o cadastro.
+ * 24/12/2026: o hub respondeu 502 em 22/12 e o cadastro se perdeu (Viviane Coutinho) → agora
+ * tenta 3 vezes com espera crescente (2 s, 6 s) quando o hub dá 5xx/429 ou erro de rede, e
+ * loga cada tentativa. 4xx (fora 429) não adianta repetir. */
+const HUB_TENTATIVAS = 3;
+const HUB_ESPERAS_MS = [2_000, 6_000];
+async function avisarHubCadastro(cadastro) {
+  if (!HUB_API_KEY) return false;
+  const corpo = JSON.stringify(cadastro);
+  const quem = `${cadastro.cnpj}${cadastro.reenvio ? " (reenvio)" : ""}`;
+  for (let tentativa = 1; tentativa <= HUB_TENTATIVAS; tentativa++) {
+    let motivo;
+    try {
+      const r = await fetch(`${HUB_API_URL}/b2b-cadastro`, {
+        method: "POST",
+        headers: { "X-API-Key": HUB_API_KEY, "Content-Type": "application/json" },
+        body: corpo,
+        signal: AbortSignal.timeout(15_000),
+      });
+      if (r.ok) {
+        if (tentativa > 1) console.log(`[b2b] hub recebeu ${quem} na tentativa ${tentativa}`);
+        return true;
+      }
+      motivo = `hub respondeu ${r.status}`;
+      if (r.status < 500 && r.status !== 429) {
+        console.error(`[b2b] ${motivo} ao avisar cadastro ${quem} — sem nova tentativa`);
+        return false;
+      }
+    } catch (erro) {
+      motivo = `falha de rede: ${erro.message}`;
+    }
+    const ultima = tentativa === HUB_TENTATIVAS;
+    console.error(`[b2b] ${motivo} ao avisar cadastro ${quem} (tentativa ${tentativa}/${HUB_TENTATIVAS})${ultima ? " — DESISTI" : ""}`);
+    if (!ultima) await new Promise((ok) => setTimeout(ok, HUB_ESPERAS_MS[tentativa - 1] ?? 6_000));
+  }
+  return false;
 }
 
 /** validação oficial de CNPJ (dígitos verificadores) */
@@ -2575,7 +2600,24 @@ aplicacao.post("/b2b/cadastro", async (req, res) => {
   }
   const existente = cadastrosB2B.find((c) => c.cnpj === cnpj);
   if (existente) {
-    return res.json({ ok: true, status: existente.status });
+    // 24/12/2026: CNPJ já cadastrado — avisa o hub mesmo assim (marcado como reenvio) com o
+    // contato digitado agora, para o comercial registrar o contato novo. O cadastro guardado
+    // aqui não muda. "novo: false" diz ao site para NÃO contar Lead na Meta.
+    ultimoCadastroB2B.set(ip, Date.now());
+    const contato = {
+      nome: limpo(req.body?.nome, 80),
+      email: limpo(req.body?.email, 120).toLowerCase(),
+      whatsapp: limpo(req.body?.whatsapp, 20),
+    };
+    console.log(`[b2b] reenvio de CNPJ já cadastrado (${existente.status}): ${existente.razao || existente.nome} (${cnpj})`);
+    void avisarHubCadastro({
+      ...existente,
+      ...Object.fromEntries(Object.entries(contato).filter(([, v]) => v)),
+      reenvio: true,
+      reenviadoEm: new Date().toISOString(),
+      contatoOriginal: { nome: existente.nome, email: existente.email, whatsapp: existente.whatsapp },
+    });
+    return res.json({ ok: true, status: existente.status, novo: false });
   }
   // CNPJ ativo na Receita libera na hora; o resto vai para a fila do admin
   const receita = await consultarReceita(cnpj);
@@ -2621,7 +2663,7 @@ aplicacao.post("/b2b/cadastro", async (req, res) => {
   ultimoCadastroB2B.set(ip, Date.now());
   await salvarB2B();
   console.log(`[b2b] cadastro ${cadastro.status} (${motivo}): ${cadastro.razao || cadastro.nome} (${cnpj})`);
-  avisarHubCadastro(cadastro);
+  void avisarHubCadastro(cadastro);
   for (const destino of EMAILS_NOTIFICACAO) {
     enviarEmail({
       para: destino,
@@ -2638,7 +2680,7 @@ aplicacao.post("/b2b/cadastro", async (req, res) => {
         `\nPainel do admin, aba Profissionais.`,
     }).catch((erro) => console.error(`[b2b] falha ao notificar: ${erro.message}`));
   }
-  res.json({ ok: true, status: cadastro.status, razao: cadastro.razao });
+  res.json({ ok: true, status: cadastro.status, razao: cadastro.razao, novo: true });
 });
 
 // consulta pública de situação (o navegador do profissional pergunta por aqui)
@@ -2672,7 +2714,7 @@ aplicacao.post("/b2b/decidir", async (req, res) => {
   cadastro.decididoEm = new Date().toISOString();
   await salvarB2B();
   console.log(`[b2b] ${cnpj} → ${status}`);
-  avisarHubCadastro(cadastro);
+  void avisarHubCadastro(cadastro);
   if (cadastro.email && status !== "pendente") {
     enviarEmail({
       para: cadastro.email,
