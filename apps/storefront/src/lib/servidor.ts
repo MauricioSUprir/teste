@@ -533,15 +533,16 @@ export async function cadastrarB2B(dados: {
   nome: string;
   email: string;
   whatsapp: string;
-}): Promise<{ ok: boolean; status?: StatusB2B; erro?: string }> {
+}): Promise<{ ok: boolean; status?: StatusB2B; erro?: string; novo?: boolean }> {
   try {
     const resposta = await fetchComTimeout(`${SERVIDOR_URL}/b2b/cadastro`, 75_000, {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ ...dados, origem: (capturarOrigemLead(), lerOrigemLead()) }),
     });
-    const corpo = (await resposta.json().catch(() => ({}))) as { status?: StatusB2B; erro?: string };
-    return { ok: resposta.ok, status: corpo.status, erro: corpo.erro };
+    const corpo = (await resposta.json().catch(() => ({}))) as { status?: StatusB2B; erro?: string; novo?: boolean };
+    // novo: o servidor diz se o CNPJ é cadastro NOVO ou já existia (24/12/2026)
+    return { ok: resposta.ok, status: corpo.status, erro: corpo.erro, novo: corpo.novo };
   } catch {
     return { ok: false, erro: "Sem conexão com o servidor. Tente de novo em instantes." };
   }

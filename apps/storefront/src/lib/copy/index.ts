@@ -668,6 +668,18 @@ export const copy = {
       whatsapp: "Prefere falar no WhatsApp?",
       whatsappBotao: "Chamar no WhatsApp",
       whatsappMensagem: "Olá! Vim pelo anúncio da Be2Beauty e quero comprar com CNPJ.",
+      // 24/12/2026: chegou com ?marca= (anúncio da marca) → título com a marca
+      tituloMarca: (marca: string) => `Preços de distribuidor ${marca}`,
+      subtituloMarca: "Cadastre seu CNPJ ou MEI e veja os preços na hora.",
+      whatsappMensagemMarca: (marca: string) =>
+        `Olá! Vim pelo anúncio da Be2Beauty e quero conhecer os preços de distribuidor da ${marca}.`,
+    },
+    // faixa fixa no rodapé da página de marca (24/12/2026)
+    faixaMarca: {
+      cadastro: "Ver preços de distribuidor: cadastre seu CNPJ em 10 segundos",
+      whatsapp: "Chamar no WhatsApp",
+      whatsappMensagem: (marca: string) =>
+        `Olá! Vi a ${marca} no site da Be2Beauty e quero conhecer os preços de distribuidor.`,
     },
     // formulário curto da Be2Beauty (landing dos anúncios, 02/12/2026)
     enviarCurto: "Cadastrar CNPJ e ver os preços",

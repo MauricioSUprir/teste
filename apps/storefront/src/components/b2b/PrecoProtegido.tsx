@@ -11,6 +11,7 @@
  * card leva à PDP, onde o botão com link aparece.
  */
 import Link from "next/link";
+import { useRouter } from "next/navigation";
 import { copy } from "@/lib/copy";
 import { useB2B } from "@/lib/b2b/contexto";
 
@@ -19,14 +20,19 @@ export function PrecoProtegido({
   comLink = true,
   compacto = false,
   oculto = false,
+  marca,
 }: {
   children: React.ReactNode;
   comLink?: boolean;
   compacto?: boolean;
   /** travado, não mostra nada (ex.: botão de compra do card — o convite já aparece no preço) */
   oculto?: boolean;
+  /** slug da marca do produto: o convite leva ao cadastro já com a marca (24/12/2026) */
+  marca?: string;
 }) {
   const { liberado, status } = useB2B();
+  const router = useRouter();
+  const destino = urlCadastro(marca);
   if (liberado) return <>{children}</>;
   if (oculto) return null;
 
@@ -38,14 +44,29 @@ export function PrecoProtegido({
         : copy.b2b.liberarPrecos;
 
   if (!comLink) {
+    // 24/12/2026: dentro do card (que já é um <a>) o convite não pode ser outro
+    // link no HTML; vira um "botão" que intercepta o clique e leva ao cadastro
+    // com a marca, em vez de abrir a página do produto (96% saíam sem achar o cadastro).
+    const ir = (e: React.SyntheticEvent) => {
+      e.preventDefault();
+      e.stopPropagation();
+      router.push(destino);
+    };
     return (
-      <p
-        className={`flex items-center gap-1.5 font-medium text-roxo ${
+      <span
+        role="link"
+        tabIndex={0}
+        data-destino={destino}
+        onClick={ir}
+        onKeyDown={(e) => {
+          if (e.key === "Enter" || e.key === " ") ir(e);
+        }}
+        className={`flex cursor-pointer items-center gap-1.5 font-semibold text-roxo underline decoration-roxo/40 underline-offset-2 hover:text-roxo-escuro ${
           compacto ? "text-[0.8125rem]" : "text-[0.9375rem]"
         }`}
       >
-        <span aria-hidden="true">🔒</span> {texto}
-      </p>
+        <span aria-hidden="true">🔒</span> {texto} <span aria-hidden="true">→</span>
+      </span>
     );
   }
 
@@ -58,7 +79,7 @@ export function PrecoProtegido({
       {status !== "pendente" && (
         <>
           <Link
-            href="/profissional"
+            href={destino}
             className="mt-3 inline-flex h-11 items-center rounded-[40px] bg-roxo px-5 text-[0.875rem] font-semibold text-white hover:bg-roxo-escuro"
           >
             {copy.b2b.paginaTitulo} →
@@ -73,7 +94,7 @@ export function PrecoProtegido({
       )}
       {status === "pendente" && (
         <Link
-          href="/profissional"
+          href={destino}
           className="mt-3 inline-flex h-11 items-center rounded-[40px] border border-roxo px-5 text-[0.875rem] font-semibold text-roxo hover:bg-white"
         >
           {copy.b2b.statusTitulo} →
@@ -81,4 +102,9 @@ export function PrecoProtegido({
       )}
     </div>
   );
+}
+
+/** página de cadastro, com a marca quando houver (/profissional/?marca=noue) */
+export function urlCadastro(marca?: string): string {
+  return marca ? `/profissional/?marca=${encodeURIComponent(marca)}` : "/profissional/";
 }

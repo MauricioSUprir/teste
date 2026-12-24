@@ -97,7 +97,7 @@ export function ColunaCompra({ produto: produtoBase }: { produto: Produto }) {
     <div>
       {/* preço — na Be2Beauty fica fechado até o CNPJ ser aprovado */}
       <div className="mt-4 border-y border-linha py-4">
-        <PrecoProtegido>
+        <PrecoProtegido marca={produto.marca}>
         {disponivel ? (
           <>
             <p className="flex items-center gap-2.5">

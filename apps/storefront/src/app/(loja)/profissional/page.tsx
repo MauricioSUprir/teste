@@ -1,5 +1,8 @@
+import { Suspense } from "react";
 import type { Metadata } from "next";
 import Link from "next/link";
+import { marcas } from "@/lib/catalogo/consultas";
+import { LinkWhatsappLanding, TituloLanding, TituloPadrao } from "@/components/b2b/LandingMarca";
 import { copy } from "@/lib/copy";
 import { LOJA } from "@/lib/loja";
 import { NEGOCIO, linkWhatsapp } from "@/lib/negocio";
@@ -23,10 +26,19 @@ const t = copy.b2b.landing;
 export default function PaginaProfissional() {
   if (LOJA.id !== "be2beauty") return <PaginaPadrao />;
   const whatsapp = NEGOCIO.whatsapp ? linkWhatsapp(NEGOCIO.whatsapp, t.whatsappMensagem) : null;
+  // slug → nome, para o título com a marca (?marca=noue → "Preços de distribuidor Nouê")
+  const nomes = Object.fromEntries(marcas.map((m) => [m.slug, m.nome]));
   return (
     <div className="container-bn max-w-[720px] py-4 sm:py-6">
-      <h1 className="font-titulo text-[clamp(1.5rem,5vw,2.25rem)] font-semibold leading-tight">{t.titulo}</h1>
-      <p className="mt-1 text-[0.9375rem] text-grafite">{t.subtitulo}</p>
+      <Suspense fallback={<TituloPadrao />}>
+        <TituloLanding nomes={nomes} />
+      </Suspense>
+
+      {/* 24/12/2026: formulário curto logo no topo (antes vinha depois da faixa de produtos) */}
+      <div className="mt-3">
+        <CadastroProfissional />
+      </div>
+      <p className="mt-2 text-[0.8125rem] text-grafite">{t.cadastroTexto}</p>
 
       <FaixaMarcasAnuncio />
 
@@ -42,26 +54,20 @@ export default function PaginaProfissional() {
         ))}
       </ul>
 
-      <h2 className="font-titulo mt-6 text-[1.25rem] font-semibold">{t.cadastroTitulo}</h2>
-      <p className="mt-1 text-[0.875rem] text-grafite">{t.cadastroTexto}</p>
-      <div className="mt-3">
-        <CadastroProfissional />
-      </div>
-
       {whatsapp && (
         <div className="mt-5 flex flex-col items-start gap-2 rounded-[8px] border border-linha p-4 sm:flex-row sm:items-center sm:justify-between">
           <p className="text-[0.9375rem] font-medium text-tinta">
             {t.whatsapp}
             {NEGOCIO.whatsappVisivel && <span className="num block text-[0.8125rem] font-normal text-grafite">{NEGOCIO.whatsappVisivel}</span>}
           </p>
-          <a
-            href={whatsapp}
-            target="_blank"
-            rel="noopener noreferrer"
-            className="inline-flex h-12 w-full items-center justify-center gap-2 rounded-[40px] bg-[#25D366] px-6 text-[1rem] font-semibold text-[#0b3d1f] hover:brightness-95 sm:w-auto"
-          >
-            {t.whatsappBotao}
-          </a>
+          <Suspense fallback={null}>
+            <LinkWhatsappLanding
+              nomes={nomes}
+              className="inline-flex h-12 w-full items-center justify-center gap-2 rounded-[40px] bg-[#25D366] px-6 text-[1rem] font-semibold text-[#0b3d1f] hover:brightness-95 sm:w-auto"
+            >
+              {t.whatsappBotao}
+            </LinkWhatsappLanding>
+          </Suspense>
         </div>
       )}
 

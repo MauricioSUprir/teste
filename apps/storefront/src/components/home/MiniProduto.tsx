@@ -40,7 +40,7 @@ export function MiniProduto({ produto: produtoBase }: { produto: Produto }) {
           <span className="block text-[0.75rem] font-bold uppercase leading-tight text-tinta">{marca?.nome}</span>
           <span className="mt-0.5 line-clamp-2 block text-[0.8125rem] leading-snug text-grafite">{produto.titulo}</span>
           <div className="mt-1">
-            <PrecoProtegido comLink={false} compacto>
+            <PrecoProtegido comLink={false} compacto marca={produto.marca}>
               <p className="num text-[0.875rem] font-bold text-roxo">
                 {formatarPreco(precoPix(variante.precoPor))}{" "}
                 <span className="text-[0.75rem] font-medium">{copy.card.noPix}</span>

@@ -62,6 +62,8 @@ export function CadastroProfissional() {
   // aceite opcional de marketing (LGPD): desmarcado por padrão; marcado, vale
   // como o aceite de "Marketing" do aviso de cookies e libera o pixel da Meta
   const [aceitaOfertas, setAceitaOfertas] = useState(false);
+  // "cadastro_b2b_aberto": 1x por visita, quando a pessoa entra no campo do CNPJ (24/12/2026)
+  const [abriu, setAbriu] = useState(false);
 
   async function enviar(e: React.FormEvent) {
     e.preventDefault();
@@ -82,7 +84,10 @@ export function CadastroProfissional() {
     // o aceite entra ANTES do evento: assim o CompleteRegistration/Lead já sai
     // para a Meta. Sem o aceite, nada vai para a Meta (só o contador anônimo).
     if (aceitaOfertas) gravarConsentimento(lerConsentimento()?.desempenho ?? false, true);
-    registrarEvento("cadastro_b2b", { status: resultado.status ?? "pendente" });
+    // 24/12/2026: Lead/CompleteRegistration (via "cadastro_b2b") SÓ quando o servidor
+    // confirma cadastro NOVO; CNPJ que já existia não conta como lead para a Meta.
+    // Servidor antigo (sem o campo "novo") segue contando, como antes.
+    if (resultado.novo !== false) registrarEvento("cadastro_b2b", { status: resultado.status ?? "pendente" });
     setEnviado(true);
     celebrar(resultado.status === "aprovado" ? "liberado" : "cadastro");
   }
@@ -159,6 +164,11 @@ export function CadastroProfissional() {
         placeholder="00.000.000/0000-00"
         value={form.cnpj}
         onChange={(e) => setForm({ ...form, cnpj: formatarCnpj(e.target.value) })}
+        onFocus={() => {
+          if (abriu) return;
+          setAbriu(true);
+          registrarEvento("cadastro_b2b_aberto");
+        }}
         className={`${classeCampo} num mt-1`}
       />
     </label>

@@ -6,6 +6,7 @@ import { marcas, obterMarca, produtosPorMarca } from "@/lib/catalogo/consultas";
 import { LinhasDaMarca } from "@/components/catalogo/LinhasDaMarca";
 import { GradeCarregando } from "@/components/catalogo/GradeCarregando";
 import { Breadcrumb } from "@/components/layout/Breadcrumb";
+import { FaixaCadastroMarca } from "@/components/b2b/FaixaCadastroMarca";
 
 export function generateStaticParams() {
   return marcas.map((m) => ({ slug: m.slug }));
@@ -75,6 +76,7 @@ export default async function PaginaMarca({
           </Suspense>
         </div>
       </div>
+      <FaixaCadastroMarca slug={marca.slug} nome={marca.nome} />
     </div>
   );
 }

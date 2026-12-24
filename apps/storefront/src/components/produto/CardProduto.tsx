@@ -150,7 +150,7 @@ export function CardProduto({
 
           {disponivel ? (
             <div className="mt-1">
-              <PrecoProtegido comLink={false} compacto>
+              <PrecoProtegido comLink={false} compacto marca={produto.marca}>
                 {variante.precoDe && variante.precoDe > variante.precoPor ? (
                   <s className="num block text-[0.75rem] text-cinza">
                     {copy.card.de} {formatarPreco(variante.precoDe)}
