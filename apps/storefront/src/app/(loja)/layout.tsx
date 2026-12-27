@@ -5,6 +5,7 @@ import { SincronizaPrecos } from "@/components/layout/SincronizaPrecos";
 import { DrawerCarrinho } from "@/components/carrinho/DrawerCarrinho";
 import { DadosDoNegocio } from "@/components/layout/DadosDoNegocio";
 import { TrilhaNavegacao } from "@/components/layout/BotaoVoltar";
+import { BotaoWhatsapp } from "@/components/layout/BotaoWhatsapp";
 
 /**
  * Layout das páginas de loja: header com megamenu, footer e drawer de carrinho.
@@ -22,6 +23,7 @@ export default function LayoutLoja({ children }: { children: React.ReactNode }) 
       <main id="conteudo">{children}</main>
       <Footer />
       <DrawerCarrinho />
+      <BotaoWhatsapp />
     </>
   );
 }

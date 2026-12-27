@@ -63,8 +63,9 @@ const NEGOCIOS: Record<LojaId, Negocio> = {
     nomeLegal: "Be2Beauty Distribuição Profissional",
     cnpj: "52.286.975/0001-21",
     email: "atendimento@beautynow.com.br",
-    whatsapp: "5521997322464",
-    whatsappVisivel: "(21) 99732-2464",
+    // mesmo número dos anúncios da Meta: o lead cai na IA comercial e no CRM (Mauricio 27/12/2026)
+    whatsapp: "552123424717",
+    whatsappVisivel: "(21) 2342-4717",
     regiao: "Ficamos no Rio de Janeiro, RJ, e atendemos salões e lojistas em todo o Brasil.",
     horario: "Segunda a sexta, das 9h às 18h",
     promessaResposta: "Respondemos em até 1 dia útil. No WhatsApp costuma ser em minutos.",
