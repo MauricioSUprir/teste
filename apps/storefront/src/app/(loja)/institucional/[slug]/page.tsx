@@ -59,7 +59,7 @@ const paginas: Record<string, { titulo: string; paragrafos: string[] }> = {
     paragrafos: [
       `Você pode pedir a exclusão dos seus dados pessoais tratados pela ${LOJA.nome}, inclusive os recebidos pelo WhatsApp, pelo Instagram ou por login com Facebook.`,
       NEGOCIO.whatsappVisivel
-        ? `Como pedir: envie "Quero excluir meus dados" pelo WhatsApp ${NEGOCIO.whatsappVisivel}, por Direct no Instagram${NEGOCIO.instagram ? ` ${NEGOCIO.instagram}` : ""} ou para ${NEGOCIO.email}, informando o nome e o telefone ou @ usado no contato.`
+        ? `Como pedir: envie "Quero excluir meus dados" pelo WhatsApp ${NEGOCIO.whatsappVisivel}, por Direct no Instagram${NEGOCIO.instagram ? ` ${NEGOCIO.instagram.replace(/^.*instagram\.com\/([^/?#]+).*$/, "@$1")}` : ""} ou para ${NEGOCIO.email}, informando o nome e o telefone ou @ usado no contato.`
         : `Como pedir: escreva "Quero excluir meus dados" para ${NEGOCIO.email}, informando o nome e o telefone ou @ usado no contato.`,
       "Confirmamos o pedido em até 2 dias úteis e concluímos a exclusão em até 15 dias, informando quando terminar. Dados que a lei nos obriga a guardar, como notas fiscais e registros fiscais, ficam guardados pelo prazo legal e depois são apagados.",
     ],
