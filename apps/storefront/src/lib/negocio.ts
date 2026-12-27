@@ -66,6 +66,7 @@ const NEGOCIOS: Record<LojaId, Negocio> = {
     // mesmo número dos anúncios da Meta: o lead cai na IA comercial e no CRM (Mauricio 27/12/2026)
     whatsapp: "552123424717",
     whatsappVisivel: "(21) 2342-4717",
+    instagram: "@be2beauty__",
     regiao: "Ficamos no Rio de Janeiro, RJ, e atendemos salões e lojistas em todo o Brasil.",
     horario: "Segunda a sexta, das 9h às 18h",
     promessaResposta: "Respondemos em até 1 dia útil. No WhatsApp costuma ser em minutos.",

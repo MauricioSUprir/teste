@@ -50,7 +50,18 @@ const paginas: Record<string, { titulo: string; paragrafos: string[] }> = {
       "Coletamos apenas os dados necessários para processar seu pedido (nome, CPF ou CNPJ, e-mail, telefone e endereço de entrega) e, com seu consentimento, para comunicações de marketing. Você pode revogar o consentimento a qualquer momento.",
       "Usamos cookies necessários para o site funcionar (sacola, login e segurança). Com a sua permissão no aviso de cookies (categoria Desempenho), registramos como você navega no site — páginas e produtos vistos, buscas, itens colocados na sacola e etapas da compra — e gravamos a navegação com os campos de formulário mascarados, usando a ferramenta PostHog (servidores nos Estados Unidos). Quando você está na sua conta, esse histórico fica ligado ao seu e-mail, para entendermos a sua jornada e melhorar o atendimento. Sem a permissão, nada disso é coletado. Você muda a escolha quando quiser em “Preferências de cookies”, no rodapé.",
       "Não vendemos nem compartilhamos seus dados com terceiros, exceto os operadores estritamente necessários à operação: meios de pagamento, transportadoras, emissão de nota fiscal e, quando você autoriza, a ferramenta de medição (PostHog).",
-      `Para exercer seus direitos de titular (acesso, correção, exclusão, portabilidade), escreva para ${NEGOCIO.email}. Respondemos dentro dos prazos da LGPD.`,
+      "Atendimento por WhatsApp e Instagram: quando você fala com a gente pelo WhatsApp ou pelo Direct do Instagram, recebemos seu nome, número ou perfil do Instagram e o conteúdo das mensagens (textos, áudios, fotos e arquivos que você enviar). Usamos esses dados apenas para responder, montar propostas e pedidos, cadastrar seu estabelecimento (CNPJ) e registrar o histórico do atendimento no nosso sistema de relacionamento. Parte das respostas é feita por um assistente de inteligência artificial supervisionado pela nossa equipe; a qualquer momento você pode pedir para falar com uma pessoa. Não usamos suas mensagens para publicidade de terceiros nem as vendemos. Guardamos o histórico enquanto houver relação comercial ou pelo prazo exigido em lei.",
+      `Para exercer seus direitos de titular (acesso, correção, exclusão, portabilidade), escreva para ${NEGOCIO.email}. Respondemos dentro dos prazos da LGPD. Para pedir a exclusão dos seus dados, veja a página "Exclusão de dados".`,
+    ],
+  },
+  "exclusao-de-dados": {
+    titulo: "Exclusão de dados",
+    paragrafos: [
+      `Você pode pedir a exclusão dos seus dados pessoais tratados pela ${LOJA.nome}, inclusive os recebidos pelo WhatsApp, pelo Instagram ou por login com Facebook.`,
+      NEGOCIO.whatsappVisivel
+        ? `Como pedir: envie "Quero excluir meus dados" pelo WhatsApp ${NEGOCIO.whatsappVisivel}, por Direct no Instagram${NEGOCIO.instagram ? ` ${NEGOCIO.instagram}` : ""} ou para ${NEGOCIO.email}, informando o nome e o telefone ou @ usado no contato.`
+        : `Como pedir: escreva "Quero excluir meus dados" para ${NEGOCIO.email}, informando o nome e o telefone ou @ usado no contato.`,
+      "Confirmamos o pedido em até 2 dias úteis e concluímos a exclusão em até 15 dias, informando quando terminar. Dados que a lei nos obriga a guardar, como notas fiscais e registros fiscais, ficam guardados pelo prazo legal e depois são apagados.",
     ],
   },
   "termos-de-uso": {
