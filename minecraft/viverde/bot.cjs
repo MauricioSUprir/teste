@@ -16,6 +16,7 @@ require("readline").createInterface({ input: process.stdin }).on("line", async l
       try { b._client.write("player_input", { inputs: { shift: on } }); } catch (e) { diz({ aviso: String(e) }); }
     }
     if (c === "estado") return diz({ ok: 1, pos: b.entity.position, vel: b.entity.velocity, chao: b.entity.onGround, sneak: b.getControlState("sneak"), mao: b.heldItem && b.heldItem.name, vida: b.health });
+    if (c === "fala") b.chat(a.join(" "));
     if (c === "olha") await b.look(+a[0], +a[1], true);
     if (c === "aperta") {
       const q = b.blockAt(new Vec3(+a[0], +a[1], +a[2]));

@@ -246,7 +246,7 @@ def acabar(ctx):
     """Depois das máquinas: paredes técnicas com armários, lâmpadas e canos nas salas que ficaram lisas."""
     for r, y, alt in _lisas:
         xa, za, xb, zb = r
-        cel = [c for c in am.retangulo(xa, za, xb, zb) if livre(c[0], y, c[1])]
+        cel = [c for c in am.retangulo(xa, za, xb, zb) if all(livre(c[0], h, c[1]) for h in range(y, y + min(alt, 4) + 1))]     # coluna toda livre: há máquina suspensa
         am.mobiliar(cel, y, min(alt, 4), "maquinas", [], nome="SALA DE MÁQUINAS", piso=False, luz=None)
 
 

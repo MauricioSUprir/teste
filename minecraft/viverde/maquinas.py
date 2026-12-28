@@ -29,11 +29,21 @@ rs = importlib.util.module_from_spec(_sp)
 _sp.loader.exec_module(rs)
 if _ant:
     sys.modules["modelo"] = _ant
-Quadro = rs.Quadro
+
+
+class Quadro(rs.Quadro):
+    ultimo = None                    # canto da última máquina desenhada, para o mapa de circuitos
+
+    def __init__(self, *a, **kw):
+        super().__init__(*a, **kw)
+        Quadro.ultimo = tuple(int(v) for v in self.o)
+
+
 roteiros = []            # todos os testes registrados
 
 
 def reg(r):
+    r.setdefault("canto", Quadro.ultimo)
     roteiros.append(r)
     return r
 

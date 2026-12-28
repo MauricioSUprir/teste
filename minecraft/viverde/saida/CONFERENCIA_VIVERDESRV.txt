@@ -1,0 +1,623 @@
+ViverdeSRV: tudo o que foi feito
+
+Documento para conferência. Reúne os pedidos, o que foi construído, onde fica, o que foi testado e o que ficou de fora. Contém as senhas das bases: não mostre para os outros membros.
+
+1. Pedidos e situação
+
+Pedido | Situação | O que foi feito
+
+Um mundo com vila, 10 terrenos, União, arena, trilhos e recepção | Feito | Mundo novo completo, com lago no centro e montanhas em volta
+
+Sem estradas, terrenos bem maiores, sem números | Feito | Só trilhas de pedestre; 10 terrenos de 100 x 100, com nomes de árvores
+
+Tudo maior | Feito | Ilha principal de cerca de 960 x 1150 blocos e uma ilha separada para a arena
+
+Nada de restos no mapa nem árvore crescendo | Feito e verificado | Sem mudas, sem estruturas do jogo; 40 lugares visitados com crescimento 10 vezes mais rápido e nenhum item no chão
+
+União na montanha em frente à entrada, sem atingir terreno | Feito | Centro em x 512, z 225, ao norte, alinhada com o portal
+
+Casa do Guilherme | ESPERANDO | A primeira foi recusada e retirada. O terreno está plano, aguardando as fotos do modelo
+
+Base secreta embaixo da casa, igual à imagem | Feito e testado | Catedral subterrânea com livro no atril, senha, portão 4x4, tesouro, fazendas e trilhos
+
+5 itens mágicos num baú, em plataforma 3x3 no lago | Feito e testado | Mjölnir, Tesseract, Manopla, Olho de Agamotto e Força da Fênix: segurar e agachar
+
+Casas de todos, básicas, sem entrada secreta, estilos diferentes | Feito | 9 casas: japonesa, chalé alpino, castelo gótico, casa na árvore, medieval, toscana, tropical, colonial e toca encantada
+
+Redstone avançada que funcione | Feito e testado | 34 máquinas testadas no lugar em que ficaram
+
+Versão com itens e versão sem itens | Feito | 2.790 baús, barris e fornalhas com 46.017 pilhas; a outra versão tem tudo vazio, menos o baú mágico
+
+Sem mod para os jogadores | Feito | Só um pacote de dados que já vai dentro do mundo
+
+Não mexer no mundo atual | Respeitado | É um mundo separado; o manual começa pela cópia de segurança
+
+2. O que não foi testado ou está pendente
+
+- A casa do Guilherme não está pronta: depende das fotos.
+
+- Nada foi testado no PS5, no Xbox ou no celular (Geyser/Floodgate).
+
+- Nada foi testado dentro do Aternos; o teste foi no mesmo programa (Paper) em outra máquina.
+
+- Os testes usaram 2 jogadores automáticos, não 10 pessoas.
+
+- Dos 7 modos da arena, foram jogados do começo ao fim 4: 1x1, todos contra todos, bandeira e domínio. 2x2, 5x5 e livre não.
+
+- O WorldEdit foi testado em 6 dos 25 arquivos .schem.
+
+- Na versão 1.21.11, uma fazenda de bambu perdeu uma colheita na primeira rodada; nas repetições passou. Pode acontecer de uma planta cair fora da água.
+
+- Nem tudo é redstone pura. Metrô, arena, votação, central de comando, armazém que separa sozinho, colheita das hortas, portões 4x4 e itens mágicos usam funções do pacote de dados acionadas por botões. Fazendas, fornalhas, fabricadores, senha, estante secreta e separador de granel são redstone comum.
+
+- Os botões que chamam funções só funcionam no mundo completo, não nos arquivos .schem colados em outro lugar.
+
+- Redstone e senha não protegem contra quem quebra blocos: use um plugin de proteção.
+
+- A versão exata do servidor de vocês não foi informada. Precisa ser 1.21.4 ou mais nova.
+
+3. Entregas
+
+Entrega do masterplan | Onde está
+
+1. Mundo completo | mundo/
+
+2 a 7. Vila, megabase, União, arena, trilhos e recepção separados | modulos/ (9 arquivos .schem)
+
+8. Mecanismos de redstone separados | mecanismos/ (16 arquivos .schem)
+
+9 e 10. Com e sem estoque | mundo/ (2 arquivos .zip)
+
+11. Plano geral aéreo | mapas/plano_geral_aereo.jpg
+
+12. Plantas internas | plantas/
+
+13. Mapa ferroviário | mapas/mapa_ferroviario.png
+
+14 e 15. Coordenadas | coordenadas/
+
+16. Manual de uso | manuais/2
+
+17. Manutenção | manuais/3
+
+18. Código-fonte | codigo/
+
+19. Compatibilidade | manuais/4
+
+20. Desempenho | manuais/5
+
+21. Instalação no Aternos | manuais/1
+
+Extras: materiais e circuitos | coordenadas/materiais.csv e circuitos.csv
+
+4. Imagens
+
+As imagens são desenhadas a partir dos blocos do mundo; não são fotos tiradas dentro do jogo.
+
+5. Terrenos
+
+terreno | cor | x_inicial | z_inicial | x_final | z_final | altura_do_chao
+
+Megabase Guilherme | red | 380 | 440 | 479 | 539 | 69
+
+Ipê | orange | 545 | 440 | 644 | 539 | 69
+
+Cedro | yellow | 190 | 436 | 289 | 535 | 71
+
+Jacarandá | lime | 178 | 560 | 277 | 659 | 68
+
+Angico | green | 178 | 684 | 277 | 783 | 67
+
+Jatobá | cyan | 190 | 806 | 289 | 905 | 67
+
+Peroba | light_blue | 734 | 428 | 833 | 527 | 71
+
+Aroeira | blue | 746 | 554 | 845 | 653 | 68
+
+Pau-Brasil | purple | 746 | 680 | 845 | 779 | 67
+
+Araucária | pink | 734 | 810 | 833 | 909 | 67
+
+6. Lugares
+
+lugar | x | y | z
+
+Mirante: pôr do sol | 118 | 79 | 760
+
+Mirante: nascer do sol e Arena | 905 | 91 | 700
+
+Mirante: vale oeste | 300 | 114 | 330
+
+Mirante: vale leste | 742 | 103 | 330
+
+Recepção | 512 | 65 | 985
+
+Portal de entrada (nascimento) | 512 | 65 | 1068
+
+Praça central | 512 | 65 | 925
+
+Ilha do lago | 575 | 65 | 655
+
+Base secreta (escada no terreno) | 449 | 69 | 530
+
+Base secreta (sacada) | 430 | 23 | 515
+
+Base da União (portal sul) | 512 | 101 | 313
+
+Conselho da União (mesa e votação) | 512 | 199 | 301
+
+Central de comando | 583 | 199 | 228
+
+Casa Ipê (japonês) | 595 | 69 | 504
+
+Casa Cedro (chalé alpino) | 240 | 71 | 500
+
+Casa Jacarandá (castelo gótico) | 228 | 68 | 624
+
+Casa Angico (casa na árvore) | 228 | 67 | 748
+
+Casa Jatobá (vila medieval) | 240 | 67 | 870
+
+Casa Peroba (vila toscana) | 784 | 71 | 492
+
+Casa Aroeira (praia tropical) | 796 | 68 | 618
+
+Casa Pau-Brasil (colonial) | 796 | 67 | 744
+
+Casa Araucária (toca encantada) | 784 | 67 | 874
+
+Itens mágicos (plataforma no lago) | 470 | 63 | 691
+
+Arena PvP (entrada sul) | 1215 | 81 | 890
+
+Arena: sala de controle | 1160 | 81 | 818
+
+Estação Central | 512 | 49 | 945
+
+Estação Megabase Guilherme | 430 | 49 | 554
+
+Estação Ipê | 595 | 49 | 554
+
+Estação Cedro | 300 | 49 | 570
+
+Estação Jacarandá | 300 | 49 | 610
+
+Estação Angico | 300 | 49 | 734
+
+Estação Jatobá | 300 | 49 | 856
+
+Estação Peroba | 724 | 49 | 570
+
+Estação Aroeira | 724 | 49 | 604
+
+Estação Pau-Brasil | 724 | 49 | 730
+
+Estação Araucária | 724 | 49 | 860
+
+Estação reservada oeste | 392 | 49 | 932
+
+Estação reservada leste | 632 | 49 | 932
+
+Estação Base da União | 524 | 88 | 270
+
+Estação Arena | 1108 | 73 | 806
+
+Portal do Nether (1º subsolo da União) | 501 | 88 | 172
+
+7. Salas
+
+Casas e vila (123)
+
+Pavilhão social, Cozinha x9, Escada x15, Sala de jantar x7, Sala de estar x7, Entrada x8, Jardim de inverno, Corredor x16, Suíte x9, Banheiro x9, Quarto x8, Biblioteca x9, Sala de chá, Sala da lareira x2, Sala de jogos, Sala de música x2, Encantar, Observatório, Poções, Arquivo, Galeria x2, Troféus, Sala, Estufa, Mirante, Taverna, Armaria, Escritório, Torre, Aquário, Academia, Varanda gourmet, Despensa
+
+Base secreta (13)
+
+Tesouro, Controle, Descanso, Jogos, Dormitório, Troféus, Cozinha, Armaduras, Encantar, Sala de mapas, Poções, Equipamentos, Biblioteca falsa
+
+Base da União: anéis (111)
+
+Recepção x2, Convivência x4, Restaurante x3, Cozinha, Alimentos, Mercado, Área de trocas, Biblioteca x5, Fabricação, Descanso x6, Auditório, Sala de música x2, Aquário x4, Jardim botânico x5, Salão de eventos, Corredor x4, Dormitório x10, Cinema, Lab. de redstone, Poções, Galeria de arte x5, Sala gamer, Conselho, Reuniões x2, Escritório x2, Central de mapas x2, Documentos x2, Planejamento, Museu viverde x5, Hall da fama, Conquistas, Lounge x5, Mirante x5, Controle, Troféus, Observatório x4, Estufa x2, Encantamentos, Jardim interno x4, Observação x4, Sala técnica x3, Secreto x3
+
+Base da União: subsolos (48)
+
+Armazém leste-oeste, Armazém alimentos, Granel, Doações, Retirada, Estação da união, Não empilháveis, Shulkers, Corredor x3, Super fornalha, Fabricação automática, Cana e bambu, Abóbora e melancia, Cacto, Pedras e basalto, Poções e compostagem, Mel, lã e algas, Expansão, Tesouro da união, Estações de equipamento, Sala de senha, Arquivo histórico, Reunião reservada, Biblioteca reservada x2, Controle secundário, Cofre, Itens raros, Sala secreta, Sala de máquinas x17
+
+Arena (19)
+
+Preparo 1, Sala de equipamentos, Preparo 2, Treinamento, Preparo 3, Preparo 4, Recuperação, Preparo 5, Sala de controle, Preparo 6, Sala de troféus, Preparo 7, Cantina, Preparo 8, Preparo 9, Camarote, Preparo 10, Bastidores, Campo
+
+8. Máquinas de redstone
+
+mecanismo | posicao (x y z) | comando (alavanca) | entrada | combustivel | saida | funcao_de_abrir
+
+Portão do tesouro (Megabase) | 468 13 475 |  |  |  |  | porta_mega/abrir
+
+Superfornalha (Megabase) | 391 14 504 | 392 16 502 | 391 17 503 | 390 16 503 | 391 13 510 | 
+
+Fabricador de pão (Megabase) | 391 14 487 |  | 391 17 487 |  | 392 13 487 | 
+
+Fabricador de blocos (Megabase) | 391 14 492 |  | 391 17 492 |  | 392 13 492 | 
+
+Compostagem (Megabase) | 391 14 497 |  | 391 16 497 |  | 392 13 497 | 
+
+Geradores de pedra (Megabase) | 391 14 471 |  |  |  |  | 
+
+Separador de granel (Megabase) | 391 18 456 |  | 391 20 454 |  |  | 
+
+Fazenda de cana (Megabase) | 391 36 455 | 389 39 465 |  |  | 392 35 466 | 
+
+Fazenda de abóbora (Megabase) | 391 36 472 | 388 39 478 |  |  | 389 35 478 | 
+
+Fazenda de bambu (Megabase) | 391 36 487 | 389 39 495 |  |  | 392 35 496 | 
+
+Fazenda de melancia (Megabase) | 469 36 456 | 472 39 464 |  |  | 471 35 464 | 
+
+Fazenda de cacto (Megabase) | 469 36 472 |  |  |  | 470 35 481 | 
+
+Poções automáticas (Megabase) | 390 24 506 |  |  |  |  | 
+
+Portão de entrada (Megabase) | 428 23 520 |  |  |  |  | porta_mega_entrada/abrir
+
+Painel de senha (Megabase) | 421 23 530 |  |  |  |  | 
+
+Estante secreta (Megabase) | 431 61 530 |  |  |  |  | 
+
+Separador de granel (União) | 466 92 237 |  | 464 94 237 |  |  | 
+
+Superfornalha (União) | 468 75 184 | 466 77 185 | 467 78 184 | 467 77 183 | 480 74 184 | 
+
+Altos-fornos (União) | 468 75 197 | 466 77 198 | 467 78 197 | 467 77 196 | 480 74 197 | 
+
+Fabricador de pão (União) | 488 75 183 |  | 488 78 183 |  | 488 74 184 | 
+
+Fabricador de bloco de ferro (União) | 493 75 183 |  | 493 78 183 |  | 493 74 184 | 
+
+Fabricador de bloco de ouro (União) | 498 75 183 |  | 498 78 183 |  | 498 74 184 | 
+
+Fabricador de bloco de redstone (União) | 503 75 183 |  | 503 78 183 |  | 503 74 184 | 
+
+Fazenda de cana (União) | 522 75 184 | 532 78 182 |  |  | 533 74 185 | 
+
+Fazenda de bambu (União) | 522 75 197 | 532 78 195 |  |  | 533 74 198 | 
+
+Fazenda de abóbora (União) | 545 75 184 | 553 78 181 |  |  | 553 74 182 | 
+
+Fazenda de melancia (União) | 545 75 197 | 553 78 194 |  |  | 553 74 195 | 
+
+Fazenda de cacto (União) | 467 75 238 |  |  |  | 476 74 239 | 
+
+Geradores de pedra (União) | 486 75 238 |  |  |  |  | 
+
+Poções automáticas (União) | 507 75 238 |  |  |  |  | 
+
+Compostagem (União) | 514 75 238 |  | 514 77 238 |  | 514 74 237 | 
+
+Porta 4x4 (uniao) | 482 60 205 |  |  |  |  | porta_uniao/abrir
+
+Cofre com senha (União) | 465 60 220 |  |  |  |  | 
+
+Estante secreta (União) | 532 60 236 |  |  |  |  | 
+
+9. Módulos .schem (canto no mundo original e tamanho)
+
+módulo | canto x y z | tamanho x y z
+
+01_vila_viverde | 120 44 384 | 786 87 717
+
+02_megabase_guilherme | 374 5 434 | 113 86 113
+
+03_base_da_uniao | 420 58 133 | 185 243 188
+
+04_arena_pvp | 1113 66 698 | 205 105 205
+
+05_recepcao | 492 60 971 | 41 31 29
+
+06a_estacao_central | 458 44 910 | 109 32 53
+
+06b_linha_azul | 284 46 544 | 457 11 397
+
+06c_linha_verde | 524 46 246 | 23 55 673
+
+06d_linha_vermelha | 526 46 786 | 597 39 165
+
+Como instalar no Aternos
+
+O arquivo é um mundo novo completo. Ele não mexe no mundo que vocês já têm.
+
+Antes de tudo: cópia de segurança
+
+1. Entre em aternos.org e desligue o servidor.
+
+2. Abra Mundos e baixe o mundo atual (botão Baixar). Guarde esse arquivo.
+
+3. Se quiser uma segunda cópia, use Backups (precisa ligar uma conta do Google Drive).
+
+Só continue depois de ver o arquivo salvo no seu computador ou celular.
+
+Colocar o mundo novo
+
+1. Confira em Software se está em Paper, versão 1.21.4 ou mais nova. Em versão mais antiga o mundo não abre.
+
+2. Em Mundos, use Enviar e escolha um destes arquivos (não precisa descompactar):
+
+- ViverdeSRV_com_estoque.zip: baús cheios
+
+- ViverdeSRV_sem_estoque.zip: baús vazios, para jogar do zero
+
+3. Espere o envio terminar e deixe o mundo novo marcado como o principal.
+
+4. Ligue o servidor. Todos nascem no Portal Viverde, em frente à Recepção.
+
+Primeira conferência (5 minutos)
+
+- Digite /datapack list. Tem que aparecer viverde. Sem ele, metrô, arena, votação e itens mágicos não funcionam.
+
+- Vá até a Praça Central, desça na estação e faça uma viagem.
+
+- Pegue um item mágico no lago e agache.
+
+Ajustes recomendados em Opções
+
+Opção | Valor | Por quê
+
+Blocos de comando | tanto faz | o mundo não usa blocos de comando
+
+Permitir voo | ligado | a Força da Fênix e os elevadores de água não causam expulsão
+
+PvP | ligado | a arena precisa
+
+Modo de jogo | sobrevivência | é como os poderes foram testados
+
+Distância de visão | 6 a 8 | mais leve no plano grátis
+
+Para quem joga no PS5, Xbox e celular
+
+Deixem Geyser e Floodgate instalados, como já estão. Ninguém precisa instalar mod.
+
+Se der errado
+
+Desligue, vá em Mundos e volte para o mundo antigo. Ele continua lá, a não ser que você apague.
+
+Importante
+
+Redstone, senha e porta secreta não protegem contra alguém quebrando a parede. Para proteger de verdade, use um plugin de proteção de terrenos do próprio Aternos (por exemplo WorldGuard ou GriefPrevention, se estiver na lista de Plugins).
+
+Manual de uso
+
+As coordenadas completas estão em coordenadas/. No Java aperte F3; no Bedrock ligue "Mostrar coordenadas".
+
+Itens mágicos (lago, x 470, y 63, z 690)
+
+Plataforma 3x3 no meio do lago, com um baú. Segure o item e agache.
+
+Item | Poder | Recarga
+
+Mjölnir | raio onde você olha | 3 s
+
+Tesseract | teleporta para onde você olha | 4 s
+
+Manopla do Infinito | explosão de energia em volta | 10 s
+
+Olho de Agamotto | congela os monstros por 6 s | 15 s
+
+Força da Fênix | voa, plana, cura e resiste ao fogo | 12 s
+
+Os poderes acertam monstros e bichos, não machucam os amigos e não quebram blocos.
+
+Perderam algum? Quem é operador digita /function viverde:magia/repor e o baú volta com os cinco.
+
+Metrô
+
+1. Desça na estação do seu terreno ou na Praça Central.
+
+2. Aperte o botão do destino. O carrinho aparece e você já entra.
+
+3. Ele para sozinho. Para União ou Arena, a troca de linha na Central é automática.
+
+O carrinho some quando fica vazio. O mapa está em mapas/mapa_ferroviario.png.
+
+Base secreta do Guilherme
+
+A entrada é a escada no terreno: x 449, y 69, z 525. São quatro segredos:
+
+1. Biblioteca falsa: ponha um livro no atril e a estante abre.
+
+2. Senha nas 6 alavancas: ligada, desligada, ligada, ligada, desligada, ligada.
+
+3. Portão 4x4: aperte o botão; fica aberto 8 segundos.
+
+4. Sacada sobre a nave subterrânea.
+
+O tesouro fica atrás de outro portão 4x4, no fundo do armazém.
+
+Não mostre esta página para os outros. Para trocar a senha, veja o manual de manutenção.
+
+Base da União (montanha em frente à entrada)
+
+- Votação (x 512, y 199, z 301): aperte ABRIR VOTAÇÃO. Em cada lugar, botão de madeira = sim, botão de pedra = não. Depois aperte ENCERRAR e o resultado aparece na tela.
+
+- Central de comando (x 583, y 199, z 228): alavancas para luzes, fontes, fazendas e elevadores (para baixo = ligado). Atrás ficam os modos noturno, evento, econômico, desliga tudo e liga tudo.
+
+- Cofre no 3º subsolo. Senha: desligada, ligada, ligada, desligada, ligada, ligada.
+
+- Fazendas de cana, bambu, abóbora e melancia: alavanca para cima = parada.
+
+- Hortas dos anéis: o botão COLHEITA colhe, replanta e guarda tudo no armazém.
+
+Arena PvP (ilha a leste)
+
+Na sala de controle (x 1160, y 81, z 818):
+
+- Modos: 1x1, 2x2, 5x5, todos contra todos, captura da bandeira (3 pontos), domínio do centro (100 pontos) e livre.
+
+- Kits: guerreiro, arqueiro e campeão.
+
+- Cenários: Ruínas, Selva, Fortalezas e Cavernas. LIMPAR ARENA refaz o cenário.
+
+- Cada jogador entra pela porta da sua cor e aperta ENTRAR. Depois alguém aperta INICIAR.
+
+Guarde seus itens antes. A arena só deixa entrar quem está de mochila vazia, para ninguém perder nada. O kit é retirado no fim.
+
+Máquinas de redstone
+
+A lista com a posição, a entrada e a saída de cada uma está em coordenadas/circuitos.csv.
+
+Superfornalha: itens no baú de cima, combustível no baú de trás; o pronto sai no barril de baixo.
+
+Casas
+
+São 9, uma em cada estilo, sem passagem secreta. O terreno do Guilherme está plano, esperando o modelo da casa.
+
+Manual de manutenção
+
+Os comandos são para quem é operador do servidor.
+
+Toda semana
+
+- Baixe uma cópia do mundo em Mundos antes de obras grandes ou de trocar a versão.
+
+- Rode /datapack list se algum botão parar de responder. O pacote viverde precisa estar ativo.
+
+Consertos rápidos
+
+Problema | O que fazer
+
+Baú mágico vazio | /function viverde:magia/repor
+
+Arena bagunçada | botão LIMPAR ARENA, ou /function viverde:arena/limpar
+
+Partida travada | botão PARAR, ou /function viverde:arena/parar
+
+Luzes, fontes ou fazendas da União desligadas | botão LIGA TUDO, ou /function viverde:cmd/religar
+
+Botões não respondem depois de mexer no pacote | /reload
+
+Fazenda parada | a alavanca tem que estar para baixo e o baú de saída não pode estar cheio
+
+Superfornalha parada | ponha combustível no baú de trás e esvazie o barril
+
+Portão 4x4 não abre | espere 10 segundos e aperte de novo; não ponha blocos no vão
+
+Trocar uma senha
+
+A senha é definida pelo circuito atrás do painel. Para trocar com segurança, peça uma nova versão do mundo com a senha que quiser (ela está em codigo/). Mexer no circuito à mão pode travar a porta.
+
+Cuidados para não quebrar nada
+
+- Não ponha blocos em cima dos trilhos nem tire os trilhos dourados.
+
+- Não quebre o bloco em que um botão está preso: o botão cai.
+
+- Não troque o nome nem apague a pasta datapacks/viverde dentro do mundo.
+
+- As hortas foram plantadas com luzes invisíveis por cima. Se construir ali, deixe uma fonte de luz perto.
+
+O mapa fica limpo
+
+O fogo não se espalha, creeper não destrói blocos e as trepadeiras não crescem. A vegetação foi plantada pronta, sem mudas. Se vocês plantarem mudas novas, essas crescem normalmente.
+
+Atualizar a versão do Minecraft
+
+1. Baixe o mundo.
+
+2. Troque a versão em Software.
+
+3. Teste metrô, arena, votação e um item mágico.
+
+4. Se algo falhar, volte a versão e a cópia do mundo juntas. Um mundo aberto em versão nova não volta para a antiga.
+
+Colar só uma parte em outro mundo (WorldEdit)
+
+Faça a cópia de segurança do mundo antes.
+
+1. Envie o arquivo .schem para plugins/WorldEdit/schematics.
+
+2. Fique no canto noroeste, na altura mais baixa da construção.
+
+3. Digite //schem load NOME e depois //paste. Para desfazer: //undo.
+
+O tamanho de cada módulo e o canto usado no mundo original estão em modulos/posicoes.json. Módulos grandes (vila, União, linha vermelha) pesam muito no Aternos grátis: para eles, use o mundo completo.
+
+Botões que chamam funções (metrô, arena, votação, portões 4x4, itens mágicos) só funcionam no mundo completo, porque usam as coordenadas originais. As máquinas da pasta mecanismos/ são redstone comum e funcionam em qualquer lugar.
+
+Relatório de compatibilidade
+
+Testado de verdade (servidor Paper real, com jogadores automáticos do Java)
+
+O quê | Paper 1.21.4 | Paper 1.21.11
+
+Mundo abre sem erro nas funções | sim | sim
+
+5 itens mágicos (11 verificações) | passou | passou
+
+Votação e central de comando | passou | passou
+
+Metrô: trechos entre estações, baldeação e viagem com jogador (31 verificações) | passou | passou
+
+Arena: 4 dos 7 modos (1x1, todos contra todos, bandeira, domínio), recusa de itens, kits e reinício (16) | passou | passou
+
+As 34 máquinas de redstone, no lugar em que ficaram | 34 de 34 | 33 de 34 na primeira rodada; a que falhou (bambu) passou nas repetições
+
+Passeio por 40 lugares com crescimento acelerado: nada caiu no chão | passou | não testado
+
+A colagem com WorldEdit 7.3.19 foi testada em 6 arquivos (Recepção, Arena, Megabase, superfornalha, estante secreta e cofre): todos os blocos sorteados para conferir (até 60 por arquivo) estavam certos. Os outros usam o mesmo formato, mas não foram colados um a um.
+
+NÃO foi testado
+
+- PS5, Xbox e celular (Geyser/Floodgate). Não há como ligar um videogame aqui. Os poderes usam só "segurar e agachar" e os botões são comuns, o que deve funcionar no Bedrock, mas a confirmação é com vocês.
+
+- O Aternos em si. O teste foi no mesmo programa (Paper), em outra máquina.
+
+- Vários jogadores de verdade ao mesmo tempo. O teste usou 2.
+
+- Versões do Minecraft posteriores à 1.21.11.
+
+No Bedrock algumas coisas podem parecer diferentes
+
+- Letreiros, partículas e a cor de alguns blocos.
+
+- O nome colorido dos itens mágicos.
+
+- Se um botão do metrô não embarcar de primeira, espere o carrinho parar e toque nele.
+
+Requisitos
+
+- Paper 1.21.4 ou mais novo. Nenhum mod para os jogadores.
+
+- As regras do mundo já estão gravadas. Em versões antigas o mundo não abre.
+
+Relatório de desempenho
+
+O Minecraft tem 50 ms para fazer cada "passo" (20 por segundo). Abaixo disso não há travamento do servidor.
+
+Medição com 2 GB de memória e 2 jogadores automáticos, no mundo com estoque (média dos últimos 10 segundos):
+
+Lugar | Paper 1.21.4 | Paper 1.21.11
+
+Praça Central | 2,3 ms | 4,6 ms
+
+Base da União | 1,5 ms | 2,7 ms
+
+Base secreta | 2,4 ms | 2,4 ms
+
+Arena | 1,7 ms | 2,7 ms
+
+Houve picos isolados ao carregar lugares novos (até 274 ms na 1.21.11), que passam em um instante.
+
+Atenção: essa máquina é mais forte que o Aternos grátis. Lá os números serão maiores, e só dá para saber quanto ligando o servidor. A margem medida é de mais de 10 vezes.
+
+O que deixa o mundo leve
+
+- 34 criaturas e objetos vivos no mundo inteiro, contando suportes de armadura e bichos.
+
+- Nenhum relógio de redstone ligado o tempo todo. As máquinas só trabalham quando a planta cresce ou alguém usa.
+
+- O mundo ocupa cerca de 54 MB. O limite de envio do Aternos é 1 GB.
+
+Se ficar pesado com muita gente
+
+1. Baixe a distância de visão para 6 e a de simulação para 4.
+
+2. Na Central de comando, aperte ECONÔMICO: apaga dois terços das luzes, para as fontes e as fazendas.
+
+3. Reinicie o servidor uma vez por dia.

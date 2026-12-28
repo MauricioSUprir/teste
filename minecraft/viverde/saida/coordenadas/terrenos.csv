@@ -1,0 +1,11 @@
+terreno,cor,x_inicial,z_inicial,x_final,z_final,altura_do_chao
+Megabase Guilherme,red,380,440,479,539,69
+Ipê,orange,545,440,644,539,69
+Cedro,yellow,190,436,289,535,71
+Jacarandá,lime,178,560,277,659,68
+Angico,green,178,684,277,783,67
+Jatobá,cyan,190,806,289,905,67
+Peroba,light_blue,734,428,833,527,71
+Aroeira,blue,746,554,845,653,68
+Pau-Brasil,purple,746,680,845,779,67
+Araucária,pink,734,810,833,909,67

@@ -1,0 +1,82 @@
+{
+ "fazenda_cana": [
+  11,
+  6,
+  6
+ ],
+ "fazenda_bambu": [
+  11,
+  6,
+  6
+ ],
+ "fazenda_abobora": [
+  9,
+  6,
+  6
+ ],
+ "fazenda_melancia": [
+  9,
+  6,
+  6
+ ],
+ "fazenda_cacto": [
+  9,
+  6,
+  5
+ ],
+ "superfornalha": [
+  13,
+  6,
+  5
+ ],
+ "compostagem": [
+  3,
+  5,
+  3
+ ],
+ "fabricador_pao": [
+  3,
+  5,
+  3
+ ],
+ "fabricador_bloco_ferro": [
+  3,
+  5,
+  3
+ ],
+ "pocoes_automaticas": [
+  5,
+  5,
+  3
+ ],
+ "geradores_de_pedra": [
+  13,
+  5,
+  4
+ ],
+ "porta_secreta_estante": [
+  3,
+  6,
+  4
+ ],
+ "cofre_com_senha": [
+  16,
+  4,
+  5
+ ],
+ "separador_de_itens": [
+  26,
+  5,
+  4
+ ],
+ "elevador_bolhas_sobe": [
+  3,
+  16,
+  3
+ ],
+ "elevador_bolhas_desce": [
+  3,
+  16,
+  3
+ ]
+}

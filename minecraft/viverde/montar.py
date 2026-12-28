@@ -65,8 +65,10 @@ def luz_lavouras():
     ids = [i for i, b in enumerate(k.paleta) if k.base(b) in ("wheat", "carrots", "potatoes", "beetroots")]
     n, postas = 0, set()
     for x, y, z in np.argwhere(np.isin(k.g, ids)).tolist():
-        if any((x + a, y + 1 + h, z + b) in postas for h in (-1, 0, 1) for a in range(-3, 4) for b in range(abs(a) - 3, 4 - abs(a))) or not k.livre(x, y + 1, z):
+        if any((x + a, y + 1 + h, z + b) in postas for h in (-1, 0, 1) for a in range(-3, 4) for b in range(abs(a) - 3, 4 - abs(a))):
             continue
+        if not k.livre(x, y + 1, z):                         # sem espaço para luz: vira musgo
+            k.put(x, y, z, "air"); k.put(x, y - 1, z, "moss_block"); continue
         k.put(x, y + 1, z, "light[level=15,waterlogged=false]"); postas.add((x, y + 1, z)); n += 1
     return n
 

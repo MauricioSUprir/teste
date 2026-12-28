@@ -192,7 +192,7 @@ def tesouraria(ctx, s):
     zz = r[1] + 6
     box(r[0], y, zz, r[2], y + 7, zz + 2, "polished_deepslate")
     q = mq.Quadro(r[0] + 3, y, zz, "east", "south")
-    ctx["maq"].append(("Cofre com senha (União)", mq.reg(mq.rs.cofre_com_senha(q))))
+    ctx["maq"].append(("Cofre com senha (União)", mq.reg(mq.rs.cofre_com_senha(q, (0, 1, 1, 0, 1, 1)))))
     for i in range(6):
         placa(r[0] + 3 + 2 * i, y + 2, zz - 1, "north", [f"alavanca {i + 1}"])
     am.mobiliar(am.retangulo(r[0], zz + 3, r[2], r[3]), y, 8, "tesouro", [(r[0] + 16, zz + 3), (r[0] + 15, zz + 3)], nome="ITENS RAROS")

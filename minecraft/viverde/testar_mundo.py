@@ -181,7 +181,12 @@ def main():
         for p in ("Praça central", "Base da União (portal sul)", "Base secreta (sacada)", "Arena PvP (entrada sul)"):
             x, y, z = d["pontos"][p]; s("gamemode spectator @a"); s(f"tp @a {x} {y + 1} {z}"); esp(9); n = len(srv.linhas); s("mspt"); s("execute store result score #ent vv if entity @e"); s("scoreboard players get #ent vv"); srv.agora(); esp(.5)
             print("  desempenho em", p, [re.sub(r"\x1b\[[0-9;]*m|.*INFO\]: ", "", l) for l in srv.linhas[n:] if "/" in l and "The time" not in l or "#ent" in l][-4:])
-    s("execute as @e[type=item] run data get entity @s Item.id"); s("execute as @e[type=item] at @s run tp @s ~ ~ ~"); srv.agora(); esp(1)
+    s("execute as @e[type=item] run data get entity @s Item.id"); 
+    for dim in ("overworld", "the_nether", "the_end"):       # @e enxerga as três dimensões; só a primeira é o nosso mapa
+        s(f"execute in minecraft:{dim} as @e[type=item,distance=0..] run tellraw @a \"\""); n = len(srv.linhas)
+        s(f"execute in minecraft:{dim} if entity @e[type=item,distance=0..]"); srv.agora(); esp(.5)
+        print("  itens soltos em", dim, [re.sub(r"\x1b\[[0-9;]*m|.*INFO\]: ", "", l) for l in srv.linhas[n:] if "Test" in l])
+    s("execute as @e[type=item] at @s run tp @s ~ ~ ~"); srv.agora(); esp(1)
     sobra = {re.sub(r".*data: ", "", l)[:60] for l in srv.linhas if "entity data" in l}
     print("  onde:", {re.sub(r".*(Teleported)", "", l)[:70] for l in srv.linhas if "Teleported" in l and "Um" not in l and "Dois" not in l and "Items" not in l} if sobra else "")
     print("  itens no chão:", sobra or "nenhum")
