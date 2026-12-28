@@ -332,8 +332,9 @@ def porta_cofre(ctx, r, y, zc, lado, ident, tema="tesouro"):
     pn = lg.painel((m, y, zw))
     lg.botao(pn, (m + 4, y + 1, zc), k.OPOSTO[v], mach["abrir"])
     placa(m + 4, y + 2, zc, k.OPOSTO[v], ["ABRIR COFRE", "fica aberto 8 s"], cor="yellow")
-    lg.botao(pn, (m + 4, y + 1, zw + 4 * s), v, mach["abrir"])
-    placa(m + 4, y + 2, zw + 4 * s, v, ["ABRIR"], cor="yellow")
+    q.box(-4, 2, 1, -2, 2, 1, "chiseled_polished_blackstone"); q.box(5, 2, 1, 7, 2, 1, "chiseled_polished_blackstone")
+    lg.botao(pn, (m + 3, y + 1, zw + 4 * s), v, mach["abrir"])
+    placa(m + 3, y + 2, zw + 4 * s, v, ["ABRIR"], cor="yellow")
     za, zb = sorted((zw + 5 * s, r[1] if s < 0 else r[3]))
     am.mobiliar(am.retangulo(r[0], za, r[2], zb), y, 6, tema, [(m + d, zw + 5 * s) for d in range(-1, 3)], nome="COFRE")
 

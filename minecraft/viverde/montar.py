@@ -10,7 +10,8 @@ import arena
 import deposito
 import estoques
 import logica as lg
-import megabase
+import megabase as megabase_mod
+import base_secreta
 import nucleo as k
 import terreno
 import trilhos
@@ -25,7 +26,7 @@ def montar(diz=print):
     ctx = dict(pontos={}, terrenos={}, baus=[], maq=[], plantas={}, colhe=[], armaduras=[], prateleiras={}, sem_estoque=set())
     deposito.comum()
     vila.fazer(m, ctx); diz(f"vila {time.time() - t0:.0f}s")
-    megabase.fazer(m, ctx); uniao.fazer(ctx); uniao_sub.fazer(m, ctx); megabase.acabar(ctx); diz(f"megabase e União {time.time() - t0:.0f}s")
+    base_secreta.fazer(m, ctx); uniao.fazer(ctx); uniao_sub.fazer(m, ctx); megabase_mod.acabar(ctx); diz(f"megabase e União {time.time() - t0:.0f}s")
     arena.fazer(m, ctx); diz(f"arena {time.time() - t0:.0f}s")
     trilhos.fazer(m, ctx); diz(f"trilhos {time.time() - t0:.0f}s")
     ctx["arvores"] = vila.vegetacao(m)

@@ -256,7 +256,7 @@ def _raio(g, fm, tt, tl, luz, o, d, sombra, tmax):
 
 
 @njit(parallel=True, cache=True, fastmath=True)
-def _render(g, fm, tt, tl, luz, olho, fr, di, ci, w, h, foco, sol, orto, neb):
+def _render(g, fm, tt, tl, luz, olho, fr, di, ci, w, h, foco, sol, orto, neb, bl):
     out = np.zeros((h, w, 3))
     for j in prange(h):
         d, o = np.zeros(3), np.zeros(3)
@@ -284,11 +284,23 @@ def _render(g, fm, tt, tl, luz, olho, fr, di, ci, w, h, foco, sol, orto, neb):
                     s = 0.56 + 0.56 * (1 - _raio(g, fm, tt, tl, luz, p, sol, True, 160.0)[3]) * (0.55 + 0.45 * inc)
                 else:
                     s = 0.60
+            sr = sg = sb = s
+            if bl.shape[0] > 1 and r[3] > 0:                      # interior: luz das lanternas, quente e sem sol
+                pe = r[6] - 0.02
+                a, b, c_ = int(o[0] + d[0] * pe), int(o[1] + d[1] * pe), int(o[2] + d[2] * pe)
+                lv = 0.0
+                if 0 <= a < bl.shape[0] and 0 <= b < bl.shape[1] and 0 <= c_ < bl.shape[2]:
+                    lv = bl[a, b, c_] / 15.0
+                if r[7] == 0:
+                    lv = max(lv, 0.8)
+                lado = 1.0 if int(r[7]) == 2 and d[1] < 0 else 0.86 if int(r[7]) == 1 else 0.72 if int(r[7]) == 3 else 0.62 if r[7] > 0 else 1.0
+                q_ = (0.16 + 1.75 * lv ** 1.7) * lado * 1.25
+                sr, sg, sb = q_ * 1.10, q_ * 0.93, q_ * 0.74
             t = max(0.0, min(1.0, 0.5 + d[1] * 1.6))
             ceu = (225 - 90 * t, 236 - 55 * t, 247 - 12 * t)
             nv = (1 - math.exp(-r[4] / neb)) if neb > 0 and r[3] > 0 else 0.0
             for q in range(3):
-                c = r[q] * s
+                c = r[q] * (sr if q == 0 else sg if q == 1 else sb)
                 c = c * (1 - nv) + ceu[q] * r[3] * nv
                 out[j, i, q] = c + ceu[q] * (1 - r[3])
     return out
@@ -313,7 +325,29 @@ def preparar():
     return fm, tt, tl, luz
 
 
-def foto(caminho, olho, alvo, w=1600, h=900, campo=60, ss=2, sol=(-0.45, 0.75, 0.5), orto=0, neb=2600, grade=None, dados=None):
+def luz_blocos(a):
+    """Luz de bloco como no jogo: 15 nas lanternas, caindo 1 por bloco. a: recorte da grade."""
+    fonte = np.zeros(len(k.paleta), np.uint8); fecha = np.zeros(len(k.paleta), bool)
+    for i, p in enumerate(k.paleta):
+        b = k.base(p)
+        fonte[i] = int(p.split("level=")[1].split(",")[0]) if b == "light" else 15 if any(b.endswith(q) for q in ACESOS) and "redstone" not in b else 13 if "lit=true" in p else 0
+        fecha[i] = k.cheio(p) and fonte[i] == 0
+    l, f = fonte[a].copy(), fecha[a]
+    for _ in range(14):
+        m = l.copy()
+        for e in range(3):
+            s1 = [slice(None)] * 3; s2 = [slice(None)] * 3; s1[e] = slice(1, None); s2[e] = slice(None, -1)
+            s1, s2 = tuple(s1), tuple(s2)
+            np.maximum(m[s1], np.where(l[s2] > 0, l[s2] - 1, 0), out=m[s1]); np.maximum(m[s2], np.where(l[s1] > 0, l[s1] - 1, 0), out=m[s2])
+        m[f] = 0
+        l = np.maximum(l, m)
+    # suaviza como a iluminação suave do jogo
+    c = np.where(f, 0, l).astype(float); n = (~f).astype(float)
+    from scipy import ndimage
+    return np.where(f, 0, ndimage.uniform_filter(c, 3) / np.maximum(ndimage.uniform_filter(n, 3), .04))
+
+
+def foto(caminho, olho, alvo, w=1600, h=900, campo=60, ss=2, sol=(-0.45, 0.75, 0.5), orto=0, neb=2600, grade=None, dados=None, bl=None):
     """olho e alvo em coordenadas do projeto (x, y, z)."""
     a = k.g if grade is None else grade
     olho = np.array([olho[0], olho[1] - k.YMIN, olho[2]], float)
@@ -326,7 +360,7 @@ def foto(caminho, olho, alvo, w=1600, h=900, campo=60, ss=2, sol=(-0.45, 0.75, 0
     s = np.array(sol, float); s /= np.linalg.norm(s)
     fm, tt, tl, luz = dados or preparar()
     im = _render(a, fm, tt, tl, luz, olho, fr, di, ci, w * ss, h * ss, 1.0 if orto else math.tan(math.radians(campo / 2)), s,
-                 float(orto), float(neb))
+                 float(orto), float(neb), np.zeros((1, 1, 1)) if bl is None else bl)
     im = Image.fromarray(np.clip(im, 0, 255).astype(np.uint8)).resize((w, h), Image.LANCZOS)
     im.save(caminho, quality=92)
     return im
