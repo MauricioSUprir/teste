@@ -104,7 +104,7 @@ def tunel(m, cels, cor):
 
 
 def via(cels, fechado=False):
-    """Assenta os trilhos: trilho impulsor com bloco de redstone embaixo a cada 16 (a cada 4 na subida)."""
+    """Assenta os trilhos: trilho impulsor com bloco de redstone embaixo a cada 5 (a cada 3 na subida)."""
     n = len(cels)
     nome = {(1, 0): "east", (-1, 0): "west", (0, 1): "south", (0, -1): "north"}
     for i, (x, y, z, *_r) in enumerate(cels):
@@ -122,7 +122,7 @@ def via(cels, fechado=False):
             f = ("north_" if "north" in ds else "south_") + ("east" if "east" in ds else "west")
         subida = any(cels[(i + e) % n][1] != y for e in range(-3, 4) if fechado or 0 <= i + e < n)
         trilho[(x, y + 1, z)] = f
-        if reto and (i % (3 if subida else 14) == 0 or i < 3 or i > n - 4) or (reto and (x, z) in partidas):
+        if reto and (i % (3 if subida else 5) == 0 or i < 3 or i > n - 4) or (reto and (x, z) in partidas):
             put(x, y, z, "redstone_block"); put(x, y + 1, z, f"powered_rail[powered=true,shape={f},waterlogged=false]")
         else:
             if k.base(get(x, y, z)) in ("air", "redstone_block"):
@@ -473,7 +473,7 @@ def logica(vias):
         "title @a[tag=vv_embarca] actionbar {\"text\":\"Boa viagem! O carrinho para sozinho no destino\",\"color\":\"green\"}",
         "tag @a remove vv_embarca", "tag @e[type=minecart] remove vv_novo"])
     # roda só quando existe carrinho do metrô
-    passo = ["scoreboard players add @s vv_pontos 1", "execute store success score #cheio vv on passengers if entity @s",
+    passo = ["scoreboard players add @s vv_pontos 1", "scoreboard players set #cheio vv 0", "execute on passengers run scoreboard players set #cheio vv 1",
              "execute if score #cheio vv matches 0 unless score #teste vv matches 1 if score @s vv_pontos matches 20.. run return run kill @s",
              "execute if score @s vv_pontos matches 6000.. run return run kill @s"]
     for c, e in est.items():

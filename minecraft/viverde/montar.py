@@ -12,6 +12,8 @@ import estoques
 import logica as lg
 import megabase as megabase_mod
 import base_secreta
+import casas
+import magicos
 import nucleo as k
 import terreno
 import trilhos
@@ -27,10 +29,12 @@ def montar(diz=print):
     deposito.comum()
     vila.fazer(m, ctx); diz(f"vila {time.time() - t0:.0f}s")
     base_secreta.fazer(m, ctx); uniao.fazer(ctx); uniao_sub.fazer(m, ctx); megabase_mod.acabar(ctx); diz(f"megabase e União {time.time() - t0:.0f}s")
+    casas.fazer(m, ctx); magicos.fazer(m, ctx); diz(f"casas e itens mágicos {time.time() - t0:.0f}s")
     arena.fazer(m, ctx); diz(f"arena {time.time() - t0:.0f}s")
     trilhos.fazer(m, ctx); diz(f"trilhos {time.time() - t0:.0f}s")
     ctx["arvores"] = vila.vegetacao(m)
     portal_nether(ctx)
+    luz_lavouras()
     k.conectar(); k.grama_coberta()
     arena.finalizar_cenarios()
     diz(f"pronto {time.time() - t0:.0f}s")
@@ -54,6 +58,17 @@ def montar(diz=print):
     lg.f("armaduras", [l for x, y, z, c in ctx["armaduras"] for l in (
         f'summon armor_stand {x} {y} {z} {{ShowArms:1b,NoBasePlate:1b,Invulnerable:1b,Tags:["vv_expo"],Rotation:[0f,0f]}}',)])
     return m, ctx
+
+
+def luz_lavouras():
+    """O anel de cima faz sombra no de baixo: luz invisível sobre as lavouras, senão as plantas se soltam."""
+    ids = [i for i, b in enumerate(k.paleta) if k.base(b) in ("wheat", "carrots", "potatoes", "beetroots")]
+    n, postas = 0, set()
+    for x, y, z in np.argwhere(np.isin(k.g, ids)).tolist():
+        if any((x + a, y + 1 + h, z + b) in postas for h in (-1, 0, 1) for a in range(-3, 4) for b in range(abs(a) - 3, 4 - abs(a))) or not k.livre(x, y + 1, z):
+            continue
+        k.put(x, y + 1, z, "light[level=15,waterlogged=false]"); postas.add((x, y + 1, z)); n += 1
+    return n
 
 
 def portal_nether(ctx):

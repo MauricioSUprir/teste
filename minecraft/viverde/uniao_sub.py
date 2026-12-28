@@ -140,7 +140,7 @@ def animais(ctx, r, y):
         put(*barril, am.BAR)
         placa(x + 4, y + 1, z - 1, "north", ["COLHEITA"])
         cx, cz = x + 2.5, (z + zb) / 2
-        junta = [f"execute positioned {x + 1} {y} {z + 1} as @e[type=item,dx=3,dy=5,dz=3] run function viverde:colhe/{i}_guarda"]
+        junta = [f"execute positioned {x} {y} {z - 2} as @e[type=item,dx=5,dy=5,dz=9] run function viverde:colhe/{i}_guarda"]
         # guarda cada pilha no barril por meio de um funil invisível: teleporta para cima do funil
         put(x + 3, y + 1, z - 1, "hopper[facing=east,enabled=true]") if False else None
         put(x + 4, y - 1 + 1, z - 1, am.BAR)

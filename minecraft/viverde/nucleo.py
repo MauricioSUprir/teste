@@ -338,6 +338,21 @@ def _valor(v):
     raise TypeError(type(v))
 
 
+def snbt_texto(v):
+    """Python -> SNBT, para usar dentro de comandos."""
+    if isinstance(v, Byte):
+        return f"{int(v)}b"
+    if isinstance(v, bool):
+        return "1b" if v else "0b"
+    if isinstance(v, (int, float)):
+        return str(v)
+    if isinstance(v, str):
+        return "'" + v.replace("\\", "\\\\").replace("'", "\\'") + "'"
+    if isinstance(v, dict):
+        return "{" + ",".join(f'"{a}":{snbt_texto(b)}' for a, b in v.items()) + "}"
+    return "[" + ",".join(snbt_texto(x) for x in v) + "]"
+
+
 def _estado(nome):
     d = {"Name": nome.split("[")[0]}
     if "[" in nome:

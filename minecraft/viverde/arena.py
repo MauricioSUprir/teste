@@ -265,7 +265,8 @@ def cenarios(ctx):
             x2, z2 = (CX if x < CX else CX + MEIO), (CZ if z < CZ else CZ + MEIO)
             lg.estruturas[f"cenario{n}_{i}"] = (x, Y, z, x2, Y + 22, z2, k.g[x:x2 + 1, Y:Y + 23, z:z2 + 1].copy())
         lg.f(f"arena/cenario{n}", [f"place template viverde:cenario{n}_{i} {x} {Y} {z}" for i, (x, z) in enumerate(((CX - MEIO, CZ - MEIO), (CX + 1, CZ - MEIO), (CX - MEIO, CZ + 1), (CX + 1, CZ + 1)))] +
-             [f"scoreboard players set #cenario vv {n}", lg.diga(f"Cenário: {CEN[n]}", "light_purple", f"@a[x={CX},y={Y},z={CZ},distance=..110]")])
+             [f"function viverde:arena/varre", "schedule function viverde:arena/varre 5t", f"scoreboard players set #cenario vv {n}", lg.diga(f"Cenário: {CEN[n]}", "light_purple", f"@a[x={CX},y={Y},z={CZ},distance=..110]")])
+    lg.f("arena/varre", [f"kill @e[type=item,x={CX - MEIO},y={Y - 2},z={CZ - MEIO},dx={2 * MEIO + 2},dy=28,dz={2 * MEIO + 2}]"])      # peças que se soltam na troca
     lg.f("arena/restaurar", [f"execute if score #cenario vv matches {n} run function viverde:arena/cenario{n}" for n in range(4)])
     _limpa(); rng.seed(50); _ruinas(y)
 

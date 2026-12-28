@@ -425,6 +425,16 @@ def entrada(ctx):
     placa(CX + 10, y + 1, zs + 1, "south", ["2. SENHA", "certa abre", "a porta"], cor="yellow")
     for x in (xa + 2, CX, xb - 2):
         put(x, y + 5, za + 2, "lantern[hanging=true]"); put(x, y + 5, zb - 1, "lantern[hanging=true]")
+    # antessala: tapete, colunas acesas, bandeiras e quadros de maquinaria
+    box(CX - 1, y, za + 1, CX, y, zs - 3, "red_carpet"); box(CX - 1, y, zs + 1, CX, y, zb - 2, "red_carpet")
+    for x in (xa, xa + 6, xb - 6, xb):
+        for z in (za + 4, zb):
+            if livre(x, y, z) and livre(x, y + 1, z):
+                box(x, y, z, x, y + 4, z, "polished_basalt[axis=y]"); put(x, y + 2, z, "ochre_froglight[axis=y]"); put(x, y + 5, z, "chiseled_polished_blackstone")
+    for x in range(xa + 1, xb, 3):
+        for z in (za + 1, zs - 3, zs + 2, zb - 2):
+            if livre(x, y + 4, z):
+                put(x, y + 4, z, LUZ)
     # biblioteca falsa logo abaixo do terreno
     ya = ADEGA + 1
     box(xa - 2, ADEGA - 1, ZS + 3, xb + 2, ya + 5, zb + 1, "polished_blackstone_bricks")
