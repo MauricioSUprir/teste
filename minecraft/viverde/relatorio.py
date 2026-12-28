@@ -52,7 +52,7 @@ LIMITES = ["Nada foi testado no PS5, no Xbox ou no celular (Geyser/Floodgate).",
     "Os testes usaram 2 jogadores automáticos, não 10 pessoas.", "Dos 7 modos da arena, foram jogados do começo ao fim 4: 1x1, todos contra todos, bandeira e domínio. 2x2, 5x5 e livre não.",
     "O WorldEdit foi testado em 6 dos 25 arquivos .schem.", "Uma fazenda de bambu perdeu uma colheita na primeira rodada de testes, na 1.21.4 e na 1.21.11; nas repetições passou. Pode acontecer de uma planta cair fora da água.",
     "Nem tudo é redstone pura. Metrô, arena, votação, central de comando, armazém que separa sozinho, colheita das hortas, portões 4x4 e itens mágicos usam funções do pacote de dados acionadas por botões. Fazendas, fornalhas, fabricadores, senha, estante secreta e separador de granel são redstone comum.",
-    "Os botões que chamam funções só funcionam no mundo completo, não nos arquivos .schem colados em outro lugar.", "Redstone e senha não protegem contra quem quebra blocos: use um plugin de proteção.", "A versão exata do servidor de vocês não foi informada. Precisa ser 1.21.4 ou mais nova."]
+    "Os botões que chamam funções só funcionam no mundo completo, não nos arquivos .schem colados em outro lugar.", "Redstone e senha não protegem contra quem quebra blocos: use um plugin de proteção.", "Os arquivos de mundo são para o Paper 26.4.1 (testados no Build 93). Os módulos .schem continuam no formato da 1.21.4."]
 
 
 def onde(x, y, z):

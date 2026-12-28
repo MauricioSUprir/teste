@@ -17,7 +17,7 @@ class Servidor:
         open(os.path.join(pasta, "server.properties"), "w").write(
             f"server-port={porta}\nlevel-type=minecraft\\:flat\ngenerator-settings={FLAT}\ngenerate-structures=false\nonline-mode=false\n"
             f"view-distance=4\nsimulation-distance=4\nspawn-monsters=false\nspawn-animals=false\npause-when-empty-seconds=0\nmax-tick-time=-1\n"
-            f"enable-command-block=true\nspawn-protection=0\n{extra}")
+            f"enable-command-block=true\nspawn-protection=0\nwhite-list=false\nenforce-whitelist=false\ndifficulty=normal\n{extra}")
         self.p = subprocess.Popen([os.environ.get("JAVA", "java"), f"-Xmx{mem}", "-jar", "paper.jar", "nogui"], cwd=pasta, text=True,
                                   stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.STDOUT)
         atexit.register(self.p.kill)
@@ -49,7 +49,7 @@ class Servidor:
         self.cmd(f"execute {cond}"); self.cmd("time query gametime")      # a hora marca o fim da resposta
         r = False
         while True:
-            l = self.esperar(r"Test passed|The time is \d+|<--\[HERE\]", 60)
+            l = self.esperar(r"Test passed|[Tt]he (?:game )?time is \d+|<--\[HERE\]", 60)
             if "HERE" in l:
                 print("  comando recusado:", l.strip()[-160:])
             elif "passed" in l:
@@ -60,7 +60,7 @@ class Servidor:
     def agora(self):
         """Tempo de jogo em segundos (não depende de travadinhas do computador)."""
         self.cmd("time query gametime")
-        return int(re.search(r"The time is (\d+)", self.esperar(r"The time is \d+", 60)).group(1)) / 20
+        return int(re.search(r"[Tt]he (?:game )?time is (\d+)", self.esperar(r"[Tt]he (?:game )?time is \d+", 60)).group(1)) / 20
 
     def carregar(self, x1, z1, x2, z2, t=120):
         for a in range(x1 // 16, x2 // 16 + 1, 16):

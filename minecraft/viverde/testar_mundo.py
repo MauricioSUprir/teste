@@ -37,7 +37,12 @@ def main():
             if a:
                 botoes.setdefault(a[2], a[1])
     srv = tm.Servidor(jar, pasta, mem="2G", porta=int(porta), extra="allow-flight=true\nspawn-monsters=true\n")
-    s = srv.cmd
+    novos = {"doMobSpawning": "minecraft:spawn_mobs", "doImmediateRespawn": "minecraft:immediate_respawn", "randomTickSpeed": "minecraft:random_tick_speed"}
+    novo = versao != "1.21.4"      # da 1.21.11 em diante as regras têm outro nome
+    def s(c):
+        for a, b in novos.items() if novo else ():
+            c = c.replace(f"gamerule {a} ", f"gamerule {b} ")
+        srv.cmd(c)
     ok = lambda n, c: (res.append((bool(c), n)), print("PASSOU  " if c else "FALHOU  ", n, flush=True))
     esp = time.sleep
     T = lambda c: srv.sim(c)
@@ -180,7 +185,7 @@ def main():
     if "tps" in grupos:
         for p in ("Praça central", "Base da União (portal sul)", "Base secreta (sacada)", "Arena PvP (entrada sul)"):
             x, y, z = d["pontos"][p]; s("gamemode spectator @a"); s(f"tp @a {x} {y + 1} {z}"); esp(9); n = len(srv.linhas); s("mspt"); s("execute store result score #ent vv if entity @e"); s("scoreboard players get #ent vv"); srv.agora(); esp(.5)
-            print("  desempenho em", p, [re.sub(r"\x1b\[[0-9;]*m|.*INFO\]: ", "", l) for l in srv.linhas[n:] if "/" in l and "The time" not in l or "#ent" in l][-4:])
+            print("  desempenho em", p, [re.sub(r"\x1b\[[0-9;]*m|.*INFO\]: ", "", l) for l in srv.linhas[n:] if "/" in l and "time is" not in l or "#ent" in l][-4:])
     s("execute as @e[type=item] run data get entity @s Item.id"); 
     for dim in ("overworld", "the_nether", "the_end"):       # @e enxerga as três dimensões; só a primeira é o nosso mapa
         s(f"execute in minecraft:{dim} as @e[type=item,distance=0..] run tellraw @a \"\""); n = len(srv.linhas)

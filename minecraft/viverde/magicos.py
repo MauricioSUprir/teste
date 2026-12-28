@@ -51,7 +51,7 @@ def fazer(m, ctx):
 def funcoes():
     f, ns = lg.f, lg.NS
     lg.extras[f"{ns}/tags/block/atravessa.json"] = {"values": [{"id": "#minecraft:" + b[1:] if b[0] == "#" else "minecraft:" + b, "required": False} for b in NAO_SOLIDO]}
-    lg.extras[f"{ns}/predicate/agachado.json"] = {"condition": "minecraft:any_of", "terms": [
+    lg.extras[f"{ns}/predicate/agachado.json"] = {"condition": "minecraft:any_of", "terms": [         # formato até a 1.21.11; o converter_26.py passa para o da 26.4
         {"condition": "minecraft:entity_properties", "entity": "this", "predicate": {"flags": {"is_sneaking": True}}},
         {"condition": "minecraft:entity_properties", "entity": "this", "predicate": {"type_specific": {"type": "minecraft:player", "input": {"sneak": True}}}}]}
     lg.mais("iniciar", ["scoreboard objectives add vv_mag dummy"])

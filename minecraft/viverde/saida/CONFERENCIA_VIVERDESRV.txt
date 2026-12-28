@@ -52,7 +52,7 @@ Não mexer no mundo atual | Respeitado | É um mundo separado; o manual começa 
 
 - Redstone e senha não protegem contra quem quebra blocos: use um plugin de proteção.
 
-- A versão exata do servidor de vocês não foi informada. Precisa ser 1.21.4 ou mais nova.
+- Os arquivos de mundo são para o Paper 26.4.1 (testados no Build 93). Os módulos .schem continuam no formato da 1.21.4.
 
 3. Entregas
 
@@ -340,13 +340,13 @@ Só continue depois de ver o arquivo salvo no seu computador ou celular.
 
 Colocar o mundo novo
 
-1. Confira em Software se está em Paper, versão 1.21.4 ou mais nova. Em versão mais antiga o mundo não abre.
+1. Confira em Software se está em Paper, versão 26.4.1. Os arquivos atuais são só para ela; em versão mais antiga o mundo não abre.
 
 2. Em Mundos, use Enviar e escolha um destes arquivos (não precisa descompactar):
 
-- ViverdeSRV_com_estoque.zip: baús cheios
+- ViverdeSRV_com_estoque_26.4.1_CORRIGIDO.zip: baús cheios
 
-- ViverdeSRV_sem_estoque.zip: baús vazios, para jogar do zero
+- ViverdeSRV_sem_estoque_26.4.1_CORRIGIDO.zip: baús vazios, para jogar do zero
 
 3. Espere o envio terminar e deixe o mundo novo marcado como o principal.
 
@@ -550,6 +550,30 @@ Botões que chamam funções (metrô, arena, votação, portões 4x4, itens mág
 
 Relatório de compatibilidade
 
+Versão atual: Paper 26.4.1, Build 93
+
+O servidor ligou com o mundo, o Geyser 2.13.0 e o Floodgate juntos, sem erro do pacote de dados. Jogadores automáticos do Java (entrando por ViaVersion, só no teste) conferiram:
+
+O quê | Resultado
+
+Itens mágicos, votação, central de comando e viagem de metrô | 18 de 18
+
+Metrô: trechos entre estações | 28 de 28
+
+Arena: 1x1, todos contra todos, bandeira e domínio | 16 de 16
+
+Máquinas de redstone | 35 de 35
+
+Funções que falham sem aviso (repor itens, armazém, colheitas, fogos, cenários) | 19 de 19
+
+42 lugares visitados com crescimento acelerado | nada solto, fora bambus dentro da própria fazenda
+
+Blocos comparados com o mundo anterior | iguais; só a corrente mudou de nome (chain virou iron_chain)
+
+Corrigido: teste de agachar, versão do pacote (129), lista de blocos do Tesseract e função que repõe os itens mágicos. O mundo já vai convertido.
+
+Versões anteriores (arquivos antigos)
+
 Testado de verdade (servidor Paper real, com jogadores automáticos do Java)
 
 O quê | Paper 1.21.4 | Paper 1.21.11
@@ -578,7 +602,7 @@ NÃO foi testado
 
 - Vários jogadores de verdade ao mesmo tempo. O teste usou 2.
 
-- Versões do Minecraft posteriores à 1.21.11.
+- Versões do Minecraft posteriores à 26.4.1.
 
 No Bedrock algumas coisas podem parecer diferentes
 
@@ -590,7 +614,7 @@ No Bedrock algumas coisas podem parecer diferentes
 
 Requisitos
 
-- Paper 1.21.4 ou mais novo. Nenhum mod para os jogadores.
+- Paper 26.4.1. Nenhum mod para os jogadores.
 
 - As regras do mundo já estão gravadas. Em versões antigas o mundo não abre.
 

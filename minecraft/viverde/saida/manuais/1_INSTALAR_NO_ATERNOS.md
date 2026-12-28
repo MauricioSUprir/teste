@@ -10,10 +10,10 @@ O arquivo é um **mundo novo completo**. Ele não mexe no mundo que vocês já t
 Só continue depois de ver o arquivo salvo no seu computador ou celular.
 
 ## Colocar o mundo novo
-1. Confira em **Software** se está em **Paper**, versão **1.21.4 ou mais nova**. Em versão mais antiga o mundo **não abre**.
+1. Confira em **Software** se está em **Paper**, versão **26.4.1**. Os arquivos atuais são só para ela; em versão mais antiga o mundo **não abre**.
 2. Em **Mundos**, use **Enviar** e escolha um destes arquivos (não precisa descompactar):
-   - `ViverdeSRV_com_estoque.zip`: baús cheios
-   - `ViverdeSRV_sem_estoque.zip`: baús vazios, para jogar do zero
+   - `ViverdeSRV_com_estoque_26.4.1_CORRIGIDO.zip`: baús cheios
+   - `ViverdeSRV_sem_estoque_26.4.1_CORRIGIDO.zip`: baús vazios, para jogar do zero
 3. Espere o envio terminar e deixe o mundo novo marcado como o principal.
 4. Ligue o servidor. Todos nascem no Portal Viverde, em frente à Recepção.
 
