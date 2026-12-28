@@ -64,7 +64,7 @@ def fazenda_coluna(q, planta="sugar_cane", n=8, nome="Cana-de-açúcar"):
     q.put(n, -1, 0, "air"); q.put(n, -1, -1, "hopper[facing={+u},enabled=true]")
     q.put(n + 1, -1, -1, "barrel[facing=up,open=false]"); q.put(n + 1, -1, 0, "glass")
     item = "bamboo" if planta == "bamboo" else "sugar_cane"
-    return reg({"nome": f"Fazenda: {nome}", "saida": q.p(n + 1, -1, -1), "passos": [
+    return reg({"nome": f"Fazenda: {nome}", "alav": (q.p(n, 2, 3), q.fmt("lever[face=floor,facing={+u},powered=false]"), q.p(n, 2, 2), "polished_andesite", False), "saida": q.p(n + 1, -1, -1), "passos": [
         ("cmd", "setblock {} " + base, q.p(1, 0, 2)), ("espera", .4),
         ("cmd", "setblock {} " + base, q.p(1, 0, 3)), ("espera", 14),
         ("bloco", q.p(1, 0, 3), "air", "cortou a planta crescida"),
@@ -83,16 +83,19 @@ def fazenda_fruta(q, fruta="pumpkin", n=6, nome="Abóbora"):
         q.put(u, 1, -1, "hopper[facing={+v},enabled=true]")
         q.put(u, 2, 0, "mud")
         q.put(u, 2, -1, "hopper[facing={+u},enabled=true]")
-        q.put(u, 2, 2, "observer[facing=down,powered=false]")
+        q.put(u, 1, 2, "observer[facing=down,powered=false]")   # vigia o caule: ele muda quando a fruta nasce
+        q.put(u, 1, 3, "redstone_wire"); q.put(u, 2, 2, "polished_andesite")
         q.put(u, 3, 1, "piston[facing={-v},extended=false]")
         q.put(u, 3, 2, "polished_andesite")
         q.put(u, 2, 3, "redstone_wire")
         q.put(u, 3, 3, "redstone_wire")
+    q.put(-1, 1, 1, "sea_lantern"); q.put(n, 1, 1, "sea_lantern")
     q.put(n, 2, -1, "barrel[facing=up,open=false]"); q.put(n, 2, 0, "air")
     q.put(n, 3, 2, "polished_andesite"); q.put(n, 3, 3, "lever[face=floor,facing={+u},powered=false]")
     drop = "pumpkin" if fruta == "pumpkin" else "melon_slice"
-    return reg({"nome": f"Fazenda: {nome}", "saida": q.p(n, 2, -1), "passos": [
-        ("cmd", "setblock {} minecraft:" + fruta, q.p(2, 2, 1)), ("espera", 14),
+    return reg({"nome": f"Fazenda: {nome}", "alav": (q.p(n, 3, 3), q.fmt("lever[face=floor,facing={+u},powered=false]"), q.p(n, 3, 2), "polished_andesite", False), "saida": q.p(n, 2, -1), "passos": [
+        ("cmd", "setblock {} minecraft:" + fruta, q.p(2, 2, 1)),
+        ("cmd", "setblock {} minecraft:" + q.fmt("attached_%s_stem[facing={+v}]" % fruta), q.p(2, 1, 1)), ("espera", 14),
         ("bloco", q.p(2, 2, 1), "air", "fruta colhida"),
         ("dados", q.p(n, 2, -1), 'Items[{id:"minecraft:%s"}]' % drop, "colheita chegou no barril")]})
 
@@ -136,7 +139,7 @@ def superfornalha(q, n=8, tipo="furnace"):
     q.put(-2, 0, 2, "polished_andesite"); q.put(-2, -1, 2, "lever[face=wall,facing={-v},powered=false]")
     ent, com = q.p(-1, 0, 3), q.p(-1, 1, 2)
     prod = "raw_iron", "iron_ingot"
-    return reg({"nome": "Superfornalha", "entrada": ent, "combustivel": com, "saida": q.p(n, 0, -1), "passos": [
+    return reg({"nome": "Superfornalha", "alav": (q.p(-2, -1, 2), q.fmt("lever[face=wall,facing={-v},powered=false]"), q.p(-2, 0, 2), "polished_andesite", False), "entrada": ent, "combustivel": com, "saida": q.p(n, 0, -1), "passos": [
         ("cmd", "item replace block {} container.0 with minecraft:coal 32", com), ("espera", 14),
         ("cmd", f"item replace block {{}} container.0 with minecraft:{prod[0]} 16", ent), ("espera", 42),
         ("dados", q.p(n, 0, -1), 'Items[{id:"minecraft:%s"}]' % prod[1], "lingotes saíram no barril"),

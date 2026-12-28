@@ -6,7 +6,7 @@ conjuntos do meio e a luz do teto. `portas` são células que ficam livres para 
 import math
 
 import nucleo as k
-from nucleo import DIRS, OPOSTO, get, livre, placa, put, rng
+from nucleo import DIRS, OPOSTO, box, get, livre, placa, put, rng
 
 ES, ESP = "dark_oak", "spruce"
 
@@ -253,6 +253,7 @@ TEMAS = {
     "arquivo": ("polished_deepslate", "bookshelf", [EST, EST, [BAR, BAR, BAR]], _estante, 3, "ARQUIVO HISTÓRICO"),
     "equipamentos": ("polished_deepslate", "iron_block", [[BAR, "iron_block"], ["smithing_table"], N_, ["chest[facing={f},type=single,waterlogged=false]"]], _bancada("anvil[facing=east]", "smithing_table", "grindstone[face=floor,facing=south]"), 3, "EQUIPAMENTOS"),
     "expansao": ("smooth_stone", "stone_bricks", [N_, N_, ["lantern[hanging=false]"], N_, N_], None, 3, "EXPANSÃO"),
+    "maquinas": ("polished_deepslate", "iron_block", [["iron_block", "waxed_copper_block", "iron_block"], N_, ["polished_blackstone", "sea_lantern"], N_, [BAR, BAR], N_, ["waxed_cut_copper", "waxed_cut_copper", "sea_lantern"], N_, N_], None, 3, ""),
     "corredor": ("spruce_planks", "polished_andesite", [N_, N_, N_, N_, ["potted_fern"], N_, N_, N_], None, 3, ""),
 }
 for _i, _c in enumerate(("red", "orange", "yellow", "lime", "green", "cyan", "light_blue", "blue", "purple", "pink")):
@@ -330,3 +331,105 @@ def mobiliar(cel, y, alt, tema, portas=(), nome=None, vidro=True, placa_em=None,
 
 def retangulo(x1, z1, x2, z2):
     return [(x, z) for x in range(x1, x2 + 1) for z in range(z1, z2 + 1)]
+
+
+# ------------------------------------------------------------------ circulação e prédios retangulares
+def elevador(x, z, y0, y1, paradas, desce=False, face=1, vidro="glass", coluna="stripped_dark_oak_log[axis=y]"):
+    """Coluna de bolhas dentro de vidro; portas viradas para z crescente (face=1) ou decrescente (-1)."""
+    box(x - 1, y0 - 1, z - 1, x + 1, y1 + 2, z + 1, vidro)
+    for dx in (-1, 1):
+        for dz in (-1, 1):
+            box(x + dx, y0 - 1, z + dz, x + dx, y1 + 2, z + dz, coluna)
+    box(x, y0, z, x, y1, z, "water")
+    put(x, y0 - 1, z, "magma_block" if desce else "soul_sand")
+    f = "south" if face > 0 else "north"
+    for y in paradas:
+        porta(x, y, z + face, "spruce", OPOSTO[f])
+        put(x, y - 1, z + face, "polished_deepslate")
+        put(x, y + 2, z + face, "sea_lantern")
+        for q in (y, y + 1):
+            if not livre(x, q, z + 2 * face):
+                put(x, q, z + 2 * face, "air")
+        placa(x + 1, y + 1, z + 2 * face, f, ["ELEVADOR", "SOBE" if not desce else "DESCE"])
+
+
+def caracol(x, z, niveis, mat="quartz", apoio="smooth_quartz", lado=6):
+    """Escada em volta de um miolo: a fila sul é o patamar; sobe pelo leste, norte e oeste até o patamar de cima."""
+    n = lado - 1
+    anel = [(n, n - i, "north") for i in range(1, n)] + [(n, 0, "")] + [(n - i, 0, "west") for i in range(1, n)] + [(0, 0, "")] + \
+           [(0, i, "south") for i in range(1, n)]
+    uteis = [i for i, c in enumerate(anel) if c[2]]
+    box(x, niveis[0] + 1, z, x + n, niveis[-1] + 4, z + n, "air")
+    for y in niveis:
+        box(x, y, z, x + n, y, z + n, apoio)
+    for y1, y2 in zip(niveis, niveis[1:]):
+        alt = y2 - y1
+        usar = {uteis[int(q * len(uteis) / alt)] for q in range(alt)}
+        y = y1
+        for i, (dx, dz, f) in enumerate(anel):
+            if i in usar:
+                y += 1
+                put(x + dx, y, z + dz, st(mat, f))
+                if y - 1 > y1:
+                    put(x + dx, y - 1, z + dz, st(mat, OPOSTO[f], True))
+            elif y > y1:
+                put(x + dx, y, z + dz, f"{mat}_slab[type=top,waterlogged=false]")
+            box(x + dx, y + 1, z + dz, x + dx, min(y + 3, y1 + alt + 3), z + dz, "air")
+    for y in range(niveis[0] + 1, niveis[-1] + 2):
+        box(x + 1, y, z + 1, x + n - 1, y, z + n - 1, "sea_lantern" if y % 4 == 0 else apoio)
+
+
+def predio(x1, z1, x2, z2, y, alt, norte, sul, corredor, parede="white_concrete", teto="smooth_quartz", nucleo_=None, piso=True, luz="sea_lantern"):
+    """Um andar: corredor no meio e salas dos dois lados. norte/sul = [(largura, tema, nome)] somando a frente toda.
+    y = nível do piso; alt = altura livre. Salas com tema None ficam vazias para montagem própria."""
+    c1, c2 = corredor
+    out = {}
+    box(x1, y + 1, z1, x2, y + alt, z2, "air")
+    box(x1, y, z1, x2, y, z2, "polished_andesite"); box(x1, y + alt + 1, z1, x2, y + alt + 1, z2, teto)
+    box(x1, y + 1, c1 - 1, x2, y + alt, c1 - 1, parede); box(x1, y + 1, c2 + 1, x2, y + alt, c2 + 1, parede)
+    portas_c = []
+    for lista, za, zb, zp, dz in ((norte, z1, c1 - 2, c1 - 1, 1), (sul, c2 + 2, z2, c2 + 1, -1)):
+        x = x1
+        for larg, tema, nome in lista:
+            xa, xb = x, min(x + larg - 1, x2)
+            if xb < x2:
+                box(xb, y + 1, za, xb, y + alt, zb, parede); xb -= 1
+            m = (xa + xb) // 2
+            box(m, y + 1, zp, m + 1, y + 3, zp, "air")
+            portas_c += [(m, zp + dz), (m + 1, zp + dz)]
+            f = "south" if dz > 0 else "north"
+            cel = retangulo(xa, za, xb, zb)
+            pr = [(m, zp - dz), (m + 1, zp - dz)]
+            if tema:
+                mobiliar(cel, y + 1, alt, tema, pr, nome=nome, placa_em=(m + 2, y + 2, zp + dz, f), piso=piso, luz=luz)
+            elif nome:
+                placa(m + 2, y + 2, zp + dz, f, nome.split("|"))
+                salas.append((nome, "especial", ((xa + xb) // 2, y + 1, (za + zb) // 2), len(cel)))
+            out[nome or tema] = (xa, za, xb, zb)
+            x += larg
+    mobiliar(retangulo(x1, c1, x2, c2), y + 1, alt, "corredor", portas_c, nome="CORREDOR", piso=piso, luz=luz)
+    return out
+
+
+PAR = {"south": ("right", "left"), "north": ("left", "right"), "east": ("left", "right"), "west": ("right", "left")}
+
+
+def banco_baus(x, z, y, n, linhas, facing, categoria, ctx, tampa="polished_andesite", fundo="stripped_dark_oak_log[axis=y]", rotulo=None):
+    """n baús duplos lado a lado por `linhas` de altura, com fundo, luz e placa. Devolve as metades em ordem."""
+    dx, dz = DIRS[facing]
+    ax = (1, 0) if dz else (0, 1)
+    out = []
+    for h in range(linhas):
+        for i in range(2 * n):
+            p = (x + ax[0] * i, y + h, z + ax[1] * i)
+            put(*p, f"chest[facing={facing},type={PAR[facing][i % 2]},waterlogged=false]")
+            put(p[0] - dx, p[1], p[2] - dz, fundo)
+            ctx["baus"].append((p, categoria)); out.append(p)
+    for i in range(2 * n):
+        px, pz = x + ax[0] * i, z + ax[1] * i
+        put(px, y + linhas, pz, tampa); put(px - dx, y + linhas, pz - dz, tampa)
+        if i % 4 == 1:
+            put(px, y + linhas, pz, "sea_lantern")
+    m = n
+    placa(x + ax[0] * m + dx, y + linhas, z + ax[1] * m + dz, facing, (rotulo or categoria.upper()).split("|"), cor="yellow")
+    return out

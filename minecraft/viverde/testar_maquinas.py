@@ -1,5 +1,5 @@
 """Monta cada máquina isolada num mundo vazio e confere num servidor Paper real.  Uso: testar_maquinas.py PAPER.jar [pasta]"""
-import os, re, shutil, subprocess, sys, threading, time, queue
+import atexit, os, re, shutil, subprocess, sys, threading, time, queue
 
 import nucleo as k, maquinas as mq, logica as lg
 
@@ -20,6 +20,7 @@ class Servidor:
             f"enable-command-block=true\nspawn-protection=0\n{extra}")
         self.p = subprocess.Popen([os.environ.get("JAVA", "java"), f"-Xmx{mem}", "-jar", "paper.jar", "nogui"], cwd=pasta, text=True,
                                   stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.STDOUT)
+        atexit.register(self.p.kill)
         self.q, self.linhas = queue.Queue(), []
         threading.Thread(target=self._ler, daemon=True).start()
         self.esperar(r"Done \(", 300)
@@ -45,13 +46,16 @@ class Servidor:
         self.p.stdin.write(c + "\n"); self.p.stdin.flush()
 
     def sim(self, cond):
-        self.cmd(f"execute {cond} run say SIM"); self.cmd("say FIM")
+        self.cmd(f"execute {cond}"); self.cmd("time query gametime")      # a hora marca o fim da resposta
         r = False
         while True:
-            l = self.esperar(r"\] (SIM|FIM)\s*$", 40)
-            if "FIM" in l:
+            l = self.esperar(r"Test passed|The time is \d+|<--\[HERE\]", 60)
+            if "HERE" in l:
+                print("  comando recusado:", l.strip()[-160:])
+            elif "passed" in l:
+                r = True
+            else:
                 return r
-            r = True
 
     def agora(self):
         """Tempo de jogo em segundos (não depende de travadinhas do computador)."""
@@ -148,7 +152,7 @@ def main():
     srv = Servidor(jar, pasta, porta=25570)
     srv.carregar(0, 0, 191, 191)
     srv.cmd("scoreboard players set porta_cofre vv 0")
-    srv.cmd("function viverde:assentar"); time.sleep(2)
+    srv.cmd("function viverde:assentar"); srv.cmd("tick rate 60"); time.sleep(1)
     rodar(srv, mq.roteiros)
     for l in srv.linhas:
         if re.search(r"ERROR|Exception|Failed|Couldn", l) and "we.jar" not in l:

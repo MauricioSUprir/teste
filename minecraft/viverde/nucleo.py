@@ -469,3 +469,20 @@ def salvar_schem(caminho, caixa, origem, nome):
             "BlockData": arr.tobytes(), "BlockEntities": be}
     with gzip.GzipFile(caminho, "wb", 6, mtime=0) as f:
         f.write(b"\x0a" + _s("Schematic") + _valor(raiz)[1])
+
+
+def estrutura(x1, y1, z1, x2, y2, z2):
+    """Bytes de um .nbt de estrutura do jogo (até 48 por lado), com o ar incluído."""
+    corte = g[x1:x2 + 1, y1:y2 + 1, z1:z2 + 1]
+    us, inv = np.unique(corte, return_inverse=True)
+    inv = inv.reshape(corte.shape)
+    blocos = []
+    for (a, b, c), i in np.ndenumerate(inv):
+        d = {"pos": [a, b, c], "state": int(i)}
+        n = nbts.get((x1 + a, y1 + b, z1 + c))
+        if n:
+            d["nbt"] = {("id" if q == "Id" else q): v for q, v in n.items()}
+        blocos.append(d)
+    raiz = {"DataVersion": DATA_VERSION, "size": [x2 - x1 + 1, y2 - y1 + 1, z2 - z1 + 1], "palette": [_estado(paleta[u]) for u in us],
+            "blocks": blocos, "entities": []}
+    return gzip.compress(b"\x0a\0\0" + _valor(raiz)[1], 6, mtime=0)

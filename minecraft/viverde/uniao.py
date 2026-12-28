@@ -231,7 +231,6 @@ def fazer(ctx):
     ctx["fatias"] = fatias
 
     coberturas(v, U, topo, ctx)
-    elevadores(ctx)
     jardim_central(ctx)
     entrada(ctx, v)
     return v
@@ -297,37 +296,6 @@ def coberturas(v, U, topo, ctx):
              else nt.pinheiro(x, y + 1, z, 11))()
         elif rng.random() < .35:
             nt.folhagem_no_chao(x, y + 1, z) if rng.random() < .7 else nt.arbusto(x, y + 1, z)
-
-
-def elevadores(ctx):
-    """Duas torres panorâmicas com coluna de bolhas: a primeira sobe, a segunda desce."""
-    base_ = L - 40
-    fim = YU + AND + 1
-    ctx["elevadores"] = []
-    for n, a in enumerate(ELEV):
-        x, z = round(CX + (RM - MEIA + 3) * math.cos(a)), round(CZ + (RM - MEIA + 3) * math.sin(a))
-        box(x - 2, base_, z - 2, x + 2, fim + 4, z + 2, "glass")
-        for dx in (-2, 2):
-            for dz in (-2, 2):
-                box(x + dx, base_, z + dz, x + dx, fim + 4, z + dz, "stripped_dark_oak_log[axis=y]")
-        box(x - 1, base_, z - 1, x + 1, fim + 4, z + 1, "glass")
-        box(x, base_, z, x, fim, z, "water")
-        put(x, base_ - 1, z, "magma_block" if n else "soul_sand")
-        box(x - 2, base_ - 1, z - 2, x + 2, base_ - 1, z - 1, "polished_deepslate"); box(x - 2, base_ - 1, z + 1, x + 2, base_ - 1, z + 2, "polished_deepslate")
-        # saídas: porta aberta segura a água; patamar de cada andar
-        paradas = [base_, L - 26, L - 12, L + 1, L + AND + 1, YU + 1, YU + AND + 1]
-        for y in paradas:
-            for dz in (1, 2):
-                box(x, y, z + dz, x, y + 1, z + dz, "air")
-            am.porta(x, y, z + 1, "spruce", "south", aberta=False)
-            put(x, y - 1, z + 1, "polished_deepslate"); put(x, y - 1, z + 2, "polished_deepslate")
-            put(x + 1, y + 2, z + 2, "sea_lantern")
-            placa(x + 1, y + 1, z + 3, "south", ["ELEVADOR", "SOBE" if n == 0 else "DESCE", "", ""]) if livre(x + 1, y + 1, z + 3) else None
-            for q in range(3, 6):                    # garante o acesso até o corredor
-                for y_ in (y, y + 1):
-                    if "glass" not in get(x, y_, z + q) and "concrete" not in get(x, y_, z + q):
-                        put(x, y_, z + q, "air")
-        ctx["elevadores"].append((x, base_, fim, z, paradas))
 
 
 def jardim_central(ctx):
@@ -421,7 +389,8 @@ def entrada(ctx, v):
     ctx["pontos"]["Base da União (portal sul)"] = (CX, L + 1, z + 4)
 
 
-FONTE = {"V": "101 101 101 101 010", "I": "111 010 010 010 111", "E": "111 100 110 100 111", "R": "110 101 110 101 101",
+FONTE = {"B": "110 101 110 101 110", "H": "101 101 111 101 101", "Q": "111 101 101 111 001", "Ç": "111 100 100 111 010",
+         "V": "101 101 101 101 010", "I": "111 010 010 010 111", "E": "111 100 110 100 111", "R": "110 101 110 101 101",
          "D": "110 101 101 101 110", "U": "101 101 101 101 111", "N": "111 101 101 101 101", "A": "010 101 111 101 101",
          "O": "111 101 101 101 111", "S": "111 100 111 001 111", "P": "111 101 111 100 100", "C": "111 100 100 100 111",
          "T": "111 010 010 010 010", "L": "100 100 100 100 111", "G": "111 100 101 101 111", "M": "101 111 111 101 101", " ": "000 000 000 000 000"}
