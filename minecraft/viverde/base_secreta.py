@@ -1,6 +1,6 @@
 """Base secreta do Guilherme: uma catedral de pedra escavada embaixo do terreno.
 
-Percurso de entrada: escada do terreno -> biblioteca falsa -> estante que abre com um livro -> elevador de bolhas ->
+Percurso de entrada: estante da sala da casa -> escada -> túnel -> biblioteca falsa -> estante que abre com um livro -> elevador de bolhas ->
 painel de senha -> portão de pistões 4x4 -> sacada sobre a nave. O terreno em cima fica livre para a casa."""
 import math
 
@@ -446,21 +446,18 @@ def entrada(ctx):
     box(qx - 6, ya, zs + 1, qx - 1, ya + 1, zs + 1, "air"); box(qx - 6, ya, zs + 1, qx - 6, ya + 2, zs + 3, "air")
     for i, d in ((-6, True), (6, False)):
         am.elevador(CX + i, zb - 1, G, ya + 2, [G + 1, ya], desce=d, face=-1)
-    am.mobiliar(am.retangulo(xa, za, xb, zs - 1), ya, 4, "biblioteca", [(xb, 526), (xb, 527), (qx, zs - 1), (qx - 1, zs - 1), (qx + 1, zs - 1), (qx, zs - 2)], nome="BIBLIOTECA FALSA")
+    am.mobiliar(am.retangulo(xa, za, xb, zs - 1), ya, 4, "biblioteca", [(X0 + 52, za), (X0 + 53, za), (qx, zs - 1), (qx - 1, zs - 1), (qx + 1, zs - 1), (qx, zs - 2)], nome="BIBLIOTECA FALSA")
     placa(qx + 2, ya + 2, zs - 1, "north", ["1. ponha um", "livro no atril"])
     for x in range(xa + 2, xb, 4):
         put(x, ya + 4, zs + 5, "lantern[hanging=true]"); put(x, ya + 5, zs + 5, "polished_blackstone_bricks")
-    # escada até o terreno (a casa vai ficar por cima dela)
-    ex, ez = xb + 4, 522
-    box(ex - 1, ADEGA - 1, ez - 1, ex + 6, Y - 1, ez + 6, "stone_bricks")
-    am.caracol(ex, ez, [ADEGA, Y], "stone_brick", "stone_bricks")
-    box(xb + 1, ya, ez + 4, ex, ya + 2, ez + 5, "air")
-    for x in range(ex - 1, ex + 7):
-        for z in range(ez - 1, ez + 7):
-            if x in (ex - 1, ex + 6) or z in (ez - 1, ez + 6):
-                put(x, Y, z, "stone_bricks")
-                if not (z == ez + 6 and ex + 1 < x < ex + 4):
-                    put(x, Y + 1, z, "stone_brick_wall")
+    # túnel até a escada escondida dentro da casa (ver casa_guilherme.py)
+    tx, tz = X0 + 52, Z0 + 47
+    for x in range(tx - 1, tx + 3):
+        for z in range(tz, za):
+            for y in range(ADEGA, ya + 4):
+                put(x, y, z, "air" if x in (tx, tx + 1) and ya <= y <= ya + 2 else tij())
+    for z in range(tz + 3, za - 1, 6):
+        put(tx, ya + 3, z, "ochre_froglight[axis=y]")
 
 
 def luzes_ocultas():
@@ -476,6 +473,5 @@ def fazer(m, ctx):
     rng.seed(91)
     caverna(); pisos(); pilares(); pontes(); escadas(); trilhos_nave(); lava(ctx)
     armazem(ctx); cofre(ctx); maquinas_(ctx); galerias(ctx); oficina(); entrada(ctx); luzes_ocultas()
-    ctx["pontos"]["Base secreta (escada no terreno)"] = (CX + 19, Y + 1, 530)
     ctx["pontos"]["Base secreta (sacada)"] = (CX, G + 1, ZS - 2)
     ctx["plantas"]["Base secreta"] = (XO - 2, ZN - 4, XL + 2, Z0 + 99, [("Nave", F), ("Galerias", G), ("Fazendas", D), ("Biblioteca falsa", ADEGA)])

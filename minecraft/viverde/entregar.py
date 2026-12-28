@@ -126,7 +126,7 @@ def metro(ctx, pasta):
 
 
 MODULOS = {
-    "01_vila_viverde": lambda: (120, 44, 384, 905, 130, 1100), "02_megabase_guilherme": lambda: (374, 5, 434, 486, 90, 546),
+    "01_vila_viverde": lambda: (120, 44, 384, 905, 130, 1100), "02_megabase_guilherme": lambda: (374, 5, 434, 486, 98, 546),
     "03_base_da_uniao": lambda: (t.UNIAO[0] - 92, 58, t.UNIAO[1] - 92, t.UNIAO[0] + 92, 300, t.UNIAO[1] + 95), "04_arena_pvp": lambda: (t.ARENA[0] - 102, 66, t.ARENA[1] - 102, t.ARENA[0] + 102, 170, t.ARENA[1] + 102),
     "05_recepcao": lambda: (vila.RECEP[0] - 20, 60, vila.RECEP[1] - 14, vila.RECEP[0] + 20, 90, vila.RECEP[1] + 14), "06a_estacao_central": lambda: (458, 44, 910, 566, 75, 962),
     "06b_linha_azul": lambda: (284, 46, 544, 740, 56, 940), "06c_linha_verde": lambda: (524, 46, 246, 546, 100, 918), "06d_linha_vermelha": lambda: (526, 46, 786, 1122, 84, 950)}

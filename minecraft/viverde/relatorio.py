@@ -32,14 +32,14 @@ PEDIDOS = [["Pedido", "Situação", "O que foi feito"],
     ["Um mundo com vila, 10 terrenos, União, arena, trilhos e recepção", "Feito", "Mundo novo completo, com lago no centro e montanhas em volta"],
     ["Sem estradas, terrenos bem maiores, sem números", "Feito", "Só trilhas de pedestre; 10 terrenos de 100 x 100, com nomes de árvores"],
     ["Tudo maior", "Feito", "Ilha principal de cerca de 960 x 1150 blocos e uma ilha separada para a arena"],
-    ["Nada de restos no mapa nem árvore crescendo", "Feito e verificado", "Sem mudas, sem estruturas do jogo; 40 lugares visitados com crescimento 10 vezes mais rápido e nenhum item no chão"],
+    ["Nada de restos no mapa nem árvore crescendo", "Feito e verificado", "Sem mudas, sem estruturas do jogo; 42 lugares visitados com crescimento 10 vezes mais rápido e nenhum item no chão, fora um bambu dentro da própria fazenda de bambu"],
     ["União na montanha em frente à entrada, sem atingir terreno", "Feito", "Centro em x 512, z 225, ao norte, alinhada com o portal"],
-    ["Casa do Guilherme", "ESPERANDO", "A primeira foi recusada e retirada. O terreno está plano, aguardando as fotos do modelo"],
+    ["Casa do Guilherme", "Feito", "Casa moderna igual à foto enviada, com piscina, pergolado com carro e jardim. Dois andares mobiliados; a base secreta fica escondida atrás da estante da sala"],
     ["Base secreta embaixo da casa, igual à imagem", "Feito e testado", "Catedral subterrânea com livro no atril, senha, portão 4x4, tesouro, fazendas e trilhos"],
     ["5 itens mágicos num baú, em plataforma 3x3 no lago", "Feito e testado", "Mjölnir, Tesseract, Manopla, Olho de Agamotto e Força da Fênix: segurar e agachar"],
     ["Casas de todos, básicas, sem entrada secreta, estilos diferentes", "Feito", "9 casas: japonesa, chalé alpino, castelo gótico, casa na árvore, medieval, toscana, tropical, colonial e toca encantada"],
-    ["Redstone avançada que funcione", "Feito e testado", "34 máquinas testadas no lugar em que ficaram"],
-    ["Versão com itens e versão sem itens", "Feito", "2.790 baús, barris e fornalhas com 46.017 pilhas; a outra versão tem tudo vazio, menos o baú mágico"],
+    ["Redstone avançada que funcione", "Feito e testado", "35 máquinas testadas no lugar em que ficaram"],
+    ["Versão com itens e versão sem itens", "Feito", "2.851 baús, barris e fornalhas com 46.937 pilhas; a outra versão tem tudo vazio, menos o baú mágico e o baú de livros da casa do Guilherme"],
     ["Sem mod para os jogadores", "Feito", "Só um pacote de dados que já vai dentro do mundo"],
     ["Não mexer no mundo atual", "Respeitado", "É um mundo separado; o manual começa pela cópia de segurança"]]
 
@@ -48,9 +48,9 @@ ENTREGAS = [["Entrega do masterplan", "Onde está"], ["1. Mundo completo", "mund
     ["12. Plantas internas", "plantas/"], ["13. Mapa ferroviário", "mapas/mapa_ferroviario.png"], ["14 e 15. Coordenadas", "coordenadas/"], ["16. Manual de uso", "manuais/2"], ["17. Manutenção", "manuais/3"],
     ["18. Código-fonte", "codigo/"], ["19. Compatibilidade", "manuais/4"], ["20. Desempenho", "manuais/5"], ["21. Instalação no Aternos", "manuais/1"], ["Extras: materiais e circuitos", "coordenadas/materiais.csv e circuitos.csv"]]
 
-LIMITES = ["A casa do Guilherme não está pronta: depende das fotos.", "Nada foi testado no PS5, no Xbox ou no celular (Geyser/Floodgate).", "Nada foi testado dentro do Aternos; o teste foi no mesmo programa (Paper) em outra máquina.",
+LIMITES = ["Nada foi testado no PS5, no Xbox ou no celular (Geyser/Floodgate).", "Nada foi testado dentro do Aternos; o teste foi no mesmo programa (Paper) em outra máquina.",
     "Os testes usaram 2 jogadores automáticos, não 10 pessoas.", "Dos 7 modos da arena, foram jogados do começo ao fim 4: 1x1, todos contra todos, bandeira e domínio. 2x2, 5x5 e livre não.",
-    "O WorldEdit foi testado em 6 dos 25 arquivos .schem.", "Na versão 1.21.11, uma fazenda de bambu perdeu uma colheita na primeira rodada; nas repetições passou. Pode acontecer de uma planta cair fora da água.",
+    "O WorldEdit foi testado em 6 dos 25 arquivos .schem.", "Uma fazenda de bambu perdeu uma colheita na primeira rodada de testes, na 1.21.4 e na 1.21.11; nas repetições passou. Pode acontecer de uma planta cair fora da água.",
     "Nem tudo é redstone pura. Metrô, arena, votação, central de comando, armazém que separa sozinho, colheita das hortas, portões 4x4 e itens mágicos usam funções do pacote de dados acionadas por botões. Fazendas, fornalhas, fabricadores, senha, estante secreta e separador de granel são redstone comum.",
     "Os botões que chamam funções só funcionam no mundo completo, não nos arquivos .schem colados em outro lugar.", "Redstone e senha não protegem contra quem quebra blocos: use um plugin de proteção.", "A versão exata do servidor de vocês não foi informada. Precisa ser 1.21.4 ou mais nova."]
 

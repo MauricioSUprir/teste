@@ -45,7 +45,7 @@ def main():
     s("gamemode survival @a"); s("effect give @a resistance 1 4"); s("difficulty normal"); s("gamerule doMobSpawning false"); s("time set noon"); s("gamerule doImmediateRespawn true")
 
     if "magia" in grupos:
-        X, Y, Z = 400, d["terrenos"]["Megabase Guilherme"]["y"], 470
+        X, Y, Z = 400, 190, 470                               # plataforma provisória no ar, só no servidor de teste
         bau = d["pontos"]["Itens mágicos (plataforma no lago)"]
         chao = f"{bau[0]} {bau[1]} {bau[2] - 1}"
         s("tp Dois 470.5 64 691.5"); s(f"tp Um 470.5 {bau[1]} 691.5"); esp(3)
@@ -58,7 +58,7 @@ def main():
             s(f"tp Um {X}.5 {Y} {Z}.5 -90 0"); esp(.4)
             b[0].manda("agacha 1"); esp(.5); b[0].manda("agacha 0"); esp(.3)
         h = lambda q, dx: f"summon husk {X + dx}.5 {Y} {Z}.5 {{Tags:[\"{q}\"],NoAI:1b,PersistenceRequired:1b,attributes:[{{id:\"minecraft:max_health\",base:100}}],Health:100f}}"
-        s(f"forceload add {X - 16} {Z - 16} {X + 60} {Z + 16}"); s(f"forceload add {bau[0]} {bau[2] - 1}"); esp(3)
+        s(f"forceload add {X - 16} {Z - 16} {X + 60} {Z + 16}"); esp(3); s(f"fill {X - 16} {Y - 1} {Z - 14} {X + 60} {Y - 1} {Z + 14} stone"); s(f"forceload add {bau[0]} {bau[2] - 1}"); esp(3)
         s(f"tp Dois {X + 9}.5 {Y} {Z + 1}.5"); s("effect clear @a")
         usa(0, [h("a", 9)]); ok("Mjölnir acerta o monstro com raio", T("if entity @e[tag=a] unless entity @e[tag=a,nbt={Health:100f}]"))
         ok("Mjölnir não machuca muito o amigo ao lado", T("if entity @a[name=Dois]") and not T("if score Dois vv_mortes matches 1..")); s("kill @e[type=husk]")

@@ -12,6 +12,7 @@ import estoques
 import logica as lg
 import megabase as megabase_mod
 import base_secreta
+import casa_guilherme
 import casas
 import magicos
 import nucleo as k
@@ -29,7 +30,7 @@ def montar(diz=print):
     deposito.comum()
     vila.fazer(m, ctx); diz(f"vila {time.time() - t0:.0f}s")
     base_secreta.fazer(m, ctx); uniao.fazer(ctx); uniao_sub.fazer(m, ctx); megabase_mod.acabar(ctx); diz(f"megabase e União {time.time() - t0:.0f}s")
-    casas.fazer(m, ctx); magicos.fazer(m, ctx); diz(f"casas e itens mágicos {time.time() - t0:.0f}s")
+    ctx["arvores_casa"] = casa_guilherme.fazer(ctx); casas.fazer(m, ctx); magicos.fazer(m, ctx); diz(f"casas e itens mágicos {time.time() - t0:.0f}s")
     arena.fazer(m, ctx); diz(f"arena {time.time() - t0:.0f}s")
     trilhos.fazer(m, ctx); diz(f"trilhos {time.time() - t0:.0f}s")
     ctx["arvores"] = vila.vegetacao(m)

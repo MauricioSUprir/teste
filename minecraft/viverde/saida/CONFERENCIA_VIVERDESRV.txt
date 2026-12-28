@@ -12,11 +12,11 @@ Sem estradas, terrenos bem maiores, sem números | Feito | Só trilhas de pedest
 
 Tudo maior | Feito | Ilha principal de cerca de 960 x 1150 blocos e uma ilha separada para a arena
 
-Nada de restos no mapa nem árvore crescendo | Feito e verificado | Sem mudas, sem estruturas do jogo; 40 lugares visitados com crescimento 10 vezes mais rápido e nenhum item no chão
+Nada de restos no mapa nem árvore crescendo | Feito e verificado | Sem mudas, sem estruturas do jogo; 42 lugares visitados com crescimento 10 vezes mais rápido e nenhum item no chão, fora um bambu dentro da própria fazenda de bambu
 
 União na montanha em frente à entrada, sem atingir terreno | Feito | Centro em x 512, z 225, ao norte, alinhada com o portal
 
-Casa do Guilherme | ESPERANDO | A primeira foi recusada e retirada. O terreno está plano, aguardando as fotos do modelo
+Casa do Guilherme | Feito | Casa moderna igual à foto enviada, com piscina, pergolado com carro e jardim. Dois andares mobiliados; a base secreta fica escondida atrás da estante da sala
 
 Base secreta embaixo da casa, igual à imagem | Feito e testado | Catedral subterrânea com livro no atril, senha, portão 4x4, tesouro, fazendas e trilhos
 
@@ -24,17 +24,15 @@ Base secreta embaixo da casa, igual à imagem | Feito e testado | Catedral subte
 
 Casas de todos, básicas, sem entrada secreta, estilos diferentes | Feito | 9 casas: japonesa, chalé alpino, castelo gótico, casa na árvore, medieval, toscana, tropical, colonial e toca encantada
 
-Redstone avançada que funcione | Feito e testado | 34 máquinas testadas no lugar em que ficaram
+Redstone avançada que funcione | Feito e testado | 35 máquinas testadas no lugar em que ficaram
 
-Versão com itens e versão sem itens | Feito | 2.790 baús, barris e fornalhas com 46.017 pilhas; a outra versão tem tudo vazio, menos o baú mágico
+Versão com itens e versão sem itens | Feito | 2.851 baús, barris e fornalhas com 46.937 pilhas; a outra versão tem tudo vazio, menos o baú mágico e o baú de livros da casa do Guilherme
 
 Sem mod para os jogadores | Feito | Só um pacote de dados que já vai dentro do mundo
 
 Não mexer no mundo atual | Respeitado | É um mundo separado; o manual começa pela cópia de segurança
 
 2. O que não foi testado ou está pendente
-
-- A casa do Guilherme não está pronta: depende das fotos.
 
 - Nada foi testado no PS5, no Xbox ou no celular (Geyser/Floodgate).
 
@@ -46,7 +44,7 @@ Não mexer no mundo atual | Respeitado | É um mundo separado; o manual começa 
 
 - O WorldEdit foi testado em 6 dos 25 arquivos .schem.
 
-- Na versão 1.21.11, uma fazenda de bambu perdeu uma colheita na primeira rodada; nas repetições passou. Pode acontecer de uma planta cair fora da água.
+- Uma fazenda de bambu perdeu uma colheita na primeira rodada de testes, na 1.21.4 e na 1.21.11; nas repetições passou. Pode acontecer de uma planta cair fora da água.
 
 - Nem tudo é redstone pura. Metrô, arena, votação, central de comando, armazém que separa sozinho, colheita das hortas, portões 4x4 e itens mágicos usam funções do pacote de dados acionadas por botões. Fazendas, fornalhas, fabricadores, senha, estante secreta e separador de granel são redstone comum.
 
@@ -138,8 +136,6 @@ Praça central | 512 | 65 | 925
 
 Ilha do lago | 575 | 65 | 655
 
-Base secreta (escada no terreno) | 449 | 69 | 530
-
 Base secreta (sacada) | 430 | 23 | 515
 
 Base da União (portal sul) | 512 | 101 | 313
@@ -147,6 +143,12 @@ Base da União (portal sul) | 512 | 101 | 313
 Conselho da União (mesa e votação) | 512 | 199 | 301
 
 Central de comando | 583 | 199 | 228
+
+Casa do Guilherme (porta da frente) | 429 | 74 | 515
+
+Casa do Guilherme (piscina) | 398 | 74 | 498
+
+Base secreta (atril da casa) | 429 | 74 | 491
 
 Casa Ipê (japonês) | 595 | 69 | 504
 
@@ -206,9 +208,9 @@ Portal do Nether (1º subsolo da União) | 501 | 88 | 172
 
 7. Salas
 
-Casas e vila (123)
+Casas e vila (136)
 
-Pavilhão social, Cozinha x9, Escada x15, Sala de jantar x7, Sala de estar x7, Entrada x8, Jardim de inverno, Corredor x16, Suíte x9, Banheiro x9, Quarto x8, Biblioteca x9, Sala de chá, Sala da lareira x2, Sala de jogos, Sala de música x2, Encantar, Observatório, Poções, Arquivo, Galeria x2, Troféus, Sala, Estufa, Mirante, Taverna, Armaria, Escritório, Torre, Aquário, Academia, Varanda gourmet, Despensa
+Pavilhão social, Escritório x2, Lavabo, Sala de estar x8, Cozinha x10, Sala de jantar x8, Banheiro da suíte, Closet, Banheiro x10, Estudo, Suíte do guilherme, Quarto de hóspedes, Sala de jogos x2, Mezanino, Escada x15, Entrada x8, Jardim de inverno, Corredor x16, Suíte x9, Quarto x8, Biblioteca x9, Sala de chá, Sala da lareira x2, Sala de música x2, Encantar, Observatório, Poções, Arquivo, Galeria x2, Troféus, Sala, Estufa, Mirante, Taverna, Armaria, Torre, Aquário, Academia, Varanda gourmet, Despensa
 
 Base secreta (13)
 
@@ -298,13 +300,15 @@ Cofre com senha (União) | 465 60 220 |  |  |  |  |
 
 Estante secreta (União) | 532 60 236 |  |  |  |  | 
 
+Estante secreta da casa (Megabase) | 430 74 489 |  |  |  |  | 
+
 9. Módulos .schem (canto no mundo original e tamanho)
 
 módulo | canto x y z | tamanho x y z
 
 01_vila_viverde | 120 44 384 | 786 87 717
 
-02_megabase_guilherme | 374 5 434 | 113 86 113
+02_megabase_guilherme | 374 5 434 | 113 94 113
 
 03_base_da_uniao | 420 58 133 | 185 243 188
 
@@ -418,15 +422,17 @@ O carrinho some quando fica vazio. O mapa está em mapas/mapa_ferroviario.png.
 
 Base secreta do Guilherme
 
-A entrada é a escada no terreno: x 449, y 69, z 525. São quatro segredos:
+A entrada fica dentro da sua casa, na estante do fundo da sala: x 429, y 74, z 490. São cinco segredos:
 
-1. Biblioteca falsa: ponha um livro no atril e a estante abre.
+1. Estante da sala: ponha um livro com pena (ou livro escrito) no atril e a estante abre. Desça a escada e siga o túnel. Tire o livro para fechar. Há 5 livros no baú ao lado da estante (x 435, y 74, z 490); leve um para a segunda estante. Por dentro, há uma alavanca que também abre.
 
-2. Senha nas 6 alavancas: ligada, desligada, ligada, ligada, desligada, ligada.
+2. Biblioteca falsa, lá embaixo: outro atril, do mesmo jeito.
 
-3. Portão 4x4: aperte o botão; fica aberto 8 segundos.
+3. Senha nas 6 alavancas: ligada, desligada, ligada, ligada, desligada, ligada.
 
-4. Sacada sobre a nave subterrânea.
+4. Portão 4x4: aperte o botão; fica aberto 8 segundos.
+
+5. Sacada sobre a nave subterrânea.
 
 O tesouro fica atrás de outro portão 4x4, no fundo do armazém.
 
@@ -466,7 +472,9 @@ Superfornalha: itens no baú de cima, combustível no baú de trás; o pronto sa
 
 Casas
 
-São 9, uma em cada estilo, sem passagem secreta. O terreno do Guilherme está plano, esperando o modelo da casa.
+São 10. Nove são dos amigos, uma em cada estilo, sem passagem secreta.
+
+A do Guilherme é a casa moderna da foto: preta, com vidro, varanda, escadaria, piscina e garagem com carro.
 
 Manual de manutenção
 
@@ -552,13 +560,13 @@ Mundo abre sem erro nas funções | sim | sim
 
 Votação e central de comando | passou | passou
 
-Metrô: trechos entre estações, baldeação e viagem com jogador (31 verificações) | passou | passou
+Metrô: trechos entre estações, baldeação e viagem com jogador (31 verificações) | passou | passou (antes da casa)
 
-Arena: 4 dos 7 modos (1x1, todos contra todos, bandeira, domínio), recusa de itens, kits e reinício (16) | passou | passou
+Arena: 4 dos 7 modos (1x1, todos contra todos, bandeira, domínio), recusa de itens, kits e reinício (16) | passou | passou (antes da casa)
 
-As 34 máquinas de redstone, no lugar em que ficaram | 34 de 34 | 33 de 34 na primeira rodada; a que falhou (bambu) passou nas repetições
+As 35 máquinas de redstone, no lugar em que ficaram | 34 de 35 na primeira rodada; a que falhou (bambu) passou nas repetições | 33 de 34 (antes da casa do Guilherme); a que falhou (bambu) passou nas repetições. A estante da casa não foi testada nesta versão
 
-Passeio por 40 lugares com crescimento acelerado: nada caiu no chão | passou | não testado
+Passeio por 42 lugares com crescimento acelerado: nada caiu no chão, fora um bambu dentro da própria fazenda | passou | não testado
 
 A colagem com WorldEdit 7.3.19 foi testada em 6 arquivos (Recepção, Arena, Megabase, superfornalha, estante secreta e cofre): todos os blocos sorteados para conferir (até 60 por arquivo) estavam certos. Os outros usam o mesmo formato, mas não foram colados um a um.
 

@@ -24,11 +24,12 @@ Perderam algum? Quem é operador digita `/function viverde:magia/repor` e o baú
 O carrinho some quando fica vazio. O mapa está em `mapas/mapa_ferroviario.png`.
 
 ## Base secreta do Guilherme
-A entrada é a escada no terreno: x 449, y 69, z 525. São quatro segredos:
-1. **Biblioteca falsa**: ponha um livro no atril e a estante abre.
-2. **Senha** nas 6 alavancas: **ligada, desligada, ligada, ligada, desligada, ligada**.
-3. **Portão 4x4**: aperte o botão; fica aberto 8 segundos.
-4. **Sacada** sobre a nave subterrânea.
+A entrada fica **dentro da sua casa**, na estante do fundo da sala: x 429, y 74, z 490. São cinco segredos:
+1. **Estante da sala**: ponha um livro com pena (ou livro escrito) no atril e a estante abre. Desça a escada e siga o túnel. Tire o livro para fechar. Há 5 livros no baú ao lado da estante (x 435, y 74, z 490); leve um para a segunda estante. Por dentro, há uma alavanca que também abre.
+2. **Biblioteca falsa**, lá embaixo: outro atril, do mesmo jeito.
+3. **Senha** nas 6 alavancas: **ligada, desligada, ligada, ligada, desligada, ligada**.
+4. **Portão 4x4**: aperte o botão; fica aberto 8 segundos.
+5. **Sacada** sobre a nave subterrânea.
 
 O tesouro fica atrás de outro portão 4x4, no fundo do armazém.
 **Não mostre esta página para os outros.** Para trocar a senha, veja o manual de manutenção.
@@ -54,4 +55,5 @@ A lista com a posição, a entrada e a saída de cada uma está em `coordenadas/
 Superfornalha: itens no baú de cima, combustível no baú de trás; o pronto sai no barril de baixo.
 
 ## Casas
-São 9, uma em cada estilo, sem passagem secreta. O terreno do Guilherme está plano, esperando o modelo da casa.
+São 10. Nove são dos amigos, uma em cada estilo, sem passagem secreta.
+A do Guilherme é a casa moderna da foto: preta, com vidro, varanda, escadaria, piscina e garagem com carro.
