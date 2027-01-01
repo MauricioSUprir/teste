@@ -19,8 +19,6 @@ export interface QualityProfile {
   bloom: boolean;
   ssao: boolean;
   sharpen: boolean;
-  /** Força da nitidez (padrão 0,15). */
-  sharpenAmount?: number;
   /** Fração dos objetos decorativos (palmeiras extras, bancos etc.). */
   propDensity: number;
   targetFps: number;
@@ -59,63 +57,11 @@ export function pickDefaultQuality(info: {
   isMobile: boolean;
   gpuClass: GpuClass;
   deviceMemoryGB: number | null;
-  gpuRenderer?: string;
 }): QualityLevel {
   if (info.gpuClass === "software") return "low";
   if (info.isMobile || info.gpuClass === "mobile") {
-    // iPhone/iPad não informam a memória, mas a GPU deles aguenta o Médio
-    if (info.gpuRenderer && /apple gpu/i.test(info.gpuRenderer)) return "medium";
     return info.deviceMemoryGB !== null && info.deviceMemoryGB >= 8 ? "medium" : "low";
   }
   if (info.gpuClass === "dedicated") return "high";
   return "medium";
 }
-
-/**
- * Perfil usado de fato no aparelho. No celular, o que mais ocupa memória de
- * vídeo fica no máximo igual ao Alto: no Ultra as sombras são 4 mapas de
- * 4096 × 4096 (uns 270 MB) e o reflexo do céu é maior, e o iPhone fecha a
- * página por falta de memória (o Safari mostra "um problema ocorreu
- * repetidamente"). O resto do Ultra continua valendo.
- */
-export function profileFor(level: QualityLevel, isMobile: boolean): QualityProfile {
-  const p = PROFILES[level];
-  if (!isMobile) return p;
-  const h = PROFILES.high;
-  return {
-    ...p,
-    shadowMapSize: Math.min(p.shadowMapSize, h.shadowMapSize),
-    shadowCascades: Math.min(p.shadowCascades, h.shadowCascades),
-    shadowDistance: Math.min(p.shadowDistance, h.shadowDistance),
-    viewDistance: Math.min(p.viewDistance, h.viewDistance),
-    envProbeSize: Math.min(p.envProbeSize, h.envProbeSize),
-    minRenderScale: Math.min(p.minRenderScale, h.minRenderScale),
-  };
-}
-
-/** No celular, este nível usa os limites de memória do Alto (ver profileFor). */
-export function cappedOnMobile(level: QualityLevel): boolean {
-  return level === "ultra" || level === "cinematic";
-}
-
-/**
- * Densidade mínima de pixels no celular, por perfil. As telas de celular têm
- * DPR 2 a 3: renderizar a 1 pixel por ponto (como no computador) deixa a
- * imagem ampliada 2-3 vezes, borrada. Aqui o celular renderiza pelo menos
- * 1,5 pixel por ponto (2 no Alto).
- */
-const MOBILE_PIXEL_RATIO: Record<QualityLevel, number> = { low: 1.5, medium: 1.75, high: 2, ultra: 2, cinematic: 2 };
-
-/** Teto de densidade de pixels usado de fato (o aparelho pode ter menos). */
-export function pixelRatioCap(p: QualityProfile, isMobile: boolean): number {
-  return isMobile ? Math.max(p.maxPixelRatio, MOBILE_PIXEL_RATIO[p.level]) : p.maxPixelRatio;
-}
-
-/**
- * Até onde a resolução dinâmica pode baixar. No celular o limite é mais alto:
- * abaixo de 75% a tela pequena e densa fica visivelmente borrada.
- */
-export function minRenderScaleFor(p: QualityProfile, isMobile: boolean): number {
-  return isMobile ? Math.max(p.minRenderScale, 0.75) : p.minRenderScale;
-}
-

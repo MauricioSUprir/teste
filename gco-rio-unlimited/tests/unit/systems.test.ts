@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { applyDeadzone, combineMove, keyboardMove } from "../../src/platform/input/bindings";
 import { classifyGpu } from "../../src/platform/capabilities";
-import { PROFILES, QUALITY_LEVELS, minRenderScaleFor, pickDefaultQuality, pixelRatioCap } from "../../src/render/quality";
+import { PROFILES, QUALITY_LEVELS, pickDefaultQuality } from "../../src/render/quality";
 import { DynamicResolution } from "../../src/render/DynamicResolution";
 import { sunForHour } from "../../src/render/sun";
 import { type Interactable, pickInteractable } from "../../src/interaction/Interaction";
@@ -47,22 +47,6 @@ describe("aparelho e qualidade", () => {
     expect(pickDefaultQuality({ isMobile: false, gpuClass: "software", deviceMemoryGB: null })).toBe("low");
   });
 
-  it("iPhone (sem informar memória) fica no Médio", () => {
-    expect(pickDefaultQuality({ isMobile: true, gpuClass: "mobile", deviceMemoryGB: null, gpuRenderer: "Apple GPU" })).toBe("medium");
-    expect(pickDefaultQuality({ isMobile: true, gpuClass: "mobile", deviceMemoryGB: null, gpuRenderer: "Mali-G57" })).toBe("low");
-  });
-
-  it("celular renderiza com densidade suficiente para a tela não ficar borrada", () => {
-    for (const l of QUALITY_LEVELS) {
-      const p = PROFILES[l];
-      expect(pixelRatioCap(p, false)).toBe(p.maxPixelRatio);
-      expect(pixelRatioCap(p, true)).toBeGreaterThanOrEqual(1.5);
-      // pior caso (resolução dinâmica no mínimo) ainda acima de 1 pixel por ponto
-      expect(pixelRatioCap(p, true) * minRenderScaleFor(p, true)).toBeGreaterThan(1.1);
-      expect(minRenderScaleFor(p, false)).toBe(p.minRenderScale);
-    }
-  });
-
   it("perfis crescem em custo do Baixo ao Ultra", () => {
     const order = QUALITY_LEVELS.slice(0, 4).map((l) => PROFILES[l]);
     for (let i = 1; i < order.length; i++) {
@@ -92,11 +76,10 @@ describe("sol", () => {
     expect(d.y).toBeLessThan(0); // de dia a luz vem de cima
   });
 
-  it("o sol passa sobre o mar (ilumina as fachadas da orla) e se põe na ponta -X", () => {
-    // luz com componente Z positiva = vem do mar em direção à cidade
-    for (const h of [10, 12, 15]) expect(sunForHour(h).direction.z).toBeGreaterThan(0);
-    expect(sunForHour(17.5).direction.x).toBeGreaterThan(0.8); // luz indo para +X: sol baixo em -X
-    expect(sunForHour(6.5).direction.x).toBeLessThan(-0.8); // amanhecer em +X
+  it("à tarde o sol fica atrás dos prédios (sombra avança sobre a areia)", () => {
+    // direção da luz com componente Z negativa = luz indo da cidade para o mar
+    expect(sunForHour(16).direction.z).toBeLessThan(0);
+    expect(sunForHour(8).direction.z).toBeGreaterThan(0);
   });
 });
 
@@ -118,13 +101,6 @@ describe("interação", () => {
     expect(pickInteractable([item("a", 0, 5)], { x: 0, y: 0, z: 0 }, { x: 0, z: 1 })).toBeNull();
     expect(pickInteractable([item("a", 0, -2)], { x: 0, y: 0, z: 0 }, { x: 0, z: 1 })).toBeNull();
     expect(pickInteractable([item("a", 0, 1, null)], { x: 0, y: 0, z: 0 }, { x: 0, z: 1 })).toBeNull();
-  });
-
-  it("prioridade ganha de um alvo comum no mesmo lugar (fala da missão no balcão)", () => {
-    const missao: Interactable = { ...item("missao", 0, 1.6), priority: 1 };
-    expect(pickInteractable([item("balcao", 0, 1.2), missao], { x: 0, y: 0, z: 0 }, { x: 0, z: 1 })?.id).toBe("missao");
-    // fora do raio a prioridade não vale
-    expect(pickInteractable([{ ...item("missao", 0, 5), priority: 3 }], { x: 0, y: 0, z: 0 }, { x: 0, z: 1 })).toBeNull();
   });
 });
 

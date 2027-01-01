@@ -2,12 +2,6 @@ import type { QualityLevel } from "../render/quality";
 import { clamp } from "./math";
 
 export type RendererPref = "auto" | "webgl2" | "webgpu";
-/**
- * Efeitos de imagem (pós-processamento): completos (brilho, nitidez, cor,
- * antisserrilhado...), simples (só cor e antisserrilhado) ou desligados.
- */
-export type PostFxMode = "completo" | "simples" | "desligado";
-export const POSTFX_VALUES: readonly PostFxMode[] = ["completo", "simples", "desligado"];
 
 /** Preferências do jogador (separadas do progresso do jogo). */
 export interface Settings {
@@ -21,16 +15,6 @@ export interface Settings {
   volume: number; // 0 a 1
   showFps: boolean;
   cameraMode: "third" | "first";
-  /** Toca o vídeo de abertura ao iniciar. */
-  showIntro: boolean;
-  /** Minutos reais por dia de jogo (0 = hora parada). */
-  dayMinutes: 0 | 24 | 48 | 96;
-  /** Clima: automático ou fixo. */
-  weather: "auto" | "limpo" | "nublado" | "chuva" | "tempestade";
-  /** Efeitos de imagem. O vigia da imagem baixa sozinho se o aparelho não desenhar a cena com eles. */
-  postFx: PostFxMode;
-  /** Vibração no celular e no controle ao bater e ao ser atingido (v0.12.1). */
-  vibration: boolean;
 }
 
 export const DEFAULT_SETTINGS: Settings = {
@@ -44,11 +28,6 @@ export const DEFAULT_SETTINGS: Settings = {
   volume: 0.8,
   showFps: false,
   cameraMode: "third",
-  showIntro: true,
-  dayMinutes: 24,
-  weather: "auto",
-  postFx: "completo",
-  vibration: true,
 };
 
 const QUALITY_VALUES = ["auto", "low", "medium", "high", "ultra", "cinematic"] as const;
@@ -69,10 +48,5 @@ export function sanitizeSettings(raw: unknown): Settings {
   if (typeof r.invertY === "boolean") s.invertY = r.invertY;
   if (typeof r.showFps === "boolean") s.showFps = r.showFps;
   if (r.cameraMode === "first" || r.cameraMode === "third") s.cameraMode = r.cameraMode;
-  if (typeof r.showIntro === "boolean") s.showIntro = r.showIntro;
-  if (r.dayMinutes === 0 || r.dayMinutes === 24 || r.dayMinutes === 48 || r.dayMinutes === 96) s.dayMinutes = r.dayMinutes;
-  if (["auto", "limpo", "nublado", "chuva", "tempestade"].includes(r.weather as string)) s.weather = r.weather as Settings["weather"];
-  if (POSTFX_VALUES.includes(r.postFx as PostFxMode)) s.postFx = r.postFx as PostFxMode;
-  if (typeof r.vibration === "boolean") s.vibration = r.vibration;
   return s;
 }
