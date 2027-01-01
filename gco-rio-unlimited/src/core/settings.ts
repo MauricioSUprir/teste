@@ -1,0 +1,52 @@
+import type { QualityLevel } from "../render/quality";
+import { clamp } from "./math";
+
+export type RendererPref = "auto" | "webgl2" | "webgpu";
+
+/** Preferências do jogador (separadas do progresso do jogo). */
+export interface Settings {
+  version: 1;
+  quality: QualityLevel | "auto";
+  renderScale: number; // 0.5 a 1.0, multiplicador sobre o perfil
+  dynamicResolution: boolean;
+  renderer: RendererPref;
+  mouseSensitivity: number; // 0.2 a 3.0
+  invertY: boolean;
+  volume: number; // 0 a 1
+  showFps: boolean;
+  cameraMode: "third" | "first";
+}
+
+export const DEFAULT_SETTINGS: Settings = {
+  version: 1,
+  quality: "auto",
+  renderScale: 1,
+  dynamicResolution: true,
+  renderer: "auto",
+  mouseSensitivity: 1,
+  invertY: false,
+  volume: 0.8,
+  showFps: false,
+  cameraMode: "third",
+};
+
+const QUALITY_VALUES = ["auto", "low", "medium", "high", "ultra", "cinematic"] as const;
+const RENDERER_VALUES = ["auto", "webgl2", "webgpu"] as const;
+
+/** Mescla dados salvos (possivelmente antigos ou corrompidos) com os padrões. */
+export function sanitizeSettings(raw: unknown): Settings {
+  const s = { ...DEFAULT_SETTINGS };
+  if (!raw || typeof raw !== "object") return s;
+  const r = raw as Record<string, unknown>;
+  if (QUALITY_VALUES.includes(r.quality as never)) s.quality = r.quality as Settings["quality"];
+  if (RENDERER_VALUES.includes(r.renderer as never)) s.renderer = r.renderer as RendererPref;
+  if (typeof r.renderScale === "number" && Number.isFinite(r.renderScale)) s.renderScale = clamp(r.renderScale, 0.5, 1);
+  if (typeof r.mouseSensitivity === "number" && Number.isFinite(r.mouseSensitivity))
+    s.mouseSensitivity = clamp(r.mouseSensitivity, 0.2, 3);
+  if (typeof r.volume === "number" && Number.isFinite(r.volume)) s.volume = clamp(r.volume, 0, 1);
+  if (typeof r.dynamicResolution === "boolean") s.dynamicResolution = r.dynamicResolution;
+  if (typeof r.invertY === "boolean") s.invertY = r.invertY;
+  if (typeof r.showFps === "boolean") s.showFps = r.showFps;
+  if (r.cameraMode === "first" || r.cameraMode === "third") s.cameraMode = r.cameraMode;
+  return s;
+}

@@ -1,0 +1,46 @@
+name: gco-ci
+
+# Integração contínua do GCO: Rio Unlimited (pasta gco-rio-unlimited/).
+# Roda só quando o jogo muda. Os robôs do BeautyNow não são afetados.
+on:
+  push:
+    paths:
+      - "gco-rio-unlimited/**"
+      - ".github/workflows/gco-ci.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  verificar:
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    defaults:
+      run:
+        working-directory: gco-rio-unlimited
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: gco-rio-unlimited/package-lock.json
+      - run: npm ci
+      - name: Tipos
+        run: npm run typecheck
+      - name: Testes de unidade
+        run: npm test
+      - name: Build
+        run: npm run build
+      - name: Navegador para os testes
+        run: npx playwright install --with-deps chromium
+      - name: Testes de ponta a ponta
+        run: npm run test:e2e
+      - name: Capturas de tela
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: capturas-gco
+          path: gco-rio-unlimited/tests/e2e/output/
+          if-no-files-found: ignore
